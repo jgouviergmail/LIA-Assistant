@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.briefing import news_card
 from src.domains.briefing.exceptions import ConnectorNotConfiguredError
+from src.domains.news.translation.evidence import TITLE_BLOCK
+from src.domains.news.translation.schemas import NewsFigureMark
 from src.infrastructure.scheduler.condition_evaluators import CONDITION_EVALUATORS
 from tests.integration.domains.news.test_queries import projected
 from tests.integration.domains.news.test_storage import person
@@ -63,6 +65,25 @@ async def test_a_watch_finds_the_accounts_own_prepared_articles_holding_the_word
     )
     assert [fact.label for fact in verdict.facts] == ["Accord sur le climat à Paris"]
     assert verdict.note_for(verdict.keys) == "New articles: Accord sur le climat à Paris"
+
+
+async def test_a_match_whose_title_holds_a_figure_in_doubt_is_noted_as_such(
+    db_session: AsyncSession, operator_switch: dict[str, bool]
+) -> None:
+    owner = await person(db_session)
+    owner.language = "fr"
+    title = "Climat : 12 000 mesures"
+    doubt = NewsFigureMark(block_id=TITLE_BLOCK, original="気候：千二百の測定")
+    await projected(db_session, owner.id, 0, title, marks=(doubt,))
+    await db_session.flush()
+
+    verdict = await CONDITION_EVALUATORS["news_match"](
+        owner, {"type": "news_match", "query": "climat"}
+    )
+
+    note = verdict.note_for(verdict.keys)
+    assert note is not None and note.startswith(f"New articles: {title} (")
+    assert "not verified" in note
 
 
 async def test_a_watch_reads_the_newest_matches_up_to_its_bound(

@@ -1,0 +1,62 @@
+# What a gesture answers the holder of a lived-in account (spec 2026-12-22, « Gestures »).
+# One `key|template` per line, read by domains/resident/charter.py and rendered by the
+# gestures (domains/resident/gestures.py). Technical English: only the model reads it.
+# A line names a fact the code established; none promises more than the gesture did. An
+# answer made of several lines says first what to do, then what was read.
+#
+# --- say, answer_card: what became of the turn ---
+answered|LIA answered: {answer}
+answered_nothing|LIA answered with no words.
+asked_card|LIA stopped on a card in discussion {discussion}: answer it with answer_card (card id {question_id}; it takes: {answers}).
+asked_in_words|LIA asked a question in discussion {discussion}: answer it by saying your answer there.
+the_card|The card: {question}
+the_question|The question: {question}
+said_before|What LIA said before it: {answer}
+question_waits_card|Nothing was said: a card waits in discussion {discussion} and is answered first, with answer_card (card id {question_id}; it takes: {answers}).
+question_waits_in_words|Nothing was done: a question waits in discussion {discussion}: answer it by saying your answer there.
+question_waits_unread|Nothing was said: something waits in discussion {discussion} and could not be read just now. Try again in a moment.
+busy|Nothing was said: the account is running something else right now. Try again in a moment.
+stale|Nothing was done: what waited in discussion {discussion} changed just now. Read the discussion, then answer what waits there.
+changed|Nothing was done: discussion {discussion} was reset or removed since you read it. If it was reset it is empty now and you may speak there again; otherwise use main, or open a new one.
+not_started|Nothing was said: the turn could not start (code {code}).
+card_action_refused|Nothing was done: that card does not take this answer. It takes: {answers}.
+failed|The turn started and did not complete (code {code}). It may have acted: read the discussion before saying it again.
+discussion_opened|Discussion {discussion} is open: name it by this id from now on.
+#
+# --- say, answer_card, read_discussion: what the gesture refuses by itself ---
+no_such_discussion|Nothing was done: no discussion of yours is named {discussion}. A discussion is named `main` or by an id listed at your wake; only `say` opens one, with `new: <title>`.
+discussion_not_opened|Nothing was said: the discussion could not be opened (code {code}).
+no_words|Nothing was said: a message holds words.
+too_long|Nothing was said: a message holds at most {limit} characters, and this one holds {size}.
+no_card_waits|Nothing was done: no card waits in discussion {discussion}.
+card_not_listed|Nothing was done: the card that waits there takes: {answers}.
+edit_needs_instructions|Nothing was done: an edit needs `instructions`, saying how the draft must change.
+instructions_too_long|Nothing was done: `instructions` hold at most {limit} characters, and these hold {size}.
+select_needs_option|Nothing was done: a choice needs `option`, the number of the item chosen, between 1 and {max}.
+waiting_unread|Nothing was done: what waits in your discussions could not be read just now. Try again in a moment.
+#
+# --- read_discussion ---
+discussion_read|Discussion {discussion}: the last {shown} of {total} messages, oldest first.
+discussion_empty|Discussion {discussion} holds no message yet.
+message_line|{stamp}{author}: {text}
+author_you|you
+author_lia|LIA
+#
+# --- the notebook ---
+note_kept|Note {number} kept. Your notebook holds {size} of {limit} characters.
+note_rewritten|Note {number} rewritten. Your notebook holds {size} of {limit} characters.
+note_dropped|Note {number} dropped; the notes after it read one number lower. Your notebook holds {size} of {limit} characters.
+note_over_limit|Refused: your notebook would hold {size} characters and its bound is {limit}. Shorten or drop notes first.
+note_no_such|Refused: no note carries number {number}. Your notebook holds {count} notes.
+note_empty|Refused: a note holds words.
+note_unavailable|Refused: your notebook cannot be written right now.
+#
+# --- rest, and every gesture after it ---
+rest_recorded|Rest recorded: you wake in {seconds} seconds, unless something arrives for you sooner. This session is over: write nothing more.
+rest_held|Rest recorded. You asked for {asked} seconds and the bounds hold it to {seconds}: you wake then, unless something arrives for you sooner. This session is over: write nothing more.
+rest_line_cut|The line you left yourself held {size} characters and was cut at {limit}.
+resting|This session is over: you are resting. Write nothing more.
+#
+# --- every gesture ---
+cut|[cut: {more} more characters]
+gesture_failed|The gesture failed (code {code}). Nothing more is known of what it did.

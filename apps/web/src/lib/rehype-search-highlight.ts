@@ -31,7 +31,7 @@
  * hast) to keep the plugin dependency-free.
  */
 
-import { findNormalizedMatches, normalizeSearchText } from '@/lib/utils';
+import { findWordMatches, foldedSearchWords } from '@/lib/utils';
 
 interface TextNode {
   type: 'text';
@@ -84,9 +84,9 @@ function isSkippable(el: ElementNode): boolean {
   return SKIP_CLASSES.some(m => classes.some(c => c === m || c.startsWith('katex')));
 }
 
-/** Split a text value into text/mark nodes around every match, or null when none. */
-function highlightValue(value: string, normalizedQuery: string): HastNode[] | null {
-  const ranges = findNormalizedMatches(value, normalizedQuery);
+/** Split a text value into text/mark nodes around every word found, or null when none. */
+function highlightValue(value: string, words: readonly string[]): HastNode[] | null {
+  const ranges = findWordMatches(value, words);
   if (ranges.length === 0) return null;
 
   const out: HastNode[] = [];
@@ -105,18 +105,18 @@ function highlightValue(value: string, normalizedQuery: string): HastNode[] | nu
   return out;
 }
 
-function transform(node: HastNode, normalizedQuery: string, skip: boolean): void {
+function transform(node: HastNode, words: readonly string[], skip: boolean): void {
   const children = (node as ElementNode).children;
   if (!Array.isArray(children)) return;
 
   const next: HastNode[] = [];
   for (const child of children) {
     if (isText(child)) {
-      const replaced = skip ? null : highlightValue(child.value, normalizedQuery);
+      const replaced = skip ? null : highlightValue(child.value, words);
       if (replaced) next.push(...replaced);
       else next.push(child);
     } else if (isElement(child)) {
-      transform(child, normalizedQuery, skip || isSkippable(child));
+      transform(child, words, skip || isSkippable(child));
       next.push(child);
     } else {
       next.push(child);
@@ -130,12 +130,13 @@ function transform(node: HastNode, normalizedQuery: string, skip: boolean): void
  * rehype plugin factory. Place AFTER `rehypeKatex` (last in the pipeline) so
  * generated math markup is skipped, never rewritten.
  *
- * @param options.query - Raw user search term (normalized internally).
+ * @param options.query - Raw user search term; every word of it is marked wherever
+ *   it stands, as the server's search reads it (ADR-417).
  */
 export default function rehypeSearchHighlight(options: { query: string }) {
-  const normalizedQuery = normalizeSearchText(options.query.trim());
+  const words = foldedSearchWords(options.query);
   return (tree: { type: string; children?: HastNode[]; [key: string]: unknown }): void => {
-    if (!normalizedQuery) return;
-    transform(tree as HastNode, normalizedQuery, false);
+    if (words.length === 0) return;
+    transform(tree as HastNode, words, false);
   };
 }

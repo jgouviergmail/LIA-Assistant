@@ -91,13 +91,16 @@ class TestLiaMetricsResolveToProducers:
         # makes this test hold when the file runs ALONE (a sibling test used
         # to import the sandbox module for it, so it passed in the suite and
         # failed in isolation).
+        import src.infrastructure.observability.lifetime_metrics  # noqa: F401
         import src.infrastructure.observability.metrics  # noqa: F401
         import src.infrastructure.observability.metrics_agents  # noqa: F401
+        import src.infrastructure.observability.metrics_chat_journey  # noqa: F401
         import src.infrastructure.observability.metrics_errors  # noqa: F401
         import src.infrastructure.observability.metrics_ingestion  # noqa: F401
         import src.infrastructure.observability.metrics_mail_analysis  # noqa: F401
         import src.infrastructure.observability.metrics_push_channels  # noqa: F401
         import src.infrastructure.observability.metrics_react  # noqa: F401
+        import src.infrastructure.observability.metrics_resident  # noqa: F401
         import src.infrastructure.observability.metrics_semantic_links  # noqa: F401
         import src.infrastructure.observability.metrics_usage_limits  # noqa: F401
         import src.infrastructure.observability.metrics_voice  # noqa: F401

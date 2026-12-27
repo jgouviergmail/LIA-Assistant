@@ -60,22 +60,48 @@ def memory_context_facts(
     min_score: float,
     *,
     directive_count: int = 0,
+    judged: Mapping[str, float] | None = None,
 ) -> dict[str, object]:
-    """The injection's observed selections and bounds; no second search."""
+    """The injection's observed selections and bounds; no second search.
+
+    Each fact says where it comes from: the similarity search, or the turn's memory
+    judge, which added it — with the probability the judge gave it (plan 2026-12-22).
+
+    Args:
+        results: The memories the profile serves, with their score.
+        emotion: The emotional state they weigh to.
+        limit: The search's maximum.
+        min_score: The search's similarity floor.
+        directive_count: How many directives were read whole beside them.
+        judged: The facts the judge added, by id, with its probability.
+
+    Returns:
+        The facts the panel shows, bounded.
+    """
+    added = judged or {}
+
+    def shown(memory: Memory, score: float) -> dict[str, object]:
+        probability = added.get(str(memory.id))
+        entry: dict[str, object] = {
+            "content": (memory.content or "")[:200],
+            "category": memory.category or "unknown",
+            "score": round(score, 4),
+            "emotional_weight": memory.emotional_weight,
+            "origin": "search" if probability is None else "judge",
+        }
+        if probability is not None:
+            entry["probability"] = round(probability, 4)
+        return entry
+
     return {
         "memory_count": len(results),
         "directive_count": directive_count,
+        "judged_count": len(added),
         "emotional_state": emotion,
         "max_results": limit,
         "min_score": min_score,
         "memories": [
-            {
-                "content": (memory.content or "")[:200],
-                "category": memory.category or "unknown",
-                "score": round(score, 4),
-                "emotional_weight": memory.emotional_weight,
-            }
-            for memory, score in results[:DEBUG_OBSERVATION_PROJECTION_NODES]
+            shown(memory, score) for memory, score in results[:DEBUG_OBSERVATION_PROJECTION_NODES]
         ],
         "truncated": len(results) > DEBUG_OBSERVATION_PROJECTION_NODES,
     }

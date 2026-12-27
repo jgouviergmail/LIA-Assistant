@@ -305,10 +305,13 @@ class TestAPeerWhoHoldsATicket:
         lanes = await service.lanes(peer, BoardFilters())
         listing = await service.listing(peer)
 
-        assert [(lane.category_id, lane.owner_user_id) for lane in lanes] == [
-            (None, None),
-            (own.id, peer.id),
-            (home.id, owner.id),
+        assert [(lane.category_id, lane.owner_user_id, lane.feedback_lane) for lane in lanes] == [
+            (None, None, None),
+            (own.id, peer.id, None),
+            (home.id, owner.id, None),
+            # Every board ends on the two built-in lanes, which are nobody's.
+            (None, None, "ideas"),
+            (None, None, "bugs"),
         ]
         assert [(row.name, row.ticket_count) for row in listing.categories] == [
             ("Mine", 0),
@@ -453,8 +456,16 @@ class TestNamingACategoryOffTheBoard:
 
         summary = await WorkboardService(async_session).summary(owner)
 
-        lanes = {lane.category_id: sum(lane.counts_by_status.values()) for lane in summary.lanes}
-        assert lanes == {None: 1, home.id: 2}
+        lanes = {
+            (lane.category_id, lane.feedback_lane): sum(lane.counts_by_status.values())
+            for lane in summary.lanes
+        }
+        assert lanes == {
+            (None, None): 1,
+            (home.id, None): 2,
+            (None, "ideas"): 0,
+            (None, "bugs"): 0,
+        }
         # The lanes and the columns are two cuts of ONE set.
         assert sum(lanes.values()) == summary.total == 3
 

@@ -10,6 +10,7 @@ precedence rules regress.
 """
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -49,8 +50,6 @@ def _outlook_without_a_mail_cache() -> Iterator[None]:
 
 @pytest.fixture
 def client() -> MicrosoftOutlookClient:
-    from datetime import UTC, datetime, timedelta
-
     return MicrosoftOutlookClient(
         user_id=uuid4(),
         credentials=ConnectorCredentials(
@@ -210,11 +209,37 @@ class TestSearchEmails:
         assert FIELD_SET_ASIDE_ON_PAGE not in result
 
     async def test_applies_the_global_volumetry_cap(self, client: MicrosoftOutlookClient) -> None:
+        """One message more is asked, which says where the page ends, and never handed."""
+        from src.domains.connectors.clients.base_google_client import apply_max_items_limit
+
+        ceiling = apply_max_items_limit(10_000)
+        newest = datetime(2026, 7, 20, 9, tzinfo=UTC)
+        held = [
+            {
+                **GRAPH_MESSAGE,
+                "id": f"AAMk-{rank}",
+                "receivedDateTime": (newest - timedelta(minutes=rank)).isoformat(),
+            }
+            for rank in range(ceiling + 1)
+        ]
+        request = _request(client, {"value": held})
+
+        result = await client.search_emails("in:inbox", max_results=10_000)
+
+        _method, _endpoint, params = request.await_args.args
+        assert params["$top"] == ceiling + 1
+        assert [message["id"] for message in result["messages"]] == [
+            message["id"] for message in held[:ceiling]
+        ]
+
+    async def test_a_word_search_asks_the_cap_and_no_more(
+        self, client: MicrosoftOutlookClient
+    ) -> None:
         from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 
         request = _request(client, {"value": []})
 
-        await client.search_emails("in:inbox", max_results=10_000)
+        await client.search_emails("budget", max_results=10_000)
 
         _method, _endpoint, params = request.await_args.args
         assert params["$top"] == apply_max_items_limit(10_000)

@@ -30,7 +30,6 @@ from src.core.constants import (
     AGENT_EFFECT_EXPORT_BATCH_ROWS_DEFAULT,
     AGENT_EFFECT_LABEL_VALUE_MAX_CHARS_DEFAULT,
     AGENT_EFFECT_RESULT_PAYLOAD_MAX_BYTES_DEFAULT,
-    AGENT_HISTORY_KEEP_LAST_DEFAULT,
     AGENT_MAX_ITERATIONS_DEFAULT,
     AGENT_MAX_ITERATIONS_MAX,
     AVAILABILITY_WORK_END_HOUR_DEFAULT,
@@ -54,8 +53,6 @@ from src.core.constants import (
     CONTEXT_ACTIVE_WINDOW_TURNS_DEFAULT,
     CONTEXT_CURRENT_ITEM_CONFIDENCE_DEFAULT,
     CONTEXT_DEMONSTRATIVE_CONFIDENCE_DEFAULT,
-    CONTEXT_EDIT_CLEAR_KEEP_TOOL_RESULTS_DEFAULT,
-    CONTEXT_EDIT_CLEAR_TRIGGER_TOKENS_DEFAULT,
     CONTEXT_REFERENCE_CONFIDENCE_THRESHOLD_DEFAULT,
     CONTEXT_RESOLUTION_TIMEOUT_MS_DEFAULT,
     DEFAULT_MESSAGE_WINDOW_SIZE,
@@ -100,6 +97,11 @@ from src.core.constants import (
     HEARTBEAT_WEATHER_RAIN_THRESHOLD_LOW_DEFAULT,
     HEARTBEAT_WEATHER_TEMP_CHANGE_THRESHOLD_DEFAULT,
     HEARTBEAT_WEATHER_WIND_THRESHOLD_DEFAULT,
+    HEARTBEAT_WORK_AHEAD_DAYS_DEFAULT,
+    HEARTBEAT_WORK_ENABLED_DEFAULT,
+    HEARTBEAT_WORK_MAX_ROUNDS_DEFAULT,
+    HEARTBEAT_WORK_TIMEOUT_SECONDS_DEFAULT,
+    HEARTBEAT_WORKED_MEMORY_HOURS_DEFAULT,
     HITL_CLASSIFIER_CONFIDENCE_THRESHOLD_DEFAULT,
     HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT,
     HITL_DEMOTION_CONFIDENCE_DEFAULT,
@@ -108,6 +110,7 @@ from src.core.constants import (
     HITL_QUESTION_GENERATOR_PROMPT_VERSION_DEFAULT,
     HTTP_TIMEOUT_CONDITIONAL_EVAL,
     INITIATIVE_ENABLED_DEFAULT,
+    INITIATIVE_FOLLOWUPS_AWAIT_SECONDS_DEFAULT,
     INITIATIVE_MAX_ACTIONS_PER_ITERATION_DEFAULT,
     INITIATIVE_MAX_ITERATIONS_DEFAULT,
     INITIATIVE_REACT_ENABLED_DEFAULT,
@@ -154,6 +157,8 @@ from src.core.constants import (
     INTEREST_SUBJECT_RECLUSTER_INTERVAL_MINUTES_DEFAULT,
     INTEREST_SUBJECT_SIZE_EXPONENT_DEFAULT,
     INTEREST_TOP_PERCENT_DEFAULT,
+    JEV_MEMORY_SELECTION_MAX_FACTS_CEILING,
+    JEV_MEMORY_SELECTION_MAX_FACTS_DEFAULT,
     LAST_KNOWN_LOCATION_MIN_DISTANCE_KM_DEFAULT,
     LAST_KNOWN_LOCATION_TTL_HOURS_DEFAULT,
     LEDGER_CHAIN_ACCOUNTS_PER_PASS_DEFAULT,
@@ -173,7 +178,6 @@ from src.core.constants import (
     MCP_REACT_MAX_ITERATIONS_DEFAULT,
     MCP_REACT_STEP_MAX_TIMEOUT_SECONDS_DEFAULT,
     MCP_REACT_STEP_TIMEOUT_SECONDS_DEFAULT,
-    MEMORY_BM25_CACHE_MAX_USERS_DEFAULT,
     MEMORY_CLEANUP_HOUR_DEFAULT,
     MEMORY_CLEANUP_MINUTE_DEFAULT,
     MEMORY_CONSOLIDATION_EMOTIONAL_DIFF_SKIP_DEFAULT,
@@ -193,8 +197,6 @@ from src.core.constants import (
     MEMORY_INVALIDATED_RETENTION_DAYS_DEFAULT,
     MEMORY_MAX_RESULTS_DEFAULT,
     MEMORY_MIN_SEARCH_SCORE_DEFAULT,
-    MODEL_CALL_RUN_LIMIT_DEFAULT,
-    MODEL_CALL_THREAD_LIMIT_DEFAULT,
     PLAN_PATTERN_LOCAL_CACHE_TTL_S_DEFAULT,
     PLAN_PATTERN_MAX_SUGGESTIONS_DEFAULT,
     PLAN_PATTERN_MIN_CONF_BYPASS_DEFAULT,
@@ -252,11 +254,6 @@ from src.core.constants import (
     RESPONSE_CONTEXT_PREFETCH_MAX_ENTRIES,
     RESPONSE_MESSAGE_WINDOW_SIZE_DEFAULT,
     RESPONSE_PROMPT_VERSION_DEFAULT,
-    RETRY_BACKOFF_FACTOR_DEFAULT,
-    RETRY_INITIAL_DELAY_DEFAULT,
-    RETRY_JITTER_DEFAULT,
-    RETRY_MAX_ATTEMPTS_DEFAULT,
-    RETRY_MAX_DELAY_DEFAULT,
     ROUTER_CONFIDENCE_HIGH_DEFAULT,
     ROUTER_CONFIDENCE_LOW_DEFAULT,
     ROUTER_CONFIDENCE_MEDIUM_DEFAULT,
@@ -282,17 +279,12 @@ from src.core.constants import (
     SUBAGENT_RESEARCH_TOOLS_WHITELIST_DEFAULT,
     SUBAGENT_TOOL_MAX_TIMEOUT_SECONDS_DEFAULT,
     SUBAGENT_TOOL_TIMEOUT_SECONDS_DEFAULT,
-    SUMMARIZATION_KEEP_MESSAGES_DEFAULT,
-    SUMMARIZATION_TRIGGER_FRACTION_DEFAULT,
     TASK_ORCHESTRATOR_EXECUTION_TIMEOUT_SECONDS_DEFAULT,
     TEXT_COMPACTION_MAX_FIELD_LENGTH_DEFAULT,
     TEXT_COMPACTION_MAX_ITEMS_DEFAULT,
     TEXT_COMPACTION_MIN_SIZE_DEFAULT,
-    TOOL_CALL_RUN_LIMITS_DEFAULT,
     TOOL_EMBEDDINGS_CACHE_CLAIM_TIMEOUT_SECONDS_DEFAULT,
     TOOL_EMBEDDINGS_CACHE_DIR_DEFAULT,
-    TOOL_RETRY_BACKOFF_FACTOR_DEFAULT,
-    TOOL_RETRY_MAX_ATTEMPTS_DEFAULT,
     V3_DISPLAY_ENABLED,
     V3_DISPLAY_MAX_ITEMS_PER_DOMAIN,
     V3_DISPLAY_SHOW_ACTION_BUTTONS,
@@ -323,7 +315,10 @@ class AgentsSettings(BaseSettings):
         default=APPLICATION_COMMAND_TTL_SECONDS,
         ge=30,
         le=86400,
-        description="Validity of a prepared application command before human confirmation.",
+        description=(
+            "Validity of a prepared application command before human confirmation. Asked by "
+            "e-mail, one a reply can finish holds at least HITL_PENDING_DATA_TTL_SECONDS."
+        ),
     )
 
     application_tools_enabled: bool = Field(
@@ -369,11 +364,6 @@ class AgentsSettings(BaseSettings):
         default=MAX_TOKENS_HISTORY_DEFAULT,
         gt=0,
         description="Max tokens to keep in conversation history (truncation)",
-    )
-    agent_history_keep_last: int = Field(
-        default=AGENT_HISTORY_KEEP_LAST_DEFAULT,
-        gt=0,
-        description="Number of recent messages to keep in agent LLM input (preserves tool results for context)",
     )
 
     # ========================================================================
@@ -975,7 +965,8 @@ class AgentsSettings(BaseSettings):
             "Soft wall-clock budget (seconds) for the whole multi-wave plan "
             "execution in `parallel_executor.execute_plan_parallel`. Wired in "
             "v1.21 (Vague 5) — a wave that finishes after this deadline stops "
-            "scheduling subsequent waves; the in-flight wave always completes "
+            "scheduling subsequent waves, and a loop that runs its items one after "
+            "the other starts no further one; the in-flight wave always completes "
             "(no mid-wave cancellation). Default raised 120 -> 600 (audit D1) "
             "to dominate the longest per-step family ceilings (MCP react / "
             "browser / sub-agent: up to 600 s). See TIMEOUT_REGISTRY § 6."
@@ -983,175 +974,18 @@ class AgentsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # LangChain Agent Middleware (P0 Migration - Chantier 7)
+    # Failover chain - Multi-Provider Resilience
     # ========================================================================
-    # Middleware for agent LLM calls - retry, summarization, etc.
-    # See: src/infrastructure/llm/middleware_config.py
-
-    # NOTE: ModelRetryMiddleware is always enabled (automatic retry on transient failures)
-
-    retry_max_attempts: int = Field(
-        default=RETRY_MAX_ATTEMPTS_DEFAULT,
-        ge=1,
-        le=10,
-        description="Maximum retry attempts for ModelRetryMiddleware (default: 3)",
-    )
-    retry_backoff_factor: float = Field(
-        default=RETRY_BACKOFF_FACTOR_DEFAULT,
-        ge=1.0,
-        le=10.0,
-        description=(
-            "Exponential backoff factor for retries. "
-            "Wait time = backoff_factor^attempt seconds (default: 2.0 → 2s, 4s, 8s)"
-        ),
-    )
-    retry_initial_delay: float = Field(
-        default=RETRY_INITIAL_DELAY_DEFAULT,
-        ge=0.1,
-        le=30.0,
-        description="Initial delay in seconds before first retry (default: 1.0)",
-    )
-    retry_max_delay: float = Field(
-        default=RETRY_MAX_DELAY_DEFAULT,
-        ge=1.0,
-        le=300.0,
-        description="Maximum delay in seconds between retries (caps exponential backoff, default: 60.0)",
-    )
-    retry_jitter: bool = Field(
-        default=RETRY_JITTER_DEFAULT,
-        description="Add random jitter to retry delays to avoid thundering herd (default: True)",
-    )
-
-    # NOTE: SummarizationMiddleware is always enabled (context compression when approaching
-    # limits). Its model is the ``compaction`` slot's, chosen in the administration screen:
-    # no setting names one (infrastructure/llm/slot_summarization.py).
-
-    summarization_trigger_fraction: float = Field(
-        default=SUMMARIZATION_TRIGGER_FRACTION_DEFAULT,
-        ge=0.3,
-        le=0.95,
-        description=(
-            "Fraction of max context to trigger summarization (0.7 = 70% of limit). "
-            "Lower = more aggressive compression, Higher = less compression."
-        ),
-    )
-    summarization_keep_messages: int = Field(
-        default=SUMMARIZATION_KEEP_MESSAGES_DEFAULT,
-        ge=3,
-        le=50,
-        description=(
-            "Number of recent messages to keep verbatim (not summarized). "
-            "Ensures recent context is preserved for tool results and continuity."
-        ),
-    )
-
-    # ========================================================================
-    # ModelFallbackMiddleware - Multi-Provider Resilience
-    # ========================================================================
-    # Automatic fallback to alternative providers on errors (rate limits, outages)
-
-    # NOTE: the failover chain is mounted only when the caller of
-    # create_agent_middleware_stack passes the agent's primary model, and no caller
-    # does (verified 2026-10-29): it is not active — ADR-221 amendment.
+    # NOTE: the chain is announced at boot (assert_failover_chain) and read by the
+    # catalogue preflight, but no model call enters it: nothing mounts the builder
+    # (infrastructure/llm/fallback_policy.py). Where the calls that run should enter
+    # it is an owner decision, still open — ADR-221, ADR-107 amendment 2026-12-22 (d).
 
     fallback_models: str = Field(
         default=FALLBACK_MODELS_DEFAULT,
         description=(
             "Comma-separated list of fallback models (in priority order). "
             "Used when primary model fails. Default: Anthropic → DeepSeek."
-        ),
-    )
-
-    # ========================================================================
-    # ToolRetryMiddleware - Tool Execution Resilience
-    # ========================================================================
-    # Automatic retry of failed tool calls (Google API transient errors, etc.)
-
-    # NOTE: ToolRetryMiddleware is always enabled (automatic tool call retries)
-
-    tool_retry_max_attempts: int = Field(
-        default=TOOL_RETRY_MAX_ATTEMPTS_DEFAULT,
-        ge=1,
-        le=5,
-        description="Maximum retry attempts for failed tool calls (default: 3)",
-    )
-    tool_retry_backoff_factor: float = Field(
-        default=TOOL_RETRY_BACKOFF_FACTOR_DEFAULT,
-        ge=1.0,
-        le=5.0,
-        description=(
-            "Exponential backoff factor for tool retries. "
-            "Wait time = backoff_factor^attempt seconds (default: 1.5 → 1.5s, 2.25s, 3.4s)"
-        ),
-    )
-
-    # ========================================================================
-    # ModelCallLimitMiddleware - Cost & Loop Protection
-    # ========================================================================
-    # Enforces maximum model calls per thread/run to prevent infinite loops
-
-    # NOTE: ModelCallLimitMiddleware is always enabled (cost protection)
-
-    model_call_thread_limit: int = Field(
-        default=MODEL_CALL_THREAD_LIMIT_DEFAULT,
-        ge=10,
-        le=500,
-        description=(
-            "Maximum LLM calls per conversation thread (default: 100). "
-            "Prevents runaway conversations from consuming excessive tokens."
-        ),
-    )
-    model_call_run_limit: int = Field(
-        default=MODEL_CALL_RUN_LIMIT_DEFAULT,
-        ge=5,
-        le=50,
-        description=(
-            "Maximum LLM calls per single agent run (default: 20). "
-            "Safety limit for single request execution depth."
-        ),
-    )
-
-    # ========================================================================
-    # ToolCallLimitMiddleware - Per-tool ceilings for paid external APIs
-    # ========================================================================
-    # Bounds how many times a single run may invoke one paid tool. Complements
-    # @rate_limit (time-based) and ModelCallLimit (LLM calls): neither stopped
-    # a run looping on one paid tool. Validated at boot (bootstrap
-    # validate_tool_call_run_limits — malformed values refuse to start).
-
-    tool_call_run_limits: str = Field(
-        default=TOOL_CALL_RUN_LIMITS_DEFAULT,
-        description=(
-            'Per-tool call ceilings per agent run, "tool_name:max_calls,…" '
-            "(default bounds the paid tools). Empty string disables. "
-            "Exceeded tools are blocked with an explanatory message while the "
-            "run continues (langchain ToolCallLimitMiddleware, "
-            'exit_behavior="continue").'
-        ),
-    )
-
-    # ========================================================================
-    # ContextEditingMiddleware - Tool Result Pruning
-    # ========================================================================
-    # Automatically trims verbose tool outputs to manage context size
-
-    # NOTE: ContextEditingMiddleware is always enabled (tool result pruning)
-
-    context_edit_clear_trigger_tokens: int = Field(
-        default=CONTEXT_EDIT_CLEAR_TRIGGER_TOKENS_DEFAULT,
-        ge=1000,
-        description=(
-            "Context token count that triggers ClearToolUsesEdit: older tool "
-            "results are replaced by a placeholder once the conversation "
-            "exceeds this size (langchain v1 context editing)."
-        ),
-    )
-    context_edit_clear_keep_tool_results: int = Field(
-        default=CONTEXT_EDIT_CLEAR_KEEP_TOOL_RESULTS_DEFAULT,
-        ge=0,
-        description=(
-            "Number of most recent tool results preserved when "
-            "ClearToolUsesEdit clears older ones."
         ),
     )
 
@@ -1486,20 +1320,6 @@ class AgentsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # BM25 Lexical Index (RAG Spaces retrieval)
-    # ========================================================================
-    # Reference: infrastructure/store/bm25_index.py
-    memory_bm25_cache_max_users: int = Field(
-        default=MEMORY_BM25_CACHE_MAX_USERS_DEFAULT,
-        ge=10,
-        le=1000,
-        description=(
-            "Maximum users in BM25 local cache (LRU eviction). "
-            "Higher = more memory usage, fewer cache misses."
-        ),
-    )
-
-    # ========================================================================
     # Act authority (ADR-418): the person's grants answer a card in their place
     # ========================================================================
     act_authorizations_enabled: bool = Field(
@@ -1774,6 +1594,18 @@ class AgentsSettings(BaseSettings):
             "Higher values provide more context but increase token usage."
         ),
     )
+    jev_memory_selection_max_facts: int = Field(
+        default=JEV_MEMORY_SELECTION_MAX_FACTS_DEFAULT,
+        ge=1,
+        le=JEV_MEMORY_SELECTION_MAX_FACTS_CEILING,
+        description=(
+            "Most facts of a person's memory the decision provider reads in ONE request "
+            "when memory selection is switched on (Administration > JEV, off as shipped): "
+            "the facts nearest to the message, the ones the search already serves "
+            "included. Bounded by the largest request the qualification measured; the "
+            "cost of a request follows the number of facts read."
+        ),
+    )
     memory_content_max_chars: int = Field(
         default=MEMORY_CONTENT_MAX_CHARS_DEFAULT,
         ge=100,
@@ -1964,10 +1796,10 @@ class AgentsSettings(BaseSettings):
     # ========================================================================
     # Long-Term Memory - Consolidation (daily semantic deduplication)
     # ========================================================================
-    # Merges near-identical memory pairs to counter post-hoc accumulation that
-    # escapes the extraction-time dedup. Pinned memories are merged too: the pin
-    # protects from forgetting only (ADR-405). Different categories or emotional
-    # weights with large divergence are skipped to avoid semantic coincidences.
+    # Merges the duplicates that escape the extraction-time dedup. A merge loses
+    # nothing: a memory is replaced only by a newer one that says all of its words
+    # (ADR-405). Pinned memories are merged too: the pin protects from forgetting
+    # only. Different categories or emotional weights far apart are skipped.
     # A run compares only the memories not compared yet (consolidation_checked_at).
     memory_consolidation_enabled: bool = Field(
         default=MEMORY_CONSOLIDATION_ENABLED_DEFAULT,
@@ -1987,8 +1819,8 @@ class AgentsSettings(BaseSettings):
         ge=0.5,
         le=1.0,
         description=(
-            "Cosine similarity threshold for considering two memories near-duplicates. "
-            "Higher = stricter, fewer fusions. Default 0.9."
+            "Cosine similarity from which two memories are compared word for word. It finds "
+            "the candidates and never decides a merge. Default 0.9."
         ),
     )
     memory_consolidation_max_pairs_per_user: int = Field(
@@ -1996,9 +1828,9 @@ class AgentsSettings(BaseSettings):
         ge=1,
         le=1000,
         description=(
-            "Cap on near-duplicate pairs examined (hence merged) per account and run. "
-            "Bounds cascading unintended merges; a memory with a pair left unexamined "
-            "waits for the next run. Default 50."
+            "Cap on the pairs that could be merged, per account and run; two memories that "
+            "each say something of their own use up none of it. A memory with a pair left "
+            "unexamined waits for the next run. Default 50."
         ),
     )
     memory_consolidation_emotional_diff_skip: int = Field(
@@ -2884,6 +2716,42 @@ class AgentsSettings(BaseSettings):
             "again with the traffic of the moment."
         ),
     )
+    # The work (2026-12-26): what the decision retained is worked before it is told.
+    heartbeat_work_enabled: bool = Field(
+        default=HEARTBEAT_WORK_ENABLED_DEFAULT,
+        description=(
+            "Work what the heartbeat decision retained with every reading tool of the "
+            "account before telling it (slot Heartbeat Message (ReAct)); off = the "
+            "notification is written in one call, as before."
+        ),
+    )
+    heartbeat_work_ahead_days: int = Field(
+        default=HEARTBEAT_WORK_AHEAD_DAYS_DEFAULT,
+        ge=1,
+        le=14,
+        description="Days of agenda the decision sees ahead to prepare for, while the work is on.",
+    )
+    heartbeat_work_max_rounds: int = Field(
+        default=HEARTBEAT_WORK_MAX_ROUNDS_DEFAULT,
+        ge=1,
+        le=20,
+        description="Rounds of tool calls a work may make before it writes from what it found.",
+    )
+    heartbeat_work_timeout_seconds: int = Field(
+        default=HEARTBEAT_WORK_TIMEOUT_SECONDS_DEFAULT,
+        ge=30,
+        le=900,
+        description="The longest a work may last; a slot that needs longer lifts it.",
+    )
+    heartbeat_worked_memory_hours: int = Field(
+        default=HEARTBEAT_WORKED_MEMORY_HOURS_DEFAULT,
+        ge=1,
+        le=72,
+        description=(
+            "How long a subject worked for nothing is shown to the next decisions as "
+            "already looked into."
+        ),
+    )
     heartbeat_context_memory_limit: int = Field(
         default=HEARTBEAT_CONTEXT_MEMORY_LIMIT_DEFAULT,
         ge=1,
@@ -3135,6 +3003,16 @@ class AgentsSettings(BaseSettings):
             "Enable the Initiative phase on the ReAct nominal path "
             "(react_finalize -> initiative -> response). Independent of the pipeline "
             "Initiative; the ReAct draft path is never gated by this flag."
+        ),
+    )
+    initiative_followups_await_seconds: float = Field(
+        default=INITIATIVE_FOLLOWUPS_AWAIT_SECONDS_DEFAULT,
+        ge=0.0,
+        le=10.0,
+        description=(
+            "Seconds the stream waits, once the answer ended, for the follow-up chips still "
+            "being written beside it (ADR-062 amendment 2026-12-26). Later chips are dropped "
+            "and counted; 0 keeps only chips already written."
         ),
     )
     for_each_stop_forces_sequential: bool = Field(

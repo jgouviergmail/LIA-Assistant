@@ -83,6 +83,17 @@ class TestClientConfigFlags:
         payload = await get_client_config()
         assert payload["features"]["mcp_user_enabled"] is mounted
 
+    @pytest.mark.parametrize("mounted", [True, False])
+    async def test_the_autonomous_accounts_flag_mirrors_what_mounts_their_routes(
+        self, mounted: bool, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The administration's list and an account's own notebook are records: they
+        stay under the operator's switch (ADR-280), and the web tells a closed switch
+        from a router that is not mounted by this flag."""
+        monkeypatch.setattr(settings, "resident_enabled", mounted)
+        payload = await get_client_config()
+        assert payload["features"]["resident_enabled"] is mounted
+
     async def test_sibling_gate_flags_still_present(self):
         """The section-gating flags the settings page consumes (page.tsx memo)."""
         payload = await get_client_config()

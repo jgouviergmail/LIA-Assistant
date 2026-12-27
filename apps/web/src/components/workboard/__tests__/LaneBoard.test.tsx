@@ -1,8 +1,8 @@
 /**
  * The board, once its reader has categories: one lane per category.
  *
- * Reached through `Board`, the way the page reaches it — the choice between
- * the flat board and the lane board is part of what is under test.
+ * Reached through `Board`, the way the page reaches it — which lanes a page
+ * gives the board to draw is part of what is under test.
  *
  * What these tests hold: a card sits in the cell of ITS lane and ITS column;
  * the lanes are told apart by a ground that alternates, the cards on the
@@ -10,7 +10,7 @@
  * than the page carries says so; an empty lane costs one line; and the
  * category being the OWNER's, a lane the card in the air may not enter is
  * visibly closed. The drop arithmetic is proven on the pure functions
- * (`lane-dnd.test.ts`) and the gesture itself in a browser.
+ * (`dnd.test.ts`) and the gesture itself in a browser.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -141,12 +141,27 @@ beforeEach(() => {
   useWorkboardLanesStore.setState({ collapsed: [] });
 });
 
-describe('the choice between the two boards', () => {
-  it('keeps the flat board for a reader with no category in sight', () => {
+describe('a board has one shape', () => {
+  it('draws a page that carries no lane as ONE lane, holding every card', () => {
+    // An API that predates the lanes sends none: what is filed nowhere is then
+    // the whole board, and a card filed under a category this page does not
+    // name is drawn there too rather than nowhere.
     render({ lanes: [] });
 
-    expect(screen.queryByTestId('lane-unfiled')).toBeNull();
-    expect(screen.getAllByRole('region')).toHaveLength(6);
+    expect(screen.getAllByRole('region')).toHaveLength(1);
+    expect(cardsIn('cell-unfiled-todo')).toHaveLength(4);
+    expect(cardsIn('cell-unfiled-done')).toHaveLength(1);
+    // Counted as the board is: the column's own figure, not a lane's share.
+    expect(screen.getByTestId('lane-count-unfiled')).toHaveTextContent('{"count":5}');
+  });
+
+  it('remembers a fold of that lane like any other', async () => {
+    const { user } = render({ lanes: [] });
+
+    await user.click(screen.getByRole('button', { name: /workboard\.lanes\.collapse/ }));
+
+    expect(useWorkboardLanesStore.getState().collapsed).toEqual(['unfiled']);
+    expect(screen.queryByTestId('cell-unfiled-todo')).toBeNull();
   });
 });
 
@@ -286,7 +301,7 @@ describe('from lg up', () => {
         name: 'workboard.lanes.add_ticket {"name":"workboard.lanes.unfiled"}',
       })
     );
-    expect(handlers.onAdd).toHaveBeenLastCalledWith(null);
+    expect(handlers.onAdd).toHaveBeenLastCalledWith('unfiled');
   });
 
   it('folds a lane to its header, says so, and remembers it on the device', async () => {
@@ -408,10 +423,9 @@ describe('below lg', () => {
   });
 
   it('never picks a card up: the lane is a list on the owner’s cards', () => {
-    const onCategoryChange = vi.fn();
     render({
       categories: CATEGORIES,
-      onCategoryChange,
+      onFile: vi.fn(),
       onStatusChange: vi.fn(),
       onAssigneeChange: vi.fn(),
     });
@@ -421,9 +435,7 @@ describe('below lg', () => {
     }
     // Three of the reader's own tickets sit in « to do »; the fourth is held
     // for somebody else, whose category it is.
-    expect(screen.getAllByRole('combobox', { name: /workboard\.card\.category_of/ })).toHaveLength(
-      3
-    );
+    expect(screen.getAllByRole('combobox', { name: /workboard\.card\.lane_of/ })).toHaveLength(3);
   });
 
   it('pins each lane’s name under the application header while its cards scroll', () => {

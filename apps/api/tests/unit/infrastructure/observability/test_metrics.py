@@ -65,16 +65,26 @@ class TestPrometheusMiddleware:
     """Tests for PrometheusMiddleware HTTP metrics collection (F27 contract)."""
 
     @pytest.mark.asyncio
-    async def test_dispatch_skips_metrics_endpoint(self, middleware, mock_request):
-        """/metrics endpoint is excluded from metrics collection."""
-        mock_request.url.path = "/metrics"
+    @pytest.mark.parametrize("path", ["/metrics", "/ready"])
+    async def test_dispatch_skips_what_the_monitoring_itself_asks(
+        self, middleware, mock_request, path
+    ):
+        """What Prometheus asks on its own clock is nobody's request.
+
+        Counted, a failing readiness probe would read as people's 5xx and fire
+        HighErrorRate beside ApiNotReady, and a healthy one would lift a quiet
+        night above the traffic floor that keeps that alert silent.
+        """
+        mock_request.url.path = path
         mock_response = Mock(spec=Response)
         call_next = AsyncMock(return_value=mock_response)
 
-        response = await middleware.dispatch(mock_request, call_next)
+        with patch.object(http_requests_total, "labels") as counted:
+            response = await middleware.dispatch(mock_request, call_next)
 
         assert response == mock_response
         call_next.assert_called_once_with(mock_request)
+        counted.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_dispatch_increments_requests_in_progress(

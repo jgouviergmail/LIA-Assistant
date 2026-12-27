@@ -17,11 +17,16 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from src.core.constants import CALENDAR_WINDOW_READ_MAX, HEARTBEAT_CONTEXT_CALENDAR_EVENTS_MAX
+from src.core.constants import (
+    CALENDAR_WINDOW_READ_MAX,
+    HEARTBEAT_CONTEXT_CALENDAR_EVENTS_MAX,
+    HEARTBEAT_WORK_AHEAD_EVENTS_MAX,
+)
 from src.domains.connectors.clients.calendar_lists import read_owned_events
 from src.domains.connectors.clients.event_order import soonest_first
 from src.domains.heartbeat.context_sources import resolve_user_tz
-from src.domains.heartbeat.quiet_band import calendar_reach
+from src.domains.heartbeat.event_times import begins_by
+from src.domains.heartbeat.quiet_band import CalendarReach, calendar_reach
 from src.domains.push_channels.wake import WakePayload
 
 
@@ -90,7 +95,7 @@ def format_event_time(dt_field: dict[str, Any] | None, user_tz: ZoneInfo) -> str
         if local_dt.date() != now_local.date():
             return local_dt.strftime("%Y-%m-%d %H:%M")
         return local_dt.strftime("%H:%M")
-    except ValueError, TypeError:
+    except ValueError, OverflowError, TypeError:
         return str(raw)
 
 
@@ -99,6 +104,8 @@ async def read_calendar_events(
     user: Any,
     settings: Any,
     wake: WakePayload | None = None,
+    *,
+    ahead_days: int = 0,
 ) -> list[dict[str, Any]] | None:
     """Fetch upcoming calendar events from the active provider (Google, Apple, or Microsoft).
 
@@ -112,6 +119,9 @@ async def read_calendar_events(
         settings: The application settings.
         wake: The push wake being served (ADR-261): the events it already
             fetched are merged in.
+        ahead_days: While the heartbeat's work is on, the days of agenda read beyond
+            the usual reach, in the SAME one request (ADR-414): those events follow the
+            others, marked ``ahead`` — to prepare for, never to announce.
 
     Returns:
         List of event dicts or None if unavailable.
@@ -142,12 +152,13 @@ async def read_calendar_events(
             timedelta(minutes=settings.heartbeat_notification_interval_minutes),
         )
 
+        ahead_until = now + timedelta(days=ahead_days)
         # Every calendar the account owns, the default first: an invitation
         # sits in the main calendar (``calendar_lists``, owner rule 2026-11-15).
         owned = await read_owned_events(
             access.client,
             access.calendar_id,
-            [(now.isoformat(), reach.until.isoformat())],
+            [(now.isoformat(), max(reach.until, ahead_until).isoformat())],
             bound=CALENDAR_WINDOW_READ_MAX,
             fields=["id", "summary", "start", "end", "location"],
         )
@@ -157,7 +168,9 @@ async def read_calendar_events(
         # The soonest of what is SHOWN: what the reach leaves out takes no place.
         shown = [e for e in owned.events if reach.shows(e)]
         soonest = soonest_first(shown)[:HEARTBEAT_CONTEXT_CALENDAR_EVENTS_MAX]
-        events = merge_wake_events(wake, soonest)
+        events = merge_wake_events(wake, soonest) + _ahead_of(
+            owned.events, reach, user_tz, ahead_until
+        )
         if not events:
             return None
 
@@ -175,6 +188,31 @@ async def read_calendar_events(
                 "end_raw": e.get("end"),
                 # Shown apart, with the pause's bounds (``context_prompt``).
                 **({"in_pause": True} if reach.in_pause(e) else {}),
+                # The days ahead, shown apart again: to prepare for, never to announce.
+                **({"ahead": True} if e.get(_AHEAD) else {}),
             }
             for e in events
         ]
+
+
+#: How an event read beyond the usual reach is marked while it travels to the rendering.
+_AHEAD = "_heartbeat_ahead"
+
+
+def _ahead_of(
+    events: list[dict[str, Any]], reach: CalendarReach, zone: ZoneInfo, until: datetime
+) -> list[dict[str, Any]]:
+    """The events the reach leaves out that begin before ``until``: the soonest, marked.
+
+    Args:
+        events: Every event the one request read.
+        reach: What the pass shows of it.
+        zone: The person's zone, for a start that names none.
+        until: The end of the days ahead (the usual reach's end without the work).
+
+    Returns:
+        At most ``HEARTBEAT_WORK_AHEAD_EVENTS_MAX`` of them, soonest first, each carrying
+        the mark; none when no day ahead was asked.
+    """
+    ahead = [e for e in events if not reach.shows(e) and begins_by(e.get("start"), zone, until)]
+    return [{**e, _AHEAD: True} for e in soonest_first(ahead)[:HEARTBEAT_WORK_AHEAD_EVENTS_MAX]]

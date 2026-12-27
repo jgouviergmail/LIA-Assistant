@@ -38,6 +38,7 @@ from pydantic import BaseModel, PrivateAttr
 from src.core.annotation_projection import model_annotations
 from src.core.field_names import FIELD_ITEMS_FOUND, FIELD_ITEMS_SHOWN
 from src.domains.agents.data_registry.merge import merge_registry_items_into
+from src.domains.agents.registry.bound_projection import native_bound_schema
 from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.registry.semantic_role_projection import native_role_schema
 from src.domains.agents.registry.value_contracts import SemanticContractError
@@ -524,14 +525,22 @@ class ReactToolWrapper(BaseTool):
 
     @property
     def tool_call_schema(self) -> dict[str, Any] | type[BaseModel]:
-        """Publish native constraints without maintenance metadata; retain MCP's wire."""
+        """Publish native roles and bounds without maintenance metadata; retain MCP's wire.
+
+        The loop binds this schema, never the manifest: every bound the manifest
+        declares is published here, beside the type it bounds (ADR-184 amendment
+        2026-12-26), so a docstring is never the only place a model learns it.
+        """
         schema = self._original_tool.tool_call_schema
         if isinstance(self._original_tool, EffectGatedMCPTool):
             return schema
+        manifest = self._semantic_manifest
         if isinstance(schema, type) and issubclass(schema, BaseModel):
-            return native_role_schema(schema.model_json_schema(), self._semantic_manifest)
+            return native_bound_schema(
+                native_role_schema(schema.model_json_schema(), manifest), manifest
+            )
         return (
-            native_role_schema(schema, self._semantic_manifest)
+            native_bound_schema(native_role_schema(schema, manifest), manifest)
             if isinstance(schema, dict)
             else schema
         )

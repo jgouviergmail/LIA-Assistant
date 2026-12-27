@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback, useId } from 'react';
+import { useState, useMemo, useCallback, useId, type ReactNode } from 'react';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
 import {
@@ -19,7 +19,7 @@ import { ChangelogItems } from '@/components/changelog/ChangelogItems';
 import { CHANGELOG_VERSION_KEYS, changelogDateKey, changelogTitleKey } from '@/lib/changelog';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
-import { FAQ_SECTION_ICONS, FAQ_SECTIONS } from './faq-sections';
+import { FAQ_SECTION_ICONS, FAQ_SECTIONS, faqSectionAnchor } from './faq-sections';
 import { useFaqSearchDraft } from './faq-search-draft';
 import {
   AudioLines,
@@ -97,6 +97,8 @@ interface FAQContentProps {
   onShowWelcome?: () => void;
   /** Whether to show the "Show welcome" button */
   showWelcomeButton?: boolean;
+  /** The door to the user guide, drawn by the server; it leaves while the person searches. */
+  guide?: ReactNode;
 }
 
 interface FAQQuestion {
@@ -314,7 +316,12 @@ function FAQSearchField({
   );
 }
 
-export function FAQContent({ lng, onShowWelcome, showWelcomeButton = false }: FAQContentProps) {
+export function FAQContent({
+  lng,
+  onShowWelcome,
+  showWelcomeButton = false,
+  guide,
+}: FAQContentProps) {
   const { t } = useTranslation(lng);
   // What was searched; what is typed is the field's own (owner, 2026-12-05: the whole FAQ drawn
   // at every keystroke made the typing lag).
@@ -469,69 +476,72 @@ export function FAQContent({ lng, onShowWelcome, showWelcomeButton = false }: FA
         </Card>
       )}
 
-      {/* How it Works Section - Collapsible */}
+      {/* How it Works Section - Collapsible, then the door to the user guide */}
       {!isSearching && (
-        <Card className="overflow-hidden">
-          <button
-            onClick={() => setShowIntro(!showIntro)}
-            aria-expanded={showIntro}
-            aria-controls={introId}
-            className="w-full p-6 flex items-center justify-between hover:bg-muted/50 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="rounded-lg bg-gradient-to-br from-primary/20 to-primary/10 p-2">
-                <Cpu className="h-5 w-5 text-primary" />
+        <>
+          <Card className="overflow-hidden">
+            <button
+              onClick={() => setShowIntro(!showIntro)}
+              aria-expanded={showIntro}
+              aria-controls={introId}
+              className="w-full p-6 flex items-center justify-between hover:bg-muted/50 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-gradient-to-br from-primary/20 to-primary/10 p-2">
+                  <Cpu className="h-5 w-5 text-primary" />
+                </div>
+                <div className="text-left">
+                  <h2 className="text-xl font-semibold">{t('faq.intro.title')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('faq.intro.description')}</p>
+                </div>
               </div>
-              <div className="text-left">
-                <h2 className="text-xl font-semibold">{t('faq.intro.title')}</h2>
-                <p className="text-sm text-muted-foreground">{t('faq.intro.description')}</p>
-              </div>
-            </div>
-            {showIntro ? (
-              <ChevronUp className="h-5 w-5 text-muted-foreground" />
-            ) : (
-              <ChevronDown className="h-5 w-5 text-muted-foreground" />
-            )}
-          </button>
+              {showIntro ? (
+                <ChevronUp className="h-5 w-5 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="h-5 w-5 text-muted-foreground" />
+              )}
+            </button>
 
-          <div id={introId} hidden={!showIntro}>
-            {showIntro && (
-              <div className="px-6 pb-6 pt-2 border-t">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {featureKeys.map(featureKey => {
-                    const Icon = featureIcons[featureKey as keyof typeof featureIcons];
-                    return (
-                      <div
-                        key={featureKey}
-                        className="flex gap-3 p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
-                      >
-                        <div className="rounded-md bg-primary/10 p-2 h-fit">
-                          <Icon className="h-4 w-4 text-primary" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-medium text-sm mb-1">
-                            {t(`faq.intro.features.${featureKey}.title`)}
-                          </h3>
-                          {/* Same rendering contract as the section answers and
+            <div id={introId} hidden={!showIntro}>
+              {showIntro && (
+                <div className="px-6 pb-6 pt-2 border-t">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {featureKeys.map(featureKey => {
+                      const Icon = featureIcons[featureKey as keyof typeof featureIcons];
+                      return (
+                        <div
+                          key={featureKey}
+                          className="flex gap-3 p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+                        >
+                          <div className="rounded-md bg-primary/10 p-2 h-fit">
+                            <Icon className="h-4 w-4 text-primary" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h3 className="font-medium text-sm mb-1">
+                              {t(`faq.intro.features.${featureKey}.title`)}
+                            </h3>
+                            {/* Same rendering contract as the section answers and
                             changelog items below: authored HTML compiled from
                             the repo locales (the charter's app-controlled
                             exemption). 14 of the cards carry <b>/<i> markup
                             that used to display as literal tags. */}
-                          <p
-                            className="text-xs text-muted-foreground leading-relaxed"
-                            dangerouslySetInnerHTML={{
-                              __html: t(`faq.intro.features.${featureKey}.description`),
-                            }}
-                          />
+                            <p
+                              className="text-xs text-muted-foreground leading-relaxed"
+                              dangerouslySetInnerHTML={{
+                                __html: t(`faq.intro.features.${featureKey}.description`),
+                              }}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        </Card>
+              )}
+            </div>
+          </Card>
+          {guide}
+        </>
       )}
 
       {/* No Results Message */}
@@ -558,7 +568,11 @@ export function FAQContent({ lng, onShowWelcome, showWelcomeButton = false }: FA
         const matchingKeys = matchingQuestionsBySection.get(section);
 
         return (
-          <Card key={section} className="p-6">
+          <Card
+            key={section}
+            id={faqSectionAnchor(section)}
+            className="scroll-mt-[calc(6rem+var(--dashboard-bars-h,0px))] p-6"
+          >
             <div className="mb-4 flex items-center gap-3">
               <div className="rounded-lg bg-primary/10 p-2">
                 <Icon className="h-5 w-5 text-primary" />

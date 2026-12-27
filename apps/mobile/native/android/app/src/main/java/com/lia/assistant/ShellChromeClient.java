@@ -41,10 +41,13 @@ final class ShellChromeClient extends BridgeWebChromeClient {
         String origin,
         GeolocationPermissions.Callback callback
     ) {
-        super.onGeolocationPermissionsShowPrompt(
-            origin,
-            (asked, allow, retain) -> callback.invoke(asked, allow, allow)
-        );
+        super.onGeolocationPermissionsShowPrompt(origin, new GeolocationPermissions.Callback() {
+            @Override
+            public void invoke(String asked, boolean allow, boolean retain) {
+                // Capacitor's retain is always false: the grant itself decides what is kept.
+                callback.invoke(asked, allow, allow);
+            }
+        });
     }
 
     @Override

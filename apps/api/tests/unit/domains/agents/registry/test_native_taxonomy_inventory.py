@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 import pytest
 
-from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.registry.domain_exemptions import is_platform_domain
 from src.domains.agents.registry.domain_taxonomy import (
     DOMAIN_REGISTRY,
     DomainConfig,
+    home_domain,
     validate_domain_registry,
 )
 from src.domains.agents.registry.semantic_inventory import collect_static_manifests
@@ -33,16 +33,10 @@ def native_manifests() -> list[ToolManifest]:
     return collect_static_manifests()
 
 
-def _domain(agent_name: str) -> str:
-    return AgentRegistry._extract_domain_from_agent_name(
-        AgentRegistry.__new__(AgentRegistry), agent_name
-    )
-
-
 def test_every_static_taxonomy_domain_has_a_declared_native_tool(
     native_manifests: list[ToolManifest],
 ) -> None:
-    observed = {_domain(manifest.agent) for manifest in native_manifests}
+    observed = {home_domain(manifest.agent) for manifest in native_manifests}
     data_domains = {domain for domain in observed if not is_platform_domain(domain)}
     dynamic = {name for name, config in DOMAIN_REGISTRY.items() if config.metadata.get("dynamic")}
     assert data_domains == set(DOMAIN_REGISTRY) - dynamic
@@ -54,8 +48,8 @@ def test_native_agent_bindings_and_explicit_exceptions_are_truthful(
     agents = {manifest.agent for manifest in native_manifests}
     declared = {agent for config in DOMAIN_REGISTRY.values() for agent in config.agent_names}
     assert agents - declared == {"devops_diagnostics_agent", "python_sandbox_agent"}
-    assert _domain("devops_diagnostics_agent") == "devops"
-    assert is_platform_domain(_domain("python_sandbox_agent"))
+    assert home_domain("devops_diagnostics_agent") == "devops"
+    assert is_platform_domain(home_domain("python_sandbox_agent"))
     missing = declared - agents
     assert missing == {"mcp_agent"}
     assert DOMAIN_REGISTRY["mcp"].metadata["dynamic"] is True
@@ -75,7 +69,7 @@ def test_result_storage_keys_follow_taxonomy_or_the_declared_auxiliary_alias(
             continue
         # Storage keys need not prefix a flat action payload (e.g. Hue returns
         # name/on/brightness). Existing builder/reference oracles verify payloads.
-        result_key = DOMAIN_REGISTRY[_domain(manifest.agent)].result_key
+        result_key = DOMAIN_REGISTRY[home_domain(manifest.agent)].result_key
         if manifest.context_key != result_key:
             aliases[manifest.name] = manifest.context_key
     assert aliases == {"get_current_location_tool": "locations"}

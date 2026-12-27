@@ -1,9 +1,9 @@
 """Recover server-produced SMS proofs from LangChain's persisted tool text."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
-from langchain_core.messages import AnyMessage, ToolMessage
+from langchain_core.messages import ToolMessage
 from pydantic import ValidationError
 
 from src.domains.agents.sms.projection import SmsToolItem
@@ -89,13 +89,6 @@ def source_message(message: ToolMessage) -> ToolMessage:
             "response_metadata": {**message.response_metadata, "sms_snapshot": proof or "invalid"}
         }
     )
-
-
-def normalize_sms_messages(messages: Sequence[AnyMessage]) -> list[AnyMessage]:
-    return [
-        source_message(message) if isinstance(message, ToolMessage) else message
-        for message in messages
-    ]
 
 
 def is_sms_source_message(message: ToolMessage) -> bool:

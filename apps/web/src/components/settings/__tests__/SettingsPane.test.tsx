@@ -69,8 +69,10 @@ const AVAILABLE: SettingsSearchAvailability = {
   ragSpacesEnabled: true,
   imageGenerationEnabled: true,
   telephonyEnabled: true,
+  residentEnabled: true,
   hapticsSupported: true,
   debugUserAccess: true,
+  livedIn: true,
 };
 
 /** Advance the fake clock inside `act`: the poll sets React state. */

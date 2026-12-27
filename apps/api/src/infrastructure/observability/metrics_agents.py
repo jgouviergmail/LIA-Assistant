@@ -168,7 +168,9 @@ llm_tokens_consumed_total = Counter(
 llm_api_calls_total = Counter(
     "llm_api_calls_total",
     "Total LLM API calls",
-    ["model", FIELD_NODE_NAME, "status"],  # status: success/error
+    # status: success / error / cancelled (a cancelled call counts only when its
+    # provider had reported usage: no answer came, and no failure either)
+    ["model", FIELD_NODE_NAME, "status"],
 )
 
 llm_api_latency_seconds = Histogram(
@@ -463,7 +465,9 @@ checkpoint_size_bytes = Histogram(
 checkpoint_operations_total = Counter(
     "checkpoint_operations_total",
     "Total checkpoint operations by type and outcome",
-    ["operation", "status"],  # operation: save/load/list, status: success/error
+    # operation: save/load/prune, status: success/error; a prune also says ``skipped``
+    # for a runtime in use, retired or contended (checkpoint_pruning.PruneOutcome).
+    ["operation", "status"],
 )
 
 checkpoint_errors_total = Counter(
@@ -1041,6 +1045,19 @@ planner_fabricated_parameters_restored = Counter(
     "Fabricated plan parameters restored from the previous plan of the same turn",
 )
 
+# A plan writes a parameter in a form its tool refuses though nothing of it is in doubt,
+# and the plan is repaired when it is built. `wrapped_array`: the planner is told to wrap
+# a scalar reference in an array, and wraps one that already reads an array (2026-12-24:
+# the chain list, transcription, page lost to it, two plans of two). `null_omitted`: a
+# null for « not provided » on an optional parameter that takes none. `step_field`: a
+# step's own field in another form (« depends_on » as one name, a loop's cap as a text).
+# A steady rate says which of the planner's rules should be clearer.
+planner_parameter_repairs = Counter(
+    "planner_parameter_repairs_total",
+    "Plan parameters written in a form their tool refuses, repaired before validation",
+    ["repair"],  # repair: wrapped_array, null_omitted, step_field
+)
+
 # ============================================================================
 # INDEXABLE vs SEMANTIC CRITERIA (Universal Planning Principle)
 # ============================================================================
@@ -1079,15 +1096,15 @@ planner_open_query_date_reset_total = Counter(
 # ============================================================================
 # PARALLEL EXECUTOR — GLOBAL TIMEOUT (Vague 5)
 # ============================================================================
-# Counts plans whose wave-scheduling loop was cut short by the soft
-# task_orchestrator_execution_timeout_seconds budget in
-# parallel_executor.execute_plan_parallel. Without this, operators have no
-# visibility on how often the global cap truncates legitimate work.
+# Counts plans the soft task_orchestrator_execution_timeout_seconds budget cut in
+# parallel_executor.execute_plan_parallel, once each: before a wave, or between two
+# items of a loop that runs them one after the other. Without this, operators have
+# no visibility on how often the global cap truncates legitimate work.
 # ============================================================================
 
 parallel_execution_global_timeout_total = Counter(
     "lia_parallel_execution_global_timeout_total",
-    "Parallel executor exceeded task_orchestrator_execution_timeout_seconds and stopped scheduling new waves",
+    "Plans whose task_orchestrator_execution_timeout_seconds ran out before a step or a loop's item could start",
     ["plan_outcome"],  # plan_outcome: partial (some steps completed) | empty (none)
 )
 

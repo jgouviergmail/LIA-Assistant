@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import threading
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ from redis.asyncio import Redis
 from src.core.content_classification import EventClassification
 from src.domains.agents.services.qualification import observation as diagnostic
 from src.domains.agents.services.qualification import service
+from src.domains.agents.services.qualification.batches import ClassificationBatch
 from src.domains.chat.service import TrackingContext
 from src.domains.llm.pricing_service import ModelPrice
 from src.domains.llm_config.jev_gates import gate_defaults
@@ -438,3 +441,19 @@ async def test_provider_failure_stops_queued_paid_batches_but_keeps_completed_re
     )
     assert calls == wave
     assert set(result) == {f"private-{index}" for index in range(1, wave)}
+
+
+async def test_the_batches_are_built_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page of mails is encoded and counted for hundreds of milliseconds: every other
+    turn streams on that loop."""
+    built_on: list[threading.Thread] = []
+    build = service.build_batches
+
+    def recorded(*args: Any, **kwargs: Any) -> list[ClassificationBatch]:
+        built_on.append(threading.current_thread())
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(service, "build_batches", recorded)
+    result = await invoke()
+    assert set(result) == {"private-1"}
+    assert len(built_on) == 1 and built_on[0] is not threading.main_thread()

@@ -39,6 +39,8 @@ import type { ConnectionView } from '@/hooks/usePeerConnections';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 
+import { PeerModelBadge } from './PeerModelBadge';
+
 export interface PeerConnectionCardProps {
   lng: Language;
   connection: ConnectionView;
@@ -123,6 +125,7 @@ export function PeerConnectionCard({
                 <span className="min-w-0 break-words text-sm font-semibold">
                   {connection.peer_display_name}
                 </span>
+                {connection.lived_in_by_a_model && <PeerModelBadge lng={lng} />}
                 <Badge
                   variant="success"
                   className="h-auto min-h-5 whitespace-normal text-left text-xs"

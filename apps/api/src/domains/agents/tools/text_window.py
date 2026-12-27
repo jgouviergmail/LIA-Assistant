@@ -113,10 +113,30 @@ def window_message(title: str, window: TextWindow) -> str:
     )
 
 
+def windows_message(count: int, window: TextWindow) -> str:
+    """The header of a window over SEVERAL documents read as one text, one after the other.
+
+    Reading on takes the same documents in the same order: the offsets count in their
+    joined text.
+    """
+    where = (
+        f"{count} documents, one after the other, each announced by a line naming it: "
+        f"characters {window.offset}-{window.end} of {window.total_chars}"
+    )
+    if window.next_offset is None:
+        return f"{where}; the text ends here."
+    return (
+        f"{where}; the text continues: call again with the same document_ids and "
+        f"offset={window.next_offset} to read on. Never treat this window as the whole of "
+        "these documents."
+    )
+
+
 __all__ = [
     "TextWindow",
     "read_window_budget",
     "window_fields",
     "window_message",
     "window_of",
+    "windows_message",
 ]

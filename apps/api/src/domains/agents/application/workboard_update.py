@@ -14,6 +14,7 @@ from src.core.exceptions import ResourceConflictError, raise_not_found_or_unauth
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
+from src.domains.agents.application.outward_words import outward_words
 from src.domains.agents.application.workboard_comment import _pending_preview
 from src.domains.agents.application.workboard_create import creation_access
 from src.domains.agents.application.workboard_order import (
@@ -36,8 +37,8 @@ from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from src.domains.workboard.answers import Answer
 from src.domains.workboard.assignment_notifications import (
-    AssignmentNotice,
-    dispatch_committed_assignment_notices,
+    TicketNotice,
+    dispatch_committed_ticket_notices,
 )
 from src.domains.workboard.models import WorkboardTicket, WorkboardTicketEvent
 from src.domains.workboard.mutation_fence import lock_mutation_ticket
@@ -215,6 +216,27 @@ def _pending_update_flags(raw: dict[str, JsonValue]) -> tuple[bool, bool]:
     return bool(pending), isinstance(pending, dict) and pending.get("approved") is True
 
 
+def _signed_for_a_peer(
+    ticket: WorkboardTicket, actor_id: UUID, request: WorkboardUpdateInput
+) -> WorkboardUpdateInput:
+    """The update, its description signed when a peer is about to read a model's words.
+
+    A peer reads the ticket they are handed, and what its owner rewrites while they hold it.
+    The title, the description and what done means leave together: the description says it
+    for the three. A holder rewrites none of them, so nothing there is theirs to sign.
+    """
+    holder = ticket.assignee_user_id
+    reader = request.assignee_user_id or (holder if request.assignee is None else None)
+    rewritten = (request.title, request.description, request.done_when) != (None, None, None)
+    if ticket.owner_user_id != actor_id or reader in (None, actor_id):
+        return request
+    if not rewritten and reader == holder:
+        return request
+    words = ticket.description if request.description is None else request.description
+    signed = outward_words(words, settings.workboard_description_max_chars)
+    return request if signed == words else request.model_copy(update={"description": signed})
+
+
 async def prepare_workboard_update(
     db: AsyncSession,
     actor_id: UUID,
@@ -228,6 +250,7 @@ async def prepare_workboard_update(
     ticket = await WorkboardService(db).repo.get_visible(request.ticket_id, actor_id)
     if ticket is None:
         raise_not_found_or_unauthorized("ticket", request.ticket_id)
+    request = _signed_for_a_peer(ticket, actor_id, request)
     statuses = _affected_statuses(ticket.status, request)
     ticket, state, order = await _update_context(db, actor_id, request, statuses)
     owner_id = ticket.owner_user_id
@@ -339,10 +362,10 @@ async def _verify_update(
     return TicketRow.model_validate(ticket)
 
 
-async def _notify_update(notices: list[AssignmentNotice], public: dict[str, JsonValue]) -> None:
+async def _notify_update(notices: list[TicketNotice], public: dict[str, JsonValue]) -> None:
     if not notices:
         return
-    delivered = await dispatch_committed_assignment_notices(notices)
+    delivered = await dispatch_committed_ticket_notices(notices)
     public["notification_status"] = "delivered" if delivered else "failed"
 
 
@@ -367,7 +390,7 @@ async def execute_workboard_update(
     if payload_digest(current) != expected.state_digest:
         raise ResourceConflictError("workboard_update", detail={"error_code": "STALE_STATE"})
     actor = await creation_access(db, actor_id)
-    notices: list[AssignmentNotice] = []
+    notices: list[TicketNotice] = []
     events: list[WorkboardTicketEvent] = []
     await apply_ticket_mutation(
         db,

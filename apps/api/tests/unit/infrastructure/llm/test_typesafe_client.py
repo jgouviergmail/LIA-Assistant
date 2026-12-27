@@ -3,20 +3,28 @@
 import asyncio
 import json
 import math
+import threading
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from decimal import Decimal
+from typing import Any
 from unittest.mock import patch
 
 import httpx
 import pytest
 
+from src.infrastructure.llm import typesafe_client
 from src.infrastructure.llm.typesafe_client import (
     MAX_QUESTION_TOKENS,
+    MAX_REQUEST_TOKENS,
     MAX_RESPONSE_BYTES,
     ChoiceQuestion,
     TypeSafeClient,
     TypeSafeError,
     encode_decision_request,
+    estimated_tokens,
+    fits_both_contexts,
+    json_tokens,
 )
 
 pytestmark = pytest.mark.unit
@@ -383,6 +391,105 @@ async def test_large_request_is_refused_before_network() -> None:
                     instructions="Select.", criteria={"a": "A", "none": "Unclear"}
                 ),
             )
+
+
+def _largest(fits: Callable[[int], bool]) -> int:
+    """The largest size a monotone test lets in."""
+    low, high = 0, 4 * MAX_REQUEST_TOKENS
+    while low < high:
+        middle = (low + high + 1) // 2
+        low, high = (middle, high) if fits(middle) else (low, middle - 1)
+    return low
+
+
+def _fits(state: int, each: int, count: int, share: float = 1.0) -> bool:
+    """The predicate, for ``count`` questions of ``each`` tokens beside a state."""
+    return fits_both_contexts(
+        state=state, questions=each * count, largest=each, count=count, share=share
+    )
+
+
+class TestBothContexts:
+    """The two contexts the provider documents are ONE predicate (``fits_both_contexts``):
+    the encoder refuses by it, a consumer sizing its own request fits by it."""
+
+    def test_the_context_of_one_question_bounds_a_large_state(self) -> None:
+        """Each question is read against the whole state: a state too large for one
+        question is refused however little the whole request holds."""
+        state = _largest(lambda size: _fits(size, each=40, count=1))
+        assert estimated_tokens(state + 40, 1) <= MAX_QUESTION_TOKENS
+        assert estimated_tokens(state + 41, 1) > MAX_QUESTION_TOKENS
+        assert estimated_tokens(state + 40, 1) < MAX_REQUEST_TOKENS  # the other bound is far
+
+    def test_the_whole_request_bounds_many_questions(self) -> None:
+        """A state every question fits beside, and too many questions for one request."""
+        each, count = 200, 200
+        state = _largest(lambda size: _fits(size, each=each, count=count))
+        # The bound itself is taken, and nothing past it.
+        assert estimated_tokens(state + each * count, count) == MAX_REQUEST_TOKENS
+        assert not _fits(state + 1, each=each, count=count)
+        assert _fits(state + 1, each=each, count=1)  # one question alone would fit
+
+    def test_a_share_holds_a_request_to_a_part_of_each_context(self) -> None:
+        whole = _largest(lambda size: _fits(size, each=40, count=1))
+        half = _largest(lambda size: _fits(size, each=40, count=1, share=0.5))
+        assert 0 < half < whole
+        assert not _fits(half + 1, each=40, count=1, share=0.5)
+        assert _fits(half + 1, each=40, count=1)
+
+    @pytest.mark.parametrize(
+        ("questions", "words"),
+        [(1, 0), (60, 0), (200, 150)],
+        ids=["one", "many short", "many long: the whole request binds"],
+    )
+    def test_the_encoder_refuses_exactly_what_the_predicate_refuses(
+        self, questions: int, words: int
+    ) -> None:
+        """Counted as the encoder counts (``json_tokens``): the largest state the predicate
+        lets in is encoded, one word more is refused."""
+        asked = {
+            f"q{number}": ChoiceQuestion(
+                instructions=f"Select for item {number}." + " word" * words,
+                criteria={"a": "A", "none": "Unclear"},
+            )
+            for number in range(questions)
+        }
+        counts = [json_tokens(question.model_dump()) for question in asked.values()]
+
+        def fits(size: int) -> bool:
+            return fits_both_contexts(
+                state=json_tokens({"evidence": "word " * size}),
+                questions=sum(counts),
+                largest=max(counts),
+                count=questions,
+            )
+
+        size = _largest(fits)
+        assert size > 0
+        encode_decision_request("a-model", {"evidence": "word " * size}, asked)
+        with pytest.raises(TypeSafeError, match="request_too_large"):
+            encode_decision_request("a-model", {"evidence": "word " * (size + 1)}, asked)
+
+
+async def test_a_request_is_encoded_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Counting its tokens is CPU work: every other turn streams on that loop."""
+    encoded_on: list[threading.Thread] = []
+    encode = typesafe_client.encode_decision_request
+
+    def recorded(*args: Any) -> bytes:
+        encoded_on.append(threading.current_thread())
+        return encode(*args)
+
+    monkeypatch.setattr(typesafe_client, "encode_decision_request", recorded)
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=_reply()))
+    async with httpx.AsyncClient(transport=transport) as http:
+        await TypeSafeClient(http, "secret").choose(
+            model="jev-1.13.0",
+            state="A state",
+            timeout_seconds=1,
+            question=ChoiceQuestion(instructions="Select.", criteria={"a": "A", "none": "N"}),
+        )
+    assert len(encoded_on) == 1 and encoded_on[0] is not threading.main_thread()
 
 
 def test_a_state_past_the_former_32_kb_cap_is_admitted_within_the_documented_context() -> None:

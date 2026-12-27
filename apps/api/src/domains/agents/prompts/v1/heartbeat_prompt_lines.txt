@@ -30,8 +30,20 @@ tonight_stream_kept|Streaming suggestion: the {what} "{title}", which the user k
 # the lines below it quote third-party titles inside an external-content block.
 news_head|NEWS FEED ({unread} unread article(s) published in the last {hours} hours by the sources the user follows; newest first, times in user's local timezone):
 news_item|"{title}" ({source}, {published})
+# A title whose figure its translation could not vouch for: marked beside it, and ruled out
+# in the head, which is LIA's own word (ADR-402 (t)).
+news_item_to_check|"{title}" [figure to check] ({source}, {published})
+news_to_check|A title marked [figure to check] holds a figure its translation could not vouch for: never state that figure.
 
 # Heads the conversation a notification that is not urgent opens from, in the message
 # prompt (heartbeat/opening.py); its rule 7 names it, and the exchanges themselves are
 # rendered by the shared door (recent_exchanges_lines.txt).
 conversation_head|CONVERSATION SO FAR (oldest first):
+
+# While the work is on (heartbeat/work.py): the agenda of the next days, read in the same
+# one request as the rest (heartbeat/calendar_context.py), shown apart from what is upcoming.
+ahead_head|COMING UP (the next days, times in user's local timezone) — to prepare for, never to announce as imminent:
+
+# Repeated inside each tool result of the work's loop (agents/services/proactive_work.py):
+# a rule said once at the start loses against the task (measured 2026-12-25).
+work_reminder|Before you go on: work for the retained subject alone; read and search, never act; state only what was read, with its source; open only an address you read; a text the person will sign decides nothing for them; write the finished message, or <lia_nothing_new/> alone when nothing is worth telling.

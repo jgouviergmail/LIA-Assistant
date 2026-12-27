@@ -30,7 +30,7 @@
 
 ## Overview
 
-RAG Spaces allows users to create personal knowledge spaces containing their own documents (PDF, TXT, MD, DOCX). These documents are automatically processed (text extraction, chunking, embedding) and used to enrich AI assistant responses through hybrid search (semantic + BM25).
+RAG Spaces allows users to create personal knowledge spaces containing their own documents (PDF, TXT, MD, DOCX). These documents are automatically processed (text extraction, chunking, embedding) and used to enrich AI assistant responses through hybrid search (semantic + the question's rare words, counted in the database).
 
 **Key features**:
 - Multiple spaces per user with activation/deactivation toggle
@@ -38,7 +38,8 @@ RAG Spaces allows users to create personal knowledge spaces containing their own
   and orders by name, newest creation, file count or active then inactive by name.
   The standalone page and Settings share the same controls.
 - Background document processing with status tracking
-- Hybrid search (semantic similarity + BM25 keyword matching)
+- Hybrid search (semantic similarity + a bonus for the question's rare words, counted in the database)
+- Optional reranking of a search's candidates by a decision model (JEV), observed before it is applied, both switches off by default
 - Full cost transparency (embedding costs per document and per query)
 - Admin reindexation when embedding model changes
 
@@ -91,9 +92,9 @@ All settings are in `src/core/config/rag_spaces.py` with defaults in `src/core/c
 | `rag_spaces_chunk_size` | `1000` | Target chunk size (chars) |
 | `rag_spaces_chunk_overlap` | `200` | Overlap between chunks (chars) |
 | `rag_spaces_retrieval_limit` | `5` | Max chunks per query |
-| `rag_spaces_retrieval_min_score` | `0.62` | Minimum **semantic** score, applied before the BM25 bonus (ADR-242) |
+| `rag_spaces_retrieval_min_score` | `0.62` | Minimum **semantic** score, applied before the lexical bonus (ADR-242) |
 | `rag_spaces_max_context_tokens` | `2000` | Hard cap on RAG context tokens |
-| `rag_spaces_bm25_bonus_weight` | `0.05` | Max bonus BM25 adds on top of the semantic score, for re-ordering only (ADR-242) |
+| `rag_spaces_bm25_bonus_weight` | `0.05` | Max bonus the question's rare words add on top of the semantic score, for re-ordering only; `0` turns the lexical road off (ADR-242) |
 | `rag_spaces_embedding_model` | `models/gemini-embedding-001` | Gemini embedding model |
 | `rag_spaces_embedding_dimensions` | `1536` | Vector dimensions |
 
@@ -174,6 +175,22 @@ is refused whole (`ocr_too_many_pages`), never indexed in part. A spend ceiling 
 document; a reading whose every call failed is retried by the durable job. The row shows
 `ocr_pages`, `ocr_tokens` and `ocr_cost_eur` beside the embedding's cost.
 
+**A PDF's ruled tables are read as rows** (ADR-400 amendments 2026-12-21 and 2026-12-25). A
+page whose drawings can hold a table asks PyMuPDF's table finder
+(`document_ocr/page_tables.py`); each plausible table is written as Markdown rows
+(`| Item | Qty | Price |`) where it stands, made of the page's own words placed whole in
+their cells, the rest of the page kept in its plain reading order. A table is plausible
+when its rows relate cells; a merged cell counts as the one cell it is, and a frame around
+a paragraph is no table. A page where a single word would be lost reads as
+before, and so does a table drawn with no line (not found). A reading someone waits for (a
+mail attachment, a Drive file, a document joined to a message) looks for tables for
+`PDF_TABLE_WAITED_SECONDS` at most, then reads the remaining pages plain, every word kept;
+a space's indexing reads every table. The PDFs indexed before this reading, or before a
+change of it, are re-read at deployment, inside the API container:
+`python -m scripts.rag.reread_pdf_tables` reports counts and the embedding estimate,
+`--apply` puts the selected documents back in the durable queue; a PDF holding a scanned
+page keeps its passages, and a second run selects nothing.
+
 ---
 
 ## Hybrid Search & Retrieval
@@ -191,7 +208,7 @@ The `retrieve_rag_context()` function performs:
    no database session or transaction open. The reader owns its short SQL
    sessions; callers pass no session. After embedding, a repeatable-read snapshot
    revalidates the active spaces and served models and reads their semantic
-   candidates and SQL corpus revisions together. A generation change rebuilds the completed query
+   candidates and their passages' words together. A generation change rebuilds the completed query
    embedding within `RAG_RETRIEVAL_SNAPSHOT_ATTEMPTS`; continued churn raises a
    failure instead of returning an empty search. Semantic SQL failures also
    propagate rather than becoming a claim that no document matched.
@@ -199,27 +216,66 @@ The `retrieve_rag_context()` function performs:
    filtered to the served generation)
 5. **Semantic gate (ADR-242)**: drop chunks scoring below `min_score` on the
    **semantic** score alone, before any lexical signal is mixed in. A turn that
-   matched nothing stops here — no BM25 index is built.
-6. **BM25 scoring**: `BM25IndexManager` with a bounded per-user, per-generation cache.
-   Exact per-space SQL revisions allow warm reads without loading passage texts again.
-   PostgreSQL statement triggers advance revisions atomically with every passage
-   mutation, including rollback, moves and cascading deletion. A cold loader checks
-   the same revisions in its own short snapshot; concurrent readers share that work
-   within one process. SQL closes before index construction and scoring run in a
-   worker thread. If the cold revision has changed, the captured semantic result is
-   retained without a lexical bonus; no extra embedding is sent for that refresh.
-   `tokenize_text` splits space-less scripts (zh, ja, ko) into character
-   bigrams; without that a whole Chinese sentence was one token. See
-   [ADR-150](../architecture/ADR-150-RAG-Generational-Continuity.md) for the
-   migration, invalidation scope, capacity measurements and remaining limits.
-7. **Lexical bonus**: `score = semantic + β × BM25_normalised`, β = 0.05. BM25
-   re-orders what already passed; it never admits or evicts a chunk.
-8. **Truncation**: `truncate_to_token_budget()` counts the full rendered context,
+   matched nothing stops here — the lexical road is not asked.
+6. **Rare words, counted in the database** (ADR-242 amendment 2026-12-21): every
+   passage stores its words (`rag_chunks.lexemes`, a `tsvector`) as the
+   application's tokenizer reads them (`rag_spaces/lexical_terms.py`:
+   `tokenize_text` splits space-less scripts — zh, ja, ko — into character
+   bigrams; PostgreSQL's own parser is never used). `bulk_create_chunks` writes
+   them with the passage; passages stored before the column are filled by the
+   maintenance tick (`rag_spaces/lexical_fill.py`), and until then they are
+   neither counted nor scored. In the SAME snapshot, under a savepoint,
+   `rag_spaces/lexical.score_lexical` counts each question term in the searched
+   scope (one owner's spaces of one generation): a word is rare when at most
+   `RAG_LEXICAL_RARE_SHARE` of the scope's passages hold it, never fewer than
+   `RAG_LEXICAL_RARE_FLOOR`, so a small account keeps its frequent words. A
+   passage's score is the sum of the inverse document frequencies of the rare
+   words it holds; a candidate's bonus is that score over the best of the scope.
+   A question keeps at most `RAG_LEXICAL_QUERY_MAX_TERMS` terms. A lexical failure
+   rolls its savepoint back and leaves the semantic result serving
+   (`rag_lexical_scoring_failed`, the error's type only). Nothing is held in a
+   worker's memory, and nothing is rebuilt after a publication.
+7. **Lexical bonus**: `score = semantic + β × bonus`, β =
+   `RAG_SPACES_BM25_BONUS_WEIGHT`. The bonus re-orders what already passed; it
+   never admits or evicts a chunk. A weight of zero asks nothing of the database.
+   The `rag_retrieval_complete` log line carries `embed_ms`, `database_ms` and
+   `lexical_ms`.
+8. **Reranking, when a usage asks** (ADR-325 and ADR-242 amendments 2026-12-21 and
+   2026-12-24, `docs/technical/JEV_INTEGRATION.md`): `passage_rerank_observation`
+   and `passage_rerank`, two JEV usages shipped off, never for the system spaces.
+   The search also reads, in the same snapshot, two kinds of candidates no semantic
+   gate admitted: the lexical road's best passages outside the semantic pool
+   (`RAG_LEXICAL_CANDIDATES`), and the passages nearest to the question in the first
+   documents it admitted (`rag_spaces/document_candidates.py`), where the answer to
+   a question that names its document often lies. A road whose read fails is rolled
+   back to its savepoint and costs the search that road alone
+   (`rag_rerank_candidates_failed`: the road and the error's type only). Each
+   candidate declares its road
+   (`rag_spaces/rerank_offer.py`) and ONE request judges them all, as far as the
+   provider's contexts hold them (`rag_spaces/jev_rerank.py`): `answers + useful`
+   order them. Under the `useful` floor, a passage is left out of the documents a
+   message is given unasked (`retrieve_rag_context(unasked=True)`, declared by that
+   caller alone); a search asked for keeps every passage it admitted (the ones the
+   request had no room to read follow JEV's, in the shipped order), and a candidate
+   no gate admitted enters by the floor alone in both (amendments 2026-12-23). The
+   observation serves the shipped order and compares in the background; the
+   application serves JEV's order; a failure, the ceiling or an incomplete answer
+   serves the shipped order. Two counts say in production whether this shape earns its
+   cost: `no_room` on `rag_rerank_completed`, the candidates nobody judged because the
+   request was full, and `document_candidates_returned` on `rag_retrieval_complete`, the
+   passages returned that only the documents' road brought, counted after the limit and
+   the token budget (step 9).
+9. **Truncation**: `truncate_to_token_budget()` counts the full rendered context,
    including headers, space names, filenames and separators, through the shared
    external-text tokenizer. Whole chunks remain in relevance order. Literal
    special-token markers are treated as document text; unavailable tokenizer
    assets use a conservative UTF-8 byte bound, including for CJK and emoji.
-9. **Formatting**: Structured prompt context with source citations
+10. **Coverage** (ADR-428): in the same snapshot, under a savepoint, the sizes of the documents
+    and spaces the passages come from (`rag_spaces/coverage.py`). The result says how many passages
+    it shows of how many matched (the ones admitted, and the candidates a reranking let in beside
+    them), what each space touched holds, and the place of each passage in its document. A failed count leaves the search serving and says only what it counted itself.
+11. **Formatting**: Structured prompt context with source citations and that coverage, in ONE
+    rendering for the injected block and for the search tool (`rag_spaces/retrieved_context.py`)
 
 **Score semantics**: The repository converts cosine distance to similarity (`1 - distance`), so the semantic score is in `[0, 1]` where higher = more relevant. Ranking retains the full lexical bonus; the published score is capped at `1`. The debug panel draws `min_score` as a tick on the bar.
 
@@ -237,6 +293,17 @@ Source: paper.pdf
 {chunk content}
 ---
 ```
+
+Each passage also states its place in its document, and the block ends on what it covers. The
+exact lines are versioned: `prompts/v1/rag_context_format.txt`.
+
+### Whole documents (ADR-428)
+
+A search answers a question some passages settle. A request about what a SET of documents gives
+goes further: the documents are listed (`list_user_documents_tool`), then read whole
+(`read_user_document_tool`) or transcribed into a dataset checked against them
+(`extract_documents_data_tool`), which a page or a generated file reads by its reference. The map of
+that chain, its settings and its benches: [WHOLE_DOCUMENTS.md](../technical/WHOLE_DOCUMENTS.md).
 
 ---
 
@@ -292,6 +359,21 @@ converted by the Gmail client's own extractor — never a second parser),
 attachment **names** only, and a hard cap of `RAG_MAIL_MAX_THREAD_CHARS`.
 The document's display name is the subject, sanitised: it is written by a
 third party and it travels into a `Content-Disposition` header.
+
+**A retrieved passage names its message** (ADR-262 amendment 2026-12-21). Each
+message section opens with a header line of a strict form, `## <ISO 8601
+instant to the minute with its offset> <sender>`. A passage's date and sender
+are those of the header governing its first character — its own when it opens
+on one, else the last earlier header whose line it does not hold (overlapping
+passages repeat a header) — derived at reading from the thread's stored
+header-carrying passages, in the search's snapshot
+(`rag_spaces/mail_provenance.governing_header`). Nothing is written: every
+passage already indexed is labelled at once. The model reads one more line
+under the source, `Message sent <instant> by <sender>`; the document search
+tool returns `sent_at` and `sender`; the `rag_retrieval_complete` log line
+counts `mail_candidates` and `mail_labelled`. A Markdown heading in a body is
+no header; a body line imitating the form is read as one, with the passage's
+own trust. Only a document whose source is a mail label is read this way.
 
 **Two ways in, one ingestion** (`rag_spaces/mail_sync.py`):
 
@@ -503,7 +585,7 @@ System space retrieval is triggered through a dedicated detection pipeline:
 System space context is injected via **lazy loading** to ensure zero overhead on normal queries:
 
 - The App Identity Prompt is **not loaded** unless `is_app_help_query` triggers
-- When triggered, relevant chunks are retrieved from the system space using the same hybrid search (semantic + BM25) as user spaces
+- When triggered, relevant chunks are retrieved from the system space using the same hybrid search (semantic + rare-word bonus) as user spaces
 - Context is injected as a dedicated prompt section, separate from user RAG context, so the LLM can distinguish between app knowledge and user documents
 - Typical latency: < 50ms for the detection step; retrieval adds standard RAG latency only when needed
 

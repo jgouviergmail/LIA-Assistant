@@ -101,6 +101,25 @@ TELEGRAM_BOT_MESSAGES: dict[str, dict[str, str]] = {
         "it": "Si è verificato un errore. Riprova o consulta l'app web.",
         "zh-CN": "发生错误。请重试或查看网页应用。",
     },
+    # A spend ceiling refused the turn (ADR-272): the account's limit, or the
+    # instance's day. The turn names it by its code and carries technical text
+    # beside it; the words are the chat's own (``errors.chat.*`` on the web).
+    "usage_limit": {
+        "fr": "Tu as atteint ta limite d'utilisation. Contacte ton administrateur.",
+        "en": "You have reached your usage limit. Contact your administrator.",
+        "es": "Has alcanzado tu límite de uso. Contacta a tu administrador.",
+        "de": "Du hast dein Nutzungslimit erreicht. Kontaktiere deinen Administrator.",
+        "it": "Hai raggiunto il tuo limite di utilizzo. Contatta il tuo amministratore.",
+        "zh-CN": "你已达到使用限制。请联系管理员。",
+    },
+    "instance_budget": {
+        "fr": "Cette instance a atteint son budget du jour. Il se remet à zéro à minuit UTC : reviens demain.",
+        "en": "This instance has reached its daily budget. It resets at midnight UTC — please come back tomorrow.",
+        "es": "Esta instancia alcanzó su presupuesto diario. Se reinicia a medianoche UTC: vuelve mañana.",
+        "de": "Diese Instanz hat ihr Tagesbudget erreicht. Es wird um Mitternacht UTC zurückgesetzt – komm morgen wieder.",
+        "it": "Questa istanza ha raggiunto il budget giornaliero. Si azzera a mezzanotte UTC: torna domani.",
+        "zh-CN": "本实例已达到当日预算上限。将在世界协调时午夜重置，请明天再来。",
+    },
     "voice_empty": {
         "fr": "Je n'ai pas pu comprendre ton message vocal. Réessaie ou envoie du texte.",
         "en": "I couldn't understand your voice message. Please try again or send text.",

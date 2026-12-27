@@ -10,10 +10,16 @@ from src.core.dependencies import get_db
 from src.core.exceptions import raise_invalid_input
 from src.core.session_dependencies import get_current_active_session
 from src.domains.connectors.error_handlers import handle_oauth_callback_error_redirect
-from src.domains.connectors.oauth_bulk_service import BulkOAuthService, OAuthAccountMismatchError
+from src.domains.connectors.lia_mailbox_connection import ConnectionRefused
+from src.domains.connectors.oauth_bulk_service import (
+    AssistantAccountError,
+    BulkOAuthService,
+    OAuthAccountMismatchError,
+)
 from src.domains.connectors.oauth_return import (
     bulk_connector_success_return,
     connector_error_return,
+    connector_success_return,
     oauth_return_is_native,
 )
 from src.domains.connectors.schemas import (
@@ -43,6 +49,7 @@ async def initiate_bulk_oauth_connection(
             current_user.id, provider, request.grant_id
         )
     except ValueError as error:
+        # ``AssistantAccountError`` included: the account picked is the assistant's own.
         raise_invalid_input(str(error))
 
 
@@ -80,6 +87,13 @@ async def bulk_oauth_callback(
         return connector_error_return(is_native=is_native, error_code="oauth_failed")
     try:
         result = await BulkOAuthService(db).complete_callback(provider, code, state)
+        if result.connector_id is not None:
+            # The mailbox the assistant owns: one connector, told as one.
+            return connector_success_return(
+                is_native=is_native,
+                connector_type=result.activated[0].value,
+                connector_id=result.connector_id,
+            )
         return bulk_connector_success_return(
             is_native=is_native,
             provider=provider,
@@ -87,6 +101,12 @@ async def bulk_oauth_callback(
             denied=len(result.denied),
             mode=result.mode,
         )
+    except ConnectionRefused as refused:
+        await db.rollback()
+        return connector_error_return(is_native=is_native, error_code=refused.refusal.value)
+    except AssistantAccountError:
+        await db.rollback()
+        return connector_error_return(is_native=is_native, error_code="assistant_account")
     except OAuthAccountMismatchError:
         await db.rollback()
         return connector_error_return(is_native=is_native, error_code="account_mismatch")

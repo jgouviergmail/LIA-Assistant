@@ -585,41 +585,6 @@ class TestDetectForEachScope:
         assert scope.requires_approval is False
         assert scope.risk_level == ScopeRisk.LOW
 
-    # --- for_each_max limit tests ---
-
-    @patch("src.domains.agents.services.hitl.scope_detector.settings")
-    def test_exceeds_for_each_max_triggers_approval(self, mock_settings):
-        """Test count exceeding for_each_max always triggers approval."""
-        mock_settings.for_each_mutation_threshold = 3
-        mock_settings.for_each_warning_threshold = 10
-        mock_settings.for_each_approval_threshold = 5
-
-        scope = detect_for_each_scope(
-            iteration_count=15,
-            tool_name="get_weather",
-            is_mutation=False,
-            for_each_max=10,
-        )
-        assert scope.requires_approval is True
-        assert "exceeds limit" in scope.reason
-
-    @patch("src.domains.agents.services.hitl.scope_detector.settings")
-    def test_exactly_at_for_each_max(self, mock_settings):
-        """Test count exactly at for_each_max does not trigger for that reason."""
-        mock_settings.for_each_mutation_threshold = 3
-        mock_settings.for_each_warning_threshold = 10
-        mock_settings.for_each_approval_threshold = 5
-
-        scope = detect_for_each_scope(
-            iteration_count=10,
-            tool_name="get_weather",
-            is_mutation=False,
-            for_each_max=10,
-        )
-        # At 10 items (warning threshold), it triggers for that reason, not exceeds
-        assert scope.requires_approval is True
-        assert "exceeds limit" not in scope.reason
-
     # --- Tool name and basic fields ---
 
     @patch("src.domains.agents.services.hitl.scope_detector.settings")

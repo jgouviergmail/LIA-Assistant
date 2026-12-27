@@ -11,7 +11,23 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import _db_unavailable
+from tests._repo_paths import repo_root_or_skip
+from tests.conftest import EXPLICIT_TEST_INPUTS, _db_unavailable
+
+
+def test_the_promise_survives_the_developer_scrub() -> None:
+    """The conftest drops every key the root ``.env`` declares, and that file is a copy of
+    the template, which declares ``LIA_REQUIRE_DB``: unless the promise is kept as an
+    explicit test input, a local `task test:backend:integration` loses it and a Docker
+    hiccup skips the whole suite in green (measured 2026-12-27)."""
+    template = repo_root_or_skip() / ".env.example"
+    declared = {
+        line.split("=", 1)[0].strip()
+        for line in template.read_text(encoding="utf-8").splitlines()
+        if "=" in line and not line.lstrip().startswith("#")
+    }
+    assert "LIA_REQUIRE_DB" in declared, "the premise moved: re-read why this test exists"
+    assert "LIA_REQUIRE_DB" in EXPLICIT_TEST_INPUTS
 
 
 def test_fails_when_a_database_is_promised(monkeypatch: pytest.MonkeyPatch) -> None:

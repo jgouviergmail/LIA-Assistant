@@ -11,7 +11,8 @@ Decided by EVENT, never by task type: several task types speak for one event (th
 five), and a task type added under an event inherits its decision. Two rules need no entry:
 
 - an administration notice is the instance speaking to its operator, not something said in
-  the person's day — out by the registry's own group;
+  the person's day — out by the registry's own group, and out of the reader's statement when
+  the notice alone declares itself one (a report the administrators hold, on the Workboard);
 - a task type the registry files outside its grid (the closing word of a voice session, the
   answer to an administrator's task) speaks for no event: it answers the person's own act
   and is never read.

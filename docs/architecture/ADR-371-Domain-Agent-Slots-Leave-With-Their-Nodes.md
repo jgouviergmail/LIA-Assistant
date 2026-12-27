@@ -97,3 +97,18 @@ it.
 **Left open, written.** `create_orchestration_plan` and `get_next_agent_from_plan` now carry no
 agent at all; the turn's metrics still read their (empty) plan. Removing that legacy road touches
 those metrics and the checkpoints that hold an `orchestration_plan`: a decision of its own.
+
+## Amendment 2026-12-22 — the last compiled agent and its builder leave
+
+This ADR left one compiled agent, `query_agent`, and the generic builder that compiled it. It
+was registered at boot and asked for by nothing: no model call on its slot in a year, and a
+single tool whose data only the pipeline executor injects. The builder, the registration, the
+slot, the prompt and the sub-graph series are removed
+([ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (b)). `query_agent`
+remains the NAME of a domain, as every other agent of this ADR.
+
+The SMS model boundary, whose proofs the first decision kept « on a test agent holding the real
+SMS tools », was mounted by that builder alone, so on no loop of the application. It left the
+same evening: the graph's own nodes revalidate SMS themselves, no sub-loop can hold SMS
+evidence, and a guard now holds that fact
+([ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (c)).

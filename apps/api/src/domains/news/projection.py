@@ -10,7 +10,7 @@ from src.domains.news.categories import stored_categories
 from src.domains.news.contracts import NewsContentKind
 from src.domains.news.read_schemas import NewsItem
 from src.domains.news.source_labels import source_label
-from src.domains.news.translation.schemas import NewsContentRef
+from src.domains.news.translation.schemas import NewsContentRef, NewsListedPart
 
 
 class NewsProjectionRow(BaseModel):
@@ -39,6 +39,9 @@ class NewsProjectionRow(BaseModel):
         "text read from the publisher's page): the image door decides"
     )
     preview: str | None = Field(description="Admitted translated preview")
+    figures_to_check: list[NewsListedPart] | None = Field(
+        description="Parts above holding a figure in doubt; null while nothing is prepared"
+    )
     translation: Literal["ready", "pending", "unavailable"] = Field(
         description="Locale availability"
     )
@@ -72,6 +75,7 @@ def project_item(row: NewsProjectionRow, *, saved: bool, categories: bool) -> Ne
         has_image=row.has_image,
         has_source=row.has_source,
         preview=row.preview if ready else None,
+        figures_to_check=tuple(row.figures_to_check or ()) if ready else (),
         translation=row.translation,
         published_at=row.published_at,
         first_seen_at=row.first_seen_at,

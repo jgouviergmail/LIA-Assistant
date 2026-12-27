@@ -19,6 +19,7 @@ from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.users.models import User
 from src.domains.workboard.board_queries import BoardFilters
+from src.domains.workboard.lane_authors import lane_authors
 from src.domains.workboard.link_queries import open_predecessor_counts
 from src.domains.workboard.link_service import read_ticket_links
 from src.domains.workboard.models import WorkboardComment, WorkboardTicketEvent
@@ -48,19 +49,20 @@ async def _detail(
         # The order around it, as THIS reader sees it: a ticket of a board out
         # of sight is counted, never named.
         result.links = await read_ticket_links(db, ticket.id, actor.id)
+        result.authors = await lane_authors(db, actor.id, [ticket])
         return
     options = {"limit": query.limit, "offset": query.offset}
     if query.section == "children":
-        result.tickets = [
-            TicketRow.model_validate(row)
-            for row in await service.repo.list_children(query.ticket_id, **options)
-        ]
+        children = await service.repo.list_children(query.ticket_id, **options)
+        result.tickets = [TicketRow.model_validate(row) for row in children]
+        result.authors = await lane_authors(db, actor.id, children)
         result.total = await service.repo.count_children(query.ticket_id)
     elif query.section == "comments":
-        result.comments = [
-            CommentRow.model_validate(row)
-            for row in await service.repo.list_comments(query.ticket_id, **options)
-        ]
+        comments = await service.repo.list_comments(query.ticket_id, **options)
+        result.comments = [CommentRow.model_validate(row) for row in comments]
+        result.authors = await lane_authors(
+            db, actor.id, [ticket], acted=[row.author_user_id for row in comments]
+        )
         result.total = int(
             await db.scalar(
                 select(func.count(WorkboardComment.id)).where(
@@ -70,10 +72,11 @@ async def _detail(
             or 0
         )
     else:
-        result.events = [
-            EventRow.model_validate(row)
-            for row in await service.repo.list_events(query.ticket_id, **options)
-        ]
+        events = await service.repo.list_events(query.ticket_id, **options)
+        result.events = [EventRow.model_validate(row) for row in events]
+        result.authors = await lane_authors(
+            db, actor.id, [ticket], acted=[row.actor_user_id for row in events]
+        )
         result.total = int(
             await db.scalar(
                 select(func.count(WorkboardTicketEvent.id)).where(
@@ -103,12 +106,14 @@ async def _board(
         sort=query.sort,
         categories=query.categories,
         uncategorized=query.uncategorized,
+        feedback_lanes=query.feedback_lanes,
     )
     rows, result.total, result.counts_by_status = await service.board(
         actor, filters, limit=query.limit, offset=query.offset
     )
     result.tickets = [TicketRow.model_validate(row) for row in rows]
     result.lanes = await service.categories.lanes(actor, filters)
+    result.authors = await lane_authors(service.db, actor.id, rows)
     result.waiting_on = await open_predecessor_counts(service.db, [row.id for row in rows])
 
 

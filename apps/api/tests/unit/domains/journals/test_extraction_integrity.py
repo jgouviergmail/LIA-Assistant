@@ -92,7 +92,6 @@ def runtime(monkeypatch):
     monkeypatch.setattr(extraction, "_persist_journal_tokens", AsyncMock())
     monkeypatch.setattr(extraction, "_update_user_last_cost", AsyncMock())
     monkeypatch.setattr(extraction, "record_origin", AsyncMock())
-    monkeypatch.setattr(extraction, "start_extraction_observation", MagicMock())
     embeddings = AsyncMock(return_value=(None, None))
     monkeypatch.setattr(
         "src.domains.journals.extraction_preparation.prepare_embeddings", embeddings
@@ -108,7 +107,7 @@ def runtime(monkeypatch):
         options = {}
         if revisions is not None:
             options["previous_turn_injected_revisions"] = revisions
-        return await extraction.extract_journal_entry_background.__wrapped__(
+        return await extraction.extract_journal_entry_background(
             str(owner),
             [HumanMessage(content="Vérifie toujours les données avant de conclure.", id="turn-1")],
             str(uuid4()),
@@ -392,7 +391,7 @@ async def test_distinct_same_text_messages_remain_distinct_source_events():
 async def test_message_without_id_uses_a_bounded_scoped_run_fallback():
     from src.domains.journals.extraction_actions import extraction_event_key
 
-    message = HumanMessage(content="A correction.")
+    message = HumanMessage(content="A correction.", id=None)
     run = "r" * 500
     key = extraction_event_key("user", "session", message, run)
     assert len(key) <= 200 and run not in key
@@ -400,8 +399,12 @@ async def test_message_without_id_uses_a_bounded_scoped_run_fallback():
     assert key != extraction_event_key("user", "session", message, "other-run")
 
 
-async def test_provider_cut_output_never_reaches_action_parser_or_settlement(runtime):
-    assert await runtime.run([create("L1")], response_metadata={"finish_reason": "length"}) == 0
+@pytest.mark.parametrize(
+    "stopped", [{"finish_reason": "length"}, {"stop_reason": "refusal"}], ids=["cut", "declined"]
+)
+async def test_unfinished_output_never_reaches_action_parser_or_settlement(runtime, stopped):
+    """Whole as it reads, its provider says it is not: nothing is written of the person."""
+    assert await runtime.run([create("L1")], response_metadata=stopped) == 0
     runtime.invoke.assert_awaited_once()
     runtime.service.create_entry.assert_not_awaited()
     extraction._persist_journal_tokens.assert_awaited_once()

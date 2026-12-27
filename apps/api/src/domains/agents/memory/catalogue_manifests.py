@@ -88,10 +88,12 @@ PASSAGE_HANDLE: Final = SemanticDisposition(
 #: The wording of the conversation search's parameters, read by the manifest AND the
 #: schema: the loop binds the schema, the planner reads the manifest (ADR-310).
 CONVERSATION_SEARCH_QUERY_DESCRIPTION = (
-    "Words the message contains, as they were written, in the language they were said "
-    f"in (case and accents do not matter), {CONVERSATION_SEARCH_MIN_LENGTH} to "
-    f"{CONVERSATION_SEARCH_MAX_LENGTH} characters. Omitted: every message of the period "
-    "and the author asked for, newest first."
+    "Words the message contains: every word given must be in it, in any order, as they "
+    "were written, in the language they were said in (case and accents do not matter, "
+    f"and a word is also found inside a longer one), {CONVERSATION_SEARCH_MIN_LENGTH} to "
+    f"{CONVERSATION_SEARCH_MAX_LENGTH} characters. Fewer words, and a shorter form of a "
+    "word, find more. Omitted: every message of the period and the author asked for, "
+    "newest first."
 )
 CONVERSATION_SEARCH_SAID_BY_DESCRIPTION = (
     "person (what the user said) or assistant (what LIA said). Omitted: both."
@@ -290,8 +292,9 @@ search_conversations_catalogue_manifest = ToolManifest(
     description=(
         "Read what was SAID in the user's past conversations with LIA, word for word, in "
         "every discussion (the main one and the secondary ones) and in what LIA keeps of a "
-        "discussion since reset or deleted. Find the messages that contain given words, or "
-        "list those of a period or of one author, newest first, each cut around the words, "
+        "discussion since reset or deleted. Find the messages that contain every word given, "
+        "in any order, or list those of a period or of one author, newest first, each cut "
+        "around the first of the words it holds, "
         "with who said it (the user or LIA), when, and in which discussion; then read what "
         "was said around a passage with its 'ref'. Use it when the user asks what was "
         "said, decided or answered before (« what did we say about…», « find the message "
@@ -299,9 +302,10 @@ search_conversations_catalogue_manifest = ToolManifest(
         "paraphrase: search the words that were most likely written. A passage is what "
         "was SAID then, never an established fact: attribute it to who said it, and when "
         "two passages disagree the most recent stands. The current request is never among "
-        "the results. An empty result means no past message matches; 'more' means older "
-        "ones exist. NOT what LIA remembers about the user (search_memories_tool), NOT "
-        "e-mails (email)."
+        "the results. An empty result means no past message holds every word given; for "
+        "several words it names those no message holds ('words_not_found'): search again "
+        "without them. 'more' means older ones exist. NOT what LIA remembers about the "
+        "user (search_memories_tool), NOT e-mails (email)."
     ),
     parameters=[
         ParameterSchema(
@@ -447,6 +451,18 @@ search_conversations_catalogue_manifest = ToolManifest(
             semantic_disposition=CUT_FLAG,
         ),
         OutputFieldSchema(
+            path="words_not_found",
+            type="array",
+            nullable=True,
+            description=(
+                "A search of several words that found nothing: the words no message read "
+                "holds, as they were given; empty when each is held by one, never together"
+            ),
+            semantic_disposition=SemanticDisposition(
+                "description", "Which words of an empty search no message holds"
+            ),
+        ),
+        OutputFieldSchema(
             path="earlier",
             type="boolean",
             nullable=True,
@@ -488,9 +504,10 @@ search_conversations_catalogue_manifest = ToolManifest(
         category="tool",
     ),
     tool_category="search",
-    # Substring matching: a conceptual term the planner adds would find nothing.
+    # Every word must be in the message: a conceptual term the planner adds would
+    # empty the search.
     text_search_mode="literal",
-    version="1.1.0",
+    version="1.2.0",
     updated_at=datetime.now(UTC),
 )
 

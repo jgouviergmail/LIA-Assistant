@@ -11,29 +11,40 @@ import {
 import { EyesFace, type EyesFaceProps } from '../../EyesFace';
 import { ACCESSORY_DURATION_MS } from '../../expression-engine';
 import { activeFrameSubscribers } from '../../rig/scheduler';
+import type { Wearer } from '../cast';
 import type { Moment } from '../composer';
+import type { LiveOptions } from '../live-painter';
 import { createSignClock } from '../sign-clock';
+import { modelAssets } from '../catalogue';
+import type { Shown } from '../painter';
 import { MODEL_CSS_CHANNELS } from '../writer';
 
 const studio = vi.hoisted(() => ({
   moments: [] as Moment[],
   quick: false,
+  face: null as Shown['face'],
+  footing: { x: 0, high: 0, wide: 1 },
+  lives: [] as boolean[],
   live: [] as string[],
   say: null as ((live: boolean) => void) | null,
   portraits: 0,
 }));
 vi.mock('../live-painter', () => ({
-  createLivePainter: (_canvas: HTMLCanvasElement, _who: string, say: (live: boolean) => void) => {
+  createLivePainter: (_canvas: HTMLCanvasElement, _who: Wearer, options: LiveOptions) => {
+    const say = options.shown;
     studio.say = say;
+    studio.lives.push(Boolean(options.lives));
     return {
       paint(moment: Moment) {
         studio.moments.push({ ...moment, values: { ...moment.values } });
         say(true);
-        return studio.quick;
+        return { quick: studio.quick, footing: studio.footing, face: studio.face };
       },
       setVisible: (visible: boolean) => studio.live.push(`visible ${visible}`),
       setReducedMotion: (reduced: boolean) => studio.live.push(`reduced ${reduced}`),
       resize: (size: number) => studio.live.push(`size ${size}`),
+      setRoom() {},
+      takesTurn: () => false,
       dispose() {
         studio.live.push('disposed');
         say(false);
@@ -42,12 +53,14 @@ vi.mock('../live-painter', () => ({
   },
 }));
 vi.mock('../portrait-painter', () => ({
-  createPortraitPainter: (_canvas: HTMLCanvasElement, _who: string, say: () => void) => ({
+  createPortraitPainter: (_canvas: HTMLCanvasElement, _who: Wearer, say: () => void) => ({
     paint() {
       studio.portraits += 1;
       say();
-      return false;
+      return { quick: false, footing: studio.footing, face: null };
     },
+    setRoom() {},
+    takesTurn: () => false,
     setVisible() {},
     setReducedMotion() {},
     resize() {},
@@ -66,7 +79,16 @@ const show = (root: HTMLElement, visible = true) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  Object.assign(studio, { moments: [], quick: false, live: [], say: null, portraits: 0 });
+  Object.assign(studio, {
+    moments: [],
+    quick: false,
+    face: null,
+    footing: { x: 0, high: 0, wide: 1 },
+    lives: [],
+    live: [],
+    say: null,
+    portraits: 0,
+  });
   installSpiritBrowser();
 });
 afterEach(() => {
@@ -83,7 +105,7 @@ describe('a 3D companion on the page', () => {
     expect(root).toHaveAttribute('data-model', 'picture');
     expect(root).toHaveAttribute('aria-hidden', 'true');
     expect(root.querySelector<HTMLElement>('.lia-model-picture')?.style.backgroundImage).toContain(
-      '/avatars/bip3d/v1/still.webp'
+      modelAssets('bip3d', 'male').still
     );
     for (const drawn of ['.lia-eye', '.lia-mouth', '.lia-head', '.lia-scarf-wrap', '.lia-emote'])
       expect(root.querySelector(drawn)).toBeNull();
@@ -91,13 +113,88 @@ describe('a 3D companion on the page', () => {
     expect(root.querySelectorAll('*')).toHaveLength(6);
   });
 
-  it('is the very same for both genders', () => {
-    const { container, rerender } = render(face({ variant: 'male' }));
+  it('is the very same for both genders when its body is everyone’s: a screen has none', () => {
+    const { container, rerender } = render(face({ styleId: 'cozmo3d', variant: 'male' }));
     const layers = () => rootOf(container).querySelector('.lia-body-motion')!.innerHTML;
     const male = layers();
-    rerender(face({ variant: 'female' }));
+    rerender(face({ styleId: 'cozmo3d', variant: 'female' }));
     expect(layers()).toBe(male);
     expect(rootOf(container)).toHaveAttribute('data-avatar-variant', 'female');
+  });
+
+  it('wears the body of the gender it is given when it has two', () => {
+    const { container, rerender } = render(face({ variant: 'male' }));
+    const picture = () =>
+      rootOf(container).querySelector<HTMLElement>('.lia-model-picture')!.style.backgroundImage;
+    expect(picture()).toContain(modelAssets('bip3d', 'male').still);
+    rerender(face({ variant: 'female' }));
+    expect(picture()).toContain(modelAssets('bip3d', 'female').still);
+  });
+
+  it('is its still picture and nothing else while a preview waits to be pointed at', async () => {
+    const { container, rerender } = render(face({ life: false, animate: false }));
+    const root = rootOf(container);
+    await vi.dynamicImportSettled();
+    expect(root).toHaveAttribute('data-model', 'picture');
+    expect(root).toHaveAttribute('data-motion', 'off');
+    expect(root.querySelector('canvas')).toBeNull();
+    expect(studio.portraits).toBe(0);
+    expect(activeFrameSubscribers()).toBe(0);
+    rerender(face({ life: false, animate: true }));
+    await vi.dynamicImportSettled();
+    expect(root).toHaveAttribute('data-model', 'live');
+    rerender(face({ life: false, animate: false }));
+    expect(root).toHaveAttribute('data-model', 'picture');
+  });
+
+  it('has a life of its own on the floating widget only, and never in a preview', async () => {
+    const inWidget = (life: boolean) => <div className="lia-eyes-widget">{face({ life })}</div>;
+    for (const [shown, lives] of [
+      [face(), false],
+      [inWidget(false), false],
+      [inWidget(true), true],
+    ] as const) {
+      const { container, unmount } = render(shown);
+      show(rootOf(container));
+      await vi.dynamicImportSettled();
+      expect(studio.lives.at(-1)).toBe(lives);
+      unmount();
+    }
+  });
+
+  it('wears the face a scene lends it, then the page’s own again, the latest one', async () => {
+    const { container, rerender } = render(face({ life: false }));
+    show(rootOf(container));
+    await vi.dynamicImportSettled();
+    const curve = () => studio.moments.at(-1)!.values.mouthCurve;
+    act(() => vi.advanceTimersByTime(1500));
+    const neutral = curve();
+    studio.face = 'sad';
+    act(() => vi.advanceTimersByTime(1500));
+    expect(curve()).toBeLessThan(neutral - 0.3);
+    rerender(face({ life: false, expression: 'joy' }));
+    act(() => vi.advanceTimersByTime(1500));
+    expect(curve(), 'the scene still has the face').toBeLessThan(neutral);
+    studio.face = null;
+    act(() => vi.advanceTimersByTime(1500));
+    expect(curve()).toBeGreaterThan(neutral + 0.2);
+  });
+
+  it('draws its shade where its feet are, smaller as they leave the ground', async () => {
+    const { container } = render(face({ life: false }));
+    const root = rootOf(container);
+    show(root);
+    await vi.dynamicImportSettled();
+    const shade = (name: string) =>
+      parseFloat(root.style.getPropertyValue(`--rig-body-shadow-${name}`));
+    act(() => vi.advanceTimersByTime(200));
+    const still = { x: shade('x'), scale: shade('scale'), opacity: shade('opacity') };
+    studio.footing = { x: 0.8, high: 0.9, wide: 1 };
+    studio.quick = true;
+    act(() => vi.advanceTimersByTime(200));
+    expect(shade('x')).toBeGreaterThan(still.x + 0.5);
+    expect(shade('scale')).toBeLessThan(still.scale);
+    expect(shade('opacity')).toBeLessThan(still.opacity);
   });
 
   it('hands every frame of the rig to its painter, and only its shadow and its moon to the sheet', async () => {
@@ -110,7 +207,9 @@ describe('a 3D companion on the page', () => {
     expect(studio.moments.length).toBeGreaterThan(3);
     expect(activeFrameSubscribers()).toBe(1);
     const published = [...root.style].filter(name => name.startsWith('--rig-'));
-    const stage = ['x', 'y', 'roll', 'sx', 'sy', 'shadow-x'].map(name => `--rig-body-${name}`);
+    const stage = ['x', 'y', 'roll', 'sx', 'sy', 'shadow-x', 'shadow-scale', 'shadow-opacity'].map(
+      name => `--rig-body-${name}`
+    );
     expect(published.length).toBeLessThanOrEqual(MODEL_CSS_CHANNELS.length + stage.length);
     expect(published).not.toContain('--rig-gaze-x');
     expect(published).not.toContain('--rig-mouth-open');

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import raise_not_found_or_unauthorized
 from src.domains.users.models import User
-from src.domains.workboard.assignment_notifications import AssignmentNotice
+from src.domains.workboard.assignment_notifications import TicketNotice
 from src.domains.workboard.models import WorkboardTicket, WorkboardTicketEvent
 from src.domains.workboard.schemas import EventRow, MoveRequest, TicketRow, TicketUpdate
 from src.domains.workboard.service import WorkboardService
@@ -48,10 +48,10 @@ async def apply_ticket_mutation(
     *,
     move: MoveRequest | None = None,
     run_now: bool = False,
-    notices: list[AssignmentNotice],
+    notices: list[TicketNotice],
     events: list[WorkboardTicketEvent] | None = None,
 ) -> WorkboardTicket:
-    service = WorkboardService(db, assignment_notices=notices, mutation_events=events)
+    service = WorkboardService(db, ticket_notices=notices, mutation_events=events)
     ticket = await service.update(actor, ticket_id, changes)
     if move is not None:
         ticket = await service.move(
@@ -61,6 +61,7 @@ async def apply_ticket_mutation(
             move.position,
             category_id=move.category_id,
             clear_category=move.clear_category,
+            feedback_lane=move.feedback_lane,
         )
     if run_now:
         ticket = await service.run_now(actor, ticket_id)

@@ -77,6 +77,8 @@ typedef enum {
     EYES_EV_HELLO,       /**< The person comes for the first time today (eyes_set_bond). */
     EYES_EV_REUNION,     /**< ... after days away. */
     EYES_EV_SURPRISE,    /**< The day's surprise: something the face does not do otherwise. */
+    EYES_EV_BATTERY_LOW, /**< The battery is running low: a face at rest plays it to the gallery,
+                              a sleeping one keeps it for whoever wakes it. */
     EYES_EV_KIND_COUNT,
 } eyes_event_kind_t;
 
@@ -96,10 +98,10 @@ typedef struct {
     float gravity_y;   /**< -1..1: gravity along the screen's y axis (positive: bottom low). */
     float turn_dps;    /**< The device turning, degrees a second (positive: its face turns
                             towards its right edge). From a gyroscope; 0 without one. */
-    float tip_dps;     /**< The device tipping (positive: its face turns up, its top edge going
-                            away). From a gyroscope; 0 without one. */
     float spin_dps;    /**< The device turning in the screen's plane (positive: clockwise as
-                            seen). From a gyroscope; 0 without one. */
+                            seen). From a gyroscope; 0 without one. Its tipping (the top edge
+                            going away or coming) moves nothing of the face: the eyes keep their
+                            height. */
     bool finger_down;  /**< A finger is on the screen. */
     float finger_x;    /**< Where, in screen pixels. */
     float finger_y;
@@ -150,6 +152,12 @@ typedef enum {
     EYES_EXPR_CONTENT, /**< At rest, glad: the mood's faces (see eyes_mood_t). */
     EYES_EXPR_SULKY,   /**< At rest, sour. */
     EYES_EXPR_WEARY,   /**< At rest, tired. */
+    /* The gags', far past the sizes of the others on purpose. */
+    EYES_EXPR_SQUASHED, /**< Pressed flat, wide and low: the wind-up before a burst. */
+    EYES_EXPR_TAKE,     /**< Twice as tall, lifted: out of its skin. */
+    EYES_EXPR_BULGING,  /**< Both huge: leaping at the viewer. */
+    EYES_EXPR_MELTING,  /**< Sagging, under a heavy lid. */
+    EYES_EXPR_PUDDLE,   /**< Melted: two flat pools at the bottom of the screen. */
     EYES_EXPR_COUNT,
 } eyes_expr_id_t;
 
@@ -170,8 +178,18 @@ typedef enum {
     EYES_SCENE_HIDE_AND_SEEK, /**< Under the screen and gone, then a look over its edge. */
     EYES_SCENE_WALK_AROUND,   /**< Out by one side of the screen, back by the other. */
     EYES_SCENE_FAR_AWAY,      /**< A long look to one side, at nothing: two slow blinks, a sigh. */
-    EYES_SCENE_CHECK_LIGHT,   /**< A look up at its own light, in its corner of the screen. */
-    EYES_SCENE_SNEEZE,     /**< Now and then, in any mood. */
+    EYES_SCENE_CHECK_LIGHT,   /**< A look up at its own light, where the dot is (its corner, or
+                                   the top of a round screen: eyes_config_t.light_on_top). */
+    EYES_SCENE_SNEEZE,      /**< Now and then, in any mood. */
+    EYES_SCENE_TENNIS,      /**< A rally followed from side to side, faster and faster, to a daze. */
+    EYES_SCENE_PERISCOPE,   /**< Under the screen; one eye comes up, tall as a tube, looks round,
+                                 is seen and dives. */
+    EYES_SCENE_INNOCENT,    /**< Caught thinking of something: pinpoints, then it looks away and
+                                 whistles. */
+    EYES_SCENE_COUNT_SHEEP, /**< Sheep jump by, one after the other, until it sleeps over them. */
+    EYES_SCENE_MELT,        /**< Boredom: the eyes melt to a puddle, until something happens. */
+    EYES_SCENE_GHOST,       /**< It dies, of nothing; its soul goes up; a peek back to see who is
+                                 crying. Seldom at rest; shaken on and on, or after a fall, too. */
     EYES_SCENE_MOOD_FIRST, /**< From here, scenes of rest that take a mood: a face at peace plays
                                 none of them. */
     EYES_SCENE_SIGH = EYES_SCENE_MOOD_FIRST, /**< Sour, or weary. */
@@ -222,6 +240,11 @@ typedef enum {
     EYES_SCENE_REUNION,       /**< Back after days away, to a glad face: joy, and hearts. */
     EYES_SCENE_HUFF,          /**< ... to one that missed them: it looks away, then gives in. */
     EYES_SCENE_GOOD_NIGHT,    /**< The night begins: a yawn, a last look, the eyes close on it. */
+    /* Gags, as playing dead is: at rest only (react.c). */
+    EYES_SCENE_BIG_TAKE,      /**< The big take: a wind-up, out of its skin, two pinpoints. */
+    EYES_SCENE_WOLF,          /**< The wolf at a cabaret: the eyes leap, hearts pound, « who, me? ». */
+    EYES_SCENE_STARS,         /**< A knock too many: flattened, dazed, stars going round. */
+    EYES_SCENE_AGONY,         /**< The battery's: a bulb going, a last gasp, dead; one eye opens. */
     EYES_SCENE_COUNT,
 } eyes_scene_id_t;
 
@@ -252,6 +275,8 @@ typedef struct {
     eyes_spring_params_t gaze_slow_spring;
     eyes_spring_params_t lid_spring;
     eyes_spring_params_t motion_spring;
+    eyes_spring_params_t snap_spring; /**< The shape in a step of a gag that snaps to its face... */
+    eyes_spring_params_t ooze_spring; /**< ... and in one that takes seconds to get there. */
     float second_eye_lag_ms; /**< In a change of face, how long one eye trails the other. */
     float squash_gain;       /**< A fast move of the gaze draws the eyes out along it... */
     float squash_max;        /**< ... by this much at most, their area kept. */
@@ -309,8 +334,7 @@ typedef struct {
     float drowsy_ms;
     float drowsy_blink_slowness;
     float drowsy_blink_rate;
-    float breath_period_ms;        /**< A breath at rest... */
-    float breath_active_period_ms; /**< ... and in a conversation (livelier). */
+    float breath_period_ms;        /**< A breath at rest (a conversation holds its breath). */
     float breath_variation;        /**< Each breath lasts up to this share more, or less... */
     float breath_depth_variation;  /**< ... and goes this share deeper, or shallower. */
     float breath_inhale_share;     /**< Share of a breath spent breathing in (the quicker part). */
@@ -328,6 +352,9 @@ typedef struct {
     float marble_fling;       /**< How hard a twirl flings them outwards (1: as physics says). */
     float gravity_floor_px;   /**< Turned a quarter or more, the low eye rests this far from the
                                    low edge. */
+    float upside_down_from_g; /**< The eyes fall to the top edge from this much of gravity
+                                   towards it (in g), and not before: but for a scene, the one
+                                   thing that takes them from their height. */
     float gravity_squeeze_px; /**< Turned on a side, the eye above comes this much closer to the
                                    other... */
     float gravity_min_space_px; /**< ... but no closer than this dark space between them. */
@@ -362,6 +389,12 @@ typedef struct {
     float mood_bond_swing;      /**< How far the bond moves the pleasure's rest, at its warmest. */
     /** The baked shapes of the gags; NULL plays the gags without their shapes. */
     const eyes_sprites_t *sprites;
+    /** The visible area is the disc inscribed in the screen's square (the 1.75C): the stage keeps
+     *  the eyes in it, and they fall onto its arc. */
+    bool screen_round;
+    /** The device's light (the listening dot) is at the top of the screen, in its middle, not in
+     *  its top right corner: the face that looks at it looks up. */
+    bool light_on_top;
 } eyes_config_t;
 
 /** What the face is doing right now, for logs, tests and the simulator. */
@@ -397,7 +430,8 @@ typedef struct {
 } eyes_channels_t;
 
 typedef struct {
-    int16_t scene;  /* a scene, or EYES_SCENE_NONE */
+    int16_t scene;  /* a scene, or EYES_SCENE_NONE: the one asked for, as the status says it */
+    int16_t played; /* the scene whose steps are played: `scene`, or its variant for this screen */
     uint8_t step;
     bool loop;
     bool mirror;    /* played with left and right swapped */
@@ -415,6 +449,55 @@ typedef struct {
     float slowness; /* 1 for a normal blink; above, a slow one */
     float depth;    /* 1 closes the eye; below, a blink that stops short */
 } eyes_blink_t;
+
+/* This frame's step of each kind of spring, worked out once for all the springs of a kind. */
+typedef struct {
+    eyes_spring_gain_t shape;
+    eyes_spring_gain_t lid;
+    eyes_spring_gain_t gaze;
+    eyes_spring_gain_t gaze_slow;
+    eyes_spring_gain_t motion;
+    eyes_spring_gain_t gravity;
+    eyes_spring_gain_t snap;
+    eyes_spring_gain_t ooze;
+} eyes_gains_t;
+
+/** How many kinds of spring a face has: the members of eyes_gains_t. */
+#define EYES_SPRING_KINDS 8
+
+/** How many followers' times are kept at once (eyes_follow): ten are in use, and one more than
+ *  are kept would work its share out at every frame (a test holds the count). */
+#define EYES_KEPT_FOLLOWS 12
+
+/* A follower's share of a step, for its time. */
+typedef struct {
+    float time_ms;
+    float share;
+} eyes_kept_follow_t;
+
+/* What depends on the time between two frames and on a setting alone, kept from one frame to the
+ * next for as long as both stay the same (eyes.c, mood.c): the step of each kind of spring, of
+ * the eye that trails and of the mood, and the share of every follower (eyes_follow: the sound's
+ * envelopes, the posture's rest, the lids' lag, the bands kept clear), one for each time in use.
+ * On a display that keeps its rate, none of it asks the mathematics library anything most
+ * frames. */
+typedef struct {
+    uint32_t dt_us;                  /* the step the springs' gains are for; 0: none yet */
+    eyes_spring_params_t springs[EYES_SPRING_KINDS]; /* the settings they came from, in
+                                                        eyes_gains_t's order */
+    float lag_ms;                    /* ... and the trailing eye's */
+    eyes_gains_t gains;
+    float trailing;                  /* the share the eye that trails hears of each frame */
+    float mood_dt_ms;                /* the step the mood's shares are for; 0: none yet */
+    eyes_mood_t mood_settle_ms;      /* the settling times they came from */
+    eyes_mood_t mood_keeps;          /* the share of its way to its rest each axis keeps */
+    uint32_t worked_out;             /* times any of the above was worked out; it wraps */
+    float follow_dt_ms;              /* the step the followers' shares are for */
+    uint8_t follow_count;            /* how many times are kept */
+    uint8_t follow_next;             /* the one a new time takes once all are taken */
+    eyes_kept_follow_t follow[EYES_KEPT_FOLLOWS];
+    uint32_t follows_worked_out;     /* times a follower's share was worked out; it wraps */
+} eyes_kept_steps_t;
 
 typedef struct eyes {
     eyes_config_t cfg;
@@ -448,6 +531,7 @@ typedef struct eyes {
     float breath_depth;
     uint32_t breath_rng;    /* breathing draws apart: it never changes the film of the rest */
     float breath_reach_px;
+    float breath_share; /* how much of a breath is shown: all of it, none in a conversation */
     float drift_phase_x;
     float drift_phase_y;
     float sprite_phase;
@@ -481,7 +565,9 @@ typedef struct eyes {
     eyes_script_t reaction;
     eyes_script_t state_loop;
     float idle_scene_in_ms;
-    int8_t recent_scenes[3];
+    /* For each scene of rest, how many others have played since it did, up to
+     * EYES_SCENE_MEMORY: the longer ago, the likelier it is to be the next. */
+    uint8_t since_played[EYES_SCENE_IDLE_COUNT];
     bool second_beat; /* the scene of rest that comes next is the second of its phrase */
     float listen_nod_in_ms;
     uint8_t listen_beat; /* the last way it showed it follows what is said: the next is another */
@@ -497,8 +583,8 @@ typedef struct eyes {
     float hour;        /* the local hour, 0..24; negative: nobody knows it */
     float bond;        /* how warm the face is to the person, -1..1; 0: it knows nobody */
     uint8_t rest_face; /* the expression the mood gives the face at rest */
-    uint8_t owed;      /* a greeting said to sleeping eyes, answered once they are awake: its
-                          stimulus plus one; 0: none */
+    uint8_t owed;      /* what was said to sleeping eyes (who comes, a battery running low) and is
+                          answered once they are awake: its stimulus plus one; 0: nothing */
     /* What repeats, for each thing that happens to the face: how many times in a row, how long
      * ago, and the scene that last answered it. */
     uint8_t seen[EYES_STIMULUS_SLOTS];
@@ -525,6 +611,8 @@ typedef struct eyes {
                               while a scene takes them off it, closing once it no longer does */
     float offstage_top_px;    /* the same past its top and past its bottom: open only where */
     float offstage_bottom_px; /* nothing is, closing as soon as something comes there */
+
+    eyes_kept_steps_t kept; /* the steps kept from the last frame */
 
     /* What is shown. */
     uint8_t expression;
@@ -579,6 +667,12 @@ void eyes_feed(eyes_t *eyes, const eyes_inputs_t *inputs);
 
 /** @brief Play a scene now, as a reaction. For previews and tests; an unknown scene is ignored. */
 void eyes_play_scene(eyes_t *eyes, eyes_scene_id_t scene);
+
+/**
+ * @brief A scene's name ("yawn", "look_around"), for the logs, the tools and the tests. No scene,
+ * or an unknown one, is "none"; never NULL.
+ */
+const char *eyes_scene_name(int scene);
 
 /** @brief The face's mood right now. */
 void eyes_get_mood(const eyes_t *eyes, eyes_mood_t *out);
@@ -661,6 +755,21 @@ void eyes_render_band(eyes_t *eyes, const eyes_rect_t *band, uint8_t *coverage, 
  * largest share of a frame's time. For the logs, the simulator and the tests; it wraps.
  */
 uint32_t eyes_outlines_built(const eyes_t *eyes);
+
+/**
+ * @brief How many times the steps of what moves at a pace of its own (the springs, the eye that
+ * trails, the mood) were worked out since the start: once whenever the time between two frames
+ * or one of their settings changes, never on a frame like the last. For the logs and the tests;
+ * it wraps.
+ */
+uint32_t eyes_steps_worked_out(const eyes_t *eyes);
+
+/**
+ * @brief How many times a follower's share of a step was worked out since the start: once for
+ * each time in use whenever the time between two frames changes, never on a frame like the last.
+ * For the logs and the tests; it wraps.
+ */
+uint32_t eyes_follows_worked_out(const eyes_t *eyes);
 
 /** @brief Say the frame was sent: it becomes what is on screen. */
 void eyes_presented(eyes_t *eyes);

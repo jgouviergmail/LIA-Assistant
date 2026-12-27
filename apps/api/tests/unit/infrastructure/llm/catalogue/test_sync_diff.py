@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+import pytest
+
 from src.infrastructure.llm.catalogue.field_mapping import (
     RETIREMENT_NOTICE,
     RegistryFacts,
@@ -14,6 +16,9 @@ from src.infrastructure.llm.catalogue.sync_diff import (
     CatalogueRow,
     compute_diff,
 )
+
+# The models named below are real registry entries, read as they were measured (conftest.py).
+pytestmark = pytest.mark.usefixtures("measured_snapshot")
 
 
 def _row(**kwargs: object) -> CatalogueRow:

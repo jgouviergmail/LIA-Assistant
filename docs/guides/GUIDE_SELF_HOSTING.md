@@ -125,6 +125,14 @@ The installer refuses to continue if any of these is missing:
 The reference production platform is a Raspberry Pi 5 (arm64); an ordinary
 x86 server or workstation works equally well.
 
+The containers are sized for that reference host. On a larger one, raise the sizes
+in `.env`, never in the Compose file: section `[88b] HOST SIZING` of
+`.env.prod.example` lists them (cores and memory of the API, PostgreSQL, web and
+browser containers, PostgreSQL's own caches). Raise `WEB_CONCURRENCY` with
+`API_MEMORY_LIMIT`, about 2 GB per worker, and `DATABASE_MAX_CONNECTIONS` with it:
+the API refuses to boot when the workers could open more connections than the
+database accepts. A value above the host's cores is refused by Docker.
+
 ### What to have ready
 
 - **Two model provider keys** — one for **Anthropic** and one for **DeepSeek**.
@@ -235,6 +243,7 @@ anything sensitive. Each prompt is prefixed with its key (for example
 | `personal_growth`      | always                | `yes` / `no` — offer Focus, the Theatre and the Language Quarter (ADR-392, ADR-396): private sessions out of memory and journals, their coaching charged to each person, their voice on each person's own Live key | `no`    |
 | `media`                | always                | `yes` / `no` — offer Media (ADR-401): each person's TV guide from declared public sources, and the cinema when a TMDB key is set | `no`    |
 | `news`                 | always                | `yes` / `no` — offer News (ADR-402): the sources each person chooses, read in their language, translations and AI help billed to each person under their daily allowance | `no`    |
+| `lia_mailbox`          | always                | `yes` / `no` — offer LIA's own mailbox (ADR-427): each person may connect a Gmail account created for LIA, writes to LIA by e-mail and receives its answers, questions and chosen notifications from it, LIA writing to that person alone; it uses the Google OAuth client configured after installation | `no`    |
 | `composio`             | always                | `yes` / `no` — offer Composio (ADR-413): each person connects the apps of their own Composio project as personal MCP servers, with their own Composio key; LIA asks before it acts | `no`    |
 | `external_access`      | always                | `yes` / `no` — offer external access (ADR-420): each person's own devices (a Siri Shortcut, an Android automation, an ESP32) talk to LIA in plain text over REST, each with a revocable key; the API must be reachable from those devices | `no`    |
 | `external_audio_direct` | `external_access` and `live_mode` are `yes` | `yes` / `no` — offer Audio Direct (ADR-424): a device of each person's own, such as the LIA companion (an ESP32-S3 board), holds their Live direct session out loud with a revocable key of its own, on the Live provider they connect | `no`    |

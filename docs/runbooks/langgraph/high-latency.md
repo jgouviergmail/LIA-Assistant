@@ -56,14 +56,18 @@ OPENAI_MODEL = "gpt-3.5-turbo"  # Instead of gpt-4
 
 ---
 
-### 2. SubGraph ReAct Loops Inefficients
+### 2. Slow sub-agent loops (browser, MCP, skills)
 
-**Verify**:
+A sub-agent loop runs INSIDE its tool (`ReactSubAgentRunner`), so its time is the tool's. The
+three `langgraph_subgraph_*` series this step used to read were produced by a compiled-agent
+wrapper that nothing ran; they left with it (ADR-107 amendment 2026-12-22 (b)).
+
+**Verify** (the histogram's last bucket is 10 s: a tool at 10 is at least that slow):
 ```bash
-curl -s "http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,sum by (le,agent_name)(rate(langgraph_subgraph_duration_seconds_bucket[5m])))" | jq '.data.result'
+curl -s "http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,sum by (le,tool_name)(rate(agent_tool_duration_seconds_bucket[5m])))" | jq '.data.result'
 ```
 
-**Fix**: Lower `BROWSER_REACT_MAX_ITERATIONS`, the browser agent being the only subgraph left (see [BROWSER_CONTROL.md](../../technical/BROWSER_CONTROL.md)).
+**Fix**: Lower `BROWSER_REACT_MAX_ITERATIONS` when the browser task is the slow one (see [BROWSER_CONTROL.md](../../technical/BROWSER_CONTROL.md)).
 
 ---
 
@@ -84,8 +88,8 @@ docker-compose exec postgresql psql -U lia -c "SELECT query, mean_exec_time FROM
 # 1. Check P95 by component
 curl -s "http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,rate(langgraph_graph_duration_seconds_bucket[5m]))" | jq
 
-# 2. Check SubGraph latencies
-curl -s "http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,sum by (agent_name)(rate(langgraph_subgraph_duration_seconds_bucket[5m])))" | jq
+# 2. Check which tool is slow (a sub-agent loop runs inside its tool)
+curl -s "http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,sum by (le,tool_name)(rate(agent_tool_duration_seconds_bucket[5m])))" | jq
 
 # 3. Check LLM latencies
 curl -s "http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,rate(llm_api_duration_seconds_bucket[5m]))" | jq
@@ -123,7 +127,6 @@ docker-compose restart api
 
 - **11 - LangGraph Framework**: Section 1 "Graph Latency Distribution"
 - Panel: "Graph P95 Latency (s)"
-- Panel: "SubGraph Duration by Agent - P95"
 
 ---
 

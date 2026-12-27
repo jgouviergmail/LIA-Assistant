@@ -593,3 +593,24 @@ three takes. Not measured: `drama-3`'s own limit (the family's applies to it).
 ## Amendment 2026-11-07 (b) — persona cues for the comment writer too ([ADR-373](ADR-373-The-Personality-Governs-The-Voice.md) § 8)
 
 The comment writer is offered the persona cues on the engines measured to perform them, none read aloud in a transcript of every clip: ElevenLabs v3 and v4 (`ELEVENLABS_AUDIO_TAGS`, the agent's one table), Fish Audio's S2 models (`FISH_S2_CUES`: the vendor's word where its emotions page lists one, LIA's plain word otherwise), Gemini 3.8 as the sentence's style (`GEMINI_VOCAL_TAGS.styles`, a style being how a whole sentence is said). `_bracketed` still spells the deliveries and the sounds alone, so `drama-3` gets none; `s1` and the earlier ElevenLabs models neither. The block lists them by their `sound.<cue>` row after the deliveries, keeps the deliveries' and the sounds' `meaning.<cue>` rows, lets the personality choose « within the rules below », and its example says it shows where a cue goes, never which one. The radio writes no persona cue.
+
+## Amendment 2026-12-26 — a pin the vendor no longer serves is said once a day
+
+**Measured** in production on 2026-12-26: two of the instance's pins answered 404 at the vendor
+(probed), referenced by no voice slot. The voice list, rebuilt at each expiry of its cache, asked
+the vendor about each of them and warned (`fishaudio_pinned_voice_unavailable`) every time.
+
+**Decision** (`fishaudio/voices.get_fish_voices`).
+
+- A pin the vendor answered as gone (404) or as no speech voice is remembered, per account and
+  per catalogue revision, for `FISHAUDIO_PIN_RECHECK_SECONDS` (Redis family `fishaudio:pin_gone`):
+  the list, rebuilt meanwhile, neither asks the vendor about it nor warns again. Pinning or
+  unpinning anything, or another key, asks again.
+- It is said once, at the first answer of each period; a failure of any other kind raises before
+  anything is remembered, so nothing transient hides a pin. Redis unavailable, every pin is asked
+  and said, as before.
+- The administrators' screen already shows a pinned voice the catalogue does not offer
+  (« not served at the moment »); unpinning it stays their act.
+
+**Guards.** `TestTheCache` (`tests/unit/domains/voice/fishaudio/test_voices.py`): said once and
+asked daily, asked again after a change of the pins and for another account.

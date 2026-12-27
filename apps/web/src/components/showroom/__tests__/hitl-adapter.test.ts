@@ -10,7 +10,7 @@
  * - adapters expose fixed synthetic fields only — never prompt,
  *   system_message, chain_of_thought, api_key, token, or the whole fixture;
  * - the public trace has four localized-label slots, bounded categories,
- *   a deterministic caller-supplied duration, and reasoning === '';
+ *   a deterministic caller-supplied duration, and nothing else;
  * - resolveCard maps decisions onto the card lifecycle without new states.
  */
 
@@ -106,13 +106,13 @@ describe('showroom hitl-adapter', () => {
     }
   );
 
-  it('builds the bounded four-slot public trace with empty reasoning', () => {
+  it('builds the bounded four-slot public trace, its steps and its duration alone', () => {
     const trace = buildShowroomTrace(['a', 'b', 'c', 'd'], 6100);
     expect(trace.steps).toHaveLength(4);
     expect(trace.steps.map(s => s.category)).toEqual(['system', 'context', 'agent', 'tool']);
     expect(trace.steps.map(s => s.label)).toEqual(['a', 'b', 'c', 'd']);
-    expect(trace.reasoning).toBe('');
     expect(trace.durationMs).toBe(6100);
+    expect(Object.keys(trace).sort()).toEqual(['durationMs', 'steps']);
   });
 
   it('refuses a trace with fewer labels than slots', () => {

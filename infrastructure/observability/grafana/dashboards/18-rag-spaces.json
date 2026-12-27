@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -2716,6 +2716,86 @@
         }
       ],
       "title": "Job Recovery",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 128
+      },
+      "id": 521,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Documents asked to be transcribed into records (a page or a document built on a SET of the person's documents reads them all), by what became of each. 'whole' = every line of the document is held by its records and remarks; 'repaired' = held after ONE repair; 'unresolved' = no record holds some of its lines: the data keeps them among its remarks, as written, and the result quotes them; the others are why a document was left untranscribed: 'empty' (no text), 'failed' (the call failed), 'refused' (the answer was cut or declined), 'usage_limit' (a spend ceiling), 'out_of_time' (the tool's time ran out before its call started), 'too_long' (more than one call's time can read). A rising share of 'unresolved' means documents the transcription does not fit: prose, or a layout its reading flattens.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {},
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 129
+          },
+          "id": 522,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(rag_dataset_documents_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Documents Transcribed into Records (by outcome)",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Datasets (documents transcribed into records)",
       "type": "row"
     }
   ],

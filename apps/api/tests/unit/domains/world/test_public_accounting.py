@@ -7,12 +7,16 @@ from uuid import uuid4
 
 import pytest
 from langchain_core.messages import AIMessage
+from structlog.testing import capture_logs
 
 from src.domains.chat.schemas import TokenSummaryDTO
 from src.domains.world import translation as native
 from src.domains.world.public_translation import translate_public_message
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
+
+HELLO = '{"translations":[{"language":"en","text":"Hello"}]}'
 
 
 async def test_quota_denial_never_constructs_or_calls_a_provider(monkeypatch) -> None:
@@ -30,14 +34,24 @@ async def test_quota_denial_never_constructs_or_calls_a_provider(monkeypatch) ->
 
 
 @pytest.mark.parametrize(
-    "raw,accepted",
+    "reply,refused",
     [
-        ('{"translations":[{"language":"en","text":"Hello"}]}', True),
-        ('{"translations":[{"language":"de","text":"Hallo"}]}', False),
+        (AIMessage(HELLO), None),
+        (in_blocks(HELLO), None),
+        (AIMessage('{"translations":[{"language":"de","text":"Hallo"}]}'), "ValueError"),
+        # Well formed, and yet not finished: its provider says so.
+        (declined(HELLO), "no finished answer: cyber"),
+        (cut(HELLO), "no finished answer: truncated"),
+        (wordless(), "no finished answer: empty"),
+        (
+            AIMessage(HELLO, tool_calls=[{"name": "send", "args": {}, "id": "c1"}]),
+            "world_translation_incomplete",
+        ),
     ],
+    ids=["whole", "in-blocks", "another-language", "declined", "cut", "wordless", "tool-call"],
 )
 async def test_public_batch_accounts_once_and_never_repairs_bad_output(
-    monkeypatch, raw: str, accepted: bool
+    monkeypatch, reply: AIMessage, refused: str | None
 ) -> None:
     usage = TokenSummaryDTO(17, 8, 0, 0.001, 0)
 
@@ -58,7 +72,7 @@ async def test_public_batch_accounts_once_and_never_repairs_bad_output(
 
     config = SimpleNamespace(max_tokens=2048, timeout_seconds=8)
     config.model_copy = lambda **kwargs: config
-    provider = SimpleNamespace(ainvoke=AsyncMock(return_value=AIMessage(content=raw)))
+    provider = SimpleNamespace(ainvoke=AsyncMock(return_value=reply))
     filing = AsyncMock()
     monkeypatch.setattr(native, "enforce_usage_limit", AsyncMock())
     monkeypatch.setattr(native, "get_llm_config_for_agent", lambda *args: config)
@@ -69,12 +83,15 @@ async def test_public_batch_accounts_once_and_never_repairs_bad_output(
     monkeypatch.setattr(native, "TokenTrackingCallback", lambda *args: object())
     monkeypatch.setattr(native, "file_translation", filing)
     kwargs = {"source": "fr", "targets": ("en",), "user_id": uuid4(), "request_id": uuid4()}
-    if accepted:
+    if refused is None:
         result = await translate_public_message("Bonjour", **kwargs)
         assert result.translations == {"en": "Hello"} and result.usage == usage
     else:
-        with pytest.raises(ValueError):
+        with capture_logs() as logs, pytest.raises(ValueError):
             await translate_public_message("Bonjour", **kwargs)
+        assert [line["reason"] for line in logs if line["event"] == "world_call_failed"] == [
+            refused
+        ]
     provider.ainvoke.assert_awaited_once()
     filing.assert_awaited_once()
     Tracker.cleanup_run_records.assert_called_once()

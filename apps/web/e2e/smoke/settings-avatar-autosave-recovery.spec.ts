@@ -1,4 +1,4 @@
-import { test, expect, loadedChatRoutes } from '../fixtures';
+import { test, expect, loadedChatRoutes, openSettingsGroup } from '../fixtures';
 import { avatarConfig } from '../fixtures/simli';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { awaitStyledPage } from './overflow-report';
@@ -77,7 +77,12 @@ test('avatar autosave recovers from refusal and completes during settings naviga
     await retry.click({ force: true });
     expect(writes).toHaveLength(2);
 
-    // A real rail action changes the pane without reloading the dashboard.
+    // A real rail action changes the pane without reloading the dashboard. The rail folds
+    // its groups: the avatar's is unfolded by the arrival, the font size's by its band.
+    await openSettingsGroup(
+      page.getByRole('navigation', { name: 'Settings sections' }),
+      'Personalization'
+    );
     await page.getByRole('button', { name: 'Font size', exact: true }).click();
     await expect(page.locator('#settings-section-font-size')).toBeVisible();
     completeSave();

@@ -175,11 +175,11 @@ for (const lng of ['en', 'fr'] as const) {
     ).toBeFocused();
     denied = false;
     trace.action = 'observed';
-    trace.usage = 'observe_journal';
-    trace.observed_result_origin = 'extraction_proposal';
+    trace.usage = 'psyche_appraisal';
+    trace.observed_result_origin = 'classification';
     trace.observed_result = {
-      text: '{"action":"create","content":"Synthetic journal proposal"}',
-      original_characters: 65,
+      text: '{"category":"work","note":"Synthetic reported result"}',
+      original_characters: 54,
       omitted_characters: 0,
     };
     await page.keyboard.press('Enter');
@@ -188,13 +188,11 @@ for (const lng of ['en', 'fr'] as const) {
     ).toBeVisible();
     await page
       .getByText(
-        lng === 'fr'
-          ? 'Proposition du modèle génératif d’extraction (avant validation)'
-          : 'Generative extraction model proposal (before validation)',
+        lng === 'fr' ? 'Classement retenu après validation' : 'Classification after validation',
         { exact: true }
       )
       .click();
-    await expect(page.getByText('Synthetic journal proposal', { exact: true })).toBeVisible();
+    await expect(page.getByText('Synthetic reported result', { exact: true })).toBeVisible();
     await page
       .getByText(lng === 'fr' ? 'Détails techniques' : 'Technical details', { exact: true })
       .click();

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from src.domains.agents.documents.catalogue_manifests import read_user_document_catalogue_manifest
+from src.domains.agents.documents.read_manifest import read_user_document_catalogue_manifest
 from src.domains.agents.drive.catalogue_manifests import read_document_catalogue_manifest
 from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.services.smart_catalogue_service import SmartCatalogueService

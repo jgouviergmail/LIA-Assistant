@@ -117,8 +117,23 @@ class TestGoogleDrive:
         method, url, body = recorder.calls[0]
         assert method == "POST"
         assert url.startswith(f"{DRIVE}/files/f1/permissions?")
-        assert "sendNotificationEmail=true" in url
+        assert "sendNotificationEmail=true" in url and "emailMessage" not in url
         assert body == {"type": "user", "role": "writer", "emailAddress": "ana@x.org"}
+
+    async def test_words_of_one_s_own_go_in_the_drive_s_mail(
+        self, client: GoogleDriveClient
+    ) -> None:
+        recorder = _Recorder(lambda request: httpx.Response(200, json=self.READER))
+
+        await _drive(
+            client,
+            recorder,
+            lambda: client.share_with("f1", "ana@x.org", "reader", message="Voilà & merci"),
+        )
+
+        params = httpx.URL(recorder.calls[0][1]).params
+        assert params["emailMessage"] == "Voilà & merci"
+        assert params["sendNotificationEmail"] == "true"
 
     async def test_a_link_is_opened_to_anyone_with_it(self, client: GoogleDriveClient) -> None:
         def answer(request: httpx.Request) -> httpx.Response:
@@ -231,6 +246,20 @@ class TestOneDrive:
             "requireSignIn": True,
             "sendInvitation": True,
         }
+
+    async def test_words_of_one_s_own_go_in_the_invitation(
+        self, client: MicrosoftOneDriveClient
+    ) -> None:
+        recorder = _Recorder(lambda request: httpx.Response(200, json={"value": []}))
+
+        await _drive(
+            client,
+            recorder,
+            lambda: client.share_with("f1", "ana@x.org", "reader", message="Voilà & merci"),
+        )
+
+        assert recorder.calls[0][2]["message"] == "Voilà & merci"
+        assert recorder.calls[0][2]["sendInvitation"] is True
 
     async def test_a_reader_stays_a_reader(self, client: MicrosoftOneDriveClient) -> None:
         recorder = _Recorder(lambda request: httpx.Response(200, json={"value": []}))

@@ -19,9 +19,9 @@ Each entry performs one real, cheap, authenticated call and returns
 cheap, side-effect-free, non-billed authenticated probe. Deliberately
 format-only today:
 
-- ``PERPLEXITY`` — the only authenticated endpoint is a billed chat completion;
-  there is no free "who am I / list models" probe, so verifying would spend the
-  user's credits on activation. Format-only until a free probe exists.
+- ``PERPLEXITY`` — the only authenticated endpoint is a billed request (an Agent
+  API run); there is no free "who am I / list models" probe, so verifying would
+  spend the user's credits on activation. Format-only until a free probe exists.
 - ``GOOGLE_PLACES`` — authenticated through the *global* ``GOOGLE_API_KEY`` (not a
   per-user connector key) and every call is billed; not a per-key activation.
 - ``PHILIPS_HUE`` — authenticates against a LAN bridge, not a cloud API; liveness

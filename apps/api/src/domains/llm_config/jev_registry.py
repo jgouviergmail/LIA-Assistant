@@ -3,6 +3,10 @@
 from dataclasses import KW_ONLY, dataclass
 from enum import StrEnum
 
+from src.core.constants import (
+    JEV_OBSERVATION_WINDOW_DAYS,
+    JEV_PASSAGE_RERANK_OBSERVED_SEARCHES,
+)
 from src.domains.llm_config.constants import LLM_TYPES_REGISTRY
 from src.domains.system_settings.models import SystemSettingKey
 
@@ -14,10 +18,6 @@ class JevUsage(StrEnum):
     RADIO_VERIFICATION = "radio_verification"
     CONSULTATION_PATH = "consultation_path"
     CONSULTATION_BOUNDED = "consultation_bounded"
-    OBSERVE_MEMORY = "observe_memory"
-    OBSERVE_INTERESTS = "observe_interests"
-    OBSERVE_JOURNAL = "observe_journal"
-    OBSERVE_OPEN_LOOPS = "observe_open_loops"
     HITL_EXCLUSION = "hitl_exclusion"
     MEMORY_REFERENCE_PRESENCE = "memory_reference_presence"
     HITL_REJECTION = "hitl_rejection"
@@ -29,36 +29,67 @@ class JevUsage(StrEnum):
     MEMORY_PIN = "memory_pin"
     STORY_REPEAT = "story_repeat"
     PSYCHE_APPRAISAL = "psyche_appraisal"
+    PASSAGE_RERANK_OBSERVATION = "passage_rerank_observation"
+    PASSAGE_RERANK = "passage_rerank"
+    MEMORY_SELECTION = "memory_selection"
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationWindow:
+    """How much a PROVISIONAL observation must see before its screen says « OK ».
+
+    The administration decides from it whether to apply what was observed: « OK » once the
+    UTC days counted from the first observation, that day and today included, reach
+    ``days`` (« day 7 of 7 »), or once ``operations`` operations were observed, whichever
+    comes first (``jev_admin.observation_window``).
+
+    Attributes:
+        days: UTC days from the first observation, both ends included.
+        operations: Operations observed.
+    """
+
+    days: int
+    operations: int
 
 
 @dataclass(frozen=True)
 class JevUsageSpec:
     """One usage's routing, configuration, translated presentation and stored thresholds.
 
-    ``thresholds_key`` is ``None`` for a usage that decides nothing (the observers); the
-    gates it stores are declared in ``jev_gates.py``, which checks both lists agree.
+    ``thresholds_key`` names the row holding the stored values of its gates; the gates
+    themselves are declared in ``jev_gates.py``, which holds one list per usage.
 
     ``concluded_outcomes`` names the outcome codes under which the usage files an
-    operation whose JEV answer was APPLIED (an observer's: a verdict it kept beside its
-    extractor). Every other code is a doubt a threshold refused or a failure: the
-    statistics sum the two apart (``jev_statistics_read``), so the administration can
-    tell a usage that concludes from one that pays without concluding. The words are
-    the consumers' own: a guard holds each one spelled where its usage files it.
+    operation whose JEV answer was APPLIED (an observing usage's: an answer it kept
+    beside what LIA decided). Every other code is a doubt a threshold refused or a
+    failure: the statistics sum the two apart (``jev_statistics_read``), so the
+    administration can tell a usage that concludes from one that pays without
+    concluding. The words are the consumers' own: a guard holds each one spelled where
+    its usage files it.
 
     ``observes`` says the usage only OBSERVES: JEV's answer is never applied, it is
-    compared with what LIA decides itself. The extraction observers compare their verdict
-    with the extractor's proposal and declare no gate; a usage observing through its own
-    gates compares each answer there (``JevGate.compared``), at a threshold the
-    administration moves before anyone decides to apply it.
+    compared with what LIA decides itself, gate by gate (``JevGate.compared``), at a
+    threshold the administration moves before anyone decides to apply it.
+
+    ``observation_window`` is set on an observation kept only until a decision: its screen
+    counts towards « OK » (the passage reranking observes before its application usage is
+    switched on, owner decision 2026-12-18).
+
+    ``tallies`` names what the usage counts of its own work, a day at a time, beyond how
+    its operations ended (``jev_statistics_sink.count_jev_tally``): sums the analysis
+    made after the fact reads on the administration screen, when no observation ran
+    first (owner decision 2026-12-23). A tally the entry does not name is not stored.
     """
 
     setting_key: SystemSettingKey
     llm_type: str
     label_key: str
-    thresholds_key: SystemSettingKey | None = None
+    thresholds_key: SystemSettingKey
     _: KW_ONLY
     concluded_outcomes: frozenset[str]
     observes: bool = False
+    observation_window: ObservationWindow | None = None
+    tallies: tuple[str, ...] = ()
 
 
 _SELECTED = frozenset({"selected"})
@@ -93,34 +124,6 @@ JEV_USAGES: dict[JevUsage, JevUsageSpec] = {
         "settings.admin.jev.usages.consultation_bounded",
         SystemSettingKey.JEV_CONSULTATION_BOUNDED_THRESHOLDS,
         concluded_outcomes=_SELECTED,
-    ),
-    JevUsage.OBSERVE_MEMORY: JevUsageSpec(
-        SystemSettingKey.JEV_OBSERVE_MEMORY_ENABLED,
-        "jev_observe_memory",
-        "settings.admin.jev.usages.observe_memory",
-        concluded_outcomes=_OBSERVED,
-        observes=True,
-    ),
-    JevUsage.OBSERVE_INTERESTS: JevUsageSpec(
-        SystemSettingKey.JEV_OBSERVE_INTERESTS_ENABLED,
-        "jev_observe_interests",
-        "settings.admin.jev.usages.observe_interests",
-        concluded_outcomes=_OBSERVED,
-        observes=True,
-    ),
-    JevUsage.OBSERVE_JOURNAL: JevUsageSpec(
-        SystemSettingKey.JEV_OBSERVE_JOURNAL_ENABLED,
-        "jev_observe_journal",
-        "settings.admin.jev.usages.observe_journal",
-        concluded_outcomes=_OBSERVED,
-        observes=True,
-    ),
-    JevUsage.OBSERVE_OPEN_LOOPS: JevUsageSpec(
-        SystemSettingKey.JEV_OBSERVE_OPEN_LOOPS_ENABLED,
-        "jev_observe_open_loops",
-        "settings.admin.jev.usages.observe_open_loops",
-        concluded_outcomes=_OBSERVED,
-        observes=True,
     ),
     JevUsage.HITL_EXCLUSION: JevUsageSpec(
         SystemSettingKey.JEV_HITL_EXCLUSION_ENABLED,
@@ -206,6 +209,37 @@ JEV_USAGES: dict[JevUsage, JevUsageSpec] = {
         concluded_outcomes=_OBSERVED,
         observes=True,
     ),
+    # The same request and the same reading in both forms, so one slot: the observation
+    # keeps the shipped order and compares, the application serves JEV's order.
+    JevUsage.PASSAGE_RERANK_OBSERVATION: JevUsageSpec(
+        SystemSettingKey.JEV_PASSAGE_RERANK_OBSERVATION_ENABLED,
+        "jev_passage_rerank",
+        "settings.admin.jev.usages.passage_rerank_observation",
+        SystemSettingKey.JEV_PASSAGE_RERANK_OBSERVATION_THRESHOLDS,
+        concluded_outcomes=_OBSERVED,
+        observes=True,
+        observation_window=ObservationWindow(
+            days=JEV_OBSERVATION_WINDOW_DAYS, operations=JEV_PASSAGE_RERANK_OBSERVED_SEARCHES
+        ),
+    ),
+    JevUsage.PASSAGE_RERANK: JevUsageSpec(
+        SystemSettingKey.JEV_PASSAGE_RERANK_ENABLED,
+        "jev_passage_rerank",
+        "settings.admin.jev.usages.passage_rerank",
+        SystemSettingKey.JEV_PASSAGE_RERANK_THRESHOLDS,
+        concluded_outcomes=frozenset({"reranked"}),
+    ),
+    # One request and one reading in both forms, so one slot: the observation serves
+    # today's profile and compares, the application adds the facts the judge keeps to
+    # what the search serves (plan 2026-12-22).
+    JevUsage.MEMORY_SELECTION: JevUsageSpec(
+        SystemSettingKey.JEV_MEMORY_SELECTION_ENABLED,
+        "jev_memory_selection",
+        "settings.admin.jev.usages.memory_selection",
+        SystemSettingKey.JEV_MEMORY_SELECTION_THRESHOLDS,
+        concluded_outcomes=frozenset({"judged"}),
+        tallies=("added_facts", "passing_facts_recalled", "safety_alerts"),
+    ),
 }
 
 
@@ -216,7 +250,7 @@ def assert_jev_registry_complete() -> None:
         key for key, meta in LLM_TYPES_REGISTRY.items() if meta.required_kind.value == "decision"
     }
     keys = {spec.setting_key for spec in JEV_USAGES.values()}
-    thresholds = [spec.thresholds_key for spec in JEV_USAGES.values() if spec.thresholds_key]
+    thresholds = [spec.thresholds_key for spec in JEV_USAGES.values()]
     if (
         set(JEV_USAGES) != set(JevUsage)
         or {spec.llm_type for spec in JEV_USAGES.values()} != slots

@@ -25,7 +25,6 @@ _CITATIONS_SHOWN: Final = 3
 _LINKS_SHOWN: Final = 5
 _EXCERPT_MAX_CHARS: Final = 100
 _ARTICLE_MAX_CHARS: Final = 500
-_QUESTIONS_SHOWN: Final = 3
 
 
 class WebSearchResult(BaseModel):
@@ -54,7 +53,6 @@ class UnifiedWebSearchOutput(BaseModel):
     wikipedia: WikipediaResult | None = None
     sources: list[str] = []  # All configured sources
     sources_used: list[str] = []  # Sources that returned results
-    related_questions: list[str] = []  # From Perplexity
     citations: list[str] = []  # From Perplexity
 
 
@@ -142,16 +140,6 @@ def _article_lines(output: UnifiedWebSearchOutput) -> list[str]:
     ]
 
 
-def _question_lines(output: UnifiedWebSearchOutput) -> list[str]:
-    """The first questions Perplexity relates to this one."""
-    if not output.related_questions:
-        return []
-    return [
-        "### Related questions",
-        *(f"  - {question}" for question in output.related_questions[:_QUESTIONS_SHOWN]),
-    ]
-
-
 def render_summary(output: UnifiedWebSearchOutput, *, failed_sources: Sequence[str]) -> str:
     """The text the model reads for one search.
 
@@ -175,7 +163,6 @@ def render_summary(output: UnifiedWebSearchOutput, *, failed_sources: Sequence[s
             *_synthesis_lines(output),
             *_link_lines(output),
             *_article_lines(output),
-            *_question_lines(output),
         ]
     )
 

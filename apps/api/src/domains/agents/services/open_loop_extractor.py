@@ -41,11 +41,6 @@ from src.infrastructure.owner_identity_reader import load_owner_identity
 if TYPE_CHECKING:
     from src.domains.open_loops.repository import OpenLoopRepository
 
-from src.domains.agents.services.jev_extraction_observer import (
-    observe_extractor,
-    start_extraction_observation,
-)
-from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.shared.extraction_targets import is_synthetic_message
 
 logger = structlog.get_logger(__name__)
@@ -319,7 +314,6 @@ async def _run_extraction(
         llm = get_llm("open_loop_extraction")
         config = get_llm_config_for_agent(settings, "open_loop_extraction")
         token_capture = TokenCaptureHandler(config.model)
-        observation = start_extraction_observation(system_prompt + "\n\n" + user_prompt)
         from src.infrastructure.proactive.tracking import capture_spend_on_failure
 
         async with capture_spend_on_failure(
@@ -342,8 +336,6 @@ async def _run_extraction(
                 user_id=owner_id,
                 config=RunnableConfig(callbacks=[token_capture]),
             )
-        observation.set_output(extraction.model_dump_json())
-        observation.set_proposals(len(extraction.items))
 
         # G-1: every LLM call is billed — persist the extraction spend.
         from src.infrastructure.proactive.tracking import track_proactive_tokens
@@ -407,7 +399,6 @@ async def _run_extraction(
     )
 
 
-@observe_extractor(JevUsage.OBSERVE_OPEN_LOOPS, run_argument="run_id")
 async def extract_open_loops_background(
     *,
     user_id: str,

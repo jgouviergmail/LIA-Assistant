@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from http import HTTPStatus
 from typing import Any
 
 import structlog
@@ -36,6 +37,19 @@ logger = structlog.get_logger(__name__)
 
 #: The mailbox's cache client, as its client answers it.
 MailCache = Callable[[], Awaitable[Any]]
+
+
+def refusals_expected(*, may_be_gone: bool) -> frozenset[int]:
+    """The refusals a read of a message takes for an answer (``expected_refusals``).
+
+    Args:
+        may_be_gone: Whether its caller named the message from an earlier list, and
+            handles « deleted since ».
+
+    Returns:
+        The 404 of a message that is no longer there, or nothing.
+    """
+    return frozenset({int(HTTPStatus.NOT_FOUND)}) if may_be_gone else frozenset()
 
 
 async def read_once(

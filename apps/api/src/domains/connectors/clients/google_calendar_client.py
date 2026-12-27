@@ -619,7 +619,12 @@ class GoogleCalendarClient(BaseGoogleClient):
         return response
 
     async def respond_to_event(
-        self, event_id: str, response: EventAnswer, calendar_id: str = "primary"
+        self,
+        event_id: str,
+        response: EventAnswer,
+        calendar_id: str = "primary",
+        *,
+        comment: str | None = None,
     ) -> dict[str, Any]:
         """Answer an invitation: the person's own attendee, the organiser told.
 
@@ -627,6 +632,7 @@ class GoogleCalendarClient(BaseGoogleClient):
             event_id: The event, an occurrence's own id within a series.
             response: The answer.
             calendar_id: Its calendar.
+            comment: What the organiser reads with it; None keeps what the attendee said.
 
         Returns:
             The event as it is now.
@@ -638,13 +644,13 @@ class GoogleCalendarClient(BaseGoogleClient):
         attendees = event.get("attendees") or []
         if not any(item.get("self") for item in attendees):
             raise NotInvitedError
+        answer = {"responseStatus": response, **({"comment": comment} if comment else {})}
         answered = await self._make_request(
             "PATCH",
             f"/calendars/{_segment(calendar_id)}/events/{_segment(event_id)}",
             json_data={
                 "attendees": [
-                    {**item, "responseStatus": response} if item.get("self") else item
-                    for item in attendees
+                    {**item, **answer} if item.get("self") else item for item in attendees
                 ]
             },
             params={"sendUpdates": "all"},

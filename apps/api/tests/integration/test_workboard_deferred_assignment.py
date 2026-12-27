@@ -1,7 +1,7 @@
 """Source assignment can be collected without network or implicit commit before approval."""
 
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -9,7 +9,8 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.domains.peers.models import PeerConnection, PeerConnectionStatus, canonical_pair
 from src.domains.users.models import User
-from src.domains.workboard.assignment_notifications import dispatch_assignment_notices
+from src.domains.workboard.assignment_notifications import dispatch_ticket_notices
+from src.domains.workboard.constants import RUN_ID_TICKET_EVENT_PREFIX
 from src.domains.workboard.models import WorkboardTicket, WorkboardTicketEvent
 from src.domains.workboard.schemas import TicketCreate, TicketUpdate
 from src.domains.workboard.service import WorkboardService
@@ -46,13 +47,15 @@ async def test_assignment_collects_source_notice_and_dispatches_after_commit(
     sink = AsyncMock(return_value=True)
     monkeypatch.setattr("src.domains.shared.proactive_sink.send_proactive_notification", sink)
     notices = []
-    await WorkboardService(async_session, assignment_notices=notices).update(
+    await WorkboardService(async_session, ticket_notices=notices).update(
         test_user, identity, TicketUpdate(assignee_user_id=peer_id)
     )
     sink.assert_not_awaited()
     assert len(notices) == 1 and notices[0].recipient_id == peer_id
     assert notices[0].ticket_id == identity
-    assert await async_session.get(WorkboardTicketEvent, notices[0].event_id) is not None
+    # The notice names the durable row of the act it tells: the hand-over's event.
+    event_id = UUID(notices[0].run_id.removeprefix(RUN_ID_TICKET_EVENT_PREFIX))
+    assert await async_session.get(WorkboardTicketEvent, event_id) is not None
     await async_session.commit()
     assert (
         await async_session.scalar(
@@ -60,10 +63,10 @@ async def test_assignment_collects_source_notice_and_dispatches_after_commit(
         )
         == peer_id
     )
-    await dispatch_assignment_notices(async_session, notices)
+    await dispatch_ticket_notices(async_session, notices)
     sink.assert_awaited_once()
     assert sink.await_args.kwargs["target_id"] == str(identity)
-    assert str(notices[0].event_id) in sink.await_args.kwargs["run_id"]
+    assert sink.await_args.kwargs["run_id"] == notices[0].run_id
 
 
 async def test_preview_rollback_keeps_source_ticket_and_events(

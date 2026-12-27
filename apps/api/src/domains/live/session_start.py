@@ -26,6 +26,7 @@ from src.domains.live.binding import opening_work
 from src.domains.live.errors import (
     raise_live_device_wire_unsupported,
     raise_live_phone_call_in_progress,
+    raise_live_session_closing,
     raise_live_session_in_progress,
     raise_live_session_not_found,
 )
@@ -49,7 +50,10 @@ from src.domains.live.session_store import LiveSessionRecord, LiveSessionStore
 from src.domains.live.video import video_input_for
 from src.domains.voice_sessions.expression import expression_of
 from src.infrastructure.observability.metrics_live import live_mint_total, live_sessions_active
-from src.infrastructure.streaming.live_binding import prepare_live_retirement
+from src.infrastructure.streaming.live_binding import (
+    live_session_closing,
+    prepare_live_retirement,
+)
 from src.infrastructure.streaming.live_orphans import make_room_for_live
 
 if TYPE_CHECKING:
@@ -168,11 +172,20 @@ async def _retire_and_open(
         # An awake slot a dead worker left taken is given back before this one is claimed.
         await make_room_for_live()
         previous = await (await service._store()).get(user.id)
+        # A session whose end was asked keeps the slot until its words have been relayed:
+        # nothing is left to end or to take, and « in progress » would send a page to an
+        # end that answers « not found », a device to « already in a conversation ».
+        if previous is not None and await live_session_closing(user.id):
+            raise_live_session_closing(language)
         # One voice session at a time (owner rule 2026-12-16): an AWAKE session
         # refuses the start — the page offers to end it —, a sleeping one holds
         # no provider connection and is closed; a phone call in flight refuses too.
+        # A device's key takes the slot (owner rule 2026-12-22): it has no page to
+        # offer « end this session » on, so its start closes the session the account
+        # holds, awake or asleep, wherever it runs — one it lost track of included.
+        takes_the_slot = external_grant_id is not None
         if previous is not None and (
-            not previous.in_standby
+            (not previous.in_standby and not takes_the_slot)
             or not await service._supersede(user, previous, language=language)
         ):
             raise_live_session_in_progress(language)

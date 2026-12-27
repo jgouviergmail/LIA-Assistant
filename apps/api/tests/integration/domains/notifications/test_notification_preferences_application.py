@@ -37,6 +37,7 @@ from src.domains.agents.effects.scope import EffectScope, effect_scope
 from src.domains.agents.registry import get_global_registry
 from src.domains.agents.tools import application_notification_tools
 from src.domains.agents.tools.tool_registry import get_tool_strict, register_external_tool
+from src.domains.notifications import preference_service
 from src.domains.notifications.assistant_grid import AssistantGridDoor
 from src.domains.notifications.preference_service import NotificationPreferenceService
 from src.domains.notifications.preferences_schemas import NotificationChannelUpdate
@@ -174,6 +175,50 @@ async def test_an_event_the_account_does_not_receive_is_refused(
         async_session, administrator.id, _flip(("incident", "push", False))
     )
     assert draft.before == {"changes": {"incident.push": True}}
+
+
+async def test_the_email_is_not_switched_on_for_an_account_with_no_mailbox_for_lia(
+    async_session: AsyncSession,
+) -> None:
+    """Spec 2026-12-23: the assistant is told at once, before any change is prepared — the
+    settings' own door would refuse it at the write. Switching it off is never refused."""
+    person = await _person(async_session)
+
+    grid = await read_notification_preferences(async_session, person.id)
+    assert not grid.email_available and not any(row.email for row in grid.events)
+    with pytest.raises(ValueError, match="mailbox for LIA"):
+        await prepare_notification_preferences(
+            async_session,
+            person.id,
+            _flip(("reminder", "push", False), ("reminder", "email", True)),
+        )
+    draft = await prepare_notification_preferences(
+        async_session, person.id, _flip(("reminder", "email", False))
+    )
+    assert draft.before == {"changes": {"reminder.email": False}}
+
+
+async def test_the_email_is_switched_on_for_an_account_whose_mailbox_is_active(
+    async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def available(db: AsyncSession, user_id: object) -> bool:
+        return True
+
+    monkeypatch.setattr(preference_service, "email_channel_available", available)
+    person = await _person(async_session)
+
+    draft = await prepare_notification_preferences(
+        async_session, person.id, _flip(("reminder", "email", True))
+    )
+    await execute_notification_preferences(
+        async_session, person.id, draft, PreferenceWriteReceipt()
+    )
+
+    grid = await read_notification_preferences(async_session, person.id)
+    by_event = {row.event.value: row.email for row in grid.events}
+    assert grid.email_available and by_event["reminder"] is True
+    # Its neighbours keep the default: the e-mail is switched event by event.
+    assert by_event["routine"] is False
 
 
 async def test_the_tool_saves_directly_and_files_one_reversible_effect(

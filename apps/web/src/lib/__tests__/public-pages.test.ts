@@ -69,6 +69,18 @@ describe('public pages declaration', () => {
     expect(new Set(paths).size).toBe(paths.length);
   });
 
+  it('announces the full presentation the home page handed over, beside the home', () => {
+    // Everything the short home page no longer carries lives there (owner, 2026-12-19):
+    // it changes with every release, like the home did.
+    expect(PUBLIC_PAGES).toContainEqual({
+      path: '/presentation',
+      changeFrequency: 'weekly',
+      priority: 0.9,
+      lastModified: 'release',
+    });
+    expect(isPublicContentPath('/en/presentation')).toBe(true);
+  });
+
   it('covers every route under app/[lng] — declared public or deliberately not indexed', () => {
     const segments = collectRouteSegments(path.join(process.cwd(), 'src', 'app', '[lng]'));
     expect(segments.length).toBeGreaterThan(5);

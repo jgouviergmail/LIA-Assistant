@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { MAX_FRAME_MS } from '../../src/components/eyes/rig/scheduler';
 
 const PREFERENCES_KEY = 'lia_eyes_widget_prefs';
 
@@ -56,4 +57,20 @@ export async function minimizeCompanionOnPhones(page: Page): Promise<void> {
     },
     { key: PREFERENCES_KEY, spot: PHONE_SPOT, maxWidth: PHONE_MAX_WIDTH }
   );
+}
+
+/**
+ * Advance a paused clock sparsely, in jumps no longer than the longest slice the
+ * rig integrates at once, so each one is a single step. runFor executes and
+ * yields after every 16 ms rAF; under WebKit tracing, idle frames can consume
+ * the test's 90 s.
+ */
+export async function advanceSparsely(page: Page, forMs = 500): Promise<void> {
+  for (let remaining = forMs; remaining > 0; ) {
+    // runFor may end between rAFs; leave room for that first remainder.
+    const cap = remaining === forMs ? MAX_FRAME_MS / 2 : MAX_FRAME_MS;
+    const step = Math.min(remaining, cap);
+    await page.clock.fastForward(step);
+    remaining -= step;
+  }
 }

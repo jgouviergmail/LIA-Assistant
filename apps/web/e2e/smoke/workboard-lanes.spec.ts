@@ -1,8 +1,10 @@
 /**
  * The board in lanes, in a real browser (ADR-276 amendment 2026-11-11).
  *
- * A category is a lane of the board. What only a laid-out, hit-tested page
- * can prove — and what each case below measures rather than reads off a class:
+ * A category is a lane of the board, beside the two built-in lanes every
+ * board carries (`workboard-feedback-lanes.spec.ts` holds what is theirs).
+ * What only a laid-out, hit-tested page can prove — and what each case below
+ * measures rather than reads off a class:
  *
  * 1. **The grounds alternate and a card never wears its lane's.** Lanes are
  *    told apart by a ground, never by a colour per category; the colours are
@@ -27,327 +29,28 @@
  * The oracle for every write is what is ASKED of the server — the one thing
  * that survives a refactor of the gesture.
  */
-import type { Page, Route } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { scanPage } from '../a11y/scan';
-import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import { test, expect, waitForHydration } from '../fixtures';
+import {
+  CARD,
+  HOME,
+  MARIE,
+  ME,
+  SITE,
+  WORK,
+  boardWorld,
+  sensorListening,
+  ticket,
+} from '../fixtures/workboard-world';
 import { expectNoZoomOnFocus } from './phone-lines';
-
-/** The id the auth fixture signs in with. */
-const ME = '00000000-0000-4000-8000-000000000001';
-const MARIE = '00000000-0000-4000-8000-0000000000a1';
-const HOME = '11111111-1111-4111-8111-111111111111';
-const WORK = '22222222-2222-4222-8222-222222222222';
-const SITE = '33333333-3333-4333-8333-333333333333';
-
-const CARD = '[data-testid="ticket-card"]';
-const STATUSES = ['idea', 'todo', 'in_progress', 'waiting', 'confirming', 'validating', 'done'];
-
-interface Ticket {
-  id: string;
-  owner_user_id: string;
-  title: string;
-  status: string;
-  position: number;
-  category_id: string | null;
-  [field: string]: unknown;
-}
-
-interface Category {
-  id: string;
-  owner_user_id: string;
-  name: string;
-  position: number;
-}
-
-function ticket(index: number, over: Partial<Ticket>): Ticket {
-  return {
-    id: `8f0e1d2c-1111-4000-8000-${String(index).padStart(12, '0')}`,
-    owner_user_id: ME,
-    parent_id: null,
-    category_id: null,
-    title: `Ticket ${index}`,
-    description: null,
-    status: 'todo',
-    priority: 'medium',
-    start_at: null,
-    due_at: null,
-    assignee_kind: 'human',
-    assignee_user_id: null,
-    effective_assignee_id: ME,
-    position: 0,
-    follow_owner: false,
-    follow_assignee: false,
-    created_by: 'user',
-    execution_mode: 'react',
-    status_changed_at: '2026-11-10T10:00:00Z',
-    run_count: 0,
-    run_claimed_at: null,
-    last_run_at: null,
-    last_run_outcome: null,
-    last_run_error: null,
-    last_run_tokens_in: null,
-    last_run_tokens_out: null,
-    last_run_tokens_cache: null,
-    last_run_google_requests: null,
-    last_run_cost_eur: null,
-    total_tokens_in: 0,
-    total_tokens_out: 0,
-    total_tokens_cache: 0,
-    total_google_requests: 0,
-    total_cost_eur: 0,
-    created_at: '2026-11-10T10:00:00Z',
-    updated_at: '2026-11-10T10:00:00Z',
-    ...over,
-  };
-}
-
-/**
- * A board the mocks keep in memory, answering like the service: one order per
- * column, exact counts per lane, a deleted category releasing its tickets.
- */
-function boardWorld(tickets: Ticket[], categories: Category[]) {
-  const world = {
-    tickets,
-    categories,
-    /** Every body asked of `POST /tickets/{id}/move`, in order. */
-    moves: [] as Record<string, unknown>[],
-    /** Every body asked of `PATCH /tickets/{id}`. */
-    patches: [] as Record<string, unknown>[],
-    /** Every write asked of the categories, as `METHOD body-or-id`. */
-    categoryWrites: [] as { method: string; id?: string; body?: Record<string, unknown> }[],
-    /** The query of every `GET /tickets`, in order — what the filters asked for. */
-    reads: [] as string[],
-    /** How many times the whole board's figures were asked for. */
-    summaryReads: 0,
-  };
-
-  const column = (status: string) =>
-    world.tickets.filter(row => row.status === status).sort((a, b) => a.position - b.position);
-  const visibleCategories = () =>
-    [...world.categories].sort(
-      (a, b) =>
-        Number(a.owner_user_id !== ME) - Number(b.owner_user_id !== ME) || a.position - b.position
-    );
-  const countsOf = (rows: Ticket[]) => {
-    const counts: Record<string, number> = {};
-    for (const status of STATUSES) counts[status] = 0;
-    for (const row of rows) counts[row.status] += 1;
-    return counts;
-  };
-  const boardPage = () => ({
-    tickets: STATUSES.flatMap(column),
-    total: world.tickets.length,
-    counts_by_status: countsOf(world.tickets),
-    lanes:
-      world.categories.length === 0
-        ? []
-        : [
-            {
-              category_id: null,
-              name: null,
-              owner_user_id: null,
-              counts_by_status: countsOf(world.tickets.filter(row => row.category_id === null)),
-            },
-            ...visibleCategories().map(category => ({
-              category_id: category.id,
-              name: category.name,
-              owner_user_id: category.owner_user_id,
-              counts_by_status: countsOf(
-                world.tickets.filter(row => row.category_id === category.id)
-              ),
-            })),
-          ],
-  });
-  const renumber = (status: string, rows: Ticket[]) =>
-    rows.forEach((row, index) => {
-      row.status = status;
-      row.position = index;
-    });
-  const file = (row: Ticket, body: Record<string, unknown>) => {
-    if (body.clear_category === true) row.category_id = null;
-    else if (typeof body.category_id === 'string') row.category_id = body.category_id;
-  };
-  const json = (route: Route, body: unknown, status = 200) =>
-    route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-  const idOf = (route: Route, tail = '') => {
-    const match = new RegExp(`/([0-9a-f-]{36})${tail}$`).exec(
-      new URL(route.request().url()).pathname
-    );
-    return match ? match[1] : '';
-  };
-
-  const routes: MockRoute[] = [
-    { url: '**/api/v1/notifications/hub-counts', json: { workboard: 0 } },
-    {
-      url: '**/api/v1/peers/connections',
-      json: [
-        {
-          id: '00000000-0000-4000-8000-0000000000c1',
-          peer_id: MARIE,
-          peer_display_name: 'Marie',
-          peer_email_hint: 'm***@example.org',
-          peer_email: null,
-          status: 'accepted',
-          direction: 'outgoing',
-          requested_at: '2026-11-01T10:00:00Z',
-          responded_at: '2026-11-01T11:00:00Z',
-          context_message: null,
-          my_shares: [],
-          their_shares: [],
-        },
-      ],
-    },
-    {
-      url: /\/api\/v1\/workboard\/tickets(\?.*)?$/,
-      method: 'GET',
-      handler: route => {
-        world.reads.push(new URL(route.request().url()).search);
-        return json(route, boardPage());
-      },
-    },
-    {
-      // The whole board at a glance: aggregates over every ticket, whatever
-      // the filters of the page under it.
-      url: /\/api\/v1\/workboard\/summary$/,
-      method: 'GET',
-      handler: route => {
-        world.summaryReads += 1;
-        const whole = boardPage();
-        return json(route, {
-          total: whole.total,
-          counts_by_status: whole.counts_by_status,
-          overdue: 0,
-          held_by_lia: 0,
-          held_by_me: world.tickets.filter(row => row.effective_assignee_id === ME).length,
-          needs_me: 0,
-          owned: world.tickets.filter(row => row.owner_user_id === ME).length,
-          max_tickets: 200,
-          max_runs_per_ticket: 10,
-          runs_total: 0,
-          tokens_in: 0,
-          tokens_out: 0,
-          tokens_cache: 0,
-          google_requests: 0,
-          cost_eur: 0,
-          lanes: whole.lanes,
-        });
-      },
-    },
-    {
-      url: /\/api\/v1\/workboard\/tickets\/[0-9a-f-]{36}\/move$/,
-      method: 'POST',
-      handler: route => {
-        const body = route.request().postDataJSON() as Record<string, unknown>;
-        world.moves.push(body);
-        const row = world.tickets.find(candidate => candidate.id === idOf(route, '/move'));
-        if (!row) return json(route, { detail: 'workboard_not_found' }, 404);
-        const from = row.status;
-        const target = column(String(body.status)).filter(other => other.id !== row.id);
-        target.splice(Number(body.position), 0, row);
-        row.status = String(body.status);
-        renumber(row.status, target);
-        if (from !== row.status) renumber(from, column(from));
-        file(row, body);
-        return json(route, row);
-      },
-    },
-    {
-      url: /\/api\/v1\/workboard\/tickets\/[0-9a-f-]{36}$/,
-      method: 'PATCH',
-      handler: route => {
-        const body = route.request().postDataJSON() as Record<string, unknown>;
-        world.patches.push(body);
-        const row = world.tickets.find(candidate => candidate.id === idOf(route));
-        if (!row) return json(route, { detail: 'workboard_not_found' }, 404);
-        file(row, body);
-        return json(route, row);
-      },
-    },
-    {
-      url: /\/api\/v1\/workboard\/tickets\/[0-9a-f-]{36}$/,
-      method: 'GET',
-      handler: route =>
-        json(route, {
-          ticket: world.tickets.find(candidate => candidate.id === idOf(route)),
-          children: [],
-          comments: [],
-          events: [],
-        }),
-    },
-    {
-      url: /\/api\/v1\/workboard\/categories$/,
-      method: 'GET',
-      handler: route =>
-        json(route, {
-          categories: visibleCategories().map(category => ({
-            ...category,
-            ticket_count: world.tickets.filter(row => row.category_id === category.id).length,
-          })),
-          max_categories: 20,
-          name_max_chars: 40,
-        }),
-    },
-    {
-      url: /\/api\/v1\/workboard\/categories$/,
-      method: 'POST',
-      handler: route => {
-        const body = route.request().postDataJSON() as Record<string, unknown>;
-        world.categoryWrites.push({ method: 'POST', body });
-        const created: Category = {
-          id: `44444444-4444-4444-8444-${String(world.categories.length).padStart(12, '0')}`,
-          owner_user_id: ME,
-          name: String(body.name),
-          position: world.categories.filter(category => category.owner_user_id === ME).length,
-        };
-        world.categories.push(created);
-        return json(route, { ...created, ticket_count: 0 }, 201);
-      },
-    },
-    {
-      url: /\/api\/v1\/workboard\/categories\/[0-9a-f-]{36}$/,
-      method: 'PATCH',
-      handler: route => {
-        const body = route.request().postDataJSON() as Record<string, unknown>;
-        const id = idOf(route);
-        world.categoryWrites.push({ method: 'PATCH', id, body });
-        const mine = world.categories
-          .filter(category => category.owner_user_id === ME)
-          .sort((a, b) => a.position - b.position);
-        const moved = mine.find(category => category.id === id);
-        if (!moved) return json(route, { detail: 'not_found' }, 404);
-        if (typeof body.name === 'string') moved.name = body.name;
-        if (typeof body.position === 'number') {
-          const rest = mine.filter(category => category.id !== id);
-          rest.splice(body.position, 0, moved);
-          rest.forEach((category, index) => (category.position = index));
-        }
-        return json(route, { ...moved, ticket_count: 0 });
-      },
-    },
-    {
-      url: /\/api\/v1\/workboard\/categories\/[0-9a-f-]{36}$/,
-      method: 'DELETE',
-      handler: route => {
-        const id = idOf(route);
-        world.categoryWrites.push({ method: 'DELETE', id });
-        const released = world.tickets.filter(row => row.category_id === id);
-        released.forEach(row => (row.category_id = null));
-        world.categories = world.categories.filter(category => category.id !== id);
-        world.categories
-          .filter(category => category.owner_user_id === ME)
-          .sort((a, b) => a.position - b.position)
-          .forEach((category, index) => (category.position = index));
-        return json(route, { released: released.length });
-      },
-    },
-  ];
-  return { world, routes };
-}
 
 /**
  * The reader's board: two categories of their own (« Travail » holds nothing),
  * one of Marie's for the ticket they hold for her, and one ticket not filed.
+ * Six lanes in all: what is filed nowhere, the three categories, then « Idées »
+ * and « Bugs ».
  */
 function standardWorld() {
   return boardWorld(
@@ -374,9 +77,7 @@ function standardWorld() {
 
 /** The lanes, read inside the board: the page has other regions (the filters). */
 const lanes = (page: Page) =>
-  page
-    .getByRole('group', { name: 'Tableau des tickets, un couloir par catégorie' })
-    .getByRole('region');
+  page.getByRole('group', { name: 'Tableau des tickets, par couloir' }).getByRole('region');
 const lane = (page: Page, key: string) => page.getByTestId(`lane-${key}`);
 const cell = (page: Page, key: string, status: string) => page.getByTestId(`cell-${key}-${status}`);
 const card = (page: Page, title: string) => page.locator(CARD).filter({ hasText: title });
@@ -414,18 +115,6 @@ async function grip(page: Page, title: string) {
   return { x: box.x + box.width - 28, y: box.y + box.height - 10 };
 }
 
-/**
- * Let the keyboard sensor hear the next key.
- *
- * dnd-kit picks a card up on « Space » and attaches the listener for the keys
- * that follow ONE TASK LATER. A key sent before that task ran is lost, and the
- * card stays where it was — a race a hand never wins and a script sometimes
- * does. A timer queued now runs after the sensor's own, queued at the pick-up.
- */
-async function sensorListening(page: Page) {
-  await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
-}
-
 /** Bring the whole board into view, so no box is read before a scroll moves it. */
 async function settleBoard(page: Page) {
   await page.getByTestId('lane-board').evaluate(node => node.scrollIntoView({ block: 'start' }));
@@ -448,7 +137,7 @@ test.describe('the workboard in lanes — from lg up', () => {
     await mockApi(standardWorld().routes);
     await open(page);
 
-    await expect(lanes(page)).toHaveCount(4);
+    await expect(lanes(page)).toHaveCount(6);
     await expect(lanes(page).first()).toHaveAccessibleName('Couloir À catégoriser');
     await expect(lane(page, HOME)).toContainText('Repeindre le salon');
     await expect(lane(page, HOME)).not.toContainText('À trier');
@@ -474,7 +163,7 @@ test.describe('the workboard in lanes — from lg up', () => {
           ),
         }));
       }, CARD);
-      expect(grounds, theme).toHaveLength(4);
+      expect(grounds, theme).toHaveLength(6);
       for (let index = 0; index < grounds.length; index += 1) {
         // Two neighbours never share a ground…
         if (index > 0) expect(grounds[index].lane, theme).not.toBe(grounds[index - 1].lane);
@@ -587,7 +276,11 @@ test.describe('the workboard in lanes — from lg up', () => {
     // A write on the page moves the figures: they are read again.
     await settleBoard(page);
     const before = world.summaryReads;
-    await drag(page, await grip(page, 'À trier'), await centre(page, cell(page, HOME, 'in_progress')));
+    await drag(
+      page,
+      await grip(page, 'À trier'),
+      await centre(page, cell(page, HOME, 'in_progress'))
+    );
     await page.mouse.up();
     await expect.poll(() => world.moves.length).toBe(1);
     await expect.poll(() => world.summaryReads).toBeGreaterThan(before);
@@ -633,11 +326,10 @@ test.describe('the workboard in lanes — from lg up', () => {
     const measure = () =>
       page.evaluate(() => {
         const board = document.querySelector<HTMLElement>('[data-testid="lane-board"]')!;
-        const names = document.querySelector<HTMLElement>('[data-testid="column-header-todo"]')!
-          .parentElement!;
-        const laneName = document.querySelector<HTMLElement>(
-          '[data-testid^="lane-"] header h3'
-        )!;
+        const names = document.querySelector<HTMLElement>(
+          '[data-testid="column-header-todo"]'
+        )!.parentElement!;
+        const laneName = document.querySelector<HTMLElement>('[data-testid^="lane-"] header h3')!;
         return {
           boardTop: board.getBoundingClientRect().top,
           boardLeft: board.getBoundingClientRect().left,
@@ -645,8 +337,7 @@ test.describe('the workboard in lanes — from lg up', () => {
           laneNameLeft: laneName.getBoundingClientRect().left,
           scrollable: board.scrollHeight - board.clientHeight,
           sideways: board.scrollWidth - board.clientWidth,
-          bodyOverflow:
-            document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          bodyOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
       });
 
@@ -823,12 +514,10 @@ test.describe('the workboard in lanes — from lg up', () => {
   }) => {
     await authenticate({ language: 'fr' });
     await mockApi(standardWorld().routes);
-    const narrowed = page.waitForRequest(request =>
-      request.url().includes(`category=${HOME}`)
-    );
+    const narrowed = page.waitForRequest(request => request.url().includes(`category=${HOME}`));
     await open(page);
 
-    await page.getByRole('combobox', { name: 'Catégorie', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Couloir', exact: true }).click();
     await expect(page.getByRole('option', { name: 'Chantier · Marie' })).toBeVisible();
     await page.getByRole('option', { name: 'Maison', exact: true }).click();
 
@@ -849,19 +538,26 @@ test.describe('the workboard in lanes — from lg up', () => {
     await page.getByRole('button', { name: 'Catégories', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Catégories de tickets' })).toBeVisible();
-    // The reader's own, in order — never Marie's, which is not theirs to manage.
-    await expect(dialog.getByRole('listitem')).toHaveCount(2);
+    // The reader's own, in order — never Marie's, which is not theirs to manage,
+    // nor the built-in lanes, listed apart with nothing to change.
+    const own = dialog.locator('li[data-category-id]');
+    await expect(own).toHaveCount(2);
     await expect(dialog.getByText('2 sur 20')).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: 'Nom de Maison' })).toHaveValue('Maison');
 
-    const { blocking, summary } = await scanPage(page, testInfo, 'workboard-categories', '[role="dialog"]');
+    const { blocking, summary } = await scanPage(
+      page,
+      testInfo,
+      'workboard-categories',
+      '[role="dialog"]'
+    );
     expect(blocking, summary).toHaveLength(0);
 
     // Add: Enter, the field empties and keeps the cursor.
     const fresh = dialog.getByRole('textbox', { name: 'Nouvelle catégorie' });
     await fresh.fill('Jardin');
     await fresh.press('Enter');
-    await expect(dialog.getByRole('listitem')).toHaveCount(3);
+    await expect(own).toHaveCount(3);
     await expect(fresh).toHaveValue('');
     await expect(fresh).toBeFocused();
     expect(world.categoryWrites[0]).toEqual({ method: 'POST', body: { name: 'Jardin' } });
@@ -910,9 +606,9 @@ test.describe('the workboard in lanes — from lg up', () => {
     await dialog.getByRole('button', { name: 'Supprimer Maison' }).click();
     const question = page.getByRole('alertdialog');
     await expect(question).toContainText('« Maison » contient 3 tickets');
-    await expect(question).toContainText('aucun ticket n\'est supprimé');
+    await expect(question).toContainText("aucun ticket n'est supprimé");
     await question.getByRole('button', { name: 'Supprimer', exact: true }).click();
-    await expect(dialog.getByRole('listitem')).toHaveCount(2);
+    await expect(own).toHaveCount(2);
     expect(world.categoryWrites.at(-1)).toEqual({ method: 'DELETE', id: HOME });
     // The cursor landed somewhere a person can go on from.
     await expect(fresh).toBeFocused();
@@ -956,7 +652,7 @@ test.describe('the workboard in lanes — on a phone', () => {
 
     // ONE column and its picker; the lanes are its groups.
     await expect(page.getByRole('combobox', { name: 'Colonne affichée' })).toBeVisible();
-    await expect(lanes(page)).toHaveCount(4);
+    await expect(lanes(page)).toHaveCount(6);
     await expect(cell(page, HOME, 'todo')).toContainText('Repeindre le salon');
     await expect(cell(page, HOME, 'done')).toHaveCount(0);
     // Each lane counts what is under it: the column on screen.
@@ -968,12 +664,10 @@ test.describe('the workboard in lanes — on a phone', () => {
       );
     expect(await overflow()).toBeLessThanOrEqual(1);
 
-    // Nothing drags: the category is a list on the OWNER's cards only.
-    await expect(page.getByRole('combobox', { name: /^Catégorie de / })).toHaveCount(3);
-    await expect(
-      page.getByRole('combobox', { name: 'Catégorie de Relire le devis' })
-    ).toHaveCount(0);
-    await page.getByRole('combobox', { name: 'Catégorie de À trier' }).click();
+    // Nothing drags: the lane is a list on the OWNER's cards only.
+    await expect(page.getByRole('combobox', { name: /^Couloir de / })).toHaveCount(3);
+    await expect(page.getByRole('combobox', { name: 'Couloir de Relire le devis' })).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Couloir de À trier' }).click();
     await page.getByRole('option', { name: 'Travail', exact: true }).click();
     await expect.poll(() => world.patches.length).toBe(1);
     expect(world.patches[0]).toEqual({ category_id: WORK });
@@ -1016,7 +710,9 @@ test.describe('the workboard in lanes — on a phone', () => {
       )
     ).toBeLessThanOrEqual(0);
     // A figure narrows the board in place on a phone too.
-    await glance(page).getByRole('button', { name: /Maison/ }).click();
+    await glance(page)
+      .getByRole('button', { name: /Maison/ })
+      .click();
     await expect.poll(() => world.reads.at(-1) ?? '').toContain(`category=${HOME}`);
   });
 

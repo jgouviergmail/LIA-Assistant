@@ -76,7 +76,7 @@ class TestPsyche:
             (
                 "full",
                 "Complète",
-                "Remet à zéro l’humeur, les émotions, la relation, l’efficacité et le récit ; "
+                "Remet à zéro l’humeur, les émotions, la relation et l’efficacité ; "
                 "les traits de LIA sont conservés.",
             ),
             ("purge", "Purge", "Efface l’état de LIA et tout son historique."),

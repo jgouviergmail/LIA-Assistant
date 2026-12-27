@@ -25,7 +25,6 @@ from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import Field, JsonValue, SecretStr
 
 from src.infrastructure.llm import structured_output
-from src.infrastructure.llm.client_retries import STREAM_BEGAN_NOTE
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.providers.anthropic_hooks import install_claude_hooks
 from src.infrastructure.llm.structured_output import get_structured_output
@@ -182,15 +181,6 @@ async def test_when_the_tolerant_form_fails_too_the_first_refusal_is_said() -> N
     # Nothing was learned: the next call tries the native form again.
     assert await _send(doors) == _Verdict(answer="later")
     assert doors.sent == ["constrained", "unconstrained", "constrained"]
-
-
-async def test_a_refusal_after_the_first_byte_is_never_sent_again() -> None:
-    refused = _refused()
-    refused.__cause__.add_note(STREAM_BEGAN_NOTE)  # type: ignore[union-attr]
-    doors = _Doors(constrained=[refused])
-    with pytest.raises(StructuredOutputRefusedError):
-        await _send(doors)
-    assert doors.sent == ["constrained"]
 
 
 async def test_a_failed_call_is_not_a_refused_shape() -> None:

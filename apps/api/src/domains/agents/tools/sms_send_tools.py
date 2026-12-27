@@ -35,6 +35,7 @@ from src.core.exceptions import (
 )
 from src.core.exceptions_domains import UsageLimitExceededError
 from src.core.i18n import resolve_language
+from src.domains.agents.authority.disclosure import room_for_words
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.drafts import SmsDraftInput, SmsDraftRecipient
 from src.domains.agents.drafts.models import DraftType
@@ -210,7 +211,7 @@ async def _words(
         )
     if isinstance(text, UnifiedToolOutput):
         return text
-    limit = settings.sms_send_max_body_chars
+    limit = room_for_words(settings.sms_send_max_body_chars, language)
     if len(text) > limit:
         return _failure(
             ToolErrorCode.CONSTRAINT_VIOLATION,

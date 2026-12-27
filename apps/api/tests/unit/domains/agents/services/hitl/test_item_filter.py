@@ -15,6 +15,7 @@ from src.domains.agents.services.hitl.item_filter import (
     ItemFilterService,
     get_item_filter_service,
 )
+from tests.helpers.model_answers import cut, declined, wordless
 
 # ============================================================================
 # ItemFilterService Class Tests
@@ -157,6 +158,22 @@ class TestFilterMethod:
         )
 
         assert result == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "reply", [declined("[0]"), cut("[0"), wordless()], ids=["declined", "cut", "wordless"]
+    )
+    async def test_what_is_no_answer_sets_nothing_aside(self, mock_service, reply):
+        """Every item stays for the next confirmation: a declined answer decides nothing,
+        however well it parses (ADR-285 amendment 2026-12-22)."""
+        mock_service.llm.ainvoke.return_value = reply
+
+        kept = await mock_service.filter(
+            item_previews=[{"subject": "Email 1"}, {"subject": "Email 2"}],
+            exclude_criteria="the first one",
+        )
+
+        assert kept == [0, 1]
 
     @pytest.mark.asyncio
     async def test_llm_error_propagates(self, mock_service):
@@ -387,28 +404,20 @@ class TestParseFilterResponse:
 class TestGetItemFilterService:
     """Tests for get_item_filter_service singleton function."""
 
+    @pytest.fixture(autouse=True)
+    def nobody_asked_for_it_yet(self):
+        """The process's service is unbuilt, and what a test builds over its double goes with it."""
+        module = "src.domains.agents.services.hitl.item_filter"
+        with patch(f"{module}.get_llm"), patch(f"{module}._item_filter_service", None):
+            yield
+
     def test_returns_instance(self):
         """Test function returns ItemFilterService instance."""
-        with patch("src.domains.agents.services.hitl.item_filter.get_llm"):
-            # Reset singleton
-            import src.domains.agents.services.hitl.item_filter as module
-
-            module._item_filter_service = None
-
-            service = get_item_filter_service()
-            assert isinstance(service, ItemFilterService)
+        assert isinstance(get_item_filter_service(), ItemFilterService)
 
     def test_returns_same_instance(self):
         """Test function returns same instance (singleton)."""
-        with patch("src.domains.agents.services.hitl.item_filter.get_llm"):
-            # Reset singleton
-            import src.domains.agents.services.hitl.item_filter as module
-
-            module._item_filter_service = None
-
-            service1 = get_item_filter_service()
-            service2 = get_item_filter_service()
-            assert service1 is service2
+        assert get_item_filter_service() is get_item_filter_service()
 
 
 # ============================================================================

@@ -5,18 +5,20 @@
  *
  * Push (this device, the person's other devices, ntfy, Telegram), toast (a bubble in the open
  * app, on every page) and banner (the mustard strip under the header, until read) are three
- * switches each event holds on its own (decision Q2), all on by default (Q1). A row shows only
- * where the instance offers its feature (`notificationEventOffered`), the banner's column only
- * where the instance offers the banner. A switch moves at once and says it is saving (`busy`);
- * the server's row settles it, and a refusal is said.
+ * switches each event holds on its own (decision Q2), all on by default (Q1). A fourth, the
+ * e-mail from LIA's own mailbox, is off until switched on (owner request 2026-12-23). A row
+ * shows only where the instance offers its feature (`notificationEventOffered`), the banner's
+ * column only where the instance offers the banner, the e-mail's only while the account has
+ * an active mailbox for LIA. A switch moves at once and says it is saving (`busy`); the
+ * server's row settles it, and a refusal is said.
  *
  * Switching a channel off removes the channel, never the record: the message stays in its
  * discussion and in the alerts, and what LIA spends on it does not change.
  *
- * On a phone each row puts its three switches under its words, in three equal cells named
- * above their switch, so they line up from one row to the next (owner request 2026-12-07);
- * from `sm` up they stand in columns under one header. Its title is the panel's that holds it
- * (`NotificationSettings`).
+ * On a phone each row puts its switches under its words, in equal cells named above their
+ * switch, so they line up from one row to the next (owner request 2026-12-07): one row of
+ * them, two rows of two when the e-mail makes four; from `sm` up they stand in columns under
+ * one header. Its title is the panel's that holds it (`NotificationSettings`).
  */
 
 import { useId } from 'react';
@@ -43,11 +45,31 @@ import {
 import { cn } from '@/lib/utils';
 import type { EventChannels } from '@/types/notifications';
 
+/** How many channels a grid shows: the banner and the e-mail are each offered or not. */
+type ChannelCount = 2 | 3 | 4;
+
 /** The columns from `sm` up: the event's words, then one per channel (literal for Tailwind). */
-const COLUMNS: Record<2 | 3, string> = {
+const COLUMNS: Record<ChannelCount, string> = {
   2: 'sm:grid-cols-[minmax(0,1fr)_repeat(2,4.5rem)]',
   3: 'sm:grid-cols-[minmax(0,1fr)_repeat(3,4.5rem)]',
+  4: 'sm:grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)]',
 };
+
+/**
+ * A phone's cells under a row's words (literal for Tailwind): one row of equal cells, and
+ * two rows of two for four channels — four names do not fit one row of the narrowest phone
+ * (measured 2026-12-24 at 320 px: cells of 42 px, a 51 px « Bandeau » over its neighbours).
+ */
+const CELLS: Record<ChannelCount, string> = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-2',
+};
+
+/** The layout key of a list of channels (two at least: push and toast are always offered). */
+function countOf(channels: readonly NotificationChannel[]): ChannelCount {
+  return channels.length >= 4 ? 4 : channels.length === 3 ? 3 : 2;
+}
 
 type Flip = (event: NotificationEvent, channel: NotificationChannel, enabled: boolean) => void;
 
@@ -64,9 +86,13 @@ export function NotificationEventSettings({ lng }: { lng: Language }) {
     });
   };
 
-  const channels: readonly NotificationChannel[] = preferences?.banner_enabled
-    ? NOTIFICATION_CHANNELS
-    : NOTIFICATION_CHANNELS.filter(channel => channel !== 'banner');
+  // A column shows only where its channel is offered: the banner by the instance, the
+  // e-mail by the account's own mailbox for LIA.
+  const hidden: readonly NotificationChannel[] = [
+    ...(preferences?.banner_enabled ? [] : (['banner'] as const)),
+    ...(preferences?.email_available ? [] : (['email'] as const)),
+  ];
+  const channels = NOTIFICATION_CHANNELS.filter(channel => !hidden.includes(channel));
   const offered = (preferences?.events ?? []).filter(row =>
     notificationEventOffered(row.event, config, Boolean(user?.is_superuser))
   );
@@ -74,6 +100,9 @@ export function NotificationEventSettings({ lng }: { lng: Language }) {
   return (
     <div aria-busy={grid.refreshing || undefined} className="space-y-4">
       <p className="text-xs text-muted-foreground">{t('notifications.grid.description')}</p>
+      {preferences?.email_available && (
+        <p className="text-xs text-muted-foreground">{t('notifications.grid.email_description')}</p>
+      )}
       {!preferences && grid.loading && <ListSkeleton rows={4} label={t('common.loading')} />}
       {!preferences && grid.error && (
         <div className="flex flex-wrap items-center gap-3">
@@ -137,12 +166,7 @@ function EventGroup({
       aria-labelledby={titleId}
       className="min-w-0 rounded-lg border bg-card p-3 sm:p-4"
     >
-      <div
-        className={cn(
-          'grid items-center gap-x-2 border-b pb-2',
-          COLUMNS[channels.length === 3 ? 3 : 2]
-        )}
-      >
+      <div className={cn('grid items-center gap-x-2 border-b pb-2', COLUMNS[countOf(channels)])}>
         <p id={titleId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -198,10 +222,7 @@ function EventRow({
     <div
       role="group"
       aria-labelledby={labelId}
-      className={cn(
-        'grid gap-2 py-3 sm:items-center sm:gap-x-2',
-        COLUMNS[channels.length === 3 ? 3 : 2]
-      )}
+      className={cn('grid gap-2 py-3 sm:items-center sm:gap-x-2', COLUMNS[countOf(channels)])}
     >
       <div className="min-w-0">
         <p id={labelId} className="flex items-center gap-2 text-sm font-medium">
@@ -213,13 +234,13 @@ function EventRow({
         </p>
         {silent && <p className="mt-1 text-xs text-warning">{t('notifications.grid.all_off')}</p>}
       </div>
-      {/* A phone: three equal cells on the page's ground (the section stands on the card),
-          each name above its switch and pressable with it; from `sm` up the cells dissolve
-          into the row's columns. */}
+      {/* A phone: equal cells on the page's ground (the section stands on the card), one per
+          channel, each name above its switch and pressable with it; from `sm` up the cells
+          dissolve into the row's columns. */}
       <div
         className={cn(
           'grid gap-1 rounded-lg border bg-background p-1.5 sm:contents',
-          channels.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+          CELLS[countOf(channels)]
         )}
       >
         {channels.map(channel => {

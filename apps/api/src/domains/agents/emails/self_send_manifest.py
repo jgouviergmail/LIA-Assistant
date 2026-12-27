@@ -4,7 +4,9 @@ Beside ``catalogue_manifests.py`` because that module is at its size cap
 (``attachment_manifest.py`` precedent). The recipient is NOT a parameter: the
 tool writes to the person's own mailbox, or without one to their verified
 account address — which is what lets it run with no confirmation card and in a
-routine (ADR-314, the ``call_me`` precedent of ADR-290).
+routine (ADR-314, the ``call_me`` precedent of ADR-290). While the account has a
+mailbox FOR LIA, the e-mail leaves from that one, to the same verified address
+(spec 2026-12-23).
 """
 
 from datetime import UTC, datetime
@@ -32,10 +34,11 @@ send_email_to_me_catalogue_manifest = ToolManifest(
     # the effect gate LEDGERS it where it refuses a draft (ADR-276).
     mutation_policy="reversible",
     mutation_policy_reason=(
-        "The recipient is the account holder themselves and is never a parameter: the "
-        "address their connected mailbox states as its own, or without one their "
-        "VERIFIED account address. The message lands with the person who asked for it, "
-        "who can delete it."
+        "The recipient is the account holder themselves and is never a parameter: their "
+        "VERIFIED account address when LIA's own mailbox sends it (the mailbox's one send "
+        "door reads that address itself), else the address their connected mailbox states "
+        "as its own, or without one their VERIFIED account address through LIA's relay. "
+        "The message lands with the person who asked for it, who can delete it."
     ),
     # A routine that reached for the draft send is told to use this one instead
     # (measured 2026-09-27: one morning routine in five did, and sent nothing).
@@ -87,7 +90,10 @@ send_email_to_me_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="sent_to",
             type="string",
-            description="mailbox (the connected mailbox) or account_email (LIA's relay)",
+            description=(
+                "Which of the user's own addresses received it: mailbox (the connected "
+                "mailbox's own address) or account_email (the account's address, LIA sent it)"
+            ),
             semantic_disposition=SemanticDisposition(
                 "description",
                 "The person's own address the mail went to; never a recipient to write to",
@@ -98,7 +104,7 @@ send_email_to_me_catalogue_manifest = ToolManifest(
             type="string",
             nullable=True,
             semantic_type="message_id",
-            description="Provider message id, when the mailbox returned one",
+            description="Its id in the user's connected mailbox; null when LIA sent it",
         ),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=80, est_cost_usd=0.005, est_latency_ms=900),

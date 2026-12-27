@@ -9,7 +9,6 @@ the instance setting; nothing of the layout is written to the checkpoint.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
@@ -17,6 +16,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from src.core.config import settings
 from src.core.constants import DYNAMIC_CONTEXT_MARKER
 from src.domains.agents.nodes import react_nodes as rn
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = pytest.mark.unit
 
@@ -48,19 +48,13 @@ def state() -> dict[str, Any]:
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[BaseMessage]]:
     """What the node hands to the model, one list per call."""
     captured: list[list[BaseMessage]] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
     monkeypatch.setattr(rn, "react_slot_provider", lambda: "deepseek")
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         captured.append(list(messages))
         return AIMessage(content="done", id="out")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return captured
 
 
@@ -106,19 +100,13 @@ def horizons(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
     from src.infrastructure.llm.prompt_cache_horizon import extended_horizon_requested
 
     seen: list[bool] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
     monkeypatch.setattr(rn, "react_slot_provider", lambda: "anthropic")
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         seen.append(extended_horizon_requested())
         return AIMessage(content="done", id="out")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return seen
 
 
@@ -172,49 +160,30 @@ async def test_the_loops_model_call_is_counted_by_the_metrics_handler(
     from src.infrastructure.observability.callbacks import MetricsCallbackHandler
 
     configs: list[Any] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
     monkeypatch.setattr(rn, "react_slot_provider", lambda: "anthropic")
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         configs.append(config)
         return AIMessage(content="done", id="out")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     await rn.react_call_model_node(state, config={})
     handlers = [cb for cb in configs[0]["callbacks"] if isinstance(cb, MetricsCallbackHandler)]
     assert [handler.node_name for handler in handlers] == ["react_call_model"]
 
 
-async def test_the_fallback_call_runs_inside_the_same_horizon(
+async def test_a_call_the_provider_fails_is_raised_and_never_asked_again(
     state: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A stream that yields nothing falls back to ``ainvoke``: same lifetime."""
-    from src.infrastructure.llm.prompt_cache_horizon import extended_horizon_requested
+    """The node asks ONE request: its failure is the turn's, never a second generation."""
+    asked: list[int] = []
 
-    seen: list[bool] = []
-    llm = MagicMock()
+    async def failing_call(messages: list[BaseMessage], config: Any) -> AIMessage:
+        asked.append(len(messages))
+        raise RuntimeError("the provider failed")
 
-    async def ainvoke(*_args: Any, **_kwargs: Any) -> AIMessage:
-        seen.append(extended_horizon_requested())
-        return AIMessage(content="done", id="out")
-
-    llm.ainvoke = ainvoke
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: llm)
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
+    answer_model_calls(monkeypatch, rn, failing_call)
     monkeypatch.setattr(rn, "react_slot_provider", lambda: "anthropic")
-
-    async def empty_stream(*_args: Any, **_kwargs: Any) -> None:
-        return None
-
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", empty_stream
-    )
-    monkeypatch.setattr(settings, "prompt_cache_extended_ttl_enabled", True)
-    state["exchange_rhythm"] = "frequent"
-    await rn.react_call_model_node(state, config={})
-    assert seen == [True]
+    with pytest.raises(RuntimeError, match="the provider failed"):
+        await rn.react_call_model_node(state, config={})
+    assert len(asked) == 1

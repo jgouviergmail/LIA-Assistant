@@ -180,6 +180,48 @@ class TestABrowsingTaskIsNoKnownWrite:
         ) == (True, "unknown_tool_effect")
 
 
+class TestAnArtefactIsNoWriteNobodyAskedFor:
+    """A page, an image or a document made for the person is what they asked for.
+
+    Measured 2026-12-24 on the application's own analysis and planner, dev and
+    production alike, eighteen plans of eighteen: « make a page with a five-minute
+    timer », « generate an image of… », « make me a PDF that explains… » are read with
+    ``is_mutation_intent=False`` (the analysis defines it as creating, updating,
+    deleting or sending DATA), planned on the tool that makes the thing, then refused
+    three times as a write nobody asked for and sent to a clarification: no artefact
+    could be made in pipeline mode. An artefact changes no record of the person and
+    reaches nobody: the flag does not judge it. The mutation net keeps it
+    (``tool_is_mutation``): an unconverged plan still asks before generating.
+    """
+
+    @pytest.mark.parametrize(
+        ("tool", "agent"),
+        [
+            ("generate_interactive_page", "interactive_page_agent"),
+            ("generate_image", "image_agent"),
+            ("edit_image", "image_agent"),
+            ("generate_document", "document_generation_agent"),
+        ],
+    )
+    def test_an_artefact_is_not_refused_on_the_mutation_flag(self, tool: str, agent: str) -> None:
+        from src.domains.agents.orchestration.plan_predicates import tool_is_mutation
+
+        make = _step("step_1", tool, agent, {"instructions": "a five-minute timer"})
+
+        assert plan_writes_without_write_intent(_plan(make), _intelligence(mutation=False)) == []
+        # It stays in the net that asks before running an unconverged plan (ADR-256 §C).
+        assert tool_is_mutation(tool) is True
+
+    def test_a_write_planned_beside_an_artefact_is_still_caught(self) -> None:
+        page = _step("step_3", "generate_interactive_page", "interactive_page_agent", {})
+
+        offenders = plan_writes_without_write_intent(
+            _plan(CONTACTS, CALL, page), _intelligence(mutation=False)
+        )
+
+        assert offenders == ["place_phone_call_tool"]
+
+
 class TestEdgeCases:
     def test_no_intelligence_never_fires(self) -> None:
         """Without an analyzer verdict there is no read intent to contradict."""

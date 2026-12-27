@@ -11,10 +11,11 @@
 #pragma once
 
 /* --- Wi-Fi -------------------------------------------------------------------------------
- * Up to three networks, the first preferred: the device joins the first one it can see, and
- * moves back to a preferred one when it comes back in reach (never during a conversation; how
- * often it looks and how strong the signal must be: NET_WIFI_PREFERRED_CHECK_MS and
- * NET_WIFI_MOVE_MIN_RSSI_DBM in constants.h).
+ * Up to three networks: the device joins the one with the strongest signal, the first of them
+ * when two are as strong, and leaves it for another once that one is clearly stronger (never
+ * during a conversation; how often it looks and how much stronger: NET_WIFI_LOOK_EVERY_MS and
+ * NET_WIFI_MOVE_GAIN_DB in constants.h). A phone's shared connection, close by, is often the
+ * strongest: name it here only if the conversations may go through it.
  * Leave a name empty when there is no such network. Names and passwords as written on the box.
  * The device sees 2.4 GHz networks only, and never a hidden one (a network that does not show
  * its name). A phone's shared connection must offer 2.4 GHz — on an iPhone, Personal Hotspot ›
@@ -80,12 +81,22 @@
 #endif
 
 /* --- Sound -------------------------------------------------------------------------------
- * The loudspeaker's volume and the microphone's gain, from 0 to 100. */
+ * The loudspeaker's volume and the microphone's level at the first start, from 0 to 100; the
+ * status card (PWR) sets both afterwards, and the device keeps what it sets. The microphone's 50
+ * is the gain the board was tuned at; 10 more or less is 3 dB more or less. */
 #ifndef COMPANION_VOLUME_PERCENT
 #define COMPANION_VOLUME_PERCENT 60
 #endif
 #ifndef COMPANION_MIC_GAIN_PERCENT
-#define COMPANION_MIC_GAIN_PERCENT 60
+#define COMPANION_MIC_GAIN_PERCENT 50
+#endif
+
+/* --- Battery -----------------------------------------------------------------------------
+ * The capacity of the battery plugged into the device, in mAh, as printed on it (450 for the
+ * 702530 cell): it is charged at half of it. 0 when it is not known: a slow charge, safe for any
+ * cell. The same build serves both boards: with two batteries, the smaller one's. */
+#ifndef COMPANION_BATTERY_MAH
+#define COMPANION_BATTERY_MAH 450
 #endif
 
 /* --- Screen ------------------------------------------------------------------------------

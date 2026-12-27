@@ -1,6 +1,6 @@
 {
   "_comment": "MyPy exemption ratchet baseline (audit F020). Shrink-only: measure_mypy_debt.py --check fails on any NEW (module, code) pair. Regenerate with --update ONLY after removing exemptions.",
-  "exempted_modules": 12,
+  "exempted_modules": 11,
   "suppressed_errors_informational": 808,
   "pairs": [
     [
@@ -46,22 +46,6 @@
     [
       "src.domains.agents.graph",
       "type-var"
-    ],
-    [
-      "src.domains.agents.graphs.base_agent_builder",
-      "arg-type"
-    ],
-    [
-      "src.domains.agents.graphs.base_agent_builder",
-      "attr-defined"
-    ],
-    [
-      "src.domains.agents.graphs.base_agent_builder",
-      "dict-item"
-    ],
-    [
-      "src.domains.agents.graphs.base_agent_builder",
-      "index"
     ],
     [
       "src.domains.agents.nodes.*",

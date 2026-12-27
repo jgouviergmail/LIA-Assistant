@@ -30,8 +30,9 @@ ProviderId = Annotated[str, _PROVIDER_ID]
 #: in a union would lose it (``test_annotated_metadata_guard``).
 OptionalProviderId = Annotated[str | None, _PROVIDER_ID]
 #: A provider's cursor travels back as it came: Graph's skip value is bounded at
-#: 2 048 characters (``graph_paging``) plus its parameter's name; Google's and
-#: an IMAP offset token are far shorter.
+#: 2 048 characters (``graph_paging``) plus its parameter's name; Google's and an
+#: IMAP one are far shorter. A mail listing may name the messages of its last two
+#: pages before it (``readable_mail``), eight characters each.
 PAGE_TOKEN_MAX_CHARS: Final = 4096
 
 _PAGE_TOKEN: Final = StringConstraints(

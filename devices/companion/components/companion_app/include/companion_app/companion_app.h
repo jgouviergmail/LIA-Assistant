@@ -28,8 +28,8 @@ esp_err_t companion_app_start(texts_language_t language);
 /** @brief The BOOT button was pressed: listening on, or off. */
 void companion_app_button(void);
 
-/** @brief The screen was knocked on (inputs/knock.h): listening on; nothing when it is on, or on
- *         its way on or off (listening.h). */
+/** @brief The screen was knocked on (inputs/knock.h): as a press of BOOT, listening on, or off
+ *         (listening.h). */
 void companion_app_knock(void);
 
 /**

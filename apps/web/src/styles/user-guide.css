@@ -1,0 +1,137 @@
+/* « On this page » and the companion share a column (components/user-guide/GuideRubrics.tsx):
+   a screen too short for both keeps the companion's place, and its list steps aside. */
+@media (max-height: 620px) {
+  .guide-outline {
+    display: none;
+  }
+}
+
+/* =============================================================================
+   The user guide's scenes (components/user-guide/GuideScene.tsx).
+
+   At rest everything is in place and visible: that is what a reader who asked
+   for less motion sees. The motion is added on top, for the others only. Each
+   moment enters once, in its turn (`--moment`), and stays. A scene ends under
+   five seconds, so it needs no pause control (WCAG 2.2.2), and a button plays
+   it again. Loaded by the guide's pages alone.
+   ============================================================================= */
+
+.guide-ground {
+  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.guide-wave-bar {
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-scene {
+    --guide-turn: 700ms;
+  }
+
+  .guide-scene[data-playing='false'] .guide-moment {
+    opacity: 0;
+  }
+
+  .guide-scene[data-playing='true'] .guide-moment {
+    animation: guide-enter 420ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation-delay: calc(var(--moment) * var(--guide-turn));
+  }
+
+  /* The lines of a moment follow one another inside its turn. */
+  .guide-scene[data-playing='true'] .guide-line {
+    animation: guide-enter 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation-delay: calc(var(--moment) * var(--guide-turn) + var(--line) * 160ms + 160ms);
+  }
+
+  .guide-scene[data-playing='true'] .guide-press {
+    animation: guide-press 520ms ease-in-out both;
+    animation-delay: calc(var(--moment) * var(--guide-turn) + 420ms);
+  }
+
+  .guide-scene[data-playing='true'] .guide-wave-bar {
+    animation: guide-wave 460ms ease-in-out 3 both;
+    animation-delay: calc(var(--moment) * var(--guide-turn) + var(--line) * 60ms);
+  }
+
+  .guide-scene[data-playing='true'] .guide-cross {
+    animation: guide-cross 1600ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation-delay: calc(var(--moment) * var(--guide-turn) + 300ms);
+  }
+
+  .guide-scene[data-playing='true'] .guide-knob {
+    animation: guide-knob 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation-delay: calc(var(--moment) * var(--guide-turn) + var(--line) * 240ms + 400ms);
+  }
+
+  .guide-scene[data-playing='true'] .guide-track {
+    animation: guide-track 320ms linear both;
+    animation-delay: calc(var(--moment) * var(--guide-turn) + var(--line) * 240ms + 400ms);
+  }
+}
+
+@keyframes guide-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes guide-press {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(0.92);
+  }
+}
+
+@keyframes guide-wave {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.35);
+  }
+}
+
+/* The ticket stands in the third column; it comes from the first, by the second.
+   A step is the ticket's own width, plus what separates two of its places. */
+@keyframes guide-cross {
+  0%,
+  15% {
+    transform: translateX(calc(-200% - 2 * var(--guide-step)));
+  }
+  45%,
+  60% {
+    transform: translateX(calc(-100% - var(--guide-step)));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes guide-knob {
+  from {
+    transform: translateX(-1rem);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes guide-track {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -44,7 +44,7 @@ def _message_at(message: dict[str, Any]) -> datetime | None:
         return None
     try:
         return datetime.fromtimestamp(int(raw) / 1000, tz=UTC)
-    except TypeError, ValueError, OverflowError:
+    except TypeError, ValueError, OverflowError, OSError:
         return None
 
 

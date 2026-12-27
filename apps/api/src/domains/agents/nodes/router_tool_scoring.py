@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence
+from src.domains.agents.registry.domain_taxonomy import home_domain, is_mcp_domain
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -28,11 +29,7 @@ GLOBAL_RANKING_KEY = "global_ranking"
 
 def _domain_manifests(manifests: list[Any], domains: list[str]) -> list[Any]:
     """The manifests whose agent owns one of the detected domains (the planner's view)."""
-    return [
-        m
-        for m in manifests
-        if (m.agent.removesuffix("_agent") if hasattr(m, "agent") else "") in domains
-    ]
+    return [m for m in manifests if hasattr(m, "agent") and home_domain(m.agent) in domains]
 
 
 def _mcp_vectors(domains: list[str]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
@@ -44,7 +41,6 @@ def _mcp_vectors(domains: list[str]) -> tuple[dict[str, Any] | None, dict[str, A
         them always, or those tools could never rank.
     """
     from src.core.context import user_mcp_tools_ctx
-    from src.domains.agents.registry.domain_taxonomy import is_mcp_domain
 
     user_ctx = user_mcp_tools_ctx.get()
     vectors = user_ctx.tool_embeddings if user_ctx and user_ctx.tool_embeddings else None

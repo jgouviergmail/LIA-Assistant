@@ -230,6 +230,79 @@ class TestReasoningSpeaksADR245sVocabulary:
 
         assert captured.reasoning_level == "xhigh"
 
+    def test_the_anthropic_effort_survives_a_structured_call(self) -> None:
+        """A native JSON request binds ``output_config={"format": …}``. The client sends it
+        MERGED with the model's own, which holds the effort, and LangChain publishes the
+        call's alone (measured on langchain-anthropic 1.5.6, 2026-12-22: the register read no
+        level on 165 of 166 calls of one model). The model's own parameters, as LangChain
+        serialises them for the callback, give back what was sent."""
+        captured = capture_inference_params(
+            {
+                "_type": "anthropic-chat",
+                "output_config": {"format": {"type": "json_schema", "schema": {}}},
+            },
+            constructed={"output_config": {"effort": "low"}},
+        )
+
+        assert captured.reasoning_level == "low"
+
+    def test_what_the_call_sets_wins_over_what_the_model_was_built_with(self) -> None:
+        """The client's own order: the model's, then the call's over it."""
+        captured = capture_inference_params(
+            {"_type": "anthropic-chat", "output_config": {"effort": "high"}},
+            constructed={"output_config": {"effort": "low"}},
+        )
+
+        assert captured.reasoning_level == "high"
+
+    def test_the_effort_that_was_sent_moves_the_digest(self) -> None:
+        published = {
+            "_type": "anthropic-chat",
+            "output_config": {"format": {"type": "json_schema"}},
+        }
+
+        without = capture_inference_params(published)
+        low = capture_inference_params(published, constructed={"output_config": {"effort": "low"}})
+        high = capture_inference_params(
+            published, constructed={"output_config": {"effort": "high"}}
+        )
+
+        assert len({without.params_digest, low.params_digest, high.params_digest}) == 3
+
+    def test_a_models_own_parameters_restore_nothing_the_call_replaces(self) -> None:
+        """Only what the client MERGES: any other parameter of a call replaces the model's,
+        and LangChain publishes that one."""
+        captured = capture_inference_params(
+            {"_type": "anthropic-chat"},
+            constructed={"temperature": 0.9, "max_tokens": 10, "top_p": 0.5},
+        )
+
+        assert captured.temperature is None
+        assert captured.top_p is None
+        assert captured.max_output_tokens is None
+
+    @pytest.mark.parametrize(
+        "constructed",
+        [None, {}, "surprise", {"output_config": "surprise"}, {"output_config": None}],
+    )
+    def test_unreadable_parameters_of_a_model_change_nothing(self, constructed: object) -> None:
+        published = {"_type": "anthropic-chat", "output_config": {"effort": "medium"}}
+
+        captured = capture_inference_params(published, constructed=constructed)  # type: ignore[arg-type]
+
+        assert captured == capture_inference_params(published)
+
+    def test_a_credential_among_a_models_own_parameters_is_never_kept(self) -> None:
+        captured = capture_inference_params(
+            {"_type": "anthropic-chat"},
+            constructed={
+                "api_key": "sk-live-must-not-be-stored",
+                "output_config": {"effort": "low"},
+            },
+        )
+
+        assert "sk-live-must-not-be-stored" not in str(captured)
+
     @pytest.mark.parametrize("off_switch", ["disabled", "between_tools"])
     def test_an_anthropic_off_switch_reads_as_the_ladders_none(self, off_switch: str) -> None:
         """``disabled`` is how Opus 5 and Sonnet 5 are told not to think;

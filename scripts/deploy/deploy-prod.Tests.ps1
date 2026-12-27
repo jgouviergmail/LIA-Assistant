@@ -170,6 +170,11 @@ FERNET_KEY=fake-fernet
         # (2026-09-18, the v1.46.0 deploy).
         New-Item -ItemType Directory (Join-Path $proj "infrastructure/sandbox-egress") -Force | Out-Null
         Set-Content (Join-Path $proj "infrastructure/sandbox-egress/entrypoint.sh") "#!/bin/sh`n# EGRESS_SENTINEL"
+        # The backup sidecar's metrics hook: docker-compose.prod.yml mounts it into the
+        # sidecar and deploy.sh makes it executable, because run-parts ignores in silence a
+        # file without the bit. Every deployable tree carries it, so this one does too.
+        New-Item -ItemType Directory (Join-Path $proj "infrastructure/observability/backup") -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $proj "infrastructure/observability/backup/90-lia-backup-metrics"), "#!/bin/sh`n# BACKUP_HOOK_SENTINEL`n")
         New-Item -ItemType Directory (Join-Path $proj "apps/web/src") -Force | Out-Null
         Set-Content (Join-Path $proj "apps/web/src/page.tsx") "// WEB_SENTINEL"
         Set-Content (Join-Path $proj "apps/web/Dockerfile.prod") "FROM scratch"
@@ -551,6 +556,25 @@ Describe "deploy-prod.ps1 parameter validation" {
         $proj = New-DeploySandbox $TestDrive
         $bin = New-ShimSet $TestDrive
         $log = Join-Path $TestDrive "shim-validation.log"
+    }
+
+    It "<script> aims at the host its operator typed, else at the file's" -ForEach @(
+        @{ script = "deploy-prod.ps1" }, @{ script = "demo-prod.ps1" }) {
+        # The file is sourced AFTER parameter binding: a typed -SshHost used to be
+        # replaced without a word, and the act reached the other machine. Read from
+        # the script's own opening lines, up to the first library it needs.
+        $source = Get-Content -Raw (Join-Path $RepoDeployDir $script)
+        $dir = Join-Path $TestDrive ("target-" + [IO.Path]::GetFileNameWithoutExtension($script))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $opening = $source.Substring(0, $source.IndexOf('$remoteExitLib ='))
+        Set-Content (Join-Path $dir "opening.ps1") ($opening + "`n" + 'Write-Output "TARGET=$SshUser@${SshHost}:$SshPort/$RemoteDir"')
+        Set-Content (Join-Path $dir "deploy.local.ps1") '$SshHost = "file.example"; $SshPort = 2022; $SshUser = "filer"'
+        $needed = if ($script -eq "demo-prod.ps1") { @("-Action", "status") } else { @() }
+
+        $file = & pwsh -NoProfile -File (Join-Path $dir "opening.ps1") @needed | Out-String
+        $file.Trim() | Should -Be "TARGET=filer@file.example:2022/lia"
+        $typed = & pwsh -NoProfile -File (Join-Path $dir "opening.ps1") @needed -SshHost typed.example -SshPort 2200 | Out-String
+        $typed.Trim() | Should -Be "TARGET=filer@typed.example:2200/lia"
     }
 
     It "rejects an empty SshHost (exit 1)" {
@@ -2221,7 +2245,10 @@ exec /usr/bin/chmod "$@"
     It "normalizes only the three public directories before Compose and preserves secret modes" {
         $r = Invoke-GrafanaPermissionDeploy
         $r.ExitCode | Should -Be 0
-        $calls = @($r.ShimLog -split "`r?`n" | Where-Object { $_ -match '^chmod 755 ' })
+        # The backup hook is made executable too (run-parts skips it otherwise); the public
+        # normalisation is the three Grafana directories, and nothing else of Grafana.
+        $r.ShimLog | Should -Match '(?m)^chmod 755 infrastructure/observability/backup/90-lia-backup-metrics\r?$'
+        $calls = @($r.ShimLog -split "`r?`n" | Where-Object { $_ -match '^chmod 755 infrastructure/observability/grafana' })
         $calls | Should -HaveCount 3
         $calls | Should -Contain "chmod 755 infrastructure/observability/grafana/dashboards"
         $calls | Should -Contain "chmod 755 infrastructure/observability/grafana/provisioning"
@@ -2237,7 +2264,7 @@ exec /usr/bin/chmod "$@"
     It "keeps minimal deployments without the Grafana provider working" {
         $r = Invoke-GrafanaPermissionDeploy -NoProvider
         $r.ExitCode | Should -Be 0
-        $r.ShimLog | Should -Not -Match '^chmod 755|(?m)^chmod 755'
+        $r.ShimLog | Should -Not -Match '(?m)^chmod 755 infrastructure/observability/grafana'
     }
 
     It "refuses to reach Compose when a public chmod fails" {
@@ -2252,7 +2279,7 @@ exec /usr/bin/chmod "$@"
     ) {
         $r = Invoke-GrafanaPermissionDeploy -SymlinkPath $Unsafe
         $r.ExitCode | Should -Not -Be 0
-        $r.ShimLog | Should -Not -Match 'chmod 755|docker compose'
+        $r.ShimLog | Should -Not -Match 'chmod 755 infrastructure/observability/grafana|docker compose'
     }
 }
 

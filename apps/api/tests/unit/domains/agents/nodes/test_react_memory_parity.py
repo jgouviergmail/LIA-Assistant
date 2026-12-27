@@ -106,6 +106,7 @@ class TestTheLoopReceivesTheProfile:
         assert call["limit"] == settings.memory_max_results
         assert call["min_score"] == settings.memory_min_search_score
         assert call["query_embedding"] is not None, "the shared embedding must be reused"
+        assert call["judged"] is True, "the turn's memory judge is asked in both engines"
 
 
 class TestTheUserRemainsInControl:

@@ -24,7 +24,6 @@ describe('handleToken', () => {
     });
     context.executionStepsRef.current = ['*step*'];
     context.emittedStepKeysRef.current = new Set(['k']);
-    context.reasoningBufRef.current = 'thinking…';
 
     handleToken(tokenChunk('Hello'), context);
 
@@ -33,7 +32,6 @@ describe('handleToken', () => {
     ]);
     expect(context.executionStepsRef.current).toEqual([]);
     expect(context.emittedStepKeysRef.current.size).toBe(0);
-    expect(context.reasoningBufRef.current).toBe('');
     expect(state.normalStreamInitialized).toBe(true);
     expect(state.progressMessageId).toBeNull();
   });
@@ -71,7 +69,6 @@ describe('handleContentReplacement', () => {
       progressMessageId: 'assistant-1',
     });
     context.executionStepsRef.current = ['*step*'];
-    context.reasoningBufRef.current = 'buf';
 
     handleContentReplacement(replacementChunk, context);
 
@@ -82,7 +79,6 @@ describe('handleContentReplacement', () => {
       { content: '<div class="card">final html</div>', phase: 'answer' },
     ]);
     expect(context.executionStepsRef.current).toEqual([]);
-    expect(context.reasoningBufRef.current).toBe('');
     expect(state.normalStreamInitialized).toBe(true);
     expect(state.progressMessageId).toBeNull();
   });

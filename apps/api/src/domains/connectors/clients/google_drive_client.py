@@ -702,18 +702,22 @@ class GoogleDriveClient(BaseGoogleClient):
         item = await self.get_file_metadata(file_id, fields=["webViewLink"])
         return {"id": str(permission.get("id")), "url": item.get("webViewLink")}
 
-    async def share_with(self, file_id: str, email: str, role: str) -> None:
+    async def share_with(
+        self, file_id: str, email: str, role: str, *, message: str | None = None
+    ) -> None:
         """Give a person access; Drive tells them.
 
         Args:
             file_id: The item.
             email: Their address.
             role: ``reader`` or ``writer``.
+            message: Words added to the mail Drive sends them; None adds none.
         """
+        words = {"emailMessage": message} if message else {}
         await self._make_request(
             "POST",
             _file_path(file_id, "/permissions"),
-            {**_ALL_DRIVES, "sendNotificationEmail": "true"},
+            {**_ALL_DRIVES, "sendNotificationEmail": "true", **words},
             {"type": "user", "role": role, "emailAddress": email},
             max_retries=1,
         )

@@ -40,7 +40,8 @@ from src.core.field_names import FIELD_CONVERSATION_ID
 from src.core.i18n_drafts import format_hitl_item_preview, label_separator
 from src.core.i18n_hitl import HitlMessages, HitlMessageType
 from src.core.text_clip import clip_spelled, one_line, spell_unseen
-from src.core.time_utils import format_value_if_iso_datetime
+from src.core.time_utils import format_value_if_iso_datetime, is_iso_datetime_string
+from src.domains.agents.drafts.display import get_draft_display_config, item_label
 from src.domains.shared.markdown_literal import markdown_data_literal
 from src.infrastructure.observability.logging import get_logger
 
@@ -78,6 +79,13 @@ _FOR_EACH_VERB_SUFFIXES = (
 )
 #: The e-mail verbs with a type of their own.
 _EMAIL_VERB_TYPES = (("reply", "email_reply"), ("forward", "email_forward"))
+#: The act a tool's name states, tried in order: the words, and the sentence's key.
+_ACTS_NAMED = (
+    (("send",), "act_send"),
+    (("create",), "act_create"),
+    (("update", "modify"), "act_update"),
+    (("delete", "remove"), "act_delete"),
+)
 
 
 @HitlInteractionRegistry.register(HitlInteractionType.FOR_EACH_CONFIRMATION)
@@ -230,15 +238,10 @@ class ForEachConfirmationInteraction:
         # Header
         header = f"⚠️ **{translations['title']}**\n\n"
 
-        # Detect mutation type from first step
-        mutation_type = self._detect_mutation_type(steps, user_language)
-
         # Build body — a count of one reads in the singular ("1 élément",
         # never "1 éléments"; prod 2026-08-17).
-        body = (
-            f"{translations['operation_prefix']} {mutation_type} "
-            f"**{total_affected}** {self._items_suffix(translations, total_affected)}.\n\n"
-        )
+        items = f"**{total_affected}** {self._items_suffix(translations, total_affected)}"
+        body = f"{translations[self._act_of(steps)].format(items=items)}\n\n"
 
         # FIX 2026-01-30: Add item previews section for "Informed HITL"
         # Shows users exactly what items will be affected
@@ -292,9 +295,9 @@ class ForEachConfirmationInteraction:
 
         Uses the unified rendering helper :func:`format_hitl_item_preview`
         (ADR-085) whenever the steps' tool name can be resolved to a known
-        ``DraftType``. For non-draft domains (places, weather, routes, etc.)
-        or unresolvable tool names, falls back to the legacy generic
-        rendering that joins preview-dict values with a localized connector.
+        ``DraftType`` whose fields name the item. For non-draft domains (places,
+        weather, routes, etc.), unresolvable tool names, or another domain's item
+        (an e-mail to each contact), the item's own first values are joined.
 
         Args:
             item_previews: List of preview dicts with key fields per item.
@@ -320,8 +323,10 @@ class ForEachConfirmationInteraction:
         for preview in item_previews:
             row: str | None = None
 
-            # Preferred path: unified registry-driven rendering.
-            if draft_type_candidate:
+            # Preferred path: unified registry-driven rendering, where it names the item.
+            if draft_type_candidate and item_label(
+                get_draft_display_config(draft_type_candidate), preview
+            ):
                 row = format_hitl_item_preview(
                     draft_type=draft_type_candidate,
                     content=preview,
@@ -329,40 +334,11 @@ class ForEachConfirmationInteraction:
                     user_timezone=user_timezone,
                 )
 
-            # Fallback path: legacy generic rendering for non-draft domains.
             if row is None:
-                preview_parts: list[str] = []
-                for _key, value in preview.items():
-                    if value is None:
-                        continue
-                    str_value = one_line(str(value))
-                    # Format ISO datetime strings for display.
-                    str_value = format_value_if_iso_datetime(
-                        str_value,
-                        user_timezone=user_timezone,
-                        locale=user_language,
-                        include_time=True,
-                        include_day_name=False,
-                    )
-                    # The item's own data, on a Markdown row: drawn as itself,
-                    # spelled before it is cut so the bound holds.
-                    clipped = clip_spelled(str_value, _PREVIEW_VALUE_MAX_CHARS)
-                    preview_parts.append(markdown_data_literal(clipped))
+                row = self._own_values_row(preview, translations, user_language, user_timezone)
 
-                if not preview_parts:
-                    continue
-
-                if len(preview_parts) >= 2:
-                    # Every language declares its connector (Chinese: none).
-                    connector = translations["item_date_connector"]
-                    if connector:
-                        row = f"{preview_parts[0]} {connector} {preview_parts[1]}"
-                    else:
-                        row = f"{preview_parts[0]} {preview_parts[1]}"
-                else:
-                    row = preview_parts[0]
-
-            section += f"- {row}\n"
+            if row:
+                section += f"- {row}\n"
 
         # Show "and N more" only if total_affected > previews received
         # (can happen if provider returns more items than extracted previews)
@@ -373,6 +349,45 @@ class ForEachConfirmationInteraction:
 
         section += "\n"
         return section
+
+    @staticmethod
+    def _own_values_row(
+        preview: dict[str, Any],
+        translations: dict[str, str],
+        user_language: str,
+        user_timezone: str,
+    ) -> str:
+        """An item named by its first two values, a date introduced as its language does.
+
+        Args:
+            preview: The item's preview fields.
+            translations: Localized UI strings for the FOR_EACH dialog.
+            user_language: The reader's language.
+            user_timezone: User's IANA timezone for date formatting.
+
+        Returns:
+            The row, or an empty string when the preview holds no value.
+        """
+        values = [one_line(str(value)) for value in preview.values() if value is not None][:2]
+        # The item's own data, on a Markdown row: drawn as itself, spelled before it is
+        # cut so the bound holds.
+        shown = [
+            markdown_data_literal(
+                clip_spelled(
+                    format_value_if_iso_datetime(
+                        value, user_timezone=user_timezone, locale=user_language
+                    ),
+                    _PREVIEW_VALUE_MAX_CHARS,
+                )
+            )
+            for value in values
+        ]
+        joiner = " - "
+        if is_iso_datetime_string(values[-1] if values else ""):
+            # Every language declares its connector (Chinese: none).
+            connector = translations["item_date_connector"]
+            joiner = f" {connector} " if connector else " "
+        return joiner.join(shown)
 
     @staticmethod
     def _steps_to_draft_type(steps: list[dict[str, Any]]) -> str | None:
@@ -421,38 +436,27 @@ class ForEachConfirmationInteraction:
             return next((kind for verb, kind in _EMAIL_VERB_TYPES if verb in tool_name), domain)
         return domain
 
-    def _detect_mutation_type(
-        self,
-        steps: list[dict[str, Any]],
-        user_language: str,
-    ) -> str:
-        """
-        Detect mutation type from tool names.
+    @staticmethod
+    def _act_of(steps: list[dict[str, Any]]) -> str:
+        """The key of the sentence that says what the steps do to their items.
+
+        A step the catalogue calls no mutation (``is_mutation``, ``detect_for_each_scope``)
+        only reads, whatever its tool is called; another one is named by its tool's verb.
+        Steps that do different things are not one act.
 
         Args:
             steps: List of for_each steps
-            user_language: Language code
 
         Returns:
-            Localized mutation verb
+            One ``act_*`` key of the FOR_EACH dialog's strings
         """
-        translations = self._get_translations(user_language)
-
-        if not steps:
-            return translations["mutation_default"]
-
-        tool_name = steps[0].get("tool_name", "").lower()
-
-        if "send" in tool_name:
-            return translations["mutation_send"]
-        if "create" in tool_name:
-            return translations["mutation_create"]
-        if "update" in tool_name or "modify" in tool_name:
-            return translations["mutation_update"]
-        if "delete" in tool_name or "remove" in tool_name:
-            return translations["mutation_delete"]
-
-        return translations["mutation_default"]
+        acts: set[str] = set()
+        for step in steps:
+            tool_name = str(step.get("tool_name") or "").lower()
+            named = (act for words, act in _ACTS_NAMED if any(w in tool_name for w in words))
+            reads = step.get("is_mutation") is False
+            acts.add("act_read" if reads else next(named, "act_other"))
+        return acts.pop() if len(acts) == 1 else "act_other"
 
     def _get_translations(self, user_language: str) -> dict[str, str]:
         """Get UI translations for the specified language using centralized i18n."""

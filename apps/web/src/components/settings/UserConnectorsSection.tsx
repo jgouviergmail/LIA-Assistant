@@ -61,7 +61,9 @@ import { AppleCredentialForm } from './connectors/AppleCredentialForm';
 import { HueBridgePairingForm } from './connectors/HueBridgePairingForm';
 import { TelephonyConnectorGroup } from './connectors/TelephonyConnectorGroup';
 import { LiveConnectorGroup } from './connectors/LiveConnectorGroup';
+import { LiaMailboxConnectorGroup } from './connectors/LiaMailboxConnectorGroup';
 import { isLiveConnectorType } from '@/lib/live/providers';
+import { isInView } from '@/lib/in-view';
 import { bumpRevision } from '@/stores/revisionStore';
 import { stopAvatarForConnectorChange } from '@/lib/avatars/runtime';
 import { DisconnectConnectorConfirm } from './connectors/DisconnectConnectorConfirm';
@@ -130,8 +132,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
 
     const observer = new IntersectionObserver(
       entries => {
-        const entry = entries[0];
-        if (entry?.isIntersecting) {
+        if (isInView(entries)) {
           const now = Date.now();
           // Only refetch if enough time has passed since last fetch
           if (now - lastFetchRef.current > REFETCH_INTERVAL_MS) {
@@ -925,6 +926,16 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
             t={t}
             refetch={refetch}
             onDisconnect={setPendingDisconnect}
+          />
+
+          {/* LIA's own mailbox (spec 2026-12-23) — the group decides its own presence
+              (instance capability) and state (its connector's row). */}
+          <LiaMailboxConnectorGroup
+            connectors={connectors}
+            t={t}
+            lng={lng}
+            onDisconnect={setPendingDisconnect}
+            disconnectState={disconnectState}
           />
 
           {/* Available External (API Key) Connectors */}

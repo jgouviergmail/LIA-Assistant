@@ -21,6 +21,8 @@ from src.core.exceptions import (
     ResourceNotFoundError,
 )
 from src.core.exceptions_domains import UsageLimitExceededError
+from src.domains.agents.api.resident_scope import lived_in_turn_ctx
+from src.domains.agents.authority.disclosure import room_for_words
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.drafts import SmsDraftInput, SmsDraftRecipient
 from src.domains.agents.sms.answer_context import AnswerContext
@@ -208,6 +210,26 @@ class TestSendSms:
             secret = await _send(recipients=["Alice"], content_instruction="le code")
         assert too_long.error_code == secret.error_code == "CONSTRAINT_VIOLATION"
         harness.card.assert_not_called()
+
+    async def test_a_model_s_words_leave_room_for_the_sentence_that_says_so(self) -> None:
+        """The card signs what a lived-in account sends: words that filled the bound alone
+        would be approved, then refused by the sending door."""
+        from src.core.config import settings
+
+        limit = settings.sms_send_max_body_chars
+        held = lived_in_turn_ctx.set(True)
+        try:
+            room = room_for_words(limit, _runtime().context.language)
+            with _Harness() as harness:
+                harness.writer.return_value = "x" * room
+                await _send(recipients=["Alice"], content_instruction="un roman")
+                harness.writer.return_value = "x" * (room + 1)
+                refused = await _send(recipients=["Alice"], content_instruction="un roman")
+        finally:
+            lived_in_turn_ctx.reset(held)
+        assert room < limit and harness.card.call_count == 1
+        assert refused.error_code == "CONSTRAINT_VIOLATION"
+        assert f"at most {room}" in refused.message
 
 
 class TestReplySms:

@@ -247,6 +247,55 @@ async def test_the_words_typed_are_literal_never_wildcards(async_session: AsyncS
     assert _contents(underscore["passing"]) == ["fichier mon_projet"]
 
 
+async def test_every_word_is_looked_for_across_what_a_row_shows(async_session: AsyncSession):
+    """Every word of the search, in any order (ADR-417 amendment 2026-12-24).
+
+    A memory row shows its text, its nuance and its topic, a journal entry its title and
+    its content: a word in one and another in the other are both in what the person
+    reads. A word is never made of the end of one and the start of the next.
+    """
+    owner = await _account(async_session, "words")
+    async_session.add_all(
+        [
+            _memory(
+                owner,
+                "Mon vélo est un gravel bleu",
+                minutes=1,
+                trigger_topic="sorties du dimanche",
+            ),
+            _memory(
+                owner,
+                "Je vends mon vélo",
+                minutes=2,
+                usage_nuance="ne pas en reparler le dimanche",
+            ),
+            _memory(owner, "Mon vélo de route", minutes=3),
+            _memory(owner, "Fin de semaine", minutes=4, trigger_topic="dimanche"),
+            # « gra » ends its text, « vel » starts its topic: no row shows « gravel ».
+            _memory(owner, "Une roue de gra", minutes=5, trigger_topic="vel neuf"),
+            _said(owner, "Dimanche je sors le vélo", minutes=10),
+            _said(owner, "Le vélo est prêt", minutes=11),
+            _noted(owner, "Vélo", "Il roule le dimanche.", minutes=20),
+            _noted(owner, "Vélo", "Il aime rouler.", minutes=21),
+        ]
+    )
+    await async_session.flush()
+
+    async with _client(async_session, owner) as client:
+        both = (await client.get("/memories/search", params={"q": "dimanche, vélo"})).json()
+        cut = (await client.get("/memories/search", params={"q": "gravel"})).json()
+
+    assert _contents(both["passing"]) == ["Mon vélo est un gravel bleu", "Je vends mon vélo"]
+    assert {part: both[part]["total"] for part in ("passing", "exchanges", "journal")} == {
+        "passing": 2,
+        "exchanges": 1,
+        "journal": 1,
+    }
+    assert _contents(both["exchanges"]) == ["Dimanche je sors le vélo"]
+    assert [item["content"] for item in both["journal"]["items"]] == ["Il roule le dimanche."]
+    assert _contents(cut["passing"]) == ["Mon vélo est un gravel bleu"]
+
+
 @pytest.mark.parametrize(
     "query",
     [

@@ -28,6 +28,7 @@ from src.core.constants import (
     BROWSER_DEFAULT_TIMEOUT_MS,
     BROWSER_IDLE_SHUTDOWN_SECONDS_DEFAULT,
     BROWSER_NETWORKIDLE_WAIT_SECONDS_DEFAULT,
+    BROWSER_OFFLINE_MAX_CONCURRENT_RUNS_DEFAULT,
     BROWSER_REACT_MAX_ITERATIONS_DEFAULT,
     BROWSER_RELAUNCH_BACKOFF_SECONDS_DEFAULT,
     BROWSER_SERVER_ENDPOINT_FILE_DEFAULT,
@@ -98,6 +99,17 @@ class BrowserSettings(BaseSettings):
         description=(
             "Maximum logical user browser sessions with Redis coordination; "
             "also bounds each worker locally during a Redis outage."
+        ),
+    )
+
+    browser_offline_max_concurrent_runs: int = Field(
+        default=BROWSER_OFFLINE_MAX_CONCURRENT_RUNS_DEFAULT,
+        ge=1,
+        le=8,
+        description=(
+            "How many contexts that reach nothing one worker lends at a time (a page LIA "
+            "wrote, run before it is shown). Beside the sessions, never in their place: a "
+            "run past this bound waits for a place within its own budget."
         ),
     )
 

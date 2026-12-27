@@ -118,6 +118,7 @@ export { waitForHydration, waitForClockedHydration } from './hydration';
 export { briefingCardsMock, briefingWindowsMock } from './dashboard-shell';
 export { chatRoutes, loadedChatRoutes } from './chat';
 export { openListFilters } from './list-filters';
+export { openSettingsGroup, settingsGroupBand, unfoldSettingsRail } from './settings-rail';
 export {
   expectMultipartFile,
   expectSessionCookie,

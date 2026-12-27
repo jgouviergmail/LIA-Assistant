@@ -277,6 +277,23 @@ the typed `FORBIDDEN` failure and the rule « say what succeeded as well as what
 response does not yet hold that rule when another requested result succeeded; changing its
 prompt touches every engine and is left to the owner, with a bench across the response slots.
 
+## Amendment 2026-12-25: a text read by windows says that it goes on
+
+**The defect.** Decision 3 reads completeness from explicit markers. Two readers each kept their
+list of them (the judge of a requested result, the reuse of a read), and neither knew
+`next_offset`, by which a window of a long text or a page of a list says where the next one
+starts. The tool's words told the model that the text went on; the verdict did not: « résume tout
+le contrat » answered from the first window of a document was `unknown`, never `partial`, so no gap
+reached the recovery pass or the final synthesis. No windowed reader may be reused within a turn
+today (none declares a reuse TTL), so the second list was a trap waiting for one.
+
+**Decision.** « Is this the whole of it? » has one reading, `core/tool_outcome.declared_completeness`,
+beside « did this call succeed? »: False when the payload says it is a part, whatever else it
+says; True when it says it is the whole; None when it says neither. The last window of a text says
+nothing more than that nothing follows it, so a request for everything stays `unknown` there, as
+decision 3 wants. A page cut at a tool's cap is still no gap unless the request demanded
+completeness (amendment 2026-10-12).
+
 ## Implementation references
 
 - [Requested outcome contracts](../../apps/api/src/domains/agents/analysis/requested_outcomes.py)

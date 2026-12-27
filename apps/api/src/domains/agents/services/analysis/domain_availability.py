@@ -68,14 +68,15 @@ def _withdraw_unoffered_domains(
 ) -> list[dict[str, str]]:
     """Drop every domain the turn's catalogue withholds entirely.
 
-    Two kinds of domain lose ALL their tools to the turn catalogue
+    Three kinds of domain lose ALL their tools to the turn catalogue
     (``services/turn_catalogue``) while the deployment still allows them: an
-    application domain whose operations the account may not use, and a domain
-    whose agents a switched-off capability withholds (``CapabilitySpec.agents``,
-    e.g. journal, document, telephony). Left in the menu, the router picks a
-    domain the planner then plans over nothing. Every other domain stays: a
-    connector category's tools remain offered without a connector — « no provider
-    is connected » is the honest answer there.
+    application domain whose operations the account may not use, a domain whose
+    agents a switched-off capability withholds (``CapabilitySpec.agents``, e.g.
+    journal, document, telephony), and the administrators' domain (devops) in
+    every other account's turn. Left in the menu, the router picks a domain the
+    planner then plans over nothing. Every other domain stays: a connector
+    category's tools remain offered without a connector — « no provider is
+    connected » is the honest answer there.
 
     Args:
         domains: Candidate domains, already gated by the deployment flags.
@@ -84,11 +85,12 @@ def _withdraw_unoffered_domains(
     Returns:
         The domains the turn can serve, in their order.
     """
-    from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
+    from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY, home_domain
+    from src.domains.agents.tools.admin_gate import agent_is_admin_only
     from src.domains.feature_switches.registry import PlatformCapability, disabled_agent_names
 
     application_agents = {m.agent for m in offered if m.name in APPLICATION_TOOL_NAMES}
-    offered_agents = {m.agent for m in offered}
+    offered_domains = {home_domain(m.agent) for m in offered}
     # Every agent a capability switch can withhold: the agents of all of them.
     switchable_agents = disabled_agent_names(frozenset(PlatformCapability))
 
@@ -97,7 +99,8 @@ def _withdraw_unoffered_domains(
             return f"{name}_agent" in application_agents
         config = DOMAIN_REGISTRY.get(name)
         agents = set(config.agent_names) if config else set()
-        return not agents or not agents <= switchable_agents or bool(agents & offered_agents)
+        withholdable = agents <= switchable_agents or any(map(agent_is_admin_only, agents))
+        return not agents or not withholdable or name in offered_domains
 
     return [item for item in domains if served(item["name"])]
 

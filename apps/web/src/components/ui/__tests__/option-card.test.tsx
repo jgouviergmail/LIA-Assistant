@@ -71,6 +71,18 @@ describe('OptionCard', () => {
     expect(card).not.toHaveClass('bg-background');
   });
 
+  it('keeps the card’s ground under the accent’s wash once chosen, whatever stands behind it', () => {
+    // A wash of the accent alone takes the colour of what is behind: on the page's ground it is
+    // darker than on a card, and a description's grey fell under the contrast a small text needs
+    // (axe, light theme, a chosen card on the page's ground: 4.28 for 4.5).
+    for (const surface of ['nested', 'primary'] as const) {
+      const { card, unmount } = renderCard({ selected: true, surface });
+      expect(card).toHaveClass('border-primary', 'bg-card', 'from-primary/10', 'to-primary/10');
+      expect(card).not.toHaveClass('bg-primary/10', 'bg-background');
+      unmount();
+    }
+  });
+
   it('keeps a busy card as it is: the cursor waits, nothing dims', () => {
     const { card } = renderCard({ selected: true, 'aria-disabled': true });
     expect(card).toHaveAttribute('aria-disabled', 'true');

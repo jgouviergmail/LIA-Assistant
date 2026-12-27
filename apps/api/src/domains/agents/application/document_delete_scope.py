@@ -22,6 +22,7 @@ from src.domains.rag_spaces.document_access import (
 )
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDriveSource, RAGMailSource
 from src.domains.rag_spaces.ui_queries import owned_space
+from src.infrastructure.database.consent_witness import witnessed_row
 from src.infrastructure.file_transfer import LocalFileRead
 
 
@@ -51,10 +52,10 @@ async def _private_digest(
 ) -> str:
     digest = hashlib.sha256()
     statements = (
-        select(func.to_jsonb(RAGDocument.__table__.table_valued()))
+        select(witnessed_row(RAGDocument.__table__))
         .where(RAGDocument.id.in_(ids))
         .order_by(RAGDocument.id),
-        select(func.to_jsonb(RAGChunk.__table__.table_valued()))
+        select(witnessed_row(RAGChunk.__table__))
         .where(RAGChunk.document_id.in_(ids))
         .order_by(RAGChunk.id),
     )

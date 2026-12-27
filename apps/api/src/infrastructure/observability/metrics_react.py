@@ -57,6 +57,16 @@ react_output_truncated_total = Counter(
     "until the conversation was reset",
 )
 
+react_output_refused_total = Counter(
+    "react_output_refused_total",
+    "ReAct model calls the provider declined to answer (ADR-310 amendment "
+    "2026-12-22), by the reason it gives (output_refusal.REFUSAL_REASONS). The reply "
+    "is written nowhere and the turn ends on what the tools returned. "
+    "``reasoning_extraction`` means a prompt of the loop asks for the model's "
+    "reasoning; any other reason is about what the person asked",
+    ["reason"],
+)
+
 python_sandbox_egress_runs_total = Counter(
     "python_sandbox_egress_runs_total",
     "Network sandbox runs by outcome (ADR-298): allowed (published to the proxy "

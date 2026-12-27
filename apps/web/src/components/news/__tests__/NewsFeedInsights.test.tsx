@@ -335,6 +335,24 @@ describe('the essentials of the feed', () => {
     expect(within(subjects).queryByText('gone-topic')).not.toBeInTheDocument();
   });
 
+  it('says a figure to check beside the title that holds it, in the events and in the subjects', async () => {
+    const SIGN = 'news.article.figures_to_check';
+    const mark = (block_id: string) => ({ kind: 'figures' as const, block_id, original: '1200人' });
+    const sources = [1, 2, 3, 4].map(source);
+    sources[1] = { ...sources[1]!, marks: [mark('news_title')] };
+    // A lead is not shown here: a figure to check in one is said where the lead is read.
+    sources[2] = { ...sources[2]!, marks: [mark('news_preview')] };
+    feed = [entry({ ...GROUP, sources }), entry({ ...CLASSIFY, sources })];
+    wire();
+    mount();
+    for (const name of ['news.ai.events_title', 'news.ai.subjects_title']) {
+      const part = await screen.findByRole('region', { name });
+      const told = within(part).getByRole('link', { name: /Titre 2/ });
+      expect(within(told).getByText(SIGN)).toBeVisible();
+      expect(within(part).getAllByText(SIGN)).toHaveLength(1);
+    }
+  });
+
   it('says so plainly when a reading found nothing', async () => {
     feed = [entry(view('group')), entry(view('classify'))];
     wire();

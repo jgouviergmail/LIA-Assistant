@@ -12,6 +12,7 @@ from src.domains.peers.models import PeerMessage
 from src.domains.users.models import User
 from src.infrastructure.llm.usage_metadata import UsageTokens
 from src.infrastructure.scheduler import peer_message_delivery as delivery
+from tests.helpers.model_answers import NO_ANSWER
 
 SENDER_ID, RECIPIENT_ID, CONNECTION_ID = uuid4(), uuid4(), uuid4()
 
@@ -28,8 +29,10 @@ def _message(content: str = "Demande-lui comment il va") -> PeerMessage:
     )
 
 
-def _user(user_id: UUID, language: str, full_name: str) -> User:
-    return User(id=user_id, language=language, full_name=full_name, is_active=True)
+def _user(user_id: UUID, language: str, full_name: str, timezone: str = "Europe/Paris") -> User:
+    return User(
+        id=user_id, language=language, full_name=full_name, timezone=timezone, is_active=True
+    )
 
 
 @pytest.mark.unit
@@ -85,7 +88,10 @@ class TestGenerateDeliveryText:
             ),
         ):
             text, usage, _model, _records = await delivery._generate_delivery_text(
-                _message(), _user(SENDER_ID, "fr", "Jerome"), _user(RECIPIENT_ID, "it", "Marie"), 3
+                _message(),
+                _user(SENDER_ID, "fr", "Jerome"),
+                _user(RECIPIENT_ID, "it", "Marie", timezone="Pacific/Auckland"),
+                3,
             )
         assert text == "Ton père demande comment tu vas."
         assert (usage.prompt, usage.completion) == (100, 20)
@@ -97,10 +103,35 @@ class TestGenerateDeliveryText:
         assert "<<<RELAYED_MESSAGE_START>>>" in system
         assert "Demande-lui comment il va" in system
         assert "Italian" in system  # recipient language name
+        # The hour where they read it, neither the sender's nor the server's.
+        assert "(Pacific/Auckland)" in system and "(Europe/Paris)" not in system
         for mark in ("PERSONALITY-MARK", "PSYCHE-MARK", "PORTRAIT-MARK", "MEMORY-MARK"):
             assert mark in system, mark
         assert captured["llm_type"] == "peer_message_delivery"
         assert captured["user_id"] == str(SENDER_ID)  # spec §9: the sender owns the call
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("reply", NO_ANSWER)
+async def test_an_unfinished_rendition_is_no_message_and_is_billed(reply: AIMessage) -> None:
+    """The runner refuses an empty rendition (``peer_delivery_runner``): half of what the
+    sender asked to say would reach someone else in their name."""
+    billed = reply.model_copy(
+        update={"usage_metadata": {"input_tokens": 100, "output_tokens": 9, "total_tokens": 109}}
+    )
+    with (
+        patch.object(delivery, "_delivery_prompt", AsyncMock(return_value="prompt")),
+        patch("src.infrastructure.llm.get_llm", return_value=object()),
+        patch(
+            "src.infrastructure.llm.invoke_helpers.invoke_with_instrumentation",
+            new=AsyncMock(return_value=billed),
+        ),
+    ):
+        text, usage, _model, _records = await delivery._generate_delivery_text(
+            _message(), _user(SENDER_ID, "fr", "Sender"), _user(RECIPIENT_ID, "en", "Recipient"), 0
+        )
+    assert text == ""
+    assert (usage.prompt, usage.completion) == (100, 9)
 
 
 @pytest.mark.unit

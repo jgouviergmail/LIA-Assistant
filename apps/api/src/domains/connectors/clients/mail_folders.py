@@ -30,6 +30,17 @@ EXCLUDES_ITS_FOLDER: Final = (
 
 MAIL_QUERY_DATE_FORMAT_ERROR: Final = "after: and before: take a date written YYYY/MM/DD"
 
+#: What a search is told when an IMAP server refuses its accents or its script
+#: (``apple_imap.search_uids``): nothing was searched, so nothing may be concluded.
+SEARCH_CHARACTERS_REFUSED: Final = (
+    "The mail server refused this search, whose words are not plain ASCII: nothing was "
+    "searched. Search again without those words: an unaccented word, an address, a date."
+)
+
+#: A token travels through a model. One that names no page is refused by every client: read as
+#: page one, it told the same messages as the next ones.
+PAGE_TOKEN_REFUSED: Final = "page_token must be an earlier next_page_token, copied whole"
+
 
 @dataclass(frozen=True, slots=True)
 class MailFolder:
@@ -135,6 +146,8 @@ def mail_folders_named(folders: Sequence[MailFolder], requested: str) -> list[Ma
 __all__ = [
     "EXCLUDES_ITS_FOLDER",
     "MAIL_QUERY_DATE_FORMAT_ERROR",
+    "PAGE_TOKEN_REFUSED",
+    "SEARCH_CHARACTERS_REFUSED",
     "MailFolder",
     "MailFolderAmbiguousError",
     "MailFolderLookupError",

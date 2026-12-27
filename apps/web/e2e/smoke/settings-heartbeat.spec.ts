@@ -66,6 +66,7 @@ const SETTINGS = {
   moment_kinds_disabled: [],
   all_moment_kinds: ['event_followup', 'invitation_pending', 'absence_return'],
   moment_kind_dependencies: {},
+  moment_kind_switched_off: {},
 };
 
 const ROUTES: MockRoute[] = [

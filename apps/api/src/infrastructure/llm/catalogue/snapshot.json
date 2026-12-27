@@ -1,11 +1,6 @@
 {
- "generated_at": "2026-08-23T09:39:32.172633+00:00",
+ "generated_at": "2026-12-24T17:21:41.363213+00:00",
  "litellm": {
-  "1024-x-1024/dall-e-2": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
-  },
   "1024-x-1024/gpt-image-1.5": {
    "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
@@ -13,6 +8,7 @@
    "supports_vision": true
   },
   "1024-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -24,6 +20,7 @@
    "supports_vision": true
   },
   "1024-x-1536/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -35,36 +32,18 @@
    "supports_vision": true
   },
   "1536-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
   },
-  "256-x-256/dall-e-2": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
-  },
-  "512-x-512/dall-e-2": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
-  },
   "chat-latest": {
    "litellm_provider": "openai",
-   "max_input_tokens": 400000,
+   "max_input_tokens": 272000,
    "max_output_tokens": 128000,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "chatgpt-4o-latest": {
-   "deprecation_date": "2026-02-17",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "chat",
-   "supports_function_calling": true,
    "supports_vision": true
   },
   "chatgpt-image-latest": {
@@ -72,58 +51,25 @@
    "litellm_provider": "openai",
    "mode": "image_generation"
   },
-  "claude-3-7-sonnet-20250219": {
-   "deprecation_date": "2026-02-19",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 64000,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "claude-3-haiku-20240307": {
-   "deprecation_date": "2026-04-20",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 4096,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "claude-3-opus-20240229": {
-   "deprecation_date": "2026-01-05",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 4096,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "claude-4-opus-20250514": {
-   "deprecation_date": "2026-06-15",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 32000,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "claude-4-sonnet-20250514": {
-   "deprecation_date": "2026-06-15",
+  "claude-fable-5": {
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
-   "max_output_tokens": 64000,
+   "max_output_tokens": 128000,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "claude-fable-5": {
-   "deprecation_date": "2027-06-09",
+  "claude-fable-5-1": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "claude-fable-5-2": {
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -133,7 +79,6 @@
    "supports_vision": true
   },
   "claude-haiku-4-5": {
-   "deprecation_date": "2026-10-15",
    "litellm_provider": "anthropic",
    "max_input_tokens": 200000,
    "max_output_tokens": 64000,
@@ -143,7 +88,6 @@
    "supports_vision": true
   },
   "claude-haiku-4-5-20251001": {
-   "deprecation_date": "2026-10-15",
    "litellm_provider": "anthropic",
    "max_input_tokens": 200000,
    "max_output_tokens": 64000,
@@ -152,7 +96,34 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
+  "claude-haiku-5-5": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "claude-mythos-5": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "claude-mythos-5-1": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "claude-mythos-5-2": {
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -170,38 +141,8 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "claude-opus-4-1": {
-   "deprecation_date": "2026-08-05",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 32000,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "claude-opus-4-1-20250805": {
-   "deprecation_date": "2026-08-05",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 32000,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "claude-opus-4-20250514": {
-   "deprecation_date": "2026-06-15",
-   "litellm_provider": "anthropic",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 32000,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
   "claude-opus-4-5": {
-   "deprecation_date": "2026-11-24",
+   "deprecation_date": "2027-01-22",
    "litellm_provider": "anthropic",
    "max_input_tokens": 200000,
    "max_output_tokens": 64000,
@@ -211,7 +152,7 @@
    "supports_vision": true
   },
   "claude-opus-4-5-20251101": {
-   "deprecation_date": "2026-11-24",
+   "deprecation_date": "2027-01-22",
    "litellm_provider": "anthropic",
    "max_input_tokens": 200000,
    "max_output_tokens": 64000,
@@ -221,7 +162,6 @@
    "supports_vision": true
   },
   "claude-opus-4-6": {
-   "deprecation_date": "2027-02-05",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -231,7 +171,6 @@
    "supports_vision": true
   },
   "claude-opus-4-6-20260205": {
-   "deprecation_date": "2027-02-05",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -241,7 +180,6 @@
    "supports_vision": true
   },
   "claude-opus-4-7": {
-   "deprecation_date": "2027-04-16",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -251,7 +189,6 @@
    "supports_vision": true
   },
   "claude-opus-4-7-20260416": {
-   "deprecation_date": "2027-04-16",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -261,7 +198,6 @@
    "supports_vision": true
   },
   "claude-opus-4-8": {
-   "deprecation_date": "2027-05-28",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -271,7 +207,6 @@
    "supports_vision": true
   },
   "claude-opus-5": {
-   "deprecation_date": "2027-07-24",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -280,18 +215,26 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "claude-sonnet-4-20250514": {
-   "deprecation_date": "2026-06-15",
+  "claude-opus-5-5": {
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
-   "max_output_tokens": 64000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "claude-opus-5-6": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "claude-sonnet-4-5": {
-   "deprecation_date": "2026-09-29",
+   "deprecation_date": "2026-11-30",
    "litellm_provider": "anthropic",
    "max_input_tokens": 200000,
    "max_output_tokens": 64000,
@@ -301,7 +244,7 @@
    "supports_vision": true
   },
   "claude-sonnet-4-5-20250929": {
-   "deprecation_date": "2026-09-29",
+   "deprecation_date": "2026-11-30",
    "litellm_provider": "anthropic",
    "max_input_tokens": 200000,
    "max_output_tokens": 64000,
@@ -311,7 +254,6 @@
    "supports_vision": true
   },
   "claude-sonnet-4-6": {
-   "deprecation_date": "2027-02-17",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -321,7 +263,6 @@
    "supports_vision": true
   },
   "claude-sonnet-5": {
-   "deprecation_date": "2027-06-30",
    "litellm_provider": "anthropic",
    "max_input_tokens": 1000000,
    "max_output_tokens": 128000,
@@ -330,27 +271,46 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "codex-mini-latest": {
-   "deprecation_date": "2026-02-12",
-   "litellm_provider": "openai",
-   "max_input_tokens": 200000,
-   "max_output_tokens": 100000,
-   "mode": "responses",
+  "claude-sonnet-5-5": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "dall-e-2": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
+  "claude-sonnet-5-6": {
+   "litellm_provider": "anthropic",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
   },
-  "dall-e-3": {
-   "deprecation_date": "2026-05-12",
+  "computer-use-preview": {
+   "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
-   "mode": "image_generation"
+   "max_input_tokens": 8192,
+   "max_output_tokens": 1024,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "computer-use-preview-2025-03-11": {
+   "deprecation_date": "2026-07-23",
+   "litellm_provider": "openai",
+   "max_input_tokens": 8192,
+   "max_output_tokens": 1024,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
   },
   "dashscope/deepseek-v4-flash": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 1000000,
    "max_output_tokens": 393216,
@@ -374,6 +334,32 @@
    "supports_function_calling": true,
    "supports_response_schema": true
   },
+  "dashscope/deepseek-v4-pro-0813": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true
+  },
+  "dashscope/deepseek-v4.1-flash": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/deepseek-v4.1-flash-1017": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "dashscope/glm-5.1": {
    "litellm_provider": "dashscope",
    "max_input_tokens": 202745,
@@ -390,6 +376,49 @@
    "supports_function_calling": true,
    "supports_response_schema": true
   },
+  "dashscope/glm-5.2-fast-preview": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true
+  },
+  "dashscope/glm-5.3": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true
+  },
+  "dashscope/happyhorse-1.0-i2v": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/happyhorse-1.0-r2v": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/happyhorse-1.0-t2v": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/happyhorse-1.1-i2v": {
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/happyhorse-1.1-r2v": {
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/happyhorse-1.1-t2v": {
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
   "dashscope/kimi-k2.7-code": {
    "litellm_provider": "dashscope",
    "max_input_tokens": 229376,
@@ -399,6 +428,40 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
+  "dashscope/kimi-k3": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/kimi-k3.1-pro": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen-audio-3.0-tts-flash": {
+   "litellm_provider": "dashscope",
+   "mode": "audio_speech"
+  },
+  "dashscope/qwen-audio-3.0-tts-plus": {
+   "litellm_provider": "dashscope",
+   "mode": "audio_speech"
+  },
+  "dashscope/qwen-audio-3.1-tts-flash": {
+   "litellm_provider": "dashscope",
+   "mode": "audio_speech"
+  },
+  "dashscope/qwen-audio-3.1-tts-plus": {
+   "litellm_provider": "dashscope",
+   "mode": "audio_speech"
+  },
   "dashscope/qwen-coder": {
    "litellm_provider": "dashscope",
    "max_input_tokens": 1000000,
@@ -407,6 +470,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-flash": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 32768,
@@ -414,6 +478,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-flash-2025-07-28": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 32768,
@@ -428,7 +493,16 @@
    "litellm_provider": "dashscope",
    "mode": "image_generation"
   },
+  "dashscope/qwen-image-3.0": {
+   "litellm_provider": "dashscope",
+   "mode": "image_generation"
+  },
+  "dashscope/qwen-image-3.0-pro": {
+   "litellm_provider": "dashscope",
+   "mode": "image_generation"
+  },
   "dashscope/qwen-max": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 30720,
    "max_output_tokens": 8192,
@@ -436,13 +510,15 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-plus": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
-   "max_input_tokens": 129024,
-   "max_output_tokens": 16384,
+   "max_input_tokens": 997952,
+   "max_output_tokens": 32768,
    "mode": "chat",
    "supports_function_calling": true
   },
   "dashscope/qwen-plus-2025-01-25": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 129024,
    "max_output_tokens": 8192,
@@ -450,6 +526,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-plus-2025-04-28": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 129024,
    "max_output_tokens": 16384,
@@ -457,6 +534,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-plus-2025-07-14": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 129024,
    "max_output_tokens": 16384,
@@ -464,6 +542,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-plus-2025-07-28": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 32768,
@@ -471,13 +550,22 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-plus-2025-09-11": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 32768,
    "mode": "chat",
    "supports_function_calling": true
   },
+  "dashscope/qwen-plus-2025-12-01": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 997952,
+   "max_output_tokens": 32768,
+   "mode": "chat"
+  },
   "dashscope/qwen-plus-latest": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 32768,
@@ -485,6 +573,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-turbo": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 129024,
    "max_output_tokens": 16384,
@@ -492,6 +581,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-turbo-2024-11-01": {
+   "deprecation_date": "2026-05-13",
    "litellm_provider": "dashscope",
    "max_input_tokens": 1000000,
    "max_output_tokens": 8192,
@@ -499,6 +589,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-turbo-2025-04-28": {
+   "deprecation_date": "2026-05-13",
    "litellm_provider": "dashscope",
    "max_input_tokens": 1000000,
    "max_output_tokens": 16384,
@@ -506,6 +597,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen-turbo-latest": {
+   "deprecation_date": "2026-05-13",
    "litellm_provider": "dashscope",
    "max_input_tokens": 1000000,
    "max_output_tokens": 16384,
@@ -513,6 +605,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-30b-a3b": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 129024,
    "max_output_tokens": 16384,
@@ -520,6 +613,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-coder-flash": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 65536,
@@ -527,6 +621,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-coder-flash-2025-07-28": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 65536,
@@ -534,6 +629,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-coder-plus": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 65536,
@@ -541,6 +637,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-coder-plus-2025-07-22": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 997952,
    "max_output_tokens": 65536,
@@ -548,6 +645,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-max": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 258048,
    "max_output_tokens": 65536,
@@ -555,6 +653,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-max-2026-01-23": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 258048,
    "max_output_tokens": 65536,
@@ -562,6 +661,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-max-preview": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 258048,
    "max_output_tokens": 65536,
@@ -569,6 +669,7 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-next-80b-a3b-instruct": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 262144,
    "max_output_tokens": 65536,
@@ -576,13 +677,20 @@
    "supports_function_calling": true
   },
   "dashscope/qwen3-next-80b-a3b-thinking": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 262144,
    "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true
   },
+  "dashscope/qwen3-tts-flash": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "mode": "audio_speech"
+  },
   "dashscope/qwen3-vl-235b-a22b-instruct": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 131072,
    "max_output_tokens": 32768,
@@ -591,6 +699,7 @@
    "supports_vision": true
   },
   "dashscope/qwen3-vl-235b-a22b-thinking": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 131072,
    "max_output_tokens": 32768,
@@ -599,6 +708,7 @@
    "supports_vision": true
   },
   "dashscope/qwen3-vl-32b-instruct": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 131072,
    "max_output_tokens": 32768,
@@ -607,6 +717,7 @@
    "supports_vision": true
   },
   "dashscope/qwen3-vl-32b-thinking": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 131072,
    "max_output_tokens": 32768,
@@ -615,6 +726,7 @@
    "supports_vision": true
   },
   "dashscope/qwen3-vl-plus": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 260096,
    "max_output_tokens": 32768,
@@ -622,12 +734,107 @@
    "supports_function_calling": true,
    "supports_vision": true
   },
-  "dashscope/qwen3.5-plus": {
+  "dashscope/qwen3.5-flash": {
+   "deprecation_date": "2027-03-01",
    "litellm_provider": "dashscope",
    "max_input_tokens": 991808,
    "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.5-flash-2026-02-23": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.5-plus": {
+   "deprecation_date": "2027-01-19",
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.5-plus-2026-02-15": {
+   "deprecation_date": "2027-01-19",
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.5-plus-2026-04-20": {
+   "deprecation_date": "2027-01-19",
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.6-flash": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.6-flash-2026-04-16": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.6-plus": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.6-plus-2026-04-02": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.7-flash": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.7-flash-2026-07-15": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
    "supports_vision": true
   },
   "dashscope/qwen3.7-max": {
@@ -638,10 +845,45 @@
    "supports_function_calling": true,
    "supports_response_schema": true
   },
+  "dashscope/qwen3.7-max-2026-05-20": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true
+  },
+  "dashscope/qwen3.7-max-2026-06-08": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "dashscope/qwen3.7-plus": {
    "litellm_provider": "dashscope",
    "max_input_tokens": 991808,
-   "max_output_tokens": 65536,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.7-plus-2026-05-26": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen3.8-flash": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -656,16 +898,57 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
+  "dashscope/qwen3.8-omni-flash": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "dashscope/qwen4-max": {
+   "litellm_provider": "dashscope",
+   "max_input_tokens": 991808,
+   "max_output_tokens": 131072,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "dashscope/qwq-plus": {
+   "deprecation_date": "2026-10-10",
    "litellm_provider": "dashscope",
    "max_input_tokens": 98304,
    "max_output_tokens": 8192,
    "mode": "chat",
    "supports_function_calling": true
   },
+  "dashscope/wan2.7-i2v": {
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/wan2.7-r2v": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/wan2.7-t2v": {
+   "deprecation_date": "2027-03-01",
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/wan3.0-video": {
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
+  "dashscope/wan3.0-video-prime": {
+   "litellm_provider": "dashscope",
+   "mode": "video_generation"
+  },
   "daybreak-blue-latest": {
    "litellm_provider": "openai",
-   "max_input_tokens": 1050000,
+   "max_input_tokens": 922000,
    "max_output_tokens": 128000,
    "mode": "chat",
    "supports_function_calling": true,
@@ -674,7 +957,7 @@
   },
   "daybreak-red-latest": {
    "litellm_provider": "openai",
-   "max_input_tokens": 400000,
+   "max_input_tokens": 272000,
    "max_output_tokens": 128000,
    "mode": "chat",
    "supports_function_calling": true,
@@ -685,12 +968,13 @@
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 65536,
    "max_output_tokens": 32768,
-   "mode": "image_generation",
+   "mode": "chat",
    "supports_function_calling": false,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "deepseek-chat": {
+   "deprecation_date": "2026-07-24",
    "litellm_provider": "deepseek",
    "max_input_tokens": 131072,
    "max_output_tokens": 8192,
@@ -698,7 +982,17 @@
    "supports_function_calling": true,
    "supports_response_schema": true
   },
+  "deepseek-flash": {
+   "litellm_provider": "deepseek",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "deepseek-reasoner": {
+   "deprecation_date": "2026-07-24",
    "litellm_provider": "deepseek",
    "max_input_tokens": 131072,
    "max_output_tokens": 65536,
@@ -707,13 +1001,24 @@
    "supports_response_schema": true
   },
   "deepseek-v4-flash": {
+   "deprecation_date": "2026-09-10",
    "litellm_provider": "deepseek",
    "max_input_tokens": 1000000,
    "max_output_tokens": 393216,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
-   "supports_vision": false
+   "supports_vision": true
+  },
+  "deepseek-v4-flash-vision-exp": {
+   "deprecation_date": "2026-09-10",
+   "litellm_provider": "deepseek",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
   },
   "deepseek-v4-pro": {
    "litellm_provider": "deepseek",
@@ -725,6 +1030,7 @@
    "supports_vision": false
   },
   "deepseek/deepseek-chat": {
+   "deprecation_date": "2026-07-24",
    "litellm_provider": "deepseek",
    "max_input_tokens": 131072,
    "max_output_tokens": 8192,
@@ -739,6 +1045,15 @@
    "mode": "chat",
    "supports_function_calling": true
   },
+  "deepseek/deepseek-flash": {
+   "litellm_provider": "deepseek",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "deepseek/deepseek-r1": {
    "litellm_provider": "deepseek",
    "max_input_tokens": 65536,
@@ -747,6 +1062,7 @@
    "supports_function_calling": true
   },
   "deepseek/deepseek-reasoner": {
+   "deprecation_date": "2026-07-24",
    "litellm_provider": "deepseek",
    "max_input_tokens": 131072,
    "max_output_tokens": 65536,
@@ -769,13 +1085,24 @@
    "supports_function_calling": true
   },
   "deepseek/deepseek-v4-flash": {
+   "deprecation_date": "2026-09-10",
    "litellm_provider": "deepseek",
    "max_input_tokens": 1000000,
    "max_output_tokens": 393216,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
-   "supports_vision": false
+   "supports_vision": true
+  },
+  "deepseek/deepseek-v4-flash-vision-exp": {
+   "deprecation_date": "2026-09-10",
+   "litellm_provider": "deepseek",
+   "max_input_tokens": 1000000,
+   "max_output_tokens": 393216,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
   },
   "deepseek/deepseek-v4-pro": {
    "litellm_provider": "deepseek",
@@ -786,11 +1113,43 @@
    "supports_response_schema": true,
    "supports_vision": false
   },
+  "deepseek/search": {
+   "litellm_provider": "deepseek",
+   "mode": "search"
+  },
+  "elevenlabs/eleven_flash_v2": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
+  "elevenlabs/eleven_flash_v2_5": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
   "elevenlabs/eleven_multilingual_v2": {
    "litellm_provider": "elevenlabs",
    "mode": "audio_speech"
   },
+  "elevenlabs/eleven_turbo_v2": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
+  "elevenlabs/eleven_turbo_v2_5": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
   "elevenlabs/eleven_v3": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
+  "elevenlabs/eleven_v3_conversational": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
+  "elevenlabs/eleven_v4": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_speech"
+  },
+  "elevenlabs/eleven_v4_turbo": {
    "litellm_provider": "elevenlabs",
    "mode": "audio_speech"
   },
@@ -799,6 +1158,26 @@
    "mode": "audio_transcription"
   },
   "elevenlabs/scribe_v1_experimental": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_transcription"
+  },
+  "elevenlabs/scribe_v2": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_transcription"
+  },
+  "elevenlabs/scribe_v2_realtime": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_transcription"
+  },
+  "elevenlabs/scribe_v2_realtime/keyterms": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_transcription"
+  },
+  "elevenlabs/scribe_v3_live": {
+   "litellm_provider": "elevenlabs",
+   "mode": "audio_transcription"
+  },
+  "elevenlabs/scribe_v3_live/keyterms": {
    "litellm_provider": "elevenlabs",
    "mode": "audio_transcription"
   },
@@ -824,7 +1203,7 @@
    "mode": "chat"
   },
   "ft:gpt-3.5-turbo-1106": {
-   "deprecation_date": "2026-10-23",
+   "deprecation_date": "2026-09-28",
    "litellm_provider": "openai",
    "max_input_tokens": 16385,
    "max_output_tokens": 4096,
@@ -839,6 +1218,7 @@
    "supports_function_calling": true
   },
   "ft:gpt-4.1-2025-04-14": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 1047576,
    "max_output_tokens": 32768,
@@ -847,6 +1227,7 @@
    "supports_response_schema": true
   },
   "ft:gpt-4.1-mini-2025-04-14": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 1047576,
    "max_output_tokens": 32768,
@@ -864,6 +1245,7 @@
    "supports_response_schema": true
   },
   "ft:gpt-4o-2024-08-06": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -873,6 +1255,7 @@
    "supports_vision": true
   },
   "ft:gpt-4o-2024-11-20": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -881,6 +1264,7 @@
    "supports_response_schema": true
   },
   "ft:gpt-4o-mini-2024-07-18": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -897,53 +1281,6 @@
    "supports_function_calling": true,
    "supports_response_schema": true
   },
-  "gemini-2.0-flash": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini-2.0-flash-001": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini-2.0-flash-exp-image-generation": {
-   "litellm_provider": "gemini",
-   "max_input_tokens": 32768,
-   "max_output_tokens": 32768,
-   "mode": "image_generation",
-   "supports_vision": true
-  },
-  "gemini-2.0-flash-lite": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini-2.0-flash-lite-001": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
   "gemini-2.5-computer-use-preview-10-2025": {
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 128000,
@@ -956,14 +1293,14 @@
    "deprecation_date": "2026-10-20",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "gemini-2.5-flash-image": {
-   "deprecation_date": "2026-10-02",
+   "deprecation_date": "2027-03-15",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 32768,
    "max_output_tokens": 32768,
@@ -976,17 +1313,7 @@
    "deprecation_date": "2026-10-20",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini-2.5-flash-lite-preview-06-17": {
-   "deprecation_date": "2025-11-18",
-   "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1003,21 +1330,25 @@
   },
   "gemini-2.5-flash-native-audio-latest": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
+   "max_input_tokens": 131072,
    "max_output_tokens": 8192,
-   "mode": "chat"
+   "mode": "realtime"
   },
   "gemini-2.5-flash-native-audio-preview-09-2025": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
    "max_output_tokens": 8192,
-   "mode": "chat"
+   "mode": "realtime"
   },
   "gemini-2.5-flash-native-audio-preview-12-2025": {
+   "deprecation_date": "2027-03-31",
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
+   "max_input_tokens": 131072,
    "max_output_tokens": 8192,
-   "mode": "chat"
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
   },
   "gemini-2.5-flash-preview-09-2025": {
    "litellm_provider": "vertex_ai-language-models",
@@ -1029,14 +1360,19 @@
    "supports_vision": true
   },
   "gemini-2.5-flash-preview-tts": {
+   "deprecation_date": "2027-01-30",
    "litellm_provider": "gemini",
-   "mode": "audio_speech"
+   "max_input_tokens": 8192,
+   "max_output_tokens": 16384,
+   "mode": "audio_speech",
+   "supports_function_calling": false,
+   "supports_response_schema": false
   },
   "gemini-2.5-pro": {
    "deprecation_date": "2026-10-20",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1054,14 +1390,13 @@
   "gemini-3-flash-preview": {
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "gemini-3-pro-image": {
-   "deprecation_date": "2027-05-28",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 65536,
    "max_output_tokens": 32768,
@@ -1079,20 +1414,9 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gemini-3-pro-preview": {
-   "deprecation_date": "2026-03-26",
-   "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
   "gemini-3.1-flash-image": {
-   "deprecation_date": "2027-05-28",
    "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 65536,
+   "max_input_tokens": 131072,
    "max_output_tokens": 32768,
    "mode": "image_generation",
    "supports_function_calling": false,
@@ -1109,7 +1433,6 @@
    "supports_vision": true
   },
   "gemini-3.1-flash-lite": {
-   "deprecation_date": "2027-05-07",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
    "max_output_tokens": 65536,
@@ -1140,8 +1463,9 @@
    "litellm_provider": "gemini",
    "max_input_tokens": 131072,
    "max_output_tokens": 65536,
-   "mode": "chat",
+   "mode": "realtime",
    "supports_function_calling": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini-3.1-pro-preview": {
@@ -1163,17 +1487,15 @@
    "supports_vision": true
   },
   "gemini-3.5-flash": {
-   "deprecation_date": "2027-05-19",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "gemini-3.5-flash-lite": {
-   "deprecation_date": "2027-07-21",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
    "max_output_tokens": 65536,
@@ -1183,6 +1505,7 @@
    "supports_vision": true
   },
   "gemini-3.6-flash": {
+   "deprecation_date": "2027-01-28",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
    "max_output_tokens": 65536,
@@ -1192,12 +1515,49 @@
    "supports_vision": true
   },
   "gemini-3.7-flash": {
+   "deprecation_date": "2027-01-28",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
    "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini-3.8-flash": {
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini-3.8-flash-cyber": {
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini-3.8-live": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini-3.8-live-extended-thinking": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini-exp-1206": {
@@ -1218,7 +1578,7 @@
   "gemini-flash-latest": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1227,10 +1587,20 @@
   "gemini-flash-lite-latest": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini-live-2.5-flash-native-audio": {
+   "deprecation_date": "2027-03-31",
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini-live-2.5-flash-preview-native-audio-09-2025": {
@@ -1242,17 +1612,36 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gemini-omni-flash-preview": {
+  "gemini-nano-banana-2.1": {
    "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_input_tokens": 131072,
+   "max_output_tokens": 32768,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini-nano-banana-3": {
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini-omni-flash-preview": {
+   "deprecation_date": "2026-11-06",
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 57920,
    "mode": "chat",
    "supports_vision": true
   },
   "gemini-pro-latest": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1267,69 +1656,45 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gemini/deep-research-pro-preview-12-2025": {
+  "gemini-robotics-er-2-preview": {
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/deep-research-max-preview-04-2026": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 65536,
-   "max_output_tokens": 32768,
-   "mode": "image_generation",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/deep-research-preview-04-2026": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/deep-research-pro-preview-12-2025": {
+   "deprecation_date": "2026-10-23",
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
    "supports_function_calling": false,
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gemini/gemini-1.5-flash": {
-   "deprecation_date": "2025-09-29",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 8192,
-   "mode": "embedding"
-  },
-  "gemini/gemini-2.0-flash": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-2.0-flash-001": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-2.0-flash-exp-image-generation": {
-   "litellm_provider": "gemini",
-   "max_input_tokens": 32768,
-   "max_output_tokens": 32768,
-   "mode": "image_generation",
-   "supports_vision": true
-  },
-  "gemini/gemini-2.0-flash-lite": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-2.0-flash-lite-001": {
-   "deprecation_date": "2026-06-01",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 8192,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
   "gemini/gemini-2.5-computer-use-preview-10-2025": {
+   "deprecation_date": "2026-07-28",
    "litellm_provider": "gemini",
    "max_input_tokens": 128000,
    "max_output_tokens": 64000,
@@ -1338,48 +1703,29 @@
    "supports_vision": true
   },
   "gemini/gemini-2.5-flash": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "gemini/gemini-2.5-flash-image": {
-   "deprecation_date": "2026-10-02",
+   "deprecation_date": "2027-03-15",
    "litellm_provider": "gemini",
-   "max_input_tokens": 32768,
+   "max_input_tokens": 65536,
    "max_output_tokens": 32768,
    "mode": "image_generation",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_function_calling": false,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-2.5-flash-lite": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-2.5-flash-lite-preview-06-17": {
-   "deprecation_date": "2025-11-18",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-2.5-flash-lite-preview-09-2025": {
-   "deprecation_date": "2026-03-31",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1387,58 +1733,59 @@
   },
   "gemini/gemini-2.5-flash-native-audio-latest": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
+   "max_input_tokens": 131072,
    "max_output_tokens": 8192,
-   "mode": "chat"
+   "mode": "realtime"
   },
   "gemini/gemini-2.5-flash-native-audio-preview-09-2025": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
+   "max_input_tokens": 131072,
    "max_output_tokens": 8192,
-   "mode": "chat"
+   "mode": "realtime"
   },
   "gemini/gemini-2.5-flash-native-audio-preview-12-2025": {
+   "deprecation_date": "2027-03-31",
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
+   "max_input_tokens": 131072,
    "max_output_tokens": 8192,
-   "mode": "chat"
-  },
-  "gemini/gemini-2.5-flash-preview-09-2025": {
-   "deprecation_date": "2026-02-17",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
+   "mode": "realtime",
    "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-2.5-flash-preview-tts": {
+   "deprecation_date": "2027-01-30",
    "litellm_provider": "gemini",
-   "mode": "audio_speech"
+   "max_input_tokens": 8192,
+   "max_output_tokens": 16384,
+   "mode": "audio_speech",
+   "supports_function_calling": false,
+   "supports_response_schema": false
   },
   "gemini/gemini-2.5-pro": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "gemini/gemini-2.5-pro-preview-tts": {
+   "deprecation_date": "2027-01-30",
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_input_tokens": 8192,
+   "max_output_tokens": 16384,
    "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": false
   },
   "gemini/gemini-3-flash-preview": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1450,46 +1797,36 @@
    "max_output_tokens": 32768,
    "mode": "image_generation",
    "supports_function_calling": false,
-   "supports_response_schema": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-3-pro-image-preview": {
    "deprecation_date": "2026-06-25",
    "litellm_provider": "gemini",
-   "max_input_tokens": 65536,
+   "max_input_tokens": 131072,
    "max_output_tokens": 32768,
    "mode": "image_generation",
    "supports_function_calling": false,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-3-pro-preview": {
-   "deprecation_date": "2026-03-09",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-3.1-flash-image": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 65536,
+   "max_input_tokens": 131072,
    "max_output_tokens": 32768,
    "mode": "image_generation",
    "supports_function_calling": false,
-   "supports_response_schema": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-3.1-flash-image-preview": {
    "deprecation_date": "2026-06-25",
    "litellm_provider": "gemini",
    "max_input_tokens": 65536,
-   "max_output_tokens": 32768,
+   "max_output_tokens": 65536,
    "mode": "image_generation",
    "supports_function_calling": false,
-   "supports_response_schema": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-3.1-flash-lite": {
@@ -1507,7 +1844,7 @@
    "max_input_tokens": 65536,
    "max_output_tokens": 4096,
    "mode": "image_generation",
-   "supports_function_calling": true,
+   "supports_function_calling": false,
    "supports_response_schema": false,
    "supports_vision": true
   },
@@ -1525,15 +1862,19 @@
    "litellm_provider": "gemini",
    "max_input_tokens": 131072,
    "max_output_tokens": 65536,
-   "mode": "chat",
+   "mode": "realtime",
    "supports_function_calling": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-3.1-flash-tts-preview": {
+   "deprecation_date": "2027-01-30",
    "litellm_provider": "gemini",
    "max_input_tokens": 8192,
    "max_output_tokens": 16384,
-   "mode": "audio_speech"
+   "mode": "audio_speech",
+   "supports_function_calling": false,
+   "supports_response_schema": false
   },
   "gemini/gemini-3.1-pro-preview": {
    "litellm_provider": "gemini",
@@ -1556,7 +1897,7 @@
   "gemini/gemini-3.5-flash": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1573,7 +1914,25 @@
   },
   "gemini/gemini-3.5-live-translate-preview": {
    "litellm_provider": "gemini",
-   "mode": "chat"
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": false,
+   "supports_response_schema": false
+  },
+  "gemini/gemini-3.5-transcribe": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 98304,
+   "max_output_tokens": 32768,
+   "mode": "audio_transcription",
+   "supports_function_calling": false
+  },
+  "gemini/gemini-3.5-transcribe-live": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "audio_transcription",
+   "supports_function_calling": false
   },
   "gemini/gemini-3.6-flash": {
    "litellm_provider": "gemini",
@@ -1593,6 +1952,115 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
+  "gemini/gemini-3.8-flash": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-3.8-flash-lite-tts": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 8192,
+   "max_output_tokens": 16384,
+   "mode": "audio_speech"
+  },
+  "gemini/gemini-3.8-flash-tts": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 8192,
+   "max_output_tokens": 16384,
+   "mode": "audio_speech"
+  },
+  "gemini/gemini-3.8-live": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-3.8-live-extended-thinking": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-4-argon": {
+   "deprecation_date": "2026-12-15",
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-4-carbon": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-4-hydrogen": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-4-live": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-4-live-translate": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 16384,
+   "max_output_tokens": 32768,
+   "mode": "realtime",
+   "supports_function_calling": false,
+   "supports_response_schema": false
+  },
+  "gemini/gemini-4-neon": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-decision-1": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 262144,
+   "mode": "decisions",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-decision-2": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 262144,
+   "mode": "decisions",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
   "gemini/gemini-embedding-001": {
    "deprecation_date": "2028-05-14",
    "litellm_provider": "gemini",
@@ -1602,13 +2070,15 @@
   "gemini/gemini-embedding-2": {
    "litellm_provider": "gemini",
    "max_input_tokens": 8192,
-   "mode": "embedding"
+   "mode": "embedding",
+   "supports_vision": true
   },
   "gemini/gemini-embedding-2-preview": {
-   "deprecation_date": "2026-08-10",
+   "deprecation_date": "2026-11-06",
    "litellm_provider": "gemini",
    "max_input_tokens": 8192,
-   "mode": "embedding"
+   "mode": "embedding",
+   "supports_vision": true
   },
   "gemini/gemini-exp-1114": {
    "litellm_provider": "gemini",
@@ -1631,7 +2101,7 @@
   "gemini/gemini-flash-latest": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1640,7 +2110,7 @@
   "gemini/gemini-flash-lite-latest": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_response_schema": true,
@@ -1648,6 +2118,7 @@
   },
   "gemini/gemini-gemma-2-27b-it": {
    "litellm_provider": "gemini",
+   "max_input_tokens": 8192,
    "max_output_tokens": 8192,
    "mode": "chat",
    "supports_function_calling": true,
@@ -1655,9 +2126,28 @@
   },
   "gemini/gemini-gemma-2-9b-it": {
    "litellm_provider": "gemini",
+   "max_input_tokens": 8192,
    "max_output_tokens": 8192,
    "mode": "chat",
    "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-helium": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gemini/gemini-live-1": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "gemini/gemini-live-2.5-flash-preview-native-audio-09-2025": {
@@ -1669,36 +2159,57 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gemini/gemini-omni-flash-preview": {
+  "gemini/gemini-live-duplex-1": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
+   "mode": "realtime",
+   "supports_function_calling": true,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-nano-banana-2.1": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 32768,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-nano-banana-3": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "gemini/gemini-omni-1.1-flash": {
+   "deprecation_date": "2026-12-10",
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_vision": true
+  },
+  "gemini/gemini-omni-1.2-flash": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_vision": true
+  },
+  "gemini/gemini-omni-flash-preview": {
+   "deprecation_date": "2026-10-22",
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_vision": true
   },
   "gemini/gemini-pro-latest": {
    "litellm_provider": "gemini",
    "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-robotics-er-1.5-preview": {
-   "deprecation_date": "2026-04-30",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 1048576,
-   "max_output_tokens": 65535,
-   "mode": "chat",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
-   "supports_vision": true
-  },
-  "gemini/gemini-robotics-er-1.6-preview": {
-   "deprecation_date": "2026-08-31",
-   "litellm_provider": "gemini",
-   "max_input_tokens": 131072,
    "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
@@ -1716,9 +2227,25 @@
   },
   "gemini/gemini-robotics-er-2-streaming-preview": {
    "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
    "mode": "chat",
    "supports_function_calling": true,
    "supports_vision": true
+  },
+  "gemini/gemini-transcribe-1": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 262144,
+   "mode": "audio_transcription",
+   "supports_function_calling": false
+  },
+  "gemini/gemini-transcribe-live-1": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 32768,
+   "max_output_tokens": 8192,
+   "mode": "audio_transcription",
+   "supports_function_calling": false
   },
   "gemini/gemma-3-27b-it": {
    "litellm_provider": "gemini",
@@ -1729,33 +2256,32 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gemini/imagen-3.0-fast-generate-001": {
+  "gemini/gemma-4-26b-a4b-it": {
    "litellm_provider": "gemini",
-   "mode": "image_generation"
+   "max_input_tokens": 262144,
+   "max_output_tokens": 32768,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
   },
-  "gemini/imagen-3.0-generate-001": {
+  "gemini/gemma-4-31b-it": {
    "litellm_provider": "gemini",
-   "mode": "image_generation"
+   "max_input_tokens": 262144,
+   "max_output_tokens": 32768,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
   },
-  "gemini/imagen-3.0-generate-002": {
-   "deprecation_date": "2025-11-10",
+  "gemini/genie-4": {
    "litellm_provider": "gemini",
-   "mode": "image_generation"
-  },
-  "gemini/imagen-4.0-fast-generate-001": {
-   "deprecation_date": "2026-08-17",
-   "litellm_provider": "gemini",
-   "mode": "image_generation"
-  },
-  "gemini/imagen-4.0-generate-001": {
-   "deprecation_date": "2026-08-17",
-   "litellm_provider": "gemini",
-   "mode": "image_generation"
-  },
-  "gemini/imagen-4.0-ultra-generate-001": {
-   "deprecation_date": "2026-08-17",
-   "litellm_provider": "gemini",
-   "mode": "image_generation"
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
   },
   "gemini/learnlm-1.5-pro-experimental": {
    "litellm_provider": "gemini",
@@ -1784,11 +2310,60 @@
    "supports_response_schema": false,
    "supports_vision": false
   },
-  "gemini/veo-2.0-generate-001": {
-   "deprecation_date": "2026-06-30",
+  "gemini/lyria-3.5": {
    "litellm_provider": "gemini",
-   "max_input_tokens": 1024,
-   "mode": "video_generation"
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": false
+  },
+  "gemini/lyria-3.5-clip-preview": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 8192,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": false
+  },
+  "gemini/lyria-3.5-pro-preview": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 8192,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": false
+  },
+  "gemini/lyria-4": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": false
+  },
+  "gemini/lyria-realtime-exp": {
+   "deprecation_date": "2026-12-15",
+   "litellm_provider": "gemini",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 65536,
+   "mode": "chat",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": false
+  },
+  "gemini/nano-banana-pro-preview": {
+   "litellm_provider": "gemini",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 32768,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": true,
+   "supports_vision": true
   },
   "gemini/veo-3.1-fast-generate-001": {
    "litellm_provider": "gemini",
@@ -1796,6 +2371,7 @@
    "mode": "video_generation"
   },
   "gemini/veo-3.1-fast-generate-preview": {
+   "deprecation_date": "2026-10-22",
    "litellm_provider": "gemini",
    "max_input_tokens": 1024,
    "mode": "video_generation"
@@ -1806,11 +2382,13 @@
    "mode": "video_generation"
   },
   "gemini/veo-3.1-generate-preview": {
+   "deprecation_date": "2026-10-22",
    "litellm_provider": "gemini",
    "max_input_tokens": 1024,
    "mode": "video_generation"
   },
   "gemini/veo-3.1-lite-generate-preview": {
+   "deprecation_date": "2026-10-22",
    "litellm_provider": "gemini",
    "max_input_tokens": 1024,
    "mode": "video_generation"
@@ -1854,21 +2432,6 @@
    "mode": "chat",
    "supports_function_calling": true
   },
-  "gpt-4-0125-preview": {
-   "deprecation_date": "2026-03-26",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "chat",
-   "supports_function_calling": true
-  },
-  "gpt-4-0314": {
-   "deprecation_date": "2026-03-26",
-   "litellm_provider": "openai",
-   "max_input_tokens": 8192,
-   "max_output_tokens": 4096,
-   "mode": "chat"
-  },
   "gpt-4-0613": {
    "deprecation_date": "2026-10-23",
    "litellm_provider": "openai",
@@ -1903,15 +2466,8 @@
    "supports_function_calling": true,
    "supports_vision": true
   },
-  "gpt-4-turbo-preview": {
-   "deprecation_date": "2026-03-26",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "chat",
-   "supports_function_calling": true
-  },
   "gpt-4.1": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 1047576,
    "max_output_tokens": 32768,
@@ -1921,6 +2477,7 @@
    "supports_vision": true
   },
   "gpt-4.1-2025-04-14": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 1047576,
    "max_output_tokens": 32768,
@@ -1930,6 +2487,7 @@
    "supports_vision": true
   },
   "gpt-4.1-mini": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 1047576,
    "max_output_tokens": 32768,
@@ -1939,6 +2497,7 @@
    "supports_vision": true
   },
   "gpt-4.1-mini-2025-04-14": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 1047576,
    "max_output_tokens": 32768,
@@ -1968,6 +2527,7 @@
    "supports_vision": true
   },
   "gpt-4o": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -1986,6 +2546,7 @@
    "supports_vision": true
   },
   "gpt-4o-2024-08-06": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -1995,6 +2556,7 @@
    "supports_vision": true
   },
   "gpt-4o-2024-11-20": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -2002,14 +2564,6 @@
    "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
-  },
-  "gpt-4o-audio-preview": {
-   "deprecation_date": "2027-01-20",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 16384,
-   "mode": "chat",
-   "supports_function_calling": true
   },
   "gpt-4o-audio-preview-2024-12-17": {
    "deprecation_date": "2027-01-20",
@@ -2028,6 +2582,7 @@
    "supports_function_calling": true
   },
   "gpt-4o-mini": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -2037,6 +2592,7 @@
    "supports_vision": true
   },
   "gpt-4o-mini-2024-07-18": {
+   "deprecation_date": "2027-01-14",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -2045,28 +2601,12 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
-  "gpt-4o-mini-audio-preview": {
-   "deprecation_date": "2027-01-20",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 16384,
-   "mode": "chat",
-   "supports_function_calling": true
-  },
   "gpt-4o-mini-audio-preview-2024-12-17": {
    "deprecation_date": "2027-01-20",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
    "mode": "chat",
-   "supports_function_calling": true
-  },
-  "gpt-4o-mini-realtime-preview": {
-   "deprecation_date": "2027-01-20",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "realtime",
    "supports_function_calling": true
   },
   "gpt-4o-mini-realtime-preview-2024-12-17": {
@@ -2078,6 +2618,7 @@
    "supports_function_calling": true
   },
   "gpt-4o-mini-search-preview": {
+   "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -2097,6 +2638,7 @@
    "supports_vision": true
   },
   "gpt-4o-mini-transcribe": {
+   "deprecation_date": "2027-02-26",
    "litellm_provider": "openai",
    "max_input_tokens": 16000,
    "max_output_tokens": 2000,
@@ -2110,49 +2652,29 @@
    "mode": "audio_transcription"
   },
   "gpt-4o-mini-transcribe-2025-12-15": {
+   "deprecation_date": "2027-02-26",
    "litellm_provider": "openai",
    "max_input_tokens": 16000,
    "max_output_tokens": 2000,
    "mode": "audio_transcription"
   },
   "gpt-4o-mini-tts": {
+   "deprecation_date": "2027-01-06",
    "litellm_provider": "openai",
    "mode": "audio_speech"
   },
   "gpt-4o-mini-tts-2025-03-20": {
-   "deprecation_date": "2026-07-23",
+   "deprecation_date": "2027-01-06",
    "litellm_provider": "openai",
    "mode": "audio_speech"
   },
   "gpt-4o-mini-tts-2025-12-15": {
+   "deprecation_date": "2027-01-06",
    "litellm_provider": "openai",
    "mode": "audio_speech"
   },
-  "gpt-4o-realtime-preview": {
-   "deprecation_date": "2027-01-20",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "realtime",
-   "supports_function_calling": true
-  },
-  "gpt-4o-realtime-preview-2024-12-17": {
-   "deprecation_date": "2027-01-20",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "realtime",
-   "supports_function_calling": true
-  },
-  "gpt-4o-realtime-preview-2025-06-03": {
-   "deprecation_date": "2027-01-20",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "realtime",
-   "supports_function_calling": true
-  },
   "gpt-4o-search-preview": {
+   "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -2172,18 +2694,21 @@
    "supports_vision": true
   },
   "gpt-4o-transcribe": {
+   "deprecation_date": "2027-02-26",
    "litellm_provider": "openai",
    "max_input_tokens": 16000,
    "max_output_tokens": 2000,
    "mode": "audio_transcription"
   },
   "gpt-4o-transcribe-diarize": {
+   "deprecation_date": "2027-02-26",
    "litellm_provider": "openai",
    "max_input_tokens": 16000,
    "max_output_tokens": 2000,
    "mode": "audio_transcription"
   },
   "gpt-5": {
+   "deprecation_date": "2026-12-11",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2203,6 +2728,7 @@
    "supports_vision": true
   },
   "gpt-5-chat": {
+   "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
@@ -2217,7 +2743,7 @@
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
    "mode": "chat",
-   "supports_function_calling": false,
+   "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
@@ -2232,6 +2758,7 @@
    "supports_vision": true
   },
   "gpt-5-mini": {
+   "deprecation_date": "2026-12-11",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2251,6 +2778,7 @@
    "supports_vision": true
   },
   "gpt-5-nano": {
+   "deprecation_date": "2026-12-11",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2270,6 +2798,7 @@
    "supports_vision": true
   },
   "gpt-5-pro": {
+   "deprecation_date": "2026-12-11",
    "litellm_provider": "openai",
    "max_input_tokens": 400000,
    "max_output_tokens": 272000,
@@ -2307,6 +2836,7 @@
    "supports_vision": true
   },
   "gpt-5.1": {
+   "deprecation_date": "2027-04-01",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2316,6 +2846,7 @@
    "supports_vision": true
   },
   "gpt-5.1-2025-11-13": {
+   "deprecation_date": "2027-04-01",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2330,14 +2861,14 @@
    "max_input_tokens": 128000,
    "max_output_tokens": 16384,
    "mode": "chat",
-   "supports_function_calling": false,
+   "supports_function_calling": true,
    "supports_response_schema": true,
    "supports_vision": true
   },
   "gpt-5.1-codex": {
    "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
-   "max_input_tokens": 272000,
+   "max_input_tokens": 400000,
    "max_output_tokens": 128000,
    "mode": "responses",
    "supports_function_calling": true,
@@ -2347,7 +2878,7 @@
   "gpt-5.1-codex-max": {
    "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
-   "max_input_tokens": 272000,
+   "max_input_tokens": 400000,
    "max_output_tokens": 128000,
    "mode": "responses",
    "supports_function_calling": true,
@@ -2357,7 +2888,7 @@
   "gpt-5.1-codex-mini": {
    "deprecation_date": "2026-07-23",
    "litellm_provider": "openai",
-   "max_input_tokens": 272000,
+   "max_input_tokens": 400000,
    "max_output_tokens": 128000,
    "mode": "responses",
    "supports_function_calling": true,
@@ -2431,6 +2962,7 @@
    "supports_vision": true
   },
   "gpt-5.3-codex": {
+   "deprecation_date": "2027-04-01",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2476,6 +3008,7 @@
    "supports_vision": true
   },
   "gpt-5.4-nano": {
+   "deprecation_date": "2027-04-01",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2485,6 +3018,7 @@
    "supports_vision": true
   },
   "gpt-5.4-nano-2026-03-17": {
+   "deprecation_date": "2027-04-01",
    "litellm_provider": "openai",
    "max_input_tokens": 272000,
    "max_output_tokens": 128000,
@@ -2529,6 +3063,15 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
+  "gpt-5.5-cyber": {
+   "litellm_provider": "openai",
+   "mode": "chat"
+  },
+  "gpt-5.5-cyber-preview": {
+   "deprecation_date": "2027-02-01",
+   "litellm_provider": "openai",
+   "mode": "chat"
+  },
   "gpt-5.5-pro": {
    "litellm_provider": "openai",
    "max_input_tokens": 1050000,
@@ -2558,7 +3101,7 @@
   },
   "gpt-5.6-cyber": {
    "litellm_provider": "openai",
-   "max_input_tokens": 400000,
+   "max_input_tokens": 272000,
    "max_output_tokens": 128000,
    "mode": "chat",
    "supports_function_calling": true,
@@ -2584,6 +3127,195 @@
    "supports_vision": true
   },
   "gpt-5.6-terra": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-astra": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-astra-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-astra-law": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-cyber": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-luna": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-luna-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-rosalind": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6-sol": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.1-sol": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.1-sol-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.1-terra": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.1-terra-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.2-astra": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.2-astra-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.2-astra-law": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.2-cyber": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": false,
+   "supports_response_schema": true,
+   "supports_vision": false
+  },
+  "gpt-6.2-sol": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.2-sol-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.3-astra": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.3-astra-healthcare": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-6.3-astra-law": {
    "litellm_provider": "openai",
    "max_input_tokens": 922000,
    "max_output_tokens": 128000,
@@ -2651,6 +3383,24 @@
    "supports_response_schema": false,
    "supports_vision": false
   },
+  "gpt-daybreak-blue-latest": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 922000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
+  "gpt-daybreak-red-latest": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 272000,
+   "max_output_tokens": 128000,
+   "mode": "responses",
+   "supports_function_calling": true,
+   "supports_response_schema": true,
+   "supports_vision": true
+  },
   "gpt-image-1": {
    "deprecation_date": "2026-10-23",
    "litellm_provider": "openai",
@@ -2674,14 +3424,62 @@
    "supports_vision": true
   },
   "gpt-image-2": {
+   "deprecation_date": "2027-02-10",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
   },
   "gpt-image-2-2026-04-21": {
+   "deprecation_date": "2027-02-10",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
+  },
+  "gpt-image-2.5-flare": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "supports_vision": true
+  },
+  "gpt-image-2.5-flare-2026-09-08": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "supports_vision": true
+  },
+  "gpt-image-2.5-sunburst": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "supports_vision": true
+  },
+  "gpt-image-2.5-sunburst-2026-09-08": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "supports_vision": true
+  },
+  "gpt-image-2.6-flare": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "supports_vision": true
+  },
+  "gpt-image-2.6-sunburst": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "supports_vision": true
+  },
+  "gpt-live-1": {
+   "deprecation_date": "2027-06-01",
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "supports_function_calling": true
+  },
+  "gpt-live-1.1": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "supports_function_calling": true
+  },
+  "gpt-live-1.2": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "supports_function_calling": true
   },
   "gpt-live-transcribe": {
    "litellm_provider": "openai",
@@ -2703,9 +3501,10 @@
    "supports_function_calling": true
   },
   "gpt-realtime-2": {
+   "deprecation_date": "2027-06-01",
    "litellm_provider": "openai",
-   "max_input_tokens": 32000,
-   "max_output_tokens": 4096,
+   "max_input_tokens": 128000,
+   "max_output_tokens": 32000,
    "mode": "realtime",
    "supports_function_calling": true
   },
@@ -2714,14 +3513,16 @@
    "max_input_tokens": 128000,
    "max_output_tokens": 32000,
    "mode": "realtime",
-   "supports_function_calling": true
+   "supports_function_calling": true,
+   "supports_vision": true
   },
   "gpt-realtime-2.1-mini": {
    "litellm_provider": "openai",
    "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
+   "max_output_tokens": 32000,
    "mode": "realtime",
-   "supports_function_calling": true
+   "supports_function_calling": true,
+   "supports_vision": true
   },
   "gpt-realtime-2025-08-28": {
    "deprecation_date": "2027-01-20",
@@ -2734,15 +3535,7 @@
   "gpt-realtime-mini": {
    "deprecation_date": "2027-01-20",
    "litellm_provider": "openai",
-   "max_input_tokens": 128000,
-   "max_output_tokens": 4096,
-   "mode": "realtime",
-   "supports_function_calling": true
-  },
-  "gpt-realtime-mini-2025-10-06": {
-   "deprecation_date": "2026-07-23",
-   "litellm_provider": "openai",
-   "max_input_tokens": 128000,
+   "max_input_tokens": 32000,
    "max_output_tokens": 4096,
    "mode": "realtime",
    "supports_function_calling": true
@@ -2765,24 +3558,17 @@
    "litellm_provider": "openai",
    "mode": "audio_transcription"
   },
+  "gpt-rosalind-discovery": {
+   "litellm_provider": "openai",
+   "mode": "chat"
+  },
+  "gpt-rosalind-research": {
+   "litellm_provider": "openai",
+   "mode": "chat"
+  },
   "gpt-transcribe": {
    "litellm_provider": "openai",
    "mode": "audio_transcription"
-  },
-  "hd/1024-x-1024/dall-e-3": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
-  },
-  "hd/1024-x-1792/dall-e-3": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
-  },
-  "hd/1792-x-1024/dall-e-3": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
   },
   "high/1024-x-1024/gpt-image-1": {
    "deprecation_date": "2026-10-23",
@@ -2796,6 +3582,7 @@
    "supports_vision": true
   },
   "high/1024-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2812,6 +3599,7 @@
    "supports_vision": true
   },
   "high/1024-x-1536/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2828,6 +3616,7 @@
    "supports_vision": true
   },
   "high/1536-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2849,6 +3638,7 @@
    "supports_vision": true
   },
   "low/1024-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2870,6 +3660,7 @@
    "supports_vision": true
   },
   "low/1024-x-1536/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2891,6 +3682,7 @@
    "supports_vision": true
   },
   "low/1536-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2912,6 +3704,7 @@
    "supports_vision": true
   },
   "medium/1024-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2933,6 +3726,7 @@
    "supports_vision": true
   },
   "medium/1024-x-1536/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -2954,6 +3748,7 @@
    "supports_vision": true
   },
   "medium/1536-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -3011,6 +3806,7 @@
    "supports_vision": true
   },
   "o3": {
+   "deprecation_date": "2026-12-11",
    "litellm_provider": "openai",
    "max_input_tokens": 200000,
    "max_output_tokens": 100000,
@@ -3035,8 +3831,8 @@
    "max_input_tokens": 200000,
    "max_output_tokens": 100000,
    "mode": "responses",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_function_calling": false,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "o3-deep-research-2025-06-26": {
@@ -3045,8 +3841,8 @@
    "max_input_tokens": 200000,
    "max_output_tokens": 100000,
    "mode": "responses",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_function_calling": false,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "o3-mini": {
@@ -3070,6 +3866,7 @@
    "supports_vision": false
   },
   "o3-pro": {
+   "deprecation_date": "2026-12-11",
    "litellm_provider": "openai",
    "max_input_tokens": 200000,
    "max_output_tokens": 100000,
@@ -3114,8 +3911,8 @@
    "max_input_tokens": 200000,
    "max_output_tokens": 100000,
    "mode": "responses",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_function_calling": false,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "o4-mini-deep-research-2025-06-26": {
@@ -3124,8 +3921,8 @@
    "max_input_tokens": 200000,
    "max_output_tokens": 100000,
    "mode": "responses",
-   "supports_function_calling": true,
-   "supports_response_schema": true,
+   "supports_function_calling": false,
+   "supports_response_schema": false,
    "supports_vision": true
   },
   "ollama/codegeex4": {
@@ -3182,6 +3979,64 @@
    "mode": "chat",
    "supports_function_calling": true
   },
+  "ollama/deepseek-v4-pro": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": false
+  },
+  "ollama/deepseek-v4-pro:cloud": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_response_schema": false
+  },
+  "ollama/deepseek-v4.1-flash": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "ollama/deepseek-v4.1-flash:cloud": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "ollama/glm-5.3-flash": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "ollama/glm-5.3-flash:cloud": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "ollama/glm-5.4": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "ollama/glm-5.4:cloud": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "max_output_tokens": 128000,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
   "ollama/gpt-oss:120b-cloud": {
    "litellm_provider": "ollama",
    "max_input_tokens": 131072,
@@ -3202,6 +4057,20 @@
    "max_output_tokens": 8192,
    "mode": "chat",
    "supports_function_calling": true
+  },
+  "ollama/kimi-k3.1-pro": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "ollama/kimi-k3.1-pro:cloud": {
+   "litellm_provider": "ollama",
+   "max_input_tokens": 1048576,
+   "mode": "chat",
+   "supports_function_calling": true,
+   "supports_vision": true
   },
   "ollama/llama2": {
    "litellm_provider": "ollama",
@@ -3325,11 +4194,21 @@
    "max_output_tokens": 0,
    "mode": "moderation"
   },
+  "omni-moderation-csam-latest": {
+   "litellm_provider": "openai",
+   "max_input_tokens": 32768,
+   "max_output_tokens": 0,
+   "mode": "moderation"
+  },
   "omni-moderation-latest": {
    "litellm_provider": "openai",
    "max_input_tokens": 32768,
    "max_output_tokens": 0,
    "mode": "moderation"
+  },
+  "openai/Qwen/Qwen3-ASR-1.7B": {
+   "litellm_provider": "openai",
+   "mode": "audio_transcription"
   },
   "openai/container": {
    "litellm_provider": "openai",
@@ -3346,10 +4225,31 @@
    "mode": "video_generation"
   },
   "openai/sora-2-pro-high-res": {
+   "deprecation_date": "2026-09-24",
    "litellm_provider": "openai",
    "mode": "video_generation"
   },
+  "perplexity/anthropic/claude-fable-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-fable-5-1": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-fable-5-2": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "perplexity/anthropic/claude-haiku-4-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-haiku-5-5": {
    "litellm_provider": "perplexity",
    "mode": "responses",
    "supports_function_calling": true
@@ -3369,7 +4269,37 @@
    "mode": "responses",
    "supports_function_calling": true
   },
+  "perplexity/anthropic/claude-opus-4-8": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-opus-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-opus-5-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "perplexity/anthropic/claude-sonnet-4-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-sonnet-4-6": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-sonnet-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/anthropic/claude-sonnet-5-5": {
    "litellm_provider": "perplexity",
    "mode": "responses",
    "supports_function_calling": true
@@ -3406,6 +4336,61 @@
    "mode": "responses",
    "supports_function_calling": true
   },
+  "perplexity/google/gemini-3.1-flash-lite": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-3.1-pro-preview": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-3.5-flash": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-3.5-flash-lite": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-3.6-flash": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-3.7-flash": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-3.8-flash": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-4-argon": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-4-carbon": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-4-hydrogen": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/google/gemini-4-neon": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "perplexity/llama-2-70b-chat": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 4096,
@@ -3436,7 +4421,17 @@
    "max_output_tokens": 4096,
    "mode": "chat"
   },
+  "perplexity/openai/gpt-5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "perplexity/openai/gpt-5-mini": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5-nano": {
    "litellm_provider": "perplexity",
    "mode": "responses",
    "supports_function_calling": true
@@ -3451,12 +4446,102 @@
    "mode": "responses",
    "supports_function_calling": true
   },
+  "perplexity/openai/gpt-5.3-codex": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.4": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.4-mini": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.4-nano": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.6-luna": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.6-sol": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-5.6-terra": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6-astra": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6-luna": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6-sol": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6.1-sol": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6.1-terra": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6.2-astra": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/openai/gpt-6.2-sol": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "perplexity/perplexity/deepseek-v4-flash-0731": {
    "litellm_provider": "perplexity",
    "mode": "responses",
    "supports_function_calling": true
   },
+  "perplexity/perplexity/deepseek-v4-pro-0813": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "perplexity/perplexity/glm-5.2": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/perplexity/glm-5.3": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/perplexity/glm-5.3-flash": {
    "litellm_provider": "perplexity",
    "mode": "responses",
    "supports_function_calling": true
@@ -3467,6 +4552,21 @@
    "supports_function_calling": true
   },
   "perplexity/perplexity/kimi-k3": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/perplexity/nemotron-3-ultra-550b-a55b": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/perplexity/nemotron-3.5-lightning-30b-a3b": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/perplexity/nemotron-3.5-super-120b-a12b": {
    "litellm_provider": "perplexity",
    "mode": "responses",
    "supports_function_calling": true
@@ -3500,6 +4600,36 @@
    "max_output_tokens": 4096,
    "mode": "chat"
   },
+  "perplexity/pplx-decider-flash-v1.2": {
+   "litellm_provider": "perplexity",
+   "max_input_tokens": 262144,
+   "mode": "decisions"
+  },
+  "perplexity/pplx-decider-flash-v1.3": {
+   "litellm_provider": "perplexity",
+   "max_input_tokens": 262144,
+   "mode": "decisions"
+  },
+  "perplexity/pplx-decider-v1-27b": {
+   "litellm_provider": "perplexity",
+   "max_input_tokens": 262144,
+   "mode": "decisions"
+  },
+  "perplexity/pplx-decider-v1.1-27b": {
+   "litellm_provider": "perplexity",
+   "max_input_tokens": 262144,
+   "mode": "decisions"
+  },
+  "perplexity/pplx-decider-v1.2": {
+   "litellm_provider": "perplexity",
+   "max_input_tokens": 262144,
+   "mode": "decisions"
+  },
+  "perplexity/pplx-decider-v1.3": {
+   "litellm_provider": "perplexity",
+   "max_input_tokens": 262144,
+   "mode": "decisions"
+  },
   "perplexity/pplx-embed-context-v1-0.6b": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 32768,
@@ -3518,6 +4648,14 @@
   "perplexity/pplx-embed-v1-4b": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 32768,
+   "mode": "embedding"
+  },
+  "perplexity/pplx-embed-v2-context-0.6b": {
+   "litellm_provider": "perplexity",
+   "mode": "embedding"
+  },
+  "perplexity/pplx-embed-v2-context-9b": {
+   "litellm_provider": "perplexity",
    "mode": "embedding"
   },
   "perplexity/preset/advanced-deep-research": {
@@ -3547,11 +4685,13 @@
   "perplexity/sonar": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 128000,
+   "max_output_tokens": 128000,
    "mode": "chat"
   },
   "perplexity/sonar-deep-research": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 128000,
+   "max_output_tokens": 128000,
    "mode": "chat"
   },
   "perplexity/sonar-medium-chat": {
@@ -3575,11 +4715,13 @@
   "perplexity/sonar-reasoning": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 128000,
+   "max_output_tokens": 128000,
    "mode": "chat"
   },
   "perplexity/sonar-reasoning-pro": {
    "litellm_provider": "perplexity",
    "max_input_tokens": 128000,
+   "max_output_tokens": 128000,
    "mode": "chat"
   },
   "perplexity/sonar-small-chat": {
@@ -3599,6 +4741,41 @@
    "mode": "responses",
    "supports_function_calling": true
   },
+  "perplexity/xai/grok-4.20-multi-agent": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/xai/grok-4.20-non-reasoning": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/xai/grok-4.20-reasoning": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/xai/grok-4.3": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/xai/grok-4.5": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/xai/grok-4.6": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
+  "perplexity/xai/grok-4.7": {
+   "litellm_provider": "perplexity",
+   "mode": "responses",
+   "supports_function_calling": true
+  },
   "sora-2": {
    "deprecation_date": "2026-09-24",
    "litellm_provider": "openai",
@@ -3610,13 +4787,9 @@
    "mode": "video_generation"
   },
   "sora-2-pro-high-res": {
+   "deprecation_date": "2026-09-24",
    "litellm_provider": "openai",
    "mode": "video_generation"
-  },
-  "standard/1024-x-1024/dall-e-3": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
   },
   "standard/1024-x-1024/gpt-image-1.5": {
    "deprecation_date": "2026-12-01",
@@ -3625,6 +4798,7 @@
    "supports_vision": true
   },
   "standard/1024-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
@@ -3636,14 +4810,10 @@
    "supports_vision": true
   },
   "standard/1024-x-1536/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
-  },
-  "standard/1024-x-1792/dall-e-3": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
   },
   "standard/1536-x-1024/gpt-image-1.5": {
    "deprecation_date": "2026-12-01",
@@ -3652,14 +4822,10 @@
    "supports_vision": true
   },
   "standard/1536-x-1024/gpt-image-1.5-2025-12-16": {
+   "deprecation_date": "2026-12-01",
    "litellm_provider": "openai",
    "mode": "image_generation",
    "supports_vision": true
-  },
-  "standard/1792-x-1024/dall-e-3": {
-   "deprecation_date": "2026-05-12",
-   "litellm_provider": "openai",
-   "mode": "image_generation"
   },
   "text-embedding-3-large": {
    "litellm_provider": "openai",
@@ -3681,28 +4847,8 @@
    "max_input_tokens": 8191,
    "mode": "embedding"
   },
-  "text-moderation-007": {
-   "deprecation_date": "2025-10-27",
-   "litellm_provider": "openai",
-   "max_input_tokens": 32768,
-   "max_output_tokens": 0,
-   "mode": "moderation"
-  },
-  "text-moderation-latest": {
-   "deprecation_date": "2025-10-27",
-   "litellm_provider": "openai",
-   "max_input_tokens": 32768,
-   "max_output_tokens": 0,
-   "mode": "moderation"
-  },
-  "text-moderation-stable": {
-   "deprecation_date": "2025-10-27",
-   "litellm_provider": "openai",
-   "max_input_tokens": 32768,
-   "max_output_tokens": 0,
-   "mode": "moderation"
-  },
   "tts-1": {
+   "deprecation_date": "2027-01-06",
    "litellm_provider": "openai",
    "mode": "audio_speech"
   },
@@ -3711,6 +4857,7 @@
    "mode": "audio_speech"
   },
   "tts-1-hd": {
+   "deprecation_date": "2027-01-06",
    "litellm_provider": "openai",
    "mode": "audio_speech"
   },
@@ -3722,10 +4869,10 @@
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 65536,
    "max_output_tokens": 32768,
-   "mode": "image_generation"
+   "mode": "chat"
   },
   "vertex_ai/gemini-2.5-flash-image": {
-   "deprecation_date": "2026-10-02",
+   "deprecation_date": "2027-03-15",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 32768,
    "max_output_tokens": 32768,
@@ -3735,7 +4882,6 @@
    "supports_vision": true
   },
   "vertex_ai/gemini-3-pro-image": {
-   "deprecation_date": "2027-05-28",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 65536,
    "max_output_tokens": 32768,
@@ -3748,9 +4894,8 @@
    "mode": "image_generation"
   },
   "vertex_ai/gemini-3.1-flash-image": {
-   "deprecation_date": "2027-05-28",
    "litellm_provider": "vertex_ai-language-models",
-   "max_input_tokens": 65536,
+   "max_input_tokens": 131072,
    "max_output_tokens": 32768,
    "mode": "image_generation"
   },
@@ -3761,7 +4906,6 @@
    "mode": "image_generation"
   },
   "vertex_ai/gemini-3.1-flash-lite": {
-   "deprecation_date": "2027-05-07",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
    "max_output_tokens": 65536,
@@ -3789,7 +4933,6 @@
    "supports_vision": true
   },
   "vertex_ai/gemini-3.5-flash-lite": {
-   "deprecation_date": "2027-07-21",
    "litellm_provider": "vertex_ai-language-models",
    "max_input_tokens": 1048576,
    "max_output_tokens": 65536,
@@ -3798,13 +4941,43 @@
    "supports_response_schema": true,
    "supports_vision": true
   },
+  "vertex_ai/gemini-nano-banana-2.1": {
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 32768,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
+  "vertex_ai/gemini-nano-banana-3": {
+   "litellm_provider": "vertex_ai-language-models",
+   "max_input_tokens": 131072,
+   "max_output_tokens": 65536,
+   "mode": "image_generation",
+   "supports_function_calling": false,
+   "supports_response_schema": false,
+   "supports_vision": true
+  },
   "whisper-1": {
+   "deprecation_date": "2027-02-26",
    "litellm_provider": "openai",
    "mode": "audio_transcription"
   }
  },
  "modelsdev": {
   "alibaba-cn/MiniMax-M2.5": {
+   "attachment": false,
+   "limit": {
+    "context": 204800,
+    "input": 196608,
+    "output": 32768
+   },
+   "provider": "alibaba-cn",
+   "status": "deprecated",
+   "tool_call": true
+  },
+  "alibaba-cn/MiniMax/MiniMax-M2.1": {
    "attachment": false,
    "limit": {
     "context": 204800,
@@ -3822,106 +4995,93 @@
    "provider": "alibaba-cn",
    "tool_call": true
   },
-  "alibaba-cn/deepseek-r1": {
-   "attachment": false,
+  "alibaba-cn/MiniMax/MiniMax-M3": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 16384
+    "context": 1048576,
+    "output": 524288
    },
    "provider": "alibaba-cn",
    "tool_call": true
   },
-  "alibaba-cn/deepseek-r1-0528": {
-   "attachment": false,
+  "alibaba-cn/MiniMax/MiniMax-M3.1-Flash": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 16384
+    "context": 1000000,
+    "output": 524288
    },
    "provider": "alibaba-cn",
    "tool_call": true
   },
-  "alibaba-cn/deepseek-r1-distill-llama-70b": {
+  "alibaba-cn/MiniMax/MiniMax-M4": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 262144
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/ZHIPU/GLM-5.3": {
    "attachment": false,
    "limit": {
-    "context": 32768,
-    "output": 16384
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/ZHIPU/GLM-5.3-Flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/ZHIPU/GLM-5.3-FlashX": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/ZHIPU/GLM-5.4": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/antdigital/Ling-3.1-flash": {
+   "attachment": false,
+   "limit": {
+    "context": 1048576,
+    "output": 262144
    },
    "provider": "alibaba-cn",
    "tool_call": true
   },
-  "alibaba-cn/deepseek-r1-distill-llama-8b": {
-   "attachment": false,
+  "alibaba-cn/antdigital/ling-3.2-air": {
+   "attachment": true,
    "limit": {
-    "context": 32768,
-    "output": 16384
+    "context": 1048576,
+    "output": 262144
    },
    "provider": "alibaba-cn",
    "tool_call": true
   },
-  "alibaba-cn/deepseek-r1-distill-qwen-1-5b": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-r1-distill-qwen-14b": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-r1-distill-qwen-32b": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-r1-distill-qwen-7b": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-v3": {
-   "attachment": false,
-   "limit": {
-    "context": 65536,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-v3-1": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-v3-2-exp": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/deepseek-v4-flash": {
+  "alibaba-cn/deepseek-v4-flash-0731": {
    "attachment": false,
    "limit": {
     "context": 1000000,
@@ -3941,6 +5101,26 @@
    "structured_output": true,
    "tool_call": true
   },
+  "alibaba-cn/deepseek-v4.1-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 384000
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/deepseek-v4.1-flash-1214": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 393216
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
   "alibaba-cn/glm-5": {
    "attachment": false,
    "limit": {
@@ -3948,13 +5128,15 @@
     "output": 16384
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
    "tool_call": true
   },
   "alibaba-cn/glm-5.1": {
    "attachment": false,
    "limit": {
-    "context": 202752,
-    "output": 128000
+    "context": 202745,
+    "input": 202745,
+    "output": 131072
    },
    "provider": "alibaba-cn",
    "structured_output": true,
@@ -3964,29 +5146,62 @@
    "attachment": false,
    "limit": {
     "context": 1000000,
-    "output": 128000
+    "output": 131072
    },
    "provider": "alibaba-cn",
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/kimi-k2-thinking": {
+  "alibaba-cn/glm-5.2-fast-preview": {
    "attachment": false,
    "limit": {
-    "context": 262144,
-    "output": 16384
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "status": "beta",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/glm-5.3": {
+   "attachment": false,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/glm-5.3-prime": {
+   "attachment": false,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/glm-5.4": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
    },
    "provider": "alibaba-cn",
    "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/kimi-k2.5": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 262144,
-    "output": 32768
+    "input": 229376,
+    "output": 98304
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
    "structured_output": false,
    "tool_call": true
   },
@@ -4000,33 +5215,65 @@
    "structured_output": false,
    "tool_call": true
   },
-  "alibaba-cn/kimi/kimi-k2.5": {
-   "attachment": false,
+  "alibaba-cn/kimi-k3": {
+   "attachment": true,
    "limit": {
-    "context": 262144,
-    "output": 262144
+    "context": 1048576,
+    "output": 1048576
    },
    "provider": "alibaba-cn",
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/moonshot-kimi-k2-instruct": {
-   "attachment": false,
+  "alibaba-cn/kimi-k3.1-pro": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 8192
+    "context": 1048576,
+    "output": 1048576
    },
    "provider": "alibaba-cn",
-   "structured_output": false,
+   "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/qvq-max": {
-   "attachment": false,
+  "alibaba-cn/kimi-k3.1-pro-prime": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 8192
+    "context": 1048576,
+    "output": 1048576
    },
    "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/kimi/kimi-k3": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/kimi/kimi-k3.1-pro": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "input": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/kimi/kimi-k3.1-pro-highspeed": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen-deep-research": {
@@ -4054,6 +5301,8 @@
     "output": 32768
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen-long": {
@@ -4063,33 +5312,19 @@
     "output": 8192
    },
    "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen-math-plus": {
-   "attachment": false,
-   "limit": {
-    "context": 4096,
-    "output": 3072
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen-math-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 4096,
-    "output": 3072
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": false
   },
   "alibaba-cn/qwen-max": {
    "attachment": false,
    "limit": {
-    "context": 131072,
+    "context": 32768,
     "output": 8192
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen-mt-plus": {
@@ -4101,33 +5336,6 @@
    "provider": "alibaba-cn",
    "tool_call": false
   },
-  "alibaba-cn/qwen-mt-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 16384,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": false
-  },
-  "alibaba-cn/qwen-omni-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 2048
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen-omni-turbo-realtime": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 2048
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
   "alibaba-cn/qwen-plus": {
    "attachment": false,
    "limit": {
@@ -4135,37 +5343,22 @@
     "output": 32768
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen-plus-character": {
    "attachment": false,
    "limit": {
     "context": 32768,
-    "output": 4096
+    "output": 32768
    },
    "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 1000000,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen-vl-max": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
+   "structured_output": true,
+   "tool_call": false
   },
   "alibaba-cn/qwen-vl-ocr": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 34096,
     "output": 4096
@@ -4173,176 +5366,15 @@
    "provider": "alibaba-cn",
    "tool_call": false
   },
-  "alibaba-cn/qwen-vl-plus": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-14b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-32b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-72b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-7b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-coder-32b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-coder-7b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-math-72b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 4096,
-    "output": 3072
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-math-7b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 4096,
-    "output": 3072
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-omni-7b": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 2048
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-vl-72b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen2-5-vl-7b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-14b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-235b-a22b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-32b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-8b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
   "alibaba-cn/qwen3-asr-flash": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 53248,
     "output": 4096
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
    "tool_call": false
-  },
-  "alibaba-cn/qwen3-coder-30b-a3b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-coder-480b-a35b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
   },
   "alibaba-cn/qwen3-coder-flash": {
    "attachment": false,
@@ -4351,96 +5383,73 @@
     "output": 65536
    },
    "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-coder-plus": {
-   "attachment": false,
-   "limit": {
-    "context": 1048576,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-max": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-next-80b-a3b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-next-80b-a3b-thinking": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen3-omni-flash": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 65536,
     "output": 16384
    },
    "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-omni-flash-realtime": {
-   "attachment": false,
-   "limit": {
-    "context": 65536,
-    "output": 16384
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-vl-235b-a22b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
-  "alibaba-cn/qwen3-vl-30b-a3b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba-cn",
+   "status": "deprecated",
    "tool_call": true
   },
   "alibaba-cn/qwen3-vl-plus": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 262144,
     "output": 32768
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/qwen3.5-397b-a17b": {
-   "attachment": false,
+  "alibaba-cn/qwen3.5-122b-a10b": {
+   "attachment": true,
    "limit": {
     "context": 262144,
     "output": 65536
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.5-27b": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.5-35b-a3b": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.5-397b-a17b": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen3.5-flash": {
@@ -4450,16 +5459,60 @@
     "output": 65536
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.5-omni-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "input": 196608,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.5-omni-plus": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "input": 196608,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
    "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen3.5-plus": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 1000000,
     "output": 65536
    },
    "provider": "alibaba-cn",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.6-27b": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.6-35b-a3b": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen3.6-flash": {
@@ -4472,31 +5525,22 @@
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/qwen3.6-max-preview": {
-   "attachment": false,
+  "alibaba-cn/qwen3.6-plus": {
+   "attachment": true,
    "limit": {
-    "context": 245800,
+    "context": 1000000,
     "output": 65536
    },
    "provider": "alibaba-cn",
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/qwen3.6-plus": {
-   "attachment": false,
-   "limit": {
-    "context": 1000000,
-    "output": 65536
-   },
-   "provider": "alibaba-cn",
-   "tool_call": true
-  },
   "alibaba-cn/qwen3.7-flash": {
    "attachment": true,
    "limit": {
     "context": 1000000,
-    "input": 991000,
-    "output": 65536
+    "input": 991808,
+    "output": 131072
    },
    "provider": "alibaba-cn",
    "structured_output": true,
@@ -4506,18 +5550,30 @@
    "attachment": false,
    "limit": {
     "context": 1000000,
-    "output": 65536
+    "output": 131072
    },
    "provider": "alibaba-cn",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen3.7-plus": {
    "attachment": true,
    "limit": {
     "context": 1000000,
-    "output": 64000
+    "output": 131072
    },
    "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen3.8-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/qwen3.8-max": {
@@ -4530,22 +5586,35 @@
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/qwq-32b": {
-   "attachment": false,
+  "alibaba-cn/qwen3.8-omni-flash": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 8192
+    "context": 1000000,
+    "output": 131072
    },
    "provider": "alibaba-cn",
+   "structured_output": true,
    "tool_call": true
   },
-  "alibaba-cn/qwq-plus": {
-   "attachment": false,
+  "alibaba-cn/qwen4-35b-a3b": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 8192
+    "context": 1000000,
+    "input": 991808,
+    "output": 262144
    },
    "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/qwen4-max": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 262144
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba-cn/siliconflow/deepseek-r1-0528": {
@@ -4588,6 +5657,26 @@
    "structured_output": true,
    "tool_call": true
   },
+  "alibaba-cn/stepfun/step-3.7-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "input": 262144,
+    "output": 262144
+   },
+   "provider": "alibaba-cn",
+   "tool_call": true
+  },
+  "alibaba-cn/stepfun/step-5": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "input": 1048576,
+    "output": 65536
+   },
+   "provider": "alibaba-cn",
+   "tool_call": true
+  },
   "alibaba-cn/tongyi-intent-detect-v3": {
    "attachment": false,
    "limit": {
@@ -4597,11 +5686,90 @@
    "provider": "alibaba-cn",
    "tool_call": false
   },
+  "alibaba-cn/vanchin/deepseek-v4-pro": {
+   "attachment": false,
+   "limit": {
+    "context": 1048576,
+    "output": 393216
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/vanchin/deepseek-v4-pro-0813": {
+   "attachment": false,
+   "limit": {
+    "context": 1048576,
+    "output": 393216
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/vanchin/deepseek-v4.1-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 393216
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/vanchin/deepseek-v4.1-flash-1214": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 393216
+   },
+   "provider": "alibaba-cn",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba-cn/xiaomi/mimo-v2.6-pro-ultraspeed": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba-cn",
+   "tool_call": true
+  },
+  "alibaba/ZHIPU/GLM-5.2": {
+   "attachment": false,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/ZHIPU/GLM-5.3": {
+   "attachment": false,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
   "alibaba/deepseek-v4-flash-0731": {
    "attachment": false,
    "limit": {
     "context": 1000000,
-    "output": 384000
+    "output": 393216
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/deepseek-v4.1-flash-1214": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 393216
    },
    "provider": "alibaba",
    "structured_output": true,
@@ -4617,13 +5785,115 @@
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba/qvq-max": {
+  "alibaba/glm-5.2-fast-preview": {
    "attachment": false,
    "limit": {
-    "context": 131072,
-    "output": 8192
+    "context": 1000000,
+    "output": 131072
    },
    "provider": "alibaba",
+   "status": "beta",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/glm-5.3-prime": {
+   "attachment": false,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/glm-5.4": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/kimi-k3": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/kimi-k3.1-pro": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/kimi-k3.1-pro-prime": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/kimi/kimi-k3": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 1048576
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/mindlab/macaron-v1-tall": {
+   "attachment": false,
+   "limit": {
+    "context": 262144,
+    "output": 65536
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/mindlab/macaron-v1.1-coding-venti": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/mindlab/macaron-v1.1-venti": {
+   "attachment": false,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/mindlab/macaron-v1.1-venti-pro": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen-flash": {
@@ -4633,7 +5903,18 @@
     "output": 32768
    },
    "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
+  },
+  "alibaba/qwen-flash-character": {
+   "attachment": false,
+   "limit": {
+    "context": 32768,
+    "output": 32768
+   },
+   "provider": "alibaba",
+   "tool_call": false
   },
   "alibaba/qwen-max": {
    "attachment": false,
@@ -4642,7 +5923,27 @@
     "output": 8192
    },
    "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
+  },
+  "alibaba/qwen-mt-flash": {
+   "attachment": false,
+   "limit": {
+    "context": 16384,
+    "output": 8192
+   },
+   "provider": "alibaba",
+   "tool_call": false
+  },
+  "alibaba/qwen-mt-lite": {
+   "attachment": false,
+   "limit": {
+    "context": 16384,
+    "output": 8192
+   },
+   "provider": "alibaba",
+   "tool_call": false
   },
   "alibaba/qwen-mt-plus": {
    "attachment": false,
@@ -4653,33 +5954,6 @@
    "provider": "alibaba",
    "tool_call": false
   },
-  "alibaba/qwen-mt-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 16384,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": false
-  },
-  "alibaba/qwen-omni-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 2048
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen-omni-turbo-realtime": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 2048
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
   "alibaba/qwen-plus": {
    "attachment": false,
    "limit": {
@@ -4687,7 +5961,19 @@
     "output": 32768
    },
    "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
+  },
+  "alibaba/qwen-plus-character": {
+   "attachment": false,
+   "limit": {
+    "context": 131072,
+    "output": 32768
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": false
   },
   "alibaba/qwen-plus-character-ja": {
    "attachment": false,
@@ -4696,169 +5982,26 @@
     "output": 512
    },
    "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 1000000,
-    "output": 16384
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen-vl-max": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
+   "tool_call": false
   },
   "alibaba/qwen-vl-ocr": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
-    "context": 34096,
-    "output": 4096
+    "context": 38192,
+    "output": 8192
    },
    "provider": "alibaba",
    "tool_call": false
   },
-  "alibaba/qwen-vl-plus": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-14b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-32b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-72b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-7b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-omni-7b": {
-   "attachment": false,
-   "limit": {
-    "context": 32768,
-    "output": 2048
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-vl-72b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen2-5-vl-7b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-14b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-235b-a22b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 16384
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-32b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 16384
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-8b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 8192
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
   "alibaba/qwen3-asr-flash": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 53248,
     "output": 4096
    },
    "provider": "alibaba",
+   "status": "deprecated",
    "tool_call": false
-  },
-  "alibaba/qwen3-coder-30b-a3b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-coder-480b-a35b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba",
-   "tool_call": true
   },
   "alibaba/qwen3-coder-flash": {
    "attachment": false,
@@ -4867,96 +6010,39 @@
     "output": 65536
    },
    "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-coder-plus": {
-   "attachment": false,
-   "limit": {
-    "context": 1048576,
-    "output": 65536
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-livetranslate-flash-realtime": {
-   "attachment": false,
-   "limit": {
-    "context": 53248,
-    "output": 4096
-   },
-   "provider": "alibaba",
-   "tool_call": false
-  },
-  "alibaba/qwen3-max": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-next-80b-a3b-instruct": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-next-80b-a3b-thinking": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen3-omni-flash": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 65536,
     "output": 16384
    },
    "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-omni-flash-realtime": {
-   "attachment": false,
-   "limit": {
-    "context": 65536,
-    "output": 16384
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
-  "alibaba/qwen3-vl-235b-a22b": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "alibaba",
+   "status": "deprecated",
    "tool_call": true
   },
   "alibaba/qwen3-vl-30b-a3b": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 131072,
     "output": 32768
    },
    "provider": "alibaba",
+   "status": "deprecated",
    "tool_call": true
   },
   "alibaba/qwen3-vl-plus": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 262144,
     "output": 32768
    },
    "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen3.5-122b-a10b": {
@@ -4966,6 +6052,7 @@
     "output": 65536
    },
    "provider": "alibaba",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -4976,6 +6063,7 @@
     "output": 65536
    },
    "provider": "alibaba",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -4986,6 +6074,7 @@
     "output": 65536
    },
    "provider": "alibaba",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -4996,16 +6085,51 @@
     "output": 65536
    },
    "provider": "alibaba",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba/qwen3.5-plus": {
-   "attachment": false,
+  "alibaba/qwen3.5-flash": {
+   "attachment": true,
    "limit": {
     "context": 1000000,
     "output": 65536
    },
    "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/qwen3.5-omni-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "input": 196608,
+    "output": 65536
+   },
+   "provider": "alibaba",
+   "tool_call": true
+  },
+  "alibaba/qwen3.5-omni-plus": {
+   "attachment": true,
+   "limit": {
+    "context": 262144,
+    "input": 196608,
+    "output": 65536
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/qwen3.5-plus": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 65536
+   },
+   "provider": "alibaba",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen3.6-27b": {
@@ -5038,40 +6162,55 @@
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba/qwen3.6-max-preview": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 65536
-   },
-   "provider": "alibaba",
-   "tool_call": true
-  },
   "alibaba/qwen3.6-plus": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 1000000,
     "output": 65536
    },
    "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/qwen3.7-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "input": 991808,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen3.7-max": {
    "attachment": false,
    "limit": {
     "context": 1000000,
-    "output": 65536
+    "output": 131072
    },
    "provider": "alibaba",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen3.7-plus": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 1000000,
-    "output": 65536
+    "output": 131072
    },
    "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/qwen3.8-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 131072
+   },
+   "provider": "alibaba",
+   "structured_output": true,
    "tool_call": true
   },
   "alibaba/qwen3.8-max": {
@@ -5084,16 +6223,58 @@
    "structured_output": true,
    "tool_call": true
   },
-  "alibaba/qwq-plus": {
-   "attachment": false,
+  "alibaba/qwen3.8-omni-flash": {
+   "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 8192
+    "context": 1000000,
+    "output": 131072
    },
    "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/qwen4-35b-a3b": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "input": 991808,
+    "output": 262144
+   },
+   "provider": "alibaba",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "alibaba/qwen4-max": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 262144
+   },
+   "provider": "alibaba",
+   "structured_output": true,
    "tool_call": true
   },
   "anthropic/claude-fable-5": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "anthropic",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "anthropic/claude-fable-5-1": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "anthropic",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "anthropic/claude-fable-5-2": {
    "attachment": true,
    "limit": {
     "context": 1000000,
@@ -5123,6 +6304,16 @@
    "structured_output": true,
    "tool_call": true
   },
+  "anthropic/claude-haiku-5-5": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "anthropic",
+   "structured_output": true,
+   "tool_call": true
+  },
   "anthropic/claude-opus-4-5": {
    "attachment": true,
    "limit": {
@@ -5130,6 +6321,7 @@
     "output": 64000
    },
    "provider": "anthropic",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -5140,6 +6332,7 @@
     "output": 64000
    },
    "provider": "anthropic",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -5183,21 +6376,21 @@
    "structured_output": true,
    "tool_call": true
   },
-  "anthropic/claude-sonnet-4-5": {
+  "anthropic/claude-opus-5-5": {
    "attachment": true,
    "limit": {
     "context": 1000000,
-    "output": 64000
+    "output": 128000
    },
    "provider": "anthropic",
    "structured_output": true,
    "tool_call": true
   },
-  "anthropic/claude-sonnet-4-5-20250929": {
+  "anthropic/claude-opus-5-6": {
    "attachment": true,
    "limit": {
     "context": 1000000,
-    "output": 64000
+    "output": 128000
    },
    "provider": "anthropic",
    "structured_output": true,
@@ -5223,52 +6416,85 @@
    "structured_output": true,
    "tool_call": true
   },
-  "deepseek/deepseek-chat": {
+  "anthropic/claude-sonnet-5-5": {
    "attachment": true,
    "limit": {
     "context": 1000000,
-    "output": 384000
+    "output": 128000
    },
-   "provider": "deepseek",
+   "provider": "anthropic",
+   "structured_output": true,
    "tool_call": true
   },
-  "deepseek/deepseek-reasoner": {
+  "anthropic/claude-sonnet-5-6": {
    "attachment": true,
    "limit": {
     "context": 1000000,
-    "output": 384000
+    "output": 128000
+   },
+   "provider": "anthropic",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "deepseek/deepseek-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 393216
    },
    "provider": "deepseek",
+   "structured_output": true,
    "tool_call": true
   },
   "deepseek/deepseek-v4-flash": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
-    "context": 1000000,
-    "output": 384000
+    "context": 1048576,
+    "output": 393216
    },
    "provider": "deepseek",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
   "deepseek/deepseek-v4-flash-vision-exp": {
    "attachment": true,
    "limit": {
-    "context": 1000000,
-    "output": 384000
+    "context": 1048576,
+    "output": 393216
    },
    "provider": "deepseek",
-   "status": "beta",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
   "deepseek/deepseek-v4-pro": {
    "attachment": false,
    "limit": {
-    "context": 1000000,
-    "output": 384000
+    "context": 1048576,
+    "output": 393216
    },
    "provider": "deepseek",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/claude-fable-5-1@default": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/claude-fable-5-2@default": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "google-vertex",
    "structured_output": true,
    "tool_call": true
   },
@@ -5279,6 +6505,7 @@
     "output": 128000
    },
    "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-haiku-4-5@20251001": {
@@ -5288,16 +6515,17 @@
     "output": 64000
    },
    "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/claude-opus-4-1@20250805": {
+  "google-vertex/claude-haiku-5-5@default": {
    "attachment": true,
    "limit": {
-    "context": 200000,
-    "output": 32000
+    "context": 1000000,
+    "output": 128000
    },
    "provider": "google-vertex",
-   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-opus-4-5@20251101": {
@@ -5307,6 +6535,8 @@
     "output": 64000
    },
    "provider": "google-vertex",
+   "status": "deprecated",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-opus-4-6@default": {
@@ -5316,6 +6546,7 @@
     "output": 128000
    },
    "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-opus-4-7@default": {
@@ -5325,6 +6556,7 @@
     "output": 128000
    },
    "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-opus-4-8@default": {
@@ -5334,16 +6566,27 @@
     "output": 128000
    },
    "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/claude-opus-4@20250514": {
+  "google-vertex/claude-opus-5-5@default": {
    "attachment": true,
    "limit": {
-    "context": 200000,
-    "output": 32000
+    "context": 1000000,
+    "output": 128000
    },
    "provider": "google-vertex",
-   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/claude-opus-5-6@default": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-opus-5@default": {
@@ -5353,15 +6596,7 @@
     "output": 128000
    },
    "provider": "google-vertex",
-   "tool_call": true
-  },
-  "google-vertex/claude-sonnet-4-5@20250929": {
-   "attachment": true,
-   "limit": {
-    "context": 200000,
-    "output": 64000
-   },
-   "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-sonnet-4-6@default": {
@@ -5371,16 +6606,27 @@
     "output": 128000
    },
    "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/claude-sonnet-4@20250514": {
+  "google-vertex/claude-sonnet-5-5@default": {
    "attachment": true,
    "limit": {
-    "context": 200000,
-    "output": 64000
+    "context": 1000000,
+    "output": 128000
    },
    "provider": "google-vertex",
-   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/claude-sonnet-5-6@default": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 128000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/claude-sonnet-5@default": {
@@ -5390,37 +6636,39 @@
     "output": 128000
    },
    "provider": "google-vertex",
-   "tool_call": true
-  },
-  "google-vertex/deepseek-ai/deepseek-v3.1-maas": {
-   "attachment": false,
-   "limit": {
-    "context": 163840,
-    "output": 32768
-   },
-   "provider": "google-vertex",
-   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/deepseek-ai/deepseek-v3.2-maas": {
+  "google-vertex/codestral-2": {
    "attachment": false,
    "limit": {
-    "context": 163840,
-    "output": 65536
+    "context": 128000,
+    "output": 8192
    },
    "provider": "google-vertex",
-   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/gemini-2.5-flash": {
+  "google-vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas": {
    "attachment": true,
    "limit": {
-    "context": 1048576,
-    "output": 65536
+    "context": 1000000,
+    "output": 384000
    },
    "provider": "google-vertex",
+   "status": "beta",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/deepseek-ai/deepseek-v4.1-flash-maas": {
+   "attachment": true,
+   "limit": {
+    "context": 1000000,
+    "output": 384000
+   },
+   "provider": "google-vertex",
+   "status": "beta",
+   "structured_output": true,
    "tool_call": true
   },
   "google-vertex/gemini-2.5-flash-image": {
@@ -5430,39 +6678,24 @@
     "output": 32768
    },
    "provider": "google-vertex",
+   "status": "deprecated",
    "tool_call": false
-  },
-  "google-vertex/gemini-2.5-flash-lite": {
-   "attachment": true,
-   "limit": {
-    "context": 1048576,
-    "output": 65536
-   },
-   "provider": "google-vertex",
-   "tool_call": true
   },
   "google-vertex/gemini-2.5-flash-tts": {
    "attachment": false,
    "limit": {
     "context": 32768,
+    "input": 8192,
     "output": 16384
    },
    "provider": "google-vertex",
    "tool_call": false
   },
-  "google-vertex/gemini-2.5-pro": {
-   "attachment": true,
-   "limit": {
-    "context": 1048576,
-    "output": 65536
-   },
-   "provider": "google-vertex",
-   "tool_call": true
-  },
   "google-vertex/gemini-2.5-pro-tts": {
    "attachment": false,
    "limit": {
     "context": 32768,
+    "input": 8192,
     "output": 16384
    },
    "provider": "google-vertex",
@@ -5475,6 +6708,7 @@
     "output": 65536
    },
    "provider": "google-vertex",
+   "status": "beta",
    "structured_output": true,
    "tool_call": true
   },
@@ -5506,16 +6740,15 @@
    "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/gemini-3.1-flash-lite-preview": {
+  "google-vertex/gemini-3.1-flash-lite-image": {
    "attachment": true,
    "limit": {
-    "context": 1048576,
-    "output": 65536
+    "context": 65536,
+    "output": 4096
    },
    "provider": "google-vertex",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
+   "structured_output": false,
+   "tool_call": false
   },
   "google-vertex/gemini-3.1-pro-preview": {
    "attachment": true,
@@ -5524,6 +6757,7 @@
     "output": 65536
    },
    "provider": "google-vertex",
+   "status": "beta",
    "structured_output": true,
    "tool_call": true
   },
@@ -5534,6 +6768,7 @@
     "output": 65536
    },
    "provider": "google-vertex",
+   "status": "beta",
    "structured_output": true,
    "tool_call": true
   },
@@ -5564,10 +6799,61 @@
     "output": 65536
    },
    "provider": "google-vertex",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
   "google-vertex/gemini-3.7-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/gemini-3.8-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/gemini-4-argon": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/gemini-4-carbon": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/gemini-4-hydrogen": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/gemini-4-neon": {
    "attachment": true,
    "limit": {
     "context": 1048576,
@@ -5586,33 +6872,24 @@
    "provider": "google-vertex",
    "tool_call": false
   },
-  "google-vertex/gemini-flash-latest": {
+  "google-vertex/gemini-nano-banana-2.1": {
    "attachment": true,
    "limit": {
-    "context": 1048576,
-    "output": 65536
+    "context": 131072,
+    "output": 32768
    },
    "provider": "google-vertex",
-   "structured_output": true,
-   "tool_call": true
+   "structured_output": false,
+   "tool_call": false
   },
-  "google-vertex/gemini-flash-lite-latest": {
+  "google-vertex/google/gemma-4-26b-a4b-it-maas": {
    "attachment": true,
    "limit": {
-    "context": 1048576,
-    "output": 65536
+    "context": 262144,
+    "output": 128000
    },
    "provider": "google-vertex",
-   "tool_call": true
-  },
-  "google-vertex/meta/llama-3.3-70b-instruct-maas": {
-   "attachment": false,
-   "limit": {
-    "context": 128000,
-    "output": 8192
-   },
-   "provider": "google-vertex",
-   "status": "deprecated",
+   "status": "alpha",
    "structured_output": true,
    "tool_call": true
   },
@@ -5626,14 +6903,32 @@
    "structured_output": true,
    "tool_call": true
   },
-  "google-vertex/moonshotai/kimi-k2-thinking-maas": {
-   "attachment": false,
+  "google-vertex/meta/llama-4-scout-17b-16e-instruct-maas": {
+   "attachment": true,
    "limit": {
-    "context": 262144,
-    "output": 262144
+    "context": 1310720,
+    "output": 8192
    },
    "provider": "google-vertex",
-   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/mistral-medium-3": {
+   "attachment": true,
+   "limit": {
+    "context": 131072,
+    "output": 131072
+   },
+   "provider": "google-vertex",
+   "tool_call": true
+  },
+  "google-vertex/mistral-small-2503": {
+   "attachment": true,
+   "limit": {
+    "context": 128000,
+    "output": 16384
+   },
+   "provider": "google-vertex",
    "structured_output": true,
    "tool_call": true
   },
@@ -5641,78 +6936,92 @@
    "attachment": false,
    "limit": {
     "context": 131072,
-    "output": 32768
-   },
-   "provider": "google-vertex",
-   "tool_call": true
-  },
-  "google-vertex/openai/gpt-oss-20b-maas": {
-   "attachment": false,
-   "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "google-vertex",
-   "status": "deprecated",
-   "tool_call": true
-  },
-  "google-vertex/qwen/qwen3-235b-a22b-instruct-2507-maas": {
-   "attachment": false,
-   "limit": {
-    "context": 262144,
-    "output": 16384
-   },
-   "provider": "google-vertex",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "google-vertex/zai-org/glm-4.7-maas": {
-   "attachment": false,
-   "limit": {
-    "context": 200000,
-    "output": 128000
-   },
-   "provider": "google-vertex",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "google-vertex/zai-org/glm-5-maas": {
-   "attachment": false,
-   "limit": {
-    "context": 202752,
     "output": 131072
    },
    "provider": "google-vertex",
-   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/xai/grok-4.20-non-reasoning": {
+   "attachment": true,
+   "limit": {
+    "context": 2000000,
+    "output": 30000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/xai/grok-4.20-reasoning": {
+   "attachment": true,
+   "limit": {
+    "context": 2000000,
+    "output": 30000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/xai/grok-4.3": {
+   "attachment": true,
+   "limit": {
+    "context": 200000,
+    "output": 30000
+   },
+   "provider": "google-vertex",
+   "status": "beta",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/xai/grok-4.6": {
+   "attachment": true,
+   "limit": {
+    "context": 524288,
+    "output": 500000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/xai/grok-4.7": {
+   "attachment": true,
+   "limit": {
+    "context": 524288,
+    "output": 500000
+   },
+   "provider": "google-vertex",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google-vertex/zai-org/glm-5.2-maas": {
+   "attachment": false,
+   "limit": {
+    "context": 1000000,
+    "output": 64000
+   },
+   "provider": "google-vertex",
+   "status": "beta",
+   "structured_output": true,
    "tool_call": true
   },
   "google/deep-research-max-preview-04-2026": {
    "attachment": true,
    "limit": {
-    "context": 131072,
+    "context": 1048576,
     "output": 65536
    },
    "provider": "google",
+   "status": "beta",
    "tool_call": true
   },
   "google/deep-research-preview-04-2026": {
    "attachment": true,
    "limit": {
-    "context": 131072,
+    "context": 1048576,
     "output": 65536
    },
    "provider": "google",
-   "tool_call": true
-  },
-  "google/gemini-2.5-computer-use-preview-10-2025": {
-   "attachment": true,
-   "limit": {
-    "context": 131072,
-    "output": 65536
-   },
-   "provider": "google",
+   "status": "beta",
    "tool_call": true
   },
   "google/gemini-2.5-flash": {
@@ -5722,16 +7031,18 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
   "google/gemini-2.5-flash-image": {
    "attachment": true,
    "limit": {
-    "context": 32768,
+    "context": 65536,
     "output": 32768
    },
    "provider": "google",
+   "status": "deprecated",
    "tool_call": false
   },
   "google/gemini-2.5-flash-lite": {
@@ -5751,6 +7062,7 @@
     "output": 16384
    },
    "provider": "google",
+   "status": "beta",
    "tool_call": false
   },
   "google/gemini-2.5-pro": {
@@ -5760,6 +7072,7 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -5770,6 +7083,7 @@
     "output": 16384
    },
    "provider": "google",
+   "status": "beta",
    "tool_call": false
   },
   "google/gemini-3-flash-preview": {
@@ -5779,22 +7093,14 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "beta",
    "structured_output": true,
    "tool_call": true
   },
   "google/gemini-3-pro-image": {
    "attachment": true,
    "limit": {
-    "context": 131072,
-    "output": 32768
-   },
-   "provider": "google",
-   "tool_call": false
-  },
-  "google/gemini-3-pro-image-preview": {
-   "attachment": true,
-   "limit": {
-    "context": 131072,
+    "context": 65536,
     "output": 32768
    },
    "provider": "google",
@@ -5803,19 +7109,11 @@
   "google/gemini-3.1-flash-image": {
    "attachment": true,
    "limit": {
-    "context": 65536,
-    "output": 65536
+    "context": 131072,
+    "output": 32768
    },
    "provider": "google",
-   "tool_call": false
-  },
-  "google/gemini-3.1-flash-image-preview": {
-   "attachment": true,
-   "limit": {
-    "context": 65536,
-    "output": 65536
-   },
-   "provider": "google",
+   "status": "deprecated",
    "tool_call": false
   },
   "google/gemini-3.1-flash-lite": {
@@ -5832,22 +7130,11 @@
    "attachment": true,
    "limit": {
     "context": 65536,
-    "output": 65536
+    "output": 4096
    },
    "provider": "google",
    "structured_output": false,
-   "tool_call": true
-  },
-  "google/gemini-3.1-flash-lite-preview": {
-   "attachment": true,
-   "limit": {
-    "context": 1048576,
-    "output": 65536
-   },
-   "provider": "google",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
+   "tool_call": false
   },
   "google/gemini-3.1-flash-live-preview": {
    "attachment": true,
@@ -5856,6 +7143,7 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "beta",
    "structured_output": false,
    "tool_call": true
   },
@@ -5866,6 +7154,7 @@
     "output": 16384
    },
    "provider": "google",
+   "status": "beta",
    "tool_call": false
   },
   "google/gemini-3.1-pro-preview": {
@@ -5875,6 +7164,7 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "beta",
    "structured_output": true,
    "tool_call": true
   },
@@ -5885,6 +7175,7 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "beta",
    "structured_output": true,
    "tool_call": true
   },
@@ -5895,6 +7186,7 @@
     "output": 65536
    },
    "provider": "google",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -5909,12 +7201,13 @@
    "tool_call": true
   },
   "google/gemini-3.5-live-translate-preview": {
-   "attachment": false,
+   "attachment": true,
    "limit": {
     "context": 16384,
-    "output": 32768
+    "output": 16384
    },
    "provider": "google",
+   "status": "beta",
    "tool_call": false
   },
   "google/gemini-3.6-flash": {
@@ -5928,6 +7221,58 @@
    "tool_call": true
   },
   "google/gemini-3.7-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google/gemini-3.8-flash": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google/gemini-4-argon": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 32768
+   },
+   "provider": "google",
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google/gemini-4-carbon": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 32768
+   },
+   "provider": "google",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google/gemini-4-hydrogen": {
+   "attachment": true,
+   "limit": {
+    "context": 1048576,
+    "output": 65536
+   },
+   "provider": "google",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "google/gemini-4-neon": {
    "attachment": true,
    "limit": {
     "context": 1048576,
@@ -5975,19 +7320,20 @@
    "structured_output": true,
    "tool_call": true
   },
-  "google/gemini-omni-flash-preview": {
+  "google/gemini-helium": {
    "attachment": true,
    "limit": {
-    "context": 131072,
+    "context": 1048576,
     "output": 65536
    },
    "provider": "google",
-   "tool_call": false
+   "structured_output": true,
+   "tool_call": true
   },
-  "google/gemini-robotics-er-1.6-preview": {
+  "google/gemini-pro-latest": {
    "attachment": true,
    "limit": {
-    "context": 131072,
+    "context": 1048576,
     "output": 65536
    },
    "provider": "google",
@@ -6017,93 +7363,24 @@
   "google/lyria-3-clip-preview": {
    "attachment": true,
    "limit": {
-    "context": 1048576,
+    "context": 131072,
     "output": 65536
    },
    "provider": "google",
+   "status": "beta",
    "structured_output": false,
    "tool_call": false
   },
   "google/lyria-3-pro-preview": {
    "attachment": true,
    "limit": {
-    "context": 1048576,
+    "context": 131072,
     "output": 65536
    },
    "provider": "google",
-   "structured_output": false,
-   "tool_call": false
-  },
-  "google/veo-3.1-fast-generate-preview": {
-   "attachment": true,
-   "limit": {
-    "context": 480,
-    "output": 8192
-   },
-   "provider": "google",
-   "tool_call": false
-  },
-  "google/veo-3.1-generate-preview": {
-   "attachment": true,
-   "limit": {
-    "context": 480,
-    "output": 8192
-   },
-   "provider": "google",
    "status": "beta",
-   "tool_call": false
-  },
-  "google/veo-3.1-lite-generate-preview": {
-   "attachment": true,
-   "limit": {
-    "context": 480,
-    "output": 8192
-   },
-   "provider": "google",
-   "tool_call": false
-  },
-  "openai/chatgpt-image-latest": {
-   "attachment": true,
-   "limit": {
-    "context": 0,
-    "input": 0,
-    "output": 0
-   },
-   "provider": "openai",
-   "tool_call": false
-  },
-  "openai/gpt-3.5-turbo": {
-   "attachment": false,
-   "limit": {
-    "context": 16385,
-    "output": 4096
-   },
-   "provider": "openai",
-   "status": "deprecated",
    "structured_output": false,
    "tool_call": false
-  },
-  "openai/gpt-4": {
-   "attachment": true,
-   "limit": {
-    "context": 8192,
-    "output": 8192
-   },
-   "provider": "openai",
-   "status": "deprecated",
-   "structured_output": false,
-   "tool_call": true
-  },
-  "openai/gpt-4-turbo": {
-   "attachment": true,
-   "limit": {
-    "context": 128000,
-    "output": 4096
-   },
-   "provider": "openai",
-   "status": "deprecated",
-   "structured_output": false,
-   "tool_call": true
   },
   "openai/gpt-4.1": {
    "attachment": true,
@@ -6112,20 +7389,11 @@
     "output": 32768
    },
    "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
   "openai/gpt-4.1-mini": {
-   "attachment": true,
-   "limit": {
-    "context": 1047576,
-    "output": 32768
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-4.1-nano": {
    "attachment": true,
    "limit": {
     "context": 1047576,
@@ -6143,16 +7411,6 @@
     "output": 16384
    },
    "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-4o-2024-05-13": {
-   "attachment": true,
-   "limit": {
-    "context": 128000,
-    "output": 4096
-   },
-   "provider": "openai",
    "status": "deprecated",
    "structured_output": true,
    "tool_call": true
@@ -6164,6 +7422,7 @@
     "output": 16384
    },
    "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -6174,6 +7433,7 @@
     "output": 16384
    },
    "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -6184,50 +7444,7 @@
     "output": 16384
    },
    "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-5": {
-   "attachment": true,
-   "limit": {
-    "context": 400000,
-    "input": 272000,
-    "output": 128000
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-5-mini": {
-   "attachment": true,
-   "limit": {
-    "context": 400000,
-    "input": 272000,
-    "output": 128000
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-5-nano": {
-   "attachment": true,
-   "limit": {
-    "context": 400000,
-    "input": 272000,
-    "output": 128000
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-5-pro": {
-   "attachment": true,
-   "limit": {
-    "context": 400000,
-    "input": 272000,
-    "output": 272000
-   },
-   "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -6239,6 +7456,7 @@
     "output": 128000
    },
    "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -6248,16 +7466,6 @@
     "context": 400000,
     "input": 272000,
     "output": 128000
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-5.2-chat-latest": {
-   "attachment": true,
-   "limit": {
-    "context": 128000,
-    "output": 16384
    },
    "provider": "openai",
    "structured_output": true,
@@ -6274,16 +7482,6 @@
    "structured_output": false,
    "tool_call": true
   },
-  "openai/gpt-5.3-chat-latest": {
-   "attachment": true,
-   "limit": {
-    "context": 128000,
-    "output": 16384
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
   "openai/gpt-5.3-codex": {
    "attachment": true,
    "limit": {
@@ -6292,17 +7490,7 @@
     "output": 128000
    },
    "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/gpt-5.3-codex-spark": {
-   "attachment": true,
-   "limit": {
-    "context": 128000,
-    "input": 100000,
-    "output": 32000
-   },
-   "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -6336,6 +7524,7 @@
     "output": 128000
    },
    "provider": "openai",
+   "status": "deprecated",
    "structured_output": true,
    "tool_call": true
   },
@@ -6416,36 +7605,194 @@
    "structured_output": true,
    "tool_call": true
   },
-  "openai/gpt-image-1": {
+  "openai/gpt-6-astra": {
    "attachment": true,
    "limit": {
-    "context": 0,
-    "input": 0,
-    "output": 0
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6-astra-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6-luna": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6-luna-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6-sol": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.1-sol": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.1-sol-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.1-terra": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.1-terra-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.2-astra": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.2-astra-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.2-sol": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.2-sol-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.3-astra": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-6.3-astra-healthcare": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
+   },
+   "provider": "openai",
+   "structured_output": true,
+   "tool_call": true
+  },
+  "openai/gpt-daybreak-blue-latest": {
+   "attachment": true,
+   "limit": {
+    "context": 1050000,
+    "input": 922000,
+    "output": 128000
    },
    "provider": "openai",
    "status": "deprecated",
-   "tool_call": false
+   "structured_output": true,
+   "tool_call": true
   },
-  "openai/gpt-image-1-mini": {
+  "openai/gpt-daybreak-red-latest": {
    "attachment": true,
    "limit": {
-    "context": 0,
-    "input": 0,
-    "output": 0
+    "context": 400000,
+    "input": 272000,
+    "output": 128000
    },
    "provider": "openai",
-   "tool_call": false
-  },
-  "openai/gpt-image-1.5": {
-   "attachment": true,
-   "limit": {
-    "context": 0,
-    "input": 0,
-    "output": 0
-   },
-   "provider": "openai",
-   "tool_call": false
+   "status": "deprecated",
+   "structured_output": true,
+   "tool_call": true
   },
   "openai/gpt-image-2": {
    "attachment": true,
@@ -6455,82 +7802,8 @@
     "output": 0
    },
    "provider": "openai",
+   "status": "deprecated",
    "tool_call": false
-  },
-  "openai/gpt-realtime-2.1": {
-   "attachment": true,
-   "limit": {
-    "context": 128000,
-    "input": 96000,
-    "output": 32000
-   },
-   "provider": "openai",
-   "structured_output": false,
-   "tool_call": true
-  },
-  "openai/o1": {
-   "attachment": true,
-   "limit": {
-    "context": 200000,
-    "output": 100000
-   },
-   "provider": "openai",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/o1-pro": {
-   "attachment": true,
-   "limit": {
-    "context": 200000,
-    "output": 100000
-   },
-   "provider": "openai",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/o3": {
-   "attachment": true,
-   "limit": {
-    "context": 200000,
-    "output": 100000
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/o3-mini": {
-   "attachment": false,
-   "limit": {
-    "context": 200000,
-    "output": 100000
-   },
-   "provider": "openai",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/o3-pro": {
-   "attachment": true,
-   "limit": {
-    "context": 200000,
-    "output": 100000
-   },
-   "provider": "openai",
-   "structured_output": true,
-   "tool_call": true
-  },
-  "openai/o4-mini": {
-   "attachment": true,
-   "limit": {
-    "context": 200000,
-    "output": 100000
-   },
-   "provider": "openai",
-   "status": "deprecated",
-   "structured_output": true,
-   "tool_call": true
   },
   "openai/text-embedding-3-large": {
    "attachment": false,
@@ -6566,6 +7839,7 @@
     "output": 4096
    },
    "provider": "perplexity",
+   "status": "deprecated",
    "tool_call": false
   },
   "perplexity/sonar-deep-research": {
@@ -6575,6 +7849,7 @@
     "output": 32768
    },
    "provider": "perplexity",
+   "status": "deprecated",
    "tool_call": false
   },
   "perplexity/sonar-pro": {
@@ -6584,6 +7859,7 @@
     "output": 8192
    },
    "provider": "perplexity",
+   "status": "deprecated",
    "tool_call": false
   },
   "perplexity/sonar-reasoning-pro": {
@@ -6593,6 +7869,7 @@
     "output": 4096
    },
    "provider": "perplexity",
+   "status": "deprecated",
    "tool_call": false
   }
  }

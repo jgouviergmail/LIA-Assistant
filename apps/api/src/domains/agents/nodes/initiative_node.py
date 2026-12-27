@@ -9,7 +9,8 @@ The node follows this flow:
 2. Structural pre-filter: are adjacent read-only tools available?
 3. Memory + interests loading (parallel, for user-aware decisions)
 4. LLM evaluation (structured output: actions + optional suggestion)
-5. Read-only validation (defense in depth)
+5. Read-only validation (defense in depth), then the follow-up chips' call started beside
+   the answer (``services/streaming/followup_call``, ADR-062 amendment 2026-12-26)
 6. Execution via execute_plan_parallel (reuse existing infrastructure)
 7. State merge (agent_results, registry, suggestion)
 
@@ -33,12 +34,12 @@ from langchain_core.runnables import RunnableConfig
 
 from src.core.config import settings
 from src.core.constants import (
+    DEFAULT_USER_DISPLAY_TIMEZONE,
     INITIATIVE_MEMORY_LIMIT,
     INITIATIVE_MEMORY_MIN_SCORE,
     INITIATIVE_SUMMARY_MAX_FIELDS,
     INITIATIVE_SUMMARY_MAX_STEPS,
     NODE_INITIATIVE,
-    STATE_KEY_INITIATIVE_FOLLOWUPS,
     STATE_KEY_INITIATIVE_ITERATION,
     STATE_KEY_INITIATIVE_RESULTS,
     STATE_KEY_INITIATIVE_SKIPPED_REASON,
@@ -49,7 +50,6 @@ from src.core.llm_config_helper import get_llm_config_for_agent, llm_call_timeou
 from src.core.mail_reply_state import REPLY_STATE_KEY, reply_state_text
 from src.core.prompt_layout import single_call_messages
 from src.core.run_config import run_id_of
-from src.core.time_utils import get_prompt_datetime_formatted
 from src.core.tool_outcome import step_words_key
 from src.domains.agents.constants import (
     STATE_KEY_AGENT_RESULTS,
@@ -92,15 +92,17 @@ from src.domains.agents.nodes.initiative_schemas import (
 )
 from src.domains.agents.nodes.initiative_schemas import (
     InitiativeDecision,
+    InitiativeDecisionWithCategory,
 )
 from src.domains.agents.nodes.initiative_semantic_bridges import build_semantic_candidate_lines
+from src.domains.agents.prompts import get_current_datetime_context
 from src.domains.agents.prompts.prompt_loader import load_prompt
+from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY, home_domain
 from src.domains.agents.semantic.manifest_semantics import available_manifest
-from src.domains.agents.services.streaming.followup_metadata import (
-    push_followups,
-    push_motivation,
-    sanitize_followups,
-    sanitize_motivation,
+from src.domains.agents.services.streaming.followup_call import (
+    FollowupInputs,
+    planned_checks,
+    start_followup_call,
 )
 from src.domains.agents.sms.state_policy import guard_sms_state
 from src.domains.shared.extraction_targets import is_synthetic_message
@@ -157,13 +159,6 @@ _EXCLUDE_FIELDS: frozenset[str] = frozenset(
 # =============================================================================
 
 
-def _handoff_motivation(decision: InitiativeDecision, followups: list[str], run_id: str) -> None:
-    """Push the provenance line (Lot 1-A3) — only next to an actual proposal."""
-    motivation = sanitize_motivation(decision.motivation)
-    if motivation and (followups or decision.suggestion):
-        push_motivation(run_id, motivation)
-
-
 # =============================================================================
 # Helpers
 # =============================================================================
@@ -207,12 +202,82 @@ def _manifest_domain(manifest: Any) -> str:
         manifest: Tool manifest with an ``agent`` attribute (e.g. "places_agent").
 
     Returns:
-        Domain name (agent name without the "_agent" suffix), or "unknown".
+        The domain its agent lives in, or "unknown".
     """
     agent = getattr(manifest, "agent", None)
-    if agent:
-        return str(agent).removesuffix("_agent")
-    return "unknown"
+    return home_domain(str(agent)) if agent else "unknown"
+
+
+def _unserved_categories() -> frozenset[str]:
+    """The provider categories the turn's catalogue marks unserved (ADR-390 qualification).
+
+    Returns:
+        The ``unserved_category`` of every tool the turn offers marked so; empty when every
+        provider category is served or the account's connectors are unknown.
+    """
+    from src.core.context import get_request_tool_manifests
+
+    return frozenset(
+        m.unserved_category for m in get_request_tool_manifests() if m.unserved_category
+    )
+
+
+def _suggestion_category_block(unserved: frozenset[str]) -> str:
+    """The question of the suggestion's provider category, asked only when one is unserved.
+
+    It lists every provider category and never says which one is unserved: told, the model
+    named another category to keep its suggestion (ADR-062 amendment 2026-12-26 (b)). With
+    every category served the prompt and its schema are the ones measured without it.
+
+    Args:
+        unserved: The turn's unserved provider categories.
+
+    Returns:
+        The block for the decision prompt's dynamic context, or "" when nothing is unserved.
+    """
+    if not unserved:
+        return ""
+    from src.domains.connectors.models import CONNECTOR_FUNCTIONAL_CATEGORIES
+
+    text = load_prompt("initiative_suggestion_category", version="v1").format(
+        categories=", ".join(sorted(CONNECTOR_FUNCTIONAL_CATEGORIES))
+    )
+    return "\n" + text.strip("\n") + "\n"
+
+
+def _offerable_suggestion(
+    decision: InitiativeDecision, unserved: frozenset[str], run_id: str
+) -> str | None:
+    """The decision's suggestion, withheld when its act needs a provider category unserved.
+
+    « Shall I add it to your agenda? » with no calendar connected is a promise the next turn
+    cannot keep. Only a category the turn marks unserved withholds: an absent or unknown
+    category keeps the suggestion.
+
+    Args:
+        decision: The evaluation's decision.
+        unserved: The turn's unserved provider categories.
+        run_id: The run, for the log.
+
+    Returns:
+        The suggestion to offer, or None.
+    """
+    category = getattr(decision, "suggestion_category", None)
+    if decision.suggestion is None or category not in unserved:
+        return decision.suggestion
+    logger.info(
+        "initiative_suggestion_withheld",
+        category=category,
+        reason="category_unserved",
+        run_id=run_id,
+    )
+    with suppress(Exception):
+        from src.infrastructure.observability.metrics_initiative import (
+            initiative_suggestions_withheld_total,
+        )
+
+        initiative_suggestions_withheld_total.labels(category=category).inc()
+    return None
 
 
 def _get_adjacent_read_only_manifests(
@@ -224,15 +289,20 @@ def _get_adjacent_read_only_manifests(
     then filters for read-only tools only. This is a structural
     pre-filter (capability check), not a semantic decision.
 
+    A category tool no provider of the account serves stays in the turn's catalogue,
+    marked ``unserved_category``, so that a request for that source is answered « no
+    provider is connected » (ADR-390 qualification). A proactive check of it could only
+    say that: it is never offered here (ADR-062 amendment 2026-12-26 (b); measured, the
+    evaluation planned a check of an unconnected calendar in five decisions out of six).
+
     Args:
         executed_domains: Domains that were used in the execution plan.
 
     Returns:
-        Read-only tool manifests from adjacent domains.
+        Read-only tool manifests from adjacent domains that the account's providers serve.
     """
     from src.core.context import get_request_tool_manifests
     from src.domains.agents.registry.catalogue import is_initiative_eligible
-    from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
 
     # Collect CROSS-DOMAIN targets: domains ADJACENT to executed ones but NOT
     # the executed domains themselves. The initiative's purpose is to check OTHER
@@ -255,7 +325,11 @@ def _get_adjacent_read_only_manifests(
     manifests = get_request_tool_manifests()
 
     return [
-        m for m in manifests if is_initiative_eligible(m) and _manifest_domain(m) in target_domains
+        m
+        for m in manifests
+        if is_initiative_eligible(m)
+        and _manifest_domain(m) in target_domains
+        and m.unserved_category is None
     ]
 
 
@@ -599,7 +673,7 @@ async def initiative_node(
     # ── 5. Load user context (memory + interests) in parallel ────────
     user_id = runtime_user_id_str()
     user_language = resolve_language(state.get("user_language"))
-    user_timezone = state.get("user_timezone", "UTC")
+    user_timezone = state.get("user_timezone", DEFAULT_USER_DISPLAY_TIMEZONE)
 
     agent_results = state.get(STATE_KEY_AGENT_RESULTS, {})
     current_turn_id = state.get(STATE_KEY_CURRENT_TURN_ID)
@@ -625,8 +699,14 @@ async def initiative_node(
     llm = get_llm(NODE_INITIATIVE)
     agent_config = get_llm_config_for_agent(settings, NODE_INITIATIVE)
     provider = agent_config.provider
+    owner_identity = owner_identity_block(runtime_owner_identity())
+    unserved = _unserved_categories()
+    schema: type[InitiativeDecision] = (
+        InitiativeDecisionWithCategory if unserved else InitiativeDecision
+    )
 
     prompt_arguments: dict[str, object] = {
+        "suggestion_category_block": _suggestion_category_block(unserved),
         "execution_summary": execution_summary,
         "available_tools": tools_description,
         "memory_facts": memory_text,
@@ -636,36 +716,35 @@ async def initiative_node(
         "user_language": get_language_name(user_language),
         "user_timezone": user_timezone,
         "original_query": original_query,
-        "current_datetime": get_prompt_datetime_formatted(),
+        "current_datetime": get_current_datetime_context(user_timezone, user_language),
         "max_actions": settings.initiative_max_actions,
-        "owner_identity": owner_identity_block(runtime_owner_identity()),
+        "owner_identity": owner_identity,
     }
     prompt = load_prompt("initiative_prompt", version="v1").format(**prompt_arguments)
-
-    from src.infrastructure.llm.reasoning_stream import make_reasoning_emit
 
     try:
         decision = await asyncio.wait_for(
             get_structured_output(
                 llm=llm,
                 messages=single_call_messages(prompt),
-                schema=InitiativeDecision,
+                schema=schema,
                 provider=provider,
                 node_name=NODE_INITIATIVE,
                 config=config,
-                reasoning_emit=make_reasoning_emit(NODE_INITIATIVE),
             ),
             timeout=llm_call_timeout_seconds(NODE_INITIATIVE),
         )
     except (TimeoutError, Exception) as exc:
-        logger.warning("initiative_llm_failed", error=str(exc), run_id=run_id)
+        # The type, never the message: an error text can quote the turn (ADR-317).
+        logger.warning("initiative_llm_failed", error_type=type(exc).__name__, run_id=run_id)
         return {STATE_KEY_INITIATIVE_ITERATION: iteration + 1}
 
+    suggestion = _offerable_suggestion(decision, unserved, run_id)
     logger.info(
         "initiative_decision",
         should_act=decision.should_act,
         action_count=len(decision.actions),
-        has_suggestion=decision.suggestion is not None,
+        has_suggestion=suggestion is not None,
         reasoning_length=len(decision.reasoning),
         run_id=run_id,
         execution_mode=execution_mode,
@@ -681,37 +760,45 @@ async def initiative_node(
         initiative_evaluations_total.labels(decision="act" if decision.should_act else "skip").inc()
         initiative_duration_seconds.observe(_time.perf_counter() - _initiative_start)
 
-    # ── 7. Collect suggestion + follow-up chips (even if should_act=False) ──
+    # ── 7. The suggestion stays; the chips are written beside the answer ──
+    # ADR-062 amendment 2026-12-26: nothing the answer writes reads the chips, so they leave
+    # this blocking call (2.0 s earlier at the median, measured). The checks are validated
+    # (read-only, defense in depth) BEFORE the chips' call starts, so that call is told
+    # exactly what will run, acting or not.
     state_update: dict[str, Any] = {
         STATE_KEY_INITIATIVE_ITERATION: iteration + 1,
     }
-    if decision.suggestion:
-        state_update[STATE_KEY_INITIATIVE_SUGGESTION] = decision.suggestion
-    # UXR Lot 4 (A2): tappable follow-up chips — sanitized once here (defense
-    # in depth over the structured output), handed to the SSE generator via
-    # the per-run pop-once cache (the service's `state` is the PRE-RUN
-    # snapshot — reading the key there would surface the previous turn), and
-    # kept in state for the debug panel.
-    followups = sanitize_followups(decision.followup_suggestions)
-    _handoff_motivation(decision, followups, run_id)
-    if followups:
-        state_update[STATE_KEY_INITIATIVE_FOLLOWUPS] = followups
-        push_followups(run_id, followups)
-        # Metrics emission must never fail the turn (same idiom as the
-        # open_loops repository chokepoint).
-        with suppress(Exception):
-            from src.infrastructure.observability.metrics_initiative import (
-                initiative_followups_total,
-            )
-
-            initiative_followups_total.inc(len(followups))
+    if suggestion:
+        state_update[STATE_KEY_INITIATIVE_SUGGESTION] = suggestion
+    acts = decision.should_act and bool(decision.actions)
+    validated_actions = (
+        _validate_read_only(
+            decision.actions, adjacent_manifests, limit=settings.initiative_max_actions
+        )
+        if acts
+        else []
+    )
+    await start_followup_call(
+        run_id,
+        FollowupInputs(
+            original_query=original_query,
+            execution_summary=execution_summary,
+            memory_facts=memory_text,
+            user_interests=interests_text,
+            owner_identity=owner_identity,
+            language=user_language,
+            timezone=user_timezone,
+            checks=planned_checks(validated_actions),
+            suggestion=suggestion,
+        ),
+    )
 
     # ── 8. If no actions → return with suggestion only ───────────────
-    if not decision.should_act or not decision.actions:
+    if not acts:
         state_update[STATE_KEY_INITIATIVE_SKIPPED_REASON] = decision.reasoning
         return state_update
 
-    # Emit one initiative_actions_executed_total per validated action (done below)
+    # Emit one initiative_actions_executed_total per proposed action
     with suppress(Exception):
         from src.infrastructure.observability.metrics_initiative import (
             initiative_actions_executed_total,
@@ -720,10 +807,7 @@ async def initiative_node(
         for _action in decision.actions:
             initiative_actions_executed_total.labels(tool_name=_action.tool_name).inc()
 
-    # ── 9. Validate read-only (defense in depth) ─────────────────────
-    validated_actions = _validate_read_only(
-        decision.actions, adjacent_manifests, limit=settings.initiative_max_actions
-    )
+    # ── 9. Every proposed check refused by the read-only validation ──
     if not validated_actions:
         logger.warning("initiative_all_actions_rejected", run_id=run_id)
         state_update[STATE_KEY_INITIATIVE_SKIPPED_REASON] = "all_actions_non_readonly"
@@ -797,8 +881,7 @@ async def initiative_node(
             "reasoning": decision.reasoning,
             "actions_executed": len(validated_actions),
             "actions": [a.model_dump() for a in validated_actions],
-            "suggestion": decision.suggestion,
-            "followup_suggestions": followups,
+            "suggestion": suggestion,
             "registry_ids": list(par_result.registry.keys()),
         }
     )
@@ -808,7 +891,7 @@ async def initiative_node(
         "initiative_completed",
         actions_executed=len(validated_actions),
         registry_items=len(par_result.registry),
-        has_suggestion=decision.suggestion is not None,
+        has_suggestion=suggestion is not None,
         run_id=run_id,
     )
     return state_update

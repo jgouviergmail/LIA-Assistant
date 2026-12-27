@@ -69,9 +69,8 @@ def neutralize_widget_sentinels(history: list[BaseMessage]) -> list[BaseMessage]
         # carried BOTH tool_calls and a sentinel would then leave its
         # ToolMessages orphaned, and the provider rejects the whole request
         # ("messages with role 'tool' must be a response to a preceding message
-        # with 'tool_calls'") — or worse, `enforce_tool_message_pairing` drops
-        # the carrier and its results silently. `model_copy` changes the content
-        # and nothing else.
+        # with 'tool_calls'"). `model_copy` changes the content and nothing
+        # else.
         out.append(msg.model_copy(update={"content": cleaned}))
 
     if stripped:

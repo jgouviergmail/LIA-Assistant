@@ -12,6 +12,9 @@ subject|Current subject: {subject}
 event|Event: {summary}
 event_date|Date: {start}
 event_options|Options, each left out or null unless asked for: reminder_minutes (minutes before it starts, 0 when it starts, {no_reminder} for none), busy (false shows it as free), private (true keeps its details back).
+event_calendar|Calendar: this event goes in {current}. The calendar field holds the exact name of one of these calendars, never translated: {names}. Leave it out unless another calendar is asked for; when none of these is the one asked for, write the name they asked for.
+event_calendar_main|The person's own main calendar is {main}.
+event_calendar_fixed|The calendar this event is in cannot be changed here. Leave the calendar field out unless another calendar is asked for; then write the name they asked for.
 event_answer|Invitation: {summary}. The response field holds exactly one of these words, never translated: {answers}.
 file_share|File: {name}. The role field holds exactly one of these words, never translated: {roles}. The email field holds the address it is shared with.
 contact|Contact: {name}

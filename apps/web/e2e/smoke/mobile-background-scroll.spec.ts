@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, idleNotificationStream } from '../fixtures';
+import { test, expect, idleNotificationStream, unfoldSettingsRail } from '../fixtures';
 import { awaitStyledPage } from './overflow-report';
 
 test.use({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
@@ -66,6 +66,9 @@ test('mobile settings retains the painted cosmos after a real downward scroll', 
   ]);
   await page.goto('/en/dashboard/settings');
   await awaitStyledPage(page, 'mobile cosmos background');
+  // A real downward scroll needs a page taller than the screen: the settings landing is
+  // one only with its rail unfolded (its groups are folded on arrival, 2026-12-23).
+  await unfoldSettingsRail(page.getByRole('navigation', { name: 'Settings sections' }));
   await expect(page.locator('html')).toHaveAttribute('data-oled', '');
   await expect(page.locator('.cosmos-nebula')).toHaveCSS('position', 'fixed');
   const before = await capture(page, 'mobile-background-before-scroll');

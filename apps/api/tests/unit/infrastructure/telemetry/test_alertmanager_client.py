@@ -63,6 +63,25 @@ class TestAlertmanagerClient:
         assert degenerate.severity == ""
         assert degenerate.summary == ""
 
+    async def test_the_heartbeat_is_not_an_alert_anyone_has_to_treat(self) -> None:
+        """It fires for as long as the chain works: listed, every health answer
+        would open on an alert that means all is well."""
+        heartbeat = {
+            "fingerprint": "beat01",
+            "labels": {"alertname": "AlertingHeartbeat", "severity": "none"},
+            "annotations": {"summary": "The alerting chain is alive"},
+            "startsAt": "2026-12-26T10:00:00.000Z",
+            "status": {"state": "active"},
+        }
+        client = AlertmanagerClient(
+            base_url="http://alertmanager:9093",
+            timeout_seconds=2.0,
+            transport=transport_returning([heartbeat, *_ALERTS_PAYLOAD]),
+        )
+        result = await client.active_alerts()
+        assert result.status == "ok"
+        assert [alert.name for alert in result.alerts] == ["RedisDown", "HighCPUUsage"]
+
     async def test_backend_down_is_unavailable(self) -> None:
         import httpx
 

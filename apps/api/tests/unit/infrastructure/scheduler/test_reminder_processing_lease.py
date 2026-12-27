@@ -649,6 +649,10 @@ class TestTheArchivedBubbleNamesItsOccurrence:
         assert metadata["reminder_id"] == str(reminder.id)
 
 
+#: LIA's own mailbox, as every delivery chain reaches it (the notification's e-mail door).
+_MAILBOX = "src.infrastructure.proactive.notification_email.deliver_notification_email"
+
+
 class TestThePersonsChannels:
     """A reminder takes the channels its owner switched on (ADR-406)."""
 
@@ -692,6 +696,61 @@ class TestThePersonsChannels:
         await _run(harness)
 
         assert harness.archive.await_args.kwargs["banner"] is banner
+
+    async def test_a_reminder_switched_to_email_leaves_from_lia_s_mailbox_too(self) -> None:
+        reminder = _reminder()
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        # Switched on its own: the push is off, the e-mail is on.
+        harness.choice = ChannelChoice(push=False, toast=True, banner=True, email=True)
+        mailbox = AsyncMock(return_value=True)
+
+        with patch(_MAILBOX, mailbox):
+            stats = await _run(harness)
+
+        assert stats["notified"] == 1
+        (sent,) = mailbox.await_args_list
+        assert sent.args == (reminder.user_id,)
+        # The message the chat shows, under the reminder's localized title, in the
+        # person's language, naming the run that wrote it.
+        assert sent.kwargs["body"] == "🔔 N'oublie pas le pain"
+        assert sent.kwargs["title"] and sent.kwargs["language"] == "fr"
+        assert sent.kwargs["run_id"] == harness.generated[0]["run_id"]
+        harness.fcm.send_reminder_notification.assert_not_awaited()
+
+    async def test_a_reminder_not_switched_to_email_asks_nothing_of_the_mailbox(self) -> None:
+        reminder = _reminder()
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        mailbox = AsyncMock(return_value=True)
+
+        with patch(_MAILBOX, mailbox):
+            await _run(harness)
+
+        mailbox.assert_not_awaited()
+
+    async def test_an_email_that_did_not_leave_costs_the_reminder_nothing(self) -> None:
+        reminder = _reminder()
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        harness.choice = ChannelChoice(push=True, toast=True, banner=True, email=True)
+
+        with patch(_MAILBOX, AsyncMock(return_value=False)):
+            stats = await _run(harness)
+
+        assert stats == {"processed": 1, "notified": 1, "failed": 0, "skipped": 0}
+        harness.fcm.send_reminder_notification.assert_awaited_once()
+
+    async def test_a_push_that_failed_leaves_no_email_its_retry_would_repeat(self) -> None:
+        reminder = _reminder(retry_count=0)
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        harness.choice = ChannelChoice(push=True, toast=True, banner=True, email=True)
+        harness.fcm.send_reminder_notification = AsyncMock(side_effect=RuntimeError("fcm down"))
+        mailbox = AsyncMock(return_value=True)
+
+        with patch(_MAILBOX, mailbox):
+            await _run(harness)
+
+        # Back in the queue: the e-mail leaves with the attempt that delivers, once.
+        assert reminder.status == ReminderStatus.PENDING.value
+        mailbox.assert_not_awaited()
 
 
 class TestTheBannerNoticeJoinsTheArchive:

@@ -9,7 +9,7 @@ and not a single ``proactive`` one had ever been written.
 
 The consequence was reported from production the same day: a notification
 arrived, and the « À l'initiative de LIA » tab showed nothing under « Actions
-menées d'elle-même ». It was not a filter bug — there was nothing to filter.
+menées de sa propre initiative ». It was not a filter bug — there was nothing to filter.
 And it was the sharpest possible gap, because a notification is the ONE act of
 LIA's own initiative a person actually experiences.
 
@@ -62,7 +62,7 @@ NOTIFICATION_CAPABILITY: str = "proactive_notification"
 
 #: The capability a discussion LIA opened is recorded under (ADR-358): the message
 #: its publication posts in the person's conversation. Measured 2026-10-21: every
-#: opening was published and delivered while « Actions menées d'elle-même » held
+#: opening was published and delivered while « Actions menées de sa propre initiative » held
 #: none of them — its consultations were filed, the act itself was not.
 DISCUSSION_CAPABILITY: str = "proactive_discussion"
 

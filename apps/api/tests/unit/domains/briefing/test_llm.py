@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from langchain_core.messages import AIMessage
 
+from src.domains.briefing import llm as briefing_llm
 from src.domains.briefing.llm import _summarize_cards_for_llm, generate_synthesis
 from src.domains.briefing.schemas import (
     CardsBundle,
@@ -26,6 +29,7 @@ from src.domains.briefing.schemas import (
     WeatherData,
 )
 from src.domains.briefing.sms_context import NO_PROMPT_SMS
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -94,6 +98,88 @@ class TestSummarizeForecastAlertPivot:
             )
             out = json.loads(_summarize_cards_for_llm(bundle, verbose=True))
             assert out["weather"]["forecast_alert"] == expected
+
+
+# =============================================================================
+# The model's answer — finished, or none
+# =============================================================================
+
+
+@pytest.mark.unit
+class TestATextIsAFinishedAnswer:
+    """Half a greeting would open the page, where a written one exists; what it cost is shown."""
+
+    USER = SimpleNamespace(
+        id="00000000-0000-0000-0000-000000000000", full_name="Jean", email="jean@example.com"
+    )
+
+    @pytest.fixture(autouse=True)
+    def _surroundings(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for name in ("_resolve_personality", "_resolve_user_model_block", "_identity"):
+            monkeypatch.setattr(briefing_llm, name, AsyncMock(return_value=""))
+        monkeypatch.setattr(briefing_llm, "track_proactive_tokens", AsyncMock())
+        monkeypatch.setattr(
+            "src.domains.usage_limits.enforcement.spend_blocked", AsyncMock(return_value=False)
+        )
+
+    @staticmethod
+    def _answers(monkeypatch: pytest.MonkeyPatch, reply: AIMessage) -> None:
+        billed = reply.model_copy(
+            update={"usage_metadata": {"input_tokens": 90, "output_tokens": 7, "total_tokens": 97}}
+        )
+        model = SimpleNamespace(ainvoke=AsyncMock(return_value=billed))
+        monkeypatch.setattr(briefing_llm, "get_llm", lambda _slot: model)
+
+    @staticmethod
+    def _counted(kind: str, outcome: str) -> float:
+        return briefing_llm.briefing_llm_invocations_total.labels(
+            kind=kind, outcome=outcome
+        )._value.get()
+
+    async def _text(self, kind: str) -> tuple[str | None, object]:
+        write = getattr(briefing_llm, f"generate_{kind}")
+        cards = _bundle_with_weather(_weather_section()).model_copy(
+            update={
+                "mails": CardSection(
+                    status=CardStatus.OK,
+                    generated_at=datetime.now(UTC),
+                    data=MailsData(items=[], total_unread_today=0),
+                )
+            }
+        )
+        return await write(
+            user=self.USER, user_tz=PARIS, cards=cards, language="fr", prompt_sms=NO_PROMPT_SMS
+        )
+
+    @pytest.mark.parametrize("kind", ["greeting", "synthesis"])
+    async def test_it_is_the_words_of_the_answer(
+        self, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        self._answers(monkeypatch, in_blocks("Belle journée."))
+        before = self._counted(kind, "success")
+
+        text, usage = await self._text(kind)
+
+        assert text == "Belle journée."
+        assert (usage.tokens_in, usage.tokens_out) == (90, 7)
+        assert self._counted(kind, "success") == before + 1
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    @pytest.mark.parametrize("kind", ["greeting", "synthesis"])
+    async def test_an_unfinished_one_gives_way_and_its_cost_stays_in_view(
+        self, monkeypatch: pytest.MonkeyPatch, kind: str, reply: AIMessage
+    ) -> None:
+        self._answers(monkeypatch, reply)
+        errors, successes = self._counted(kind, "error"), self._counted(kind, "success")
+
+        text, usage = await self._text(kind)
+
+        written = briefing_llm.fallback_greeting(self.USER, PARIS, "fr")
+        assert text == (written if kind == "greeting" else None)
+        # Billed to the person either way: a page that hides it shows less than the ledger.
+        assert (usage.tokens_in, usage.tokens_out) == (90, 7)
+        assert self._counted(kind, "error") == errors + 1
+        assert self._counted(kind, "success") == successes
 
 
 # =============================================================================

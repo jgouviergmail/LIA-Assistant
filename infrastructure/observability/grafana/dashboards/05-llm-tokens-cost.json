@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -1357,7 +1357,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Share of the calls to each model that the provider answered, over the dashboard's range. A model not called in the range is absent.",
+          "description": "Share of the calls to each model that the provider answered, over the dashboard's range (a call LIA cancelled is left out: it says nothing of its provider). A model not called in the range is absent.",
           "fieldConfig": {
             "defaults": {
               "mappings": [
@@ -1422,7 +1422,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum by (model) (increase(llm_api_calls_total{status=\"success\"}[$__range])) / sum by (model) (increase(llm_api_calls_total[$__range])) * 100",
+              "expr": "sum by (model) (increase(llm_api_calls_total{status=\"success\"}[$__range])) / sum by (model) (increase(llm_api_calls_total{status!=\"cancelled\"}[$__range])) * 100",
               "instant": true,
               "legendFormat": "{{model}}",
               "range": false,
@@ -3664,7 +3664,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Which schema and which outcome — `absent_values_dropped` is a null or an empty undeclared key, `structures_decoded` is a list or an object written as JSON text (and the keys written beside a text stopped open, put back), `invalid_call_repaired` is the bare-word defect or a bracket that closes nothing, `rejected` is a lost answer (the query analyzer falls back to a bare conversation, a document tool refuses). `call_failed` is a call that got no answer at all (a provider 5xx or 429, a cut connection): the provider's failure, never the model's (ADR-100, 2026-10-23). `parsed` is left out so the rare outcomes stay readable.",
+      "description": "Which schema and which outcome — `absent_values_dropped` is a null or an empty undeclared key, `structures_decoded` is a list or an object written as JSON text (and the keys written beside a text stopped open, put back), `invalid_call_repaired` is the bare-word defect or a bracket that closes nothing, `text_rescued` is an object read inside a text (a fence, a sentence), `truncated` is an answer its provider cut, `rejected` is a lost answer (the query analyzer falls back to a bare conversation, a document tool refuses). `call_failed` is a call that got no answer at all (a provider 5xx or 429, a cut connection): the provider's failure, never the model's (ADR-100, 2026-10-23). `parsed` is left out so the rare outcomes stay readable.",
       "fieldConfig": {
         "defaults": {
           "noValue": "0",
@@ -4067,78 +4067,6 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Model calls made under an agent name no slot of the configuration maps, per interval, by name. Such a call falls back on a default: expected 0.",
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "drawStyle": "bars",
-                "fillOpacity": 60,
-                "lineInterpolation": "linear",
-                "showPoints": "never"
-              },
-              "decimals": 0,
-              "noValue": "0",
-              "unit": "short"
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byRegexp",
-                  "options": "/^(Value|\\s*)$/"
-                },
-                "properties": [
-                  {
-                    "id": "custom.hideFrom",
-                    "value": {
-                      "legend": true,
-                      "tooltip": true,
-                      "viz": false
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 184
-          },
-          "id": 154,
-          "options": {
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sum by (agent_name) (increase(llm_agent_unmapped_total[$__rate_interval])) or on() vector(0)",
-              "instant": false,
-              "legendFormat": "{{agent_name}}",
-              "range": true,
-              "refId": "A"
-            }
-          ],
-          "title": "Agents with no model slot",
-          "type": "timeseries"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
           "description": "Times a slot was resolved to a model that does not declare a capability the slot needs, per interval, by slot (ADR-244). Expected 0 after a catalogue preflight.",
           "fieldConfig": {
             "defaults": {
@@ -4174,7 +4102,7 @@
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 8,
+            "x": 0,
             "y": 184
           },
           "id": 155,
@@ -4246,7 +4174,7 @@
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 16,
+            "x": 8,
             "y": 184
           },
           "id": 156,
@@ -4318,8 +4246,8 @@
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 0,
-            "y": 192
+            "x": 16,
+            "y": 184
           },
           "id": 157,
           "options": {

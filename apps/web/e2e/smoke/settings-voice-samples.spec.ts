@@ -7,6 +7,7 @@ import {
   test,
   expect,
   idleNotificationStream,
+  openSettingsGroup,
   waitForHydration,
   waitForMockGate,
   type MockRoute,
@@ -176,6 +177,11 @@ async function allPaused(page: Page): Promise<void> {
 }
 
 async function leaveVoicePanel(page: Page): Promise<void> {
+  // The rail folds its groups: the arrival unfolded the voice section's, a band the other.
+  await openSettingsGroup(
+    page.getByRole('navigation', { name: copy('settings.shell.nav_label') }),
+    copy('settings.groups.personalization')
+  );
   await page.getByRole('button', { name: copy('settings.theme.title'), exact: true }).click();
   await expect(page.locator('#settings-section-theme')).toBeVisible();
   await allPaused(page);

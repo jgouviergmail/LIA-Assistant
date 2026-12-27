@@ -2,8 +2,9 @@
  * useChatHistorySearch — state machine of the chat history search (QW-2).
  *
  * Owns everything the feature needs so the chat page only wires props:
- * - instant client-side filter over the LOADED messages (accent/case
- *   -insensitive via `normalizeSearchText`, matching the server semantics);
+ * - instant client-side filter over the LOADED messages (every word of the
+ *   search, in any order, accent/case-insensitive via `normalizeSearchText`,
+ *   matching the server semantics);
  * - a debounced term driving the in-bubble highlight and the server-search
  *   availability (min 2 chars, mirrors the backend constraint);
  * - the server search panel (keyset-paginated dated results) across EVERY
@@ -35,7 +36,7 @@ import {
   takeDiscussionJump,
 } from '@/lib/discussion-jump';
 import { logger } from '@/lib/logger';
-import { normalizeSearchText } from '@/lib/utils';
+import { foldedSearchWords, normalizeSearchText } from '@/lib/utils';
 import type { Message } from '@/types/chat';
 
 export interface UseChatHistorySearchParams {
@@ -116,14 +117,18 @@ export function useChatHistorySearch(
   // Prevents overlapping jump/return page swaps (double-click, slow network).
   const navInFlightRef = useRef(false);
 
-  // Instant filter over the loaded window — same normalization as the server.
-  const normalizedQuery = normalizeSearchText(searchQuery.trim());
+  // Instant filter over the loaded window — the server's own reading: every word of
+  // the search, in any order (ADR-417), folded as the server folds it.
+  const soughtWords = useMemo(() => foldedSearchWords(searchQuery), [searchQuery]);
   const displayedMessages = useMemo(() => {
-    if (!normalizedQuery) return messages;
-    return messages.filter(msg => normalizeSearchText(msg.content).includes(normalizedQuery));
-  }, [messages, normalizedQuery]);
+    if (soughtWords.length === 0) return messages;
+    return messages.filter(msg => {
+      const folded = normalizeSearchText(msg.content);
+      return soughtWords.every(word => folded.includes(word));
+    });
+  }, [messages, soughtWords]);
 
-  const loadedMatchCount = normalizedQuery ? displayedMessages.length : 0;
+  const loadedMatchCount = soughtWords.length > 0 ? displayedMessages.length : 0;
 
   // The server may always hold more than the loaded window: older messages, other
   // discussions, and what a reset or a deleted discussion said (ADR-417).

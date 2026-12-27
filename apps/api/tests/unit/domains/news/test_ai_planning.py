@@ -19,7 +19,7 @@ from src.domains.news.ai.schemas import (
     NewsWebSource,
 )
 from src.domains.news.job_state import NewsCallPlan
-from src.domains.news.translation.schemas import NewsContentRef
+from src.domains.news.translation.schemas import NewsContentRef, NewsFigureMark
 from src.infrastructure.web_content.html import NewsBlock
 
 pytestmark = pytest.mark.unit
@@ -63,6 +63,38 @@ def test_whole_evidence_is_external_and_plan_survives_encrypted_storage_roundtri
     assert "external_content" in unit.user
     assert unit.input_tokens > len(unit.user.encode())
     assert NewsCallPlan.model_validate_json(plan.model_dump_json()) == plan
+
+
+def test_a_figure_in_doubt_reaches_the_model_with_the_publisher_s_own_words() -> None:
+    config = get_llm_config_for_agent(settings, NEWS_ARTICLE_SLOT)
+    plain = snapshot("12 000 personnes ont répondu.")
+    (article,) = plain.evidence.documents
+    mark = NewsFigureMark(block_id="body", original="千二百人が回答した。")
+    doubtful = plain.model_copy(
+        update={
+            "evidence": plain.evidence.model_copy(
+                update={"documents": (article.model_copy(update={"marks": (mark,)}),)}
+            )
+        }
+    )
+
+    unit = plan_assist(doubtful, config=config, context_tokens=100_000).units[0]
+    usual = plan_assist(plain, config=config, context_tokens=100_000).units[0]
+
+    assert '"original": "千二百人が回答した。"' in unit.user
+    # The rule is stated once, to every act; the words travel only when there is a doubt.
+    assert "marks" in unit.system and unit.system == usual.system
+    assert "marks" not in usual.user
+
+
+def test_an_act_planned_before_the_doubts_existed_is_still_read() -> None:
+    config = get_llm_config_for_agent(settings, NEWS_ARTICLE_SLOT)
+    plan = plan_assist(snapshot(), config=config, context_tokens=100_000)
+    stored = plan.model_dump_json()
+
+    # Without a doubt the sealed plan is written as it always was: no new field.
+    assert '"marks"' not in stored
+    assert NewsCallPlan.model_validate_json(stored) == plan
 
 
 def test_context_boundary_accepts_whole_request_and_refuses_one_token_less() -> None:

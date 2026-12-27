@@ -149,3 +149,46 @@ refreshed before settlement and before the next label in the same session.
 Proof: `test_mail_incremental_failures.py` reproduces partial reads, ingestion,
 embedding and non-expiry refusals. `test_mail_failure_recovery.py` proves on
 PostgreSQL that the failed label keeps its anchor and the next label still runs.
+
+## Amendment 2026-12-21 — a retrieved passage names its message
+
+A thread is indexed as one document, its messages as sections, then cut into
+passages: the label a model read for a passage of a thread was the space and the
+subject, never which message the passage belonged to. Measured on 2026-12-18 (24
+fictional cases, two model families): the current value of something a thread
+revised, and who wrote it, were found 1/48 with that label and 48/48 with one more
+line, `Message sent <instant> by <sender>`; in production, 93 % of the mail
+passages carried no date, subject or sender of their own.
+
+- **Derived at reading, written nowhere.** The renderer opens each message with a
+  header line of a strict form (`## <ISO 8601 instant to the minute with its offset>
+  <sender>`, `mail_render._render_message`). A passage's message is the header
+  governing its first character: its own when it opens on one, else the last header
+  of the thread's earlier passages whose line it does not hold (overlapping passages
+  repeat a header); an opening passage (title, then first message) takes its first
+  header (`rag_spaces/mail_provenance.governing_header`). The search reads, in its
+  own snapshot, which candidates belong to a mail document, then those threads'
+  header-carrying passages (`RAGChunkRepository.header_passages`, selected by the
+  header's opening). Every mail passage already indexed is labelled at once; in
+  production on 2026-12-18 every one of them had a header before it (median 7
+  passages back, maximum 77).
+- **The form alone decides.** A Markdown heading in a body (« ## Agenda ») is no
+  header; a body line imitating the form is read as one, with the trust of the
+  passage carrying it. A message without a date names no instant (the renderer
+  sorts it first, so it governs nothing after it); two messages of one sender in the
+  same minute write the same line, and a passage holding the later may be told the
+  earlier. Only a document whose source is a mail label is read this way. An instant
+  no calendar holds is text as well: until 2026-12-25 one moved before the year 1
+  (`## 0001-01-01T00:00+05:00 …`, which a mail's body may carry) raised
+  `OverflowError`, no `ValueError`, and failed every search that met its thread.
+  `test_instant_reading_overflow_guard.py` refuses the same hole in any handler of
+  the API that names `ValueError` around such a reading.
+- **Where it shows.** The label line (`chunk_message`, `chunk_message_unsigned` in
+  `prompts/v1/rag_context_format.txt`), counted by the context budget; the document
+  search tool's `sent_at` and `sender` for a thread's excerpt; the displayed name
+  stays the subject. The `rag_retrieval_complete` line counts `mail_candidates` and
+  `mail_labelled`, nothing of the mail.
+
+Proof: `test_mail_provenance.py` (a property over rendered and split threads,
+against an oracle by offsets) and `test_mail_provenance_retrieval.py` (PostgreSQL,
+the real search path).

@@ -32,10 +32,14 @@ from src.domains.channels import channel_files
 from src.domains.channels.abstractions import ChannelFile, ChannelFileKind
 from src.domains.channels.channel_files import (
     FileRefusal,
+    FileRefused,
     file_words,
     generated_files_of,
+    made_files,
     receive_files,
     send_generated_files,
+    storable_name,
+    store_file,
 )
 from src.infrastructure.channels.telegram.formatter import get_bot_message
 
@@ -355,3 +359,66 @@ class TestMadeFilesLeave:
 
         assert rows.asked == []
         sender.send_file.assert_not_awaited()
+
+
+class TestWhatAnotherSurfaceShares:
+    """The parts that are no channel's own: another surface that receives and sends files
+    (an e-mail to LIA's own mailbox) stores them through the same door and reads the same
+    rows."""
+
+    async def test_a_file_is_stored_through_the_chat_s_door_under_its_name(
+        self, storage: _Storage
+    ) -> None:
+        stored = await store_file(OWNER, filename="rapport.pdf", content=b"%PDF")
+
+        assert storage.stored == [(stored, "rapport.pdf", b"%PDF", storage.target)]
+
+    @pytest.mark.parametrize(
+        ("status", "refusal"),
+        [(413, FileRefusal.TOO_LARGE), (415, FileRefusal.REFUSED_TYPE)],
+        ids=["too_large", "refused_type"],
+    )
+    async def test_what_the_door_refuses_is_said_with_its_reason(
+        self, status: int, refusal: FileRefusal, storage: _Storage
+    ) -> None:
+        storage.failures[0] = BaseAPIException(status_code=status, detail="refused")
+
+        with pytest.raises(FileRefused) as refused:
+            await store_file(OWNER, filename="rapport.pdf", content=b"%PDF")
+
+        assert refused.value.reason is refusal
+
+    async def test_a_failure_of_the_door_that_is_no_refusal_is_raised(
+        self, storage: _Storage
+    ) -> None:
+        storage.failures[0] = BaseAPIException(status_code=500, detail="storage away")
+
+        with pytest.raises(BaseAPIException):
+            await store_file(OWNER, filename="rapport.pdf", content=b"%PDF")
+
+    def test_a_name_the_door_would_refuse_is_made_storable(self) -> None:
+        long_name = "a" * (ATTACHMENTS_FILENAME_MAX_CHARS + 20) + ".pdf"
+
+        assert storable_name("rap\x00port.pdf") == "rapport.pdf"
+        cut = storable_name(long_name)
+        assert len(cut) == ATTACHMENTS_FILENAME_MAX_CHARS and cut.endswith(".pdf")
+
+    async def test_the_person_s_ready_files_are_read_in_the_order_asked(
+        self, made: tuple[_Rows, MagicMock], tmp_path: Path
+    ) -> None:
+        rows, _ = made
+        image = _row(tmp_path, "sunset.png", "image/png", b"png!", size=4)
+        report = _row(tmp_path, "report.pdf", "application/pdf", b"%PDF", size=4)
+        rows.rows = [image, report]
+
+        files = await made_files((report.id, uuid4(), image.id), OWNER)
+
+        # A file that is not the person's, or is gone, has no row: it is left out.
+        assert [(file.filename, file.mime_type, file.size) for file in files] == [
+            ("report.pdf", "application/pdf", 4),
+            ("sunset.png", "image/png", 4),
+        ]
+        assert [file.path for file in files] == [
+            tmp_path / report.file_path,
+            tmp_path / image.file_path,
+        ]

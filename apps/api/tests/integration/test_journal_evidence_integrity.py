@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from src.core.exceptions import ResourceConflictError
 from src.domains.conversations.models import Conversation
+from src.domains.journals.evidence import certified_confirmations
 from src.domains.journals.evidence_models import JournalEvidenceEvent
 from src.domains.journals.lifecycle import portrait_is_current
 from src.domains.journals.models import JournalEntry
@@ -514,6 +515,7 @@ async def test_a_contradiction_marks_the_portrait_stale_without_wiping_it(
         user = await db.get(User, user_id)
         user.journal_portrait_full, user.journal_portrait_brief = "Old view", "Old"
         user.journal_portrait_sources = {"journal_revision": user.journal_revision}
+        compiled_at = user.journal_revision
         await db.commit()
         note = await db.get(JournalEntry, note_id)
         await JournalService(db).update_entry(
@@ -521,6 +523,10 @@ async def test_a_contradiction_marks_the_portrait_stale_without_wiping_it(
         )
         await db.refresh(user)
         assert (user.journal_portrait_full, user.journal_portrait_brief) == ("Old view", "Old")
+        # The portrait's own revision stayed behind the journal's: that is what « stale »
+        # reads (the predicate below is false for this bare provenance either way).
+        assert user.journal_revision == compiled_at + 1
+        assert user.journal_portrait_sources["journal_revision"] == compiled_at
         assert await portrait_is_current(db, user) is False
 
 
@@ -636,6 +642,141 @@ async def test_changed_abstraction_retires_prior_validation_and_rejects_old_reac
             )
             == 2
         )
+
+
+async def _proved_twice(db, note_id, theme):
+    """The seeded rule, filed under ``theme`` and confirmed by two exchanges."""
+    note = await db.get(JournalEntry, note_id)
+    note.theme = theme
+    await db.commit()
+    service = JournalService(db)
+    for index in range(2):
+        await service.update_entry(
+            note, evidence_outcome="evidence", event_key=f"exchange:{index}", confidence="high"
+        )
+    await db.commit()
+    assert (note.revision, note.confidence, note.evidence_count) == (1, "high", 2)
+    return note, service
+
+
+@pytest.mark.parametrize(
+    ("held", "moved_to"),
+    [
+        ("learnings", "self_reflection"),
+        ("learnings", "ideas_analyses"),
+        ("user_observations", "self_reflection"),
+        ("user_observations", "learnings"),
+        ("self_reflection", "ideas_analyses"),
+    ],
+)
+async def test_a_reclassification_that_changes_no_word_keeps_what_proved_the_rule(
+    async_engine, committed_user_ids, held, moved_to
+):
+    """Measured 2026-12-22 on three models: in four runs of eight a pass moved a rule
+    holding two confirmations to another theme, word for word, and the rule fell back
+    from « high » to « medium » with no evidence (ADR-079 amendment 2026-12-22 b)."""
+    factory = async_sessionmaker(async_engine, expire_on_commit=False)
+    _, note_id = await seed(factory, committed_user_ids)
+    async with factory() as db:
+        note, service = await _proved_twice(db, note_id, held)
+
+        await service.update_entry(note, theme=moved_to)
+        await db.commit()
+        await db.refresh(note)
+
+        assert (note.theme, note.revision) == (moved_to, 1)
+        assert (note.confidence, note.evidence_count, note.contradiction_count) == ("high", 2, 0)
+        assert await certified_confirmations(db, [note]) == {str(note.id): 2}
+        # A reaction to the words as they were shown still counts: they are the same words.
+        await service.update_entry(
+            note, evidence_outcome="evidence", event_key="exchange:later", expected_revision=1
+        )
+        assert note.evidence_count == 3
+
+
+@pytest.mark.parametrize("held", ["learnings", "self_reflection", "ideas_analyses"])
+async def test_a_rule_that_becomes_a_trait_of_the_person_starts_unproven(
+    async_engine, committed_user_ids, held
+):
+    """What the rule of 2026-10-07 guards: a lesson proves no trait of the person."""
+    factory = async_sessionmaker(async_engine, expire_on_commit=False)
+    _, note_id = await seed(factory, committed_user_ids)
+    async with factory() as db:
+        note, service = await _proved_twice(db, note_id, held)
+
+        await service.update_entry(note, theme="user_observations")
+        await db.commit()
+        await db.refresh(note)
+
+        assert (note.theme, note.revision) == ("user_observations", 2)
+        assert (note.confidence, note.evidence_count) == ("medium", 0)
+        assert await certified_confirmations(db, [note]) == {}
+        with pytest.raises(ResourceConflictError):
+            await service.update_entry(
+                note, evidence_outcome="evidence", event_key="delayed", expected_revision=1
+            )
+
+
+async def test_a_reclassification_that_rewrites_the_rule_starts_unproven(
+    async_engine, committed_user_ids
+):
+    factory = async_sessionmaker(async_engine, expire_on_commit=False)
+    _, note_id = await seed(factory, committed_user_ids)
+    async with factory() as db:
+        note, service = await _proved_twice(db, note_id, "learnings")
+
+        await service.update_entry(
+            note, theme="self_reflection", content="WHEN choosing -> DO give only one option"
+        )
+        await db.commit()
+        await db.refresh(note)
+
+        assert (note.theme, note.revision) == ("self_reflection", 2)
+        assert (note.confidence, note.evidence_count) == ("medium", 0)
+
+
+async def test_a_reaction_stated_with_a_reclassification_counts_for_the_same_words(
+    async_engine, committed_user_ids
+):
+    """It used to be ignored: the reclassification had started a new revision."""
+    factory = async_sessionmaker(async_engine, expire_on_commit=False)
+    _, note_id = await seed(factory, committed_user_ids)
+    async with factory() as db:
+        note = await db.get(JournalEntry, note_id)
+
+        await JournalService(db).update_entry(
+            note, theme="self_reflection", evidence_outcome="evidence", event_key="exchange:one"
+        )
+        await db.commit()
+        await db.refresh(note)
+
+        assert (note.theme, note.revision, note.evidence_count) == ("self_reflection", 1, 1)
+        assert await certified_confirmations(db, [note]) == {str(note.id): 1}
+
+
+async def test_a_reclassification_still_owes_the_portrait_a_reading(
+    async_engine, committed_user_ids
+):
+    """The rule keeps its proof; where the portrait files it has moved all the same."""
+    factory = async_sessionmaker(async_engine, expire_on_commit=False)
+    user_id, note_id = await seed(factory, committed_user_ids)
+    async with factory() as db:
+        user = await db.get(User, user_id)
+        user.journal_portrait_full, user.journal_portrait_brief = "Old view", "Old"
+        user.journal_portrait_sources = {"journal_revision": user.journal_revision}
+        compiled_at = user.journal_revision
+        await db.commit()
+        note = await db.get(JournalEntry, note_id)
+
+        await JournalService(db).update_entry(note, theme="self_reflection")
+        await db.refresh(user)
+
+        assert (user.journal_portrait_full, user.journal_portrait_brief) == ("Old view", "Old")
+        # The journal moved on and the portrait's own revision stayed behind: it reads
+        # as stale. A confirming reaction would have carried it along.
+        assert user.journal_revision == compiled_at + 1
+        assert user.journal_portrait_sources["journal_revision"] == compiled_at
+        assert await portrait_is_current(db, user) is False
 
 
 async def test_malformed_legacy_portrait_revision_does_not_break_a_positive_reaction(

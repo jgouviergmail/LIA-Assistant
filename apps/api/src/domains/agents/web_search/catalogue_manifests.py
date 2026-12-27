@@ -190,15 +190,6 @@ unified_web_search_catalogue_manifest = ToolManifest(
             ),
         ),
         OutputFieldSchema(
-            path="related_questions",
-            type="array",
-            nullable=True,
-            description="Related questions from Perplexity",
-            semantic_disposition=SemanticDisposition(
-                "description", "Questions the engines relate to the query"
-            ),
-        ),
-        OutputFieldSchema(
             path="citations",
             type="array",
             nullable=True,

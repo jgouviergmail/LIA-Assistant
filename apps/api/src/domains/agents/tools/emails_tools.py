@@ -23,7 +23,6 @@ Migration Note (2025-12-30):
     - Factory methods used: UnifiedToolOutput.data_success(), UnifiedToolOutput.failure()
 """
 
-from datetime import timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -33,13 +32,12 @@ from langchain_core.tools import InjectedToolArg
 from pydantic import BaseModel
 
 from src.core.config import settings
-from src.core.constants import (
-    EMAILS_TOOL_ID_BATCH_MAX,
-    GMAIL_DATE_OPERATORS,
-    GMAIL_INBOX_ONLY_KEYWORDS,
-    GMAIL_TRASH_KEYWORDS,
+from src.core.constants import EMAILS_TOOL_ID_BATCH_MAX
+from src.core.field_names import (
+    FIELD_PAGE_CEILING,
+    FIELD_SEARCH_TRUNCATED,
+    FIELD_SET_ASIDE_ON_PAGE,
 )
-from src.core.field_names import FIELD_SET_ASIDE_ON_PAGE, FIELD_SKIPPED_HITS
 from src.core.i18n import get_locale_for_language
 from src.core.i18n_api_messages import APIMessages
 from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
@@ -67,6 +65,7 @@ from src.domains.agents.emails.detail_levels import (
     coerce_detail,
 )
 from src.domains.agents.emails.get_emails_manifest import WHOLE_CONVERSATION_DESCRIPTION
+from src.domains.agents.emails.mail_query import normalize_gmail_query
 from src.domains.agents.emails.message_finishing import finish_messages
 from src.domains.agents.emails.previous_reply import answered_fields
 from src.domains.agents.tools.base import ConnectorTool
@@ -88,7 +87,7 @@ from src.domains.agents.tools.email_files import (
     separate_file_sources,
     signed_body,
 )
-from src.domains.agents.tools.email_reading import fetch_messages
+from src.domains.agents.tools.email_reading import fetch_messages, what_the_page_leaves_out
 from src.domains.agents.tools.exceptions import (
     EmailValidationError,
 )
@@ -110,159 +109,11 @@ from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.connectors.models import ConnectorType
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.connectors.readable_mail import search_readable_mail
+from src.domains.shared.lia_own_mail import lia_addresses_of, without_lia_traffic
+from src.infrastructure.owner_identity import OwnerIdentity
 
 logger = structlog.get_logger(__name__)
-
-
-# ============================================================================
-# VALIDATION HELPERS (DRY - centralized validation)
-# ============================================================================
-
-
-# ============================================================================
-# GMAIL QUERY NORMALIZATION (DRY - centralized query processing)
-# ============================================================================
-# LLM error normalizations for common bad queries
-_LLM_ERROR_NORMALIZATIONS: dict[str, str] = {
-    # A whole-query "inbox" or "received" is a LISTING of the inbox — what a
-    # person calls their mail (ADR-287; it used to become "everything but
-    # sent", archived threads included).
-    "inbox": "label:inbox",
-    "received": "label:inbox",
-    "sent": "in:sent",  # "sent" should be in:sent operator
-    # A whole-query "trash"/"deleted" is the natural-language ask for the trash
-    # folder; map it to the operator (same pattern as "sent"). Matching these as
-    # bare substrings instead would pull trashed mail into unrelated searches
-    # such as "deleted invoices" — see GMAIL_TRASH_KEYWORDS.
-    "trash": "in:trash",
-    "deleted": "in:trash",
-}
-
-
-def normalize_gmail_query(
-    query: str,
-    default_days_back: int | None = None,
-    log_context: dict[str, Any] | None = None,
-) -> str:
-    """
-    Normalize Gmail query with defense-in-depth patterns.
-
-    Applies several transformations:
-    1. Strip enclosing quotes
-    2. Fix common LLM errors (e.g., "inbox" → empty query)
-    3. Add scope (exclude sent/drafts by default unless inbox or other scope explicitly requested)
-    4. Exclude trash unless explicitly requested
-    5. Add default date range if no date filter specified
-
-    All patterns are English-only since planner uses Semantic Pivot.
-    Constants are centralized in core.constants (GMAIL_*).
-
-    Args:
-        query: Raw Gmail query string
-        default_days_back: Days to look back if no date filter.
-            Defaults to settings.gmail_default_search_days.
-        log_context: Optional dict for logging (e.g., original_query for comparison)
-
-    Returns:
-        Normalized Gmail query string
-
-    Example:
-        >>> normalize_gmail_query("")
-        "label:inbox -in:trash after:2025/10/15"
-        >>> normalize_gmail_query("from:john")
-        "from:john -in:sent -in:draft -in:trash after:2025/10/15"
-        >>> normalize_gmail_query("from:john in:inbox")
-        "from:john in:inbox -in:trash after:2025/10/15"
-    """
-    # Use setting if not specified
-    if default_days_back is None:
-        default_days_back = settings.gmail_default_search_days
-
-    # Strip enclosing quotes (LLM sometimes adds them)
-    if query.startswith('"') and query.endswith('"') and query.count('"') == 2:
-        query = query[1:-1]
-
-    # LLM error normalizations
-    query_stripped = query.strip().lower()
-    if query_stripped in _LLM_ERROR_NORMALIZATIONS:
-        normalized = _LLM_ERROR_NORMALIZATIONS[query_stripped]
-        if log_context is not None:
-            # No PII at INFO: query text may contain names/emails (DEBUG only)
-            logger.info(
-                "gmail_query_llm_error_normalized",
-                reason="LLM generated a search term instead of an operator",
-            )
-            logger.debug(
-                "gmail_query_llm_error_normalized_details",
-                original_query=query,
-                normalized_query=normalized,
-            )
-        query = normalized
-
-    query_lower = query.lower()
-    original_query = log_context.get("original_query", query) if log_context else query
-
-    # Check for explicit inbox/trash requests
-    user_requested_inbox_only = any(keyword in query_lower for keyword in GMAIL_INBOX_ONLY_KEYWORDS)
-    user_requested_trash = any(keyword in query_lower for keyword in GMAIL_TRASH_KEYWORDS)
-
-    # Track scope applied for logging
-    scope_applied = "preserved"  # Default if label: or in: already present
-
-    # Add scope when none is given (ADR-287, the rule the prompts state):
-    # - a LISTING (no query at all, or an explicit inbox request) is the
-    #   inbox — what a person calls « my latest emails »;
-    # - a SEARCH (a needle with no scope) excludes sent and drafts and reaches
-    #   archived mail, where the message may well sit.
-    if "label:" not in query_lower and "in:" not in query_lower:
-        if user_requested_inbox_only or not query.strip():
-            query = f"{query} label:inbox".strip()
-            scope_applied = "inbox"
-        else:
-            query = f"{query} -in:sent -in:draft".strip()
-            scope_applied = "received"
-
-    # Exclude trash unless explicitly requested
-    trash_excluded = False
-    if not user_requested_trash and "-in:trash" not in query_lower:
-        query = f"{query} -in:trash".strip()
-        trash_excluded = True
-
-    # Add default date range if no date filter specified
-    has_date_filter = any(op in query_lower for op in GMAIL_DATE_OPERATORS)
-    if not has_date_filter and default_days_back > 0:
-        from src.core.time_utils import now_in_timezone
-
-        # User display timezone, not naive server time (F16): around midnight
-        # the naive date shifted the "after:" boundary by one day.
-        default_date = (now_in_timezone(None) - timedelta(days=default_days_back)).strftime(
-            "%Y/%m/%d"
-        )
-        query = f"{query} after:{default_date}".strip()
-        if log_context is not None:
-            logger.info(
-                "gmail_query_default_date_applied",
-                default_date=default_date,
-                days_back=default_days_back,
-            )
-
-    # Log the query scope transformation for observability
-    # (query contents at DEBUG only — they may contain names/emails)
-    if log_context is not None:
-        logger.info(
-            "search_emails_query_scope",
-            user_requested_inbox_only=user_requested_inbox_only,
-            scope_applied=scope_applied,
-            trash_excluded=trash_excluded,
-        )
-        logger.debug(
-            "search_emails_query_scope_details",
-            original_query=original_query,
-            final_query=query,
-        )
-
-    return query
 
 
 # ============================================================================
@@ -391,6 +242,10 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             message_ids = [str(item["id"]) for item in conversation["messages"]]
             conversation_cut = bool(conversation["truncated"])
 
+        # Which mailbox is LIA's own: asked once, for the reading and the reply states.
+        lia_addresses = await lia_addresses_of(user_id)
+        # Who the person is: which side of a search they asked for, which mail they wrote.
+        owner = tool_owner_identity(self.runtime)
         # Route to appropriate mode
         if message_id or message_ids:
             result = await self._execute_by_ids(
@@ -401,6 +256,7 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
                 use_cache,
                 user_timezone,
                 locale,
+                lia_addresses=lia_addresses,
             )
         else:
             result = await self._execute_by_query(
@@ -411,15 +267,19 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
                 use_cache,
                 user_timezone,
                 locale,
+                lia_addresses=lia_addresses,
+                owner=owner,
                 detail=detail,
                 page_token=kwargs.get("page_token"),
             )
         if "error_code" in result:
             return result
         # Where each message stands in its conversation (ADR-379): one read for the page.
-        await attach_reply_states(client, result["emails"], user_timezone=user_timezone)
+        await attach_reply_states(
+            client, result["emails"], lia_addresses=lia_addresses, user_timezone=user_timezone
+        )
         # Which messages the person wrote, sent or drafted (ADR-412): no read of its own.
-        attach_mail_authorship(result["emails"], tool_owner_identity(self.runtime))
+        attach_mail_authorship(result["emails"], owner)
         await self._shape_for_detail(result["emails"], user_id, detail, part, locale)
         from src.domains.agents.tools.email_card_binding import bind_email_card_accounts
 
@@ -467,6 +327,8 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         user_timezone: str,
         locale: str,
         *,
+        lia_addresses: frozenset[str],
+        owner: OwnerIdentity,
         detail: EmailDetail = DEFAULT_DETAIL,
         page_token: str | None = None,
     ) -> dict[str, Any]:
@@ -479,8 +341,22 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         already whole (``SEARCH_HITS_ARE_WHOLE``: Gmail, IMAP) is not asked for
         them again — N+1 requests for N hits — and one that lists a preview
         (Graph) is asked once per hit.
+
+        LIA's own traffic is never read back: its SMS command e-mails (spec
+        2026-11-18: their subject is the sending code) and what it exchanged with
+        the person from its own mailbox (spec 2026-12-23: it would offer to answer
+        its own e-mail; nothing here proves who sent one, so none is named « from
+        LIA » either). The door reads on past it (``connectors/readable_mail``):
+        the number asked is the number answered, and the page says how many of
+        LIA's were passed over (ADR-185).
+
+        A search of the person's RECEIVED mail (``mail_query``: a needle with no
+        folder) passes over, at the same door, what ``owner`` wrote without
+        receiving it, and keeps the notes they sent themselves: the number asked
+        is the number of received messages answered (owner's rule, 2026-12-26).
         """
-        query = normalize_gmail_query(query)
+        normalized = normalize_gmail_query(query)
+        query = normalized.text
 
         # Determine max_results: the published default (ADR-184: one contract),
         # not the maximum.
@@ -491,7 +367,9 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         # Cap at the domain setting (settings.emails_tool_default_max_results)
         security_cap = settings.emails_tool_default_max_results
         if max_results > security_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "get_emails_limit_capped",
                 requested_max_results=max_results,
                 capped_max_results=security_cap,
@@ -499,8 +377,14 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             max_results = security_cap
 
         try:
-            search_result = await client.search_emails(
-                query=query, max_results=max_results, use_cache=use_cache, page_token=page_token
+            found = await search_readable_mail(
+                client,
+                query,
+                count=max_results,
+                lia_addresses=lia_addresses,
+                page_token=page_token,
+                use_cache=use_cache,
+                received_by=owner if normalized.received_only else None,
             )
         except MAIL_SEARCH_REFUSALS as error:
             # The query refused as the mailbox reads it — a folder said with
@@ -508,65 +392,49 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             # an internal error.
             return refusal_for(error)
 
-        messages_metadata = search_result.get("messages", [])
-        # ADR-185: the provider's ESTIMATE, published as one — never the page size.
-        # RC3.1: a page a check thinned after the search says so, even empty.
-        paging = {
-            "result_size_estimate": search_result.get("resultSizeEstimate"),
-            "next_page_token": search_result.get("next_page_token"),
-            FIELD_SET_ASIDE_ON_PAGE: search_result.get(FIELD_SET_ASIDE_ON_PAGE),
-        }
-        # F11: hits the client listed but could not read make the page partial.
-        skipped = search_result.get(FIELD_SKIPPED_HITS) or 0
-
-        if not messages_metadata:
-            logger.info(
-                "get_emails_no_results",
-                user_id=str(user_id),
-                query_length=len(query) if query else 0,
-            )
-            return {
-                "emails": [],
-                "query": query,
-                "from_cache": search_result.get("from_cache", False),
-                "user_timezone": user_timezone,
-                "locale": locale,
-                "mode": "query",
-                "failed_read_count": skipped,
-                **paging,
-            }
-
-        hits = [dict(msg) for msg in messages_metadata if msg.get("id")]
         if client.SEARCH_HITS_ARE_WHOLE:
-            emails_with_details = await finish_messages(client, hits)
+            emails = await finish_messages(client, found.messages)
         else:
-            emails_with_details = await self._fetch_full_details(
-                client, user_id, [hit["id"] for hit in hits], use_cache
+            emails = await self._fetch_full_details(
+                client, user_id, [hit["id"] for hit in found.messages], use_cache
             )
-        # LIA's own SMS command e-mails are never read (spec 2026-11-18): their subject is
-        # the sending code. Set aside on the page, and said so (ADR-185).
-        emails_with_details, commands = without_sms_commands(emails_with_details)
-        if commands:
-            paging[FIELD_SET_ASIDE_ON_PAGE] = (paging[FIELD_SET_ASIDE_ON_PAGE] or 0) + commands
 
         logger.info(
             "get_emails_query_success",
             user_id=str(user_id),
-            query_length=len(query) if query else 0,
-            total_results=len(emails_with_details),
+            query_length=len(query),
+            total_results=len(emails),
+            own_set_aside=found.own_set_aside,
+            received_only=normalized.received_only,
+            unreceived_set_aside=found.unreceived_set_aside,
+            stopped_short=found.stopped_short,
             detail=detail.value,
-            from_cache=search_result.get("from_cache", False),
+            from_cache=found.from_cache,
         )
 
         return {
-            "emails": emails_with_details,
+            "emails": emails,
             "query": query,
-            "from_cache": search_result.get("from_cache", False),
+            "from_cache": found.from_cache,
             "user_timezone": user_timezone,
             "locale": locale,
             "mode": "query",
-            "failed_read_count": len(hits) - len(emails_with_details) - commands + skipped,
-            **paging,
+            # F11: a hit listed but not read makes the page partial.
+            "failed_read_count": len(found.messages) - len(emails) + found.skipped_hits,
+            # ADR-185: the provider's ESTIMATE, published as one — never the page size.
+            "result_size_estimate": found.size_estimate,
+            "next_page_token": found.next_page_token,
+            FIELD_SET_ASIDE_ON_PAGE: found.own_set_aside or None,
+            FIELD_SEARCH_TRUNCATED: found.stopped_short or None,
+            # A count asked above the ceiling arrives brought down to it: a full page the
+            # mailbox goes on after says so (ADR-185), never « all of them ».
+            FIELD_PAGE_CEILING: (
+                security_cap
+                if max_results >= security_cap
+                and len(emails) >= security_cap
+                and found.next_page_token
+                else None
+            ),
         }
 
     async def _execute_by_ids(
@@ -578,6 +446,8 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         use_cache: bool,
         user_timezone: str,
         locale: str,
+        *,
+        lia_addresses: frozenset[str],
     ) -> dict[str, Any]:
         """
         Fetch emails by ID(s) with full details.
@@ -592,7 +462,9 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # Cap batch size
         if len(ids_to_fetch) > EMAILS_TOOL_ID_BATCH_MAX:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "get_emails_batch_capped",
                 user_id=str(user_id),
                 requested=len(ids_to_fetch),
@@ -600,9 +472,10 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             )
             ids_to_fetch = ids_to_fetch[:EMAILS_TOOL_ID_BATCH_MAX]
 
-        # Fetch full details; LIA's own SMS command e-mails are never read (spec 2026-11-18).
+        # Fetch full details; LIA's own traffic is never read back (its SMS command e-mails,
+        # spec 2026-11-18; what it exchanged with the person by e-mail, spec 2026-12-23).
         fetched = await self._fetch_full_details(client, user_id, ids_to_fetch, use_cache)
-        emails_with_details, commands = without_sms_commands(fetched)
+        emails_with_details, own = without_lia_traffic(fetched, lia_addresses)
 
         logger.info(
             "get_emails_id_success",
@@ -619,7 +492,7 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "mode": "id",
             "message_ids": ids_to_fetch,
             "failed_read_count": len(ids_to_fetch) - len(fetched),
-            FIELD_SET_ASIDE_ON_PAGE: commands or None,
+            FIELD_SET_ASIDE_ON_PAGE: own or None,
         }
 
     async def _fetch_full_details(
@@ -661,13 +534,14 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             result_size_estimate=result.get("result_size_estimate"),
             next_page_token=result.get("next_page_token"),
             conversation_truncated=result.get("conversation_truncated"),
-            **{FIELD_SET_ASIDE_ON_PAGE: result.get(FIELD_SET_ASIDE_ON_PAGE)},
+            **{
+                field: result.get(field)
+                for field in (FIELD_SET_ASIDE_ON_PAGE, FIELD_SEARCH_TRUNCATED)
+            },
         )
         if failed := result.get("failed_read_count"):
             output.metadata["failed_read_count"] = failed
-            output.message += (
-                f"\n{failed} requested message(s) could not be read; these results are partial."
-            )
+        output.message += what_the_page_leaves_out(result)
         return output
 
 
@@ -745,10 +619,11 @@ async def get_emails_tool(
 
     Returns:
         UnifiedToolOutput with registry items containing the messages;
-        ``set_aside_on_page``, when present, counts messages of the page set aside
-        after the provider's search — by a date or read-state condition, or LIA's
-        own SMS command e-mails, which are never read — fewer than asked, and
-        ``next_page_token`` may hold more matches. And
+        ``set_aside_on_page``, when present, counts LIA's own e-mails (what it
+        exchanged with the account owner from its own mailbox, and its SMS command
+        e-mails), never read back: a search reads on past them to the number asked;
+        ``search_truncated``, when present, says it stopped before that number: more
+        may match, and ``next_page_token`` continues it. And
         each message carries `reply_state` when its mailbox could tell where it
         stands in its conversation: `answered` (the person already replied;
         `summary` says when, to whom and their first words), `answer_drafted`

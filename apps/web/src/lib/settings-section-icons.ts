@@ -31,6 +31,7 @@ import {
   Blocks,
   BookOpen,
   BookUser,
+  Bot,
   Boxes,
   Brain,
   Bug,
@@ -70,6 +71,7 @@ import {
   MicVocal,
   Microscope,
   MonitorSmartphone,
+  NotebookText,
   Palette,
   PhoneCall,
   Pin,
@@ -161,6 +163,7 @@ export const SETTINGS_SECTION_ICONS: Readonly<Record<SettingsSectionToken, Lucid
   'scheduled-actions': CalendarClock,
   reminders: Bell,
   journals: BookOpen,
+  'resident-notebook': NotebookText,
   'health-metrics': HeartPulse,
   skills: Blocks,
   plugins: Puzzle,
@@ -170,6 +173,7 @@ export const SETTINGS_SECTION_ICONS: Readonly<Record<SettingsSectionToken, Lucid
 
   // ---- Administration
   'admin-users': Users,
+  'admin-residents': Bot,
   'admin-usage-limits': Gauge,
   'admin-consumption-export': FileSpreadsheet,
   'admin-broadcast': Megaphone,

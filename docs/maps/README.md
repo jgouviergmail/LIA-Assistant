@@ -56,7 +56,8 @@ sees nothing else of the repository:
 - a repository path a technical brick points at, or a screen a functional brick
   names, does not exist;
 - a reference between bricks, families, layers, themes, chapters and journeys
-  does not resolve, or an icon of the documents is not vendored;
+  does not resolve, or an icon of the documents is not vendored, or is vendored
+  without a shape;
 - a unit of text is missing from one of the six languages, or names nothing in
   the structure;
 - a translation is **stale**: every non-French unit carries `src`, the
@@ -89,9 +90,134 @@ python scripts/audit/doc_maps.py --restamp history/entries/263 functional/bricks
 ```
 
 `task docs:maps` also re-vendors the documents' icons when the data names a new
-one (`--refresh-icons`, which reads `apps/web/node_modules`); the site draws the
-same icon concepts through the account-style facade in
-`components/maps/map-icons.tsx`, whose test fails on
-an icon it does not know. `release:bump` and `release:sync-counts` run
+one, or when one is held without a shape (`--refresh-icons`, which reads
+`apps/web/node_modules`). A renamed icon is read from the file its alias names;
+an icon the installed package does not yield is said, and nothing is written.
+The site draws the same icon concepts through the account-style facade in
+`components/maps/map-icons.tsx`, whose test fails on an icon it does not know.
+`release:bump` and `release:sync-counts` run
 `task docs:maps` themselves, because a release moves the version stamp and the
 release milestones.
+
+## The architecture plan
+
+A fourth document stands on the maps: the whole system on one interactive page.
+A global technical diagram, one sub-architecture per perimeter (the agent turn,
+manifests and catalogue, semantics and ontology, tools, models, data, voice,
+security, deployment…), the two brick maps, the doctrine with its doors in the
+code, and inventories read from the repository (backend domains, infrastructure
+modules, tables, services, scheduled jobs, decisions) — with search, journeys
+played step by step, a detail panel, deep links and a light or dark theme.
+
+The site serves it at
+[`/architecture-plan.html`](https://lia.jeyswork.com/architecture-plan.html):
+ONE self-contained French file, `apps/web/public/architecture-plan.html`,
+**generated** — never edit it by hand.
+
+| Path | Holds |
+|---|---|
+| `architecture/plan.json` | Written by hand: the page's title, the navigation, the doctrine (principles and doors), the CLAIMS — which sub-architecture answers for each package of the agents domain (`agentsPackages`), each entry of `core/` (`coreRules`, first matching pattern), each zone of the repository (`repoAreas`, closest path; `=…` declares a zone outside the running system), each domain folder no brick claims (`domainPlan`) — and the WORDS of what is generated (`words`): the column titles of each generated table, the sentence of each line of the coverage view, the word for a service every start runs. |
+| `architecture/plans/<id>.json` | Written by hand, one sub-architecture each: its diagrams, its rules, the bricks of its perimeter, the generated tables it shows. |
+| `architecture/page.html`, `plan.css`, `plan.js` | The page's skeleton, stylesheet and script. |
+| `architecture/icons.json` | The Lucide icons the page draws, vendored like the maps' own: an icon already held keeps its shape. |
+| `scripts/audit/architecture_plan.py` | The generator: it checks the plan against the repository, then writes the page. `architecture_claims.py` says who answers for what, `architecture_page.py` assembles the page. |
+| `scripts/audit/architecture_measure.py` | Everything NOT written by hand: the inventories and the counts. It asks `architecture_readers.py` which files the repository holds and what a file declares, `architecture_code.py` what the server's code declares (routes, tables, manifests, scheduled jobs, startup steps…), and the repository's metric instrument (`measure_metric_coverage.py`) how many metrics the code defines; the bricks, journeys and decisions come from the living maps (`architecture_maps.py`). No word of the page lives in these modules. |
+| `scripts/audit/architecture_plan_smoke.mjs`, `architecture_plan_layout.mjs` | The two checks of the generated page: every view under jsdom, every diagram in a real browser. |
+
+**What counts as the repository.** Git decides, never a walk of the disk: the
+files git tracks that are still there, plus the new files it does not ignore —
+what a commit of the whole working tree would hold. A folder left behind with
+nothing but caches, or a local folder an ignore rule hides, is not part of the
+repository: it is not counted, a box that cites it is refused, and the measure
+never opens it — nothing of a local, ignored file can reach the page. Python is
+read by its syntax, never as text: a name in a comment or in a docstring declares
+nothing.
+
+### Updating it at a release
+
+```bash
+task docs:maps            # its bricks, journeys and decisions come from the maps
+task docs:architecture    # check, regenerate, prove the page renders
+```
+
+Counts and inventories follow the repository by themselves. What needs a hand is
+said by the run, which stops by name and **writes nothing** when:
+
+- a plan file is not valid JSON, or one of its objects lacks a key the page
+  draws it from (a box without its column, an arrow without an end);
+- a box, a rule or a door cites a path, a symbol or a decision that no longer
+  exists — a path git does not hold counts as gone;
+- an arrow, a zone or a scenario names a box nobody drew;
+- a brick of the living maps is drawn by no sub-architecture, or a technical
+  brick is absent from the global diagram;
+- a backend domain, an infrastructure module, a package of the agents domain, an
+  entry of `core/` or a zone of the repository is claimed by nobody (a `HOLE`);
+- a generated table of rows has no column titles in `words.tables`, or not one
+  per column; a line of the coverage view has no sentence in `words.coverage`,
+  or its sentence names a count nobody measures;
+- a source could not be read exactly — a count is exact, or it does not exist. A
+  registry filled in a way no reader follows, a scheduled job whose id is
+  computed, a job the agenda does not label, a model slot the administration
+  screen does not label, a list that comes back empty or a count of zero (its
+  source moved), a file that is not valid Python (somebody is editing it), a
+  source file that is gone: each is named, with the file. The function to adapt
+  is then the one that names the source, in `architecture_measure.py` or
+  `architecture_code.py`.
+
+Each finding names the plan and the box at fault, or the thing nobody draws. A
+new brick becomes a box (or joins the `bricks` of an existing box) in the
+sub-architecture it belongs to, and on the global diagram when it is technical;
+a new package, core entry or zone gets its claim in `plan.json`. Run the task
+again until it writes. Its last step opens the page under jsdom and fails when a
+view does not render what the data holds, when a control does not answer or when
+the script raises.
+
+After editing a **diagram**, measure it in a real browser — boxes that touch, an
+arrow through a box, a label on a zone title are only seen laid out:
+
+```bash
+task docs:architecture:layout                                    # the generated file
+task docs:architecture:layout -- https://localhost:3000/architecture-plan.html   # as a site serves it
+```
+
+It measures with and without the page's web fonts, because the text decides the
+size of a box. Given an address, whatever the browser refuses (a content policy
+that blocks the page's script) is a failure too.
+
+Neither command is a commit gate: the counts move with every file added, so the
+page is regenerated when a release is cut, not on every commit. The generator
+needs git and the API's interpreter (the task uses it): the metric instrument it
+asks reads YAML.
+
+### Reading a plan file
+
+A diagram is a grid, and the page lays it out itself.
+
+- A **box** (`nodes`) has an `id`, a column `c` and a row `r` (fractions
+  allowed), a title `t`, a subtitle `s`, an `icon`, an optional look `kind`
+  (`ext`, `store`, `svc`, `hitl`, `accent`) and a short ordered list `lst`,
+  shown inside it and in its detail. Its detail panel shows `d` (a paragraph),
+  `out` (its exits as read in the code; without it, where its arrows lead),
+  `path` (repository paths, checked), `adr` (decision numbers, checked) and the
+  bricks of the living maps it stands for (`brick`, then `bricks`).
+- An **arrow** (`edges`) goes from `a` to `b` (a box id, or `z:<zone id>`), may
+  carry a label `l`, and takes layout hints: `k` (`dash`), `frm` / `to` (the side
+  it leaves and enters: `t`, `r`, `b`, `l`), `fx` / `tx` (where along that side,
+  from 0 to 1), `arc` (how far it bows), `lt` (where along it the label sits).
+- A **zone** (`zones`) frames the boxes named in `nodes` under a title `t`;
+  `outer` makes it a frame around other zones, `plan` turns its title into a
+  link to a sub-architecture, `id` lets an arrow reach it.
+- A **scenario** (`scenarios`) highlights one path: an `id`, a title `t`, the
+  `nodes` it goes through, a `note`.
+- The diagram takes a `title`, a `caption` and grid hints: `nw` (the width of a
+  box), `gx` (the gap between two columns), `gy` (the pitch from one row to the
+  next) and `top` (where the first row starts); `journeys` (`t` or `f`) plays
+  the maps' technical or functional journeys on it.
+- A **rule** (`rules`) states a constraint: a title `t`, a sentence `d`, the
+  `door` in the code, its `file` and the symbols `sym` it must hold (both
+  checked), its `adr`.
+- `facts` pairs a measured count with its label; `tables` names a generated
+  table by `key`; `bricks` lists the perimeter the sub-architecture answers for.
+
+Text is typed plainly: the generator writes the French typography. No count is
+written in prose — the page shows the measured one.

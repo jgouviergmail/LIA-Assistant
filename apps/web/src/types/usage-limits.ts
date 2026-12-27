@@ -52,6 +52,10 @@ export interface AdminUserUsageLimitResponse {
   total_tokens: number;
   total_messages: number;
   total_cost: number;
+  /** What the model living in the account took of the cycle; null where none does. */
+  own_model_cycle_tokens: number | null;
+  /** The same in euros, as decimal text. */
+  own_model_cycle_cost: string | null;
   status: UsageLimitStatus;
   created_at: string;
 }

@@ -54,3 +54,10 @@ def test_a_dialogue_skill_runner_reads_it_with_its_history() -> None:
 def test_the_four_extractions_read_it_beside_their_exchange(name: str) -> None:
     """Their exchange is stamped in the person's zone (ADR-381 amendment): they are told so."""
     assert SENTENCE.lower() in load_prompt(name).lower()
+
+
+def test_a_resident_reads_it_in_its_charter() -> None:
+    """Its wake packet and its reading gesture date each message with a stamp (spec 2026-12-22)."""
+    charter = load_prompt("resident_charter")
+    assert SENTENCE in charter
+    assert "against the moment it was written" in charter

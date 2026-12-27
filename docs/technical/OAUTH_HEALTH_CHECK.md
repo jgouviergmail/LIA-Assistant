@@ -1,6 +1,6 @@
 # OAuth Health Check System
 
-> **Mis à jour** : 2026-09-21 | **Status** : Implemented
+> **Mis à jour** : 2026-12-27 | **Status** : Implemented
 
 ---
 
@@ -27,9 +27,10 @@ Le systeme OAuth Health Check surveille proactivement l'etat des connecteurs OAu
 Pour des services Google ou Microsoft déjà liés au même `oauth_grant_id`, le
 refresh est effectué une seule fois par grant. Un refus définitif marque les
 services liés en erreur ; un incident réseau temporaire conserve leur statut.
-Les alertes restent par service, tandis que l'action
-**Reconnecter mes services Google/Microsoft** peut réunir ceux d'un même compte
-en un consentement. Les comptes distincts exigent des parcours distincts.
+Le rappel suit la même unité que la réparation : **un seul rappel par autorisation
+à redonner**, qui nomme tous ses services, et l'action
+**Reconnecter mes services Google/Microsoft** les réunit en un consentement. Les
+comptes distincts exigent des parcours distincts, donc des rappels distincts.
 Voir [OAUTH.md](OAUTH.md#connexion-et-reconnexion-groupées) et
 [ADR-302](../architecture/ADR-302-OAuth-Grant-Par-Compte-Et-Consentement-Groupe.md).
 
@@ -48,13 +49,13 @@ deux issues ; le canal Redis reste commun aux deux.
                          └──────────────────┬───────────────────┘
                                             │
                     ┌───────────────────────▼───────────────────────┐
-                    │         Pour chaque connecteur OAuth          │
-                    │  connector.status == ERROR ?                  │
+                    │  Connecteurs en status == ERROR, réunis par   │
+                    │  autorisation à redonner                      │
                     └───────────────────────┬───────────────────────┘
                                             │
                          ┌──────────────────▼──────────────────┐
-                         │  Deja notifie ? (Redis cooldown)     │
-                         │  Key: oauth:health:notified:{uid}:{cid} │
+                         │  Tous déjà nommés ? (Redis cooldown) │
+                         │  oauth:health:notified:{uid}:{autor.} │
                          └──────────────────┬──────────────────┘
                                             │ Non
                          ┌──────────────────▼──────────────────┐
@@ -67,13 +68,13 @@ deux issues ; le canal Redis reste commun aux deux.
                               ▼                           ▼
                     ┌─────────────────┐         ┌─────────────────┐
                     │ Redis Pub/Sub   │         │ FCM Push + Redis │
-                    │ (Frontend modal)│         │ Pub/Sub          │
+                    │ (pages ouvertes)│         │ Pub/Sub          │
                     └─────────────────┘         └─────────────────┘
                               │                           │
                               └───────────┬───────────────┘
                                           ▼
                          ┌────────────────────────────────┐
-                         │  Set cooldown Redis (24h TTL)  │
+                         │  Set cooldown Redis (12h TTL)  │
                          └────────────────────────────────┘
 ```
 
@@ -105,7 +106,7 @@ async def check_oauth_health_all_users() -> dict[str, int]:
 |---------|---------|-------------|
 | `OAUTH_HEALTH_CHECK_ENABLED` | `true` | Active/desactive le health check |
 | `OAUTH_HEALTH_CHECK_INTERVAL_MINUTES` | `5` | Frequence de verification |
-| `OAUTH_HEALTH_CRITICAL_COOLDOWN_HOURS` | `24` | Cooldown avant re-notification |
+| `OAUTH_HEALTH_CRITICAL_COOLDOWN_HOURS` | `12` | Délai avant un nouveau rappel de la même autorisation |
 | `SSE_CONNECTION_TTL_SECONDS` | `120` | TTL tracking connexions SSE |
 
 ### Constantes Redis
@@ -125,8 +126,10 @@ SCHEDULER_JOB_OAUTH_HEALTH = "oauth_health_check"
 
 ```python
 # Methodes statiques dans APIMessages
-oauth_health_critical_title(language)  # "Action requise" / "Action required"
-oauth_health_critical_body(connector_name, language)  # "{name} est deconnecte..."
+oauth_health_critical_title(language)  # "Reconnexion requise" / "Reconnection required"
+# Un service : "{nom} nécessite une reconnexion manuelle."
+# Plusieurs : "Une seule reconnexion manuelle rétablit tous ces services : {noms}."
+oauth_health_critical_body(connector_names, language)
 ```
 
 ### Metriques Prometheus
@@ -134,7 +137,11 @@ oauth_health_critical_body(connector_name, language)  # "{name} est deconnecte..
 ```python
 background_job_duration_seconds{job_name="oauth_health_check"}
 background_job_errors_total{job_name="oauth_health_check"}
+oauth_health_notification_skipped_total{reason="cooldown|user_unavailable"}  # par autorisation
 ```
+
+Dans la ligne `oauth_health_check_completed`, `error` compte des connecteurs et
+`notified` des rappels : cinq services d'un compte donnent `error=5 notified=1`.
 
 ---
 
@@ -195,9 +202,10 @@ interface UseConnectorHealthResult {
 
 ## Flow de Reconnexion
 
-La modal et la bannière de santé proposent encore une action **unitaire** pour
-chaque service. Dans les réglages, « Reconnecter mes services Google/Microsoft »
-regroupe les services en erreur **d'un même compte** ; « Tout connecter » autorise
+La modal et la bannière de santé proposent une action **unitaire** pour chaque
+service, et l'action groupée dès que deux services d'un fournisseur sont en erreur.
+Dans les réglages, où mène le rappel reçu par notification, « Reconnecter mes
+services Google/Microsoft » regroupe les services en erreur **d'un même compte** ; « Tout connecter » autorise
 les services absents admissibles en un parcours par fournisseur et par compte.
 Voir [OAUTH.md](OAUTH.md#connexion-et-reconnexion-groupées).
 
@@ -232,10 +240,27 @@ sequenceDiagram
 ### Backend (Redis)
 
 ```python
-# Cooldown key - empeche re-notification pendant 24h
-notified_key = f"oauth:health:notified:{user_id}:{connector_id}"
-await redis.set(notified_key, "1", ex=cooldown_seconds)
+# Une clé par autorisation à redonner ; sa valeur : les connecteurs nommés
+cooldown_key = f"oauth:health:notified:{user_id}:{authorization}"
+await redis.set(cooldown_key, json.dumps(sorted(in_error)), ex=cooldown_seconds)
 ```
+
+`authorization` vaut :
+
+| Forme | Quand | Ce qu'une reconnexion répare |
+|-------|-------|------------------------------|
+| `grant:{oauth_grant_id}` | le connecteur tient un grant de compte | tous les services de ce compte |
+| `provider:google` / `provider:microsoft` | connecté avant les grants, admis par le consentement groupé (`bulk_reconnect_provider`) | tous ces services |
+| `connector:{id}` | le type hérité `gmail` | lui seul |
+
+La boîte e-mail de LIA a son propre grant : elle n'est jamais nommée avec les services de
+la personne.
+
+**Un service tombé pendant le délai** n'a pas été nommé : le rappel repart aussitôt, nomme
+toute l'autorisation, et le délai recommence. Un service réparé entre-temps ne relance rien.
+
+**Au déploiement du 27/12/2026**, les anciennes clés (une par connecteur) ne sont plus lues :
+un rappel de plus au maximum par autorisation encore en erreur, puis elles expirent seules.
 
 ### Frontend (localStorage)
 
@@ -249,8 +274,11 @@ localStorage.setItem(TOAST_DEDUP_KEY, JSON.stringify(shown));
 
 ### SSE vs Push
 
-- **User sur l'app (SSE actif)** : Modal via Redis Pub/Sub, pas de push
-- **User hors app (pas de SSE)** : Push notification FCM
+- **User sur l'app (SSE actif)** : modal et bannière, nourries par le polling de
+  `GET /connectors/health` ; l'événement Redis Pub/Sub rejoint les avis de la page ; pas de push
+- **User hors app (pas de SSE)** : Push notification FCM, qui ouvre les réglages des
+  connecteurs (`url`). `authorize_url` n'est rempli que pour un service seul : aucune
+  adresse unique n'en répare plusieurs
 
 ---
 
@@ -331,7 +359,7 @@ async def check_connector_health(
 ```json
 {
   "polling_interval_ms": 300000,
-  "critical_cooldown_ms": 86400000
+  "critical_cooldown_ms": 43200000
 }
 ```
 
@@ -365,7 +393,8 @@ async def check_connector_health(
 
 ### Connecteur en erreur mais pas de notification
 
-1. Verifier cooldown Redis : `redis-cli GET oauth:health:notified:{user_id}:{connector_id}`
+1. Verifier cooldown Redis : `redis-cli --scan --pattern 'oauth:health:notified:{user_id}:*'`,
+   puis `GET` (les connecteurs nommés) et `TTL` ; la ligne `oauth_health_notification_skipped` le dit aussi
 2. Verifier SSE actif : `redis-cli GET sse:connection:{user_id}`
 3. Verifier job actif : logs `oauth_health_check_completed`
 

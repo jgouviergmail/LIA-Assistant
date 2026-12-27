@@ -17,7 +17,6 @@
   "components/landing/more/scenes-daily.tsx": 1,
   "components/landing/more/scenes-find.tsx": 3,
   "components/landing/more/scenes-recover.tsx": 1,
-  "components/onboarding/OnboardingIllustration.tsx": 4,
   "components/pwa/InstallHint.tsx": 2,
   "components/relations/RelationCardList.tsx": 1,
   "components/relations/RelationDetailPanel.tsx": 1,

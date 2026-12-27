@@ -18,7 +18,9 @@ These guards close that class:
   whichever environment was forgotten;
 * an Alertmanager inhibition naming an alert the core does not define is caught:
   until 2026-12-04 every one of them named the legacy catalog, and none ever
-  silenced anything.
+  silenced anything;
+* a figure that can be misread by a thousand is caught: one lock wait reached a
+  person as « 1.034 », then, once translated, as « 1 034 ».
 
 They do NOT re-test what promtool already covers (firing behaviour, rendered
 annotations) — that suite runs in the ``observability`` CI job.
@@ -26,6 +28,7 @@ annotations) — that suite runs in the ``observability`` CI job.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -47,6 +50,7 @@ THRESHOLDS_DIR = PROMETHEUS_DIR / "thresholds"
 ALERTMANAGER_TEMPLATE = (
     REPO_ROOT / "infrastructure" / "observability" / "alertmanager" / "alertmanager.yml.template"
 )
+DASHBOARDS_DIR = REPO_ROOT / "infrastructure" / "observability" / "grafana" / "dashboards"
 ENVIRONMENTS = ("production", "staging", "development")
 
 # The environment whose render the deployment ships: ``alerts-core.yml`` is the
@@ -55,6 +59,10 @@ ENVIRONMENTS = ("production", "staging", "development")
 # where prometheus.yml reads the core — ADR-119 amendment 2026-12-04 (b)); every
 # environment's thresholds are held complete below.
 RENDERED_ENVIRONMENT = "production"
+
+#: The one rule that fires for as long as the alerting chain works: an outside
+#: monitor speaks when it stops (dead-man's switch, ADR-119).
+HEARTBEAT_ALERT = "AlertingHeartbeat"
 
 #: The render each stack loads, by the compose file that runs its Prometheus.
 STACK_RENDERS: dict[str, str] = {
@@ -277,10 +285,24 @@ class TestEveryCoreAlertIsWiredEndToEnd:
         labels = rule.get("labels", {})
 
         assert labels.get("tier") == "core", f"{rule['alert']} is not labelled tier: core"
-        assert labels.get("severity") in {
-            "critical",
-            "warning",
-        }, f"{rule['alert']} has severity {labels.get('severity')!r}"
+        expected = {"none"} if rule["alert"] == HEARTBEAT_ALERT else {"critical", "warning"}
+        assert (
+            labels.get("severity") in expected
+        ), f"{rule['alert']} has severity {labels.get('severity')!r}"
+
+    def test_the_heartbeat_is_the_one_rule_that_always_fires(self):
+        """A rule that never stops firing is noise everywhere but in one place.
+
+        ``severity: none`` is what keeps it out of the e-mails, of the incidents
+        LIA opens and of the daily report, so nothing else may carry it, and the
+        rule that carries it holds whatever the data say: a heartbeat that
+        depended on a metric would stop with that metric.
+        """
+        permanent = [r for r in _core_alerts() if r.get("labels", {}).get("severity") == "none"]
+
+        assert [r["alert"] for r in permanent] == [HEARTBEAT_ALERT]
+        assert permanent[0]["expr"] == "vector(1)"
+        assert "for" not in permanent[0]
 
     @pytest.mark.parametrize("name", _alert_names())
     def test_alert_has_at_least_one_promtool_case(self, name: str):
@@ -334,6 +356,116 @@ class TestThresholdParityAcrossEnvironments:
         rendered = _render(environment)
 
         assert yaml.safe_load(rendered)["groups"], f"{environment} rendered no alert groups"
+
+
+class TestBucketBoundsExist:
+    """A share read from a histogram names one of its buckets, or reads nothing."""
+
+    @pytest.mark.parametrize("environment", ENVIRONMENTS)
+    def test_the_first_answer_bound_is_a_bucket_of_its_histogram(self, environment: str):
+        """``_bucket{le="50.0"}`` has no series when no bucket stops at 50 seconds.
+
+        The subtraction would then be empty and the alert could never fire. The label
+        is compared as the exposition writes it (``60.0``, never ``60``).
+        """
+        from src.infrastructure.observability.metrics_chat_journey import (
+            chat_journey_first_token_seconds,
+        )
+
+        buckets = {
+            sample.labels["le"]
+            for family in chat_journey_first_token_seconds.collect()
+            for sample in family.samples
+            if sample.name.endswith("_bucket")
+        }
+        bound = dotenv_values(THRESHOLDS_DIR / f"{environment}.env")[
+            "ALERT_CORE_CHAT_FIRST_ANSWER_SECONDS"
+        ]
+        assert bound in buckets - {"+Inf"}, (
+            f"{environment}: ALERT_CORE_CHAT_FIRST_ANSWER_SECONDS={bound} is not a bucket of "
+            f"chat_journey_first_token_seconds {sorted(buckets)}"
+        )
+
+
+# How an annotation may print a figure. ``humanize`` keeps four significant digits
+# and ``increase()`` extrapolates, so one event prints as « 1.034 »: three decimals
+# after a point, which French and German read as one thousand and thirty-four.
+# ``humanize1024`` is the one exception: Prometheus rounds no scaled size, and its
+# unit stands beside it.
+_READABLE_FIGURE = re.compile(r'^(?:printf\s+"%\.[012]f"|humanizeDuration|humanize1024)$')
+_PRINTED_VALUE = re.compile(r"\{\{\s*\$value\s*(?:\|\s*(.*?))?\s*\}\}")
+
+
+def misreadable_figures(annotations: Mapping[str, str]) -> list[str]:
+    """List how an alert prints ``$value`` when a reader may take it for a thousand times more.
+
+    Args:
+        annotations: The alert's annotations, as the rule file holds them.
+
+    Returns:
+        ``<annotation>: <format>`` for each figure printed another way than those allowed.
+    """
+    return [
+        f"{name}: {printed or 'raw'}"
+        for name, text in annotations.items()
+        for printed in _PRINTED_VALUE.findall(text)
+        if not _READABLE_FIGURE.match(printed)
+    ]
+
+
+def _expressions(node: Any) -> Iterable[str]:
+    """Yield every ``expr`` of a dashboard, its annotations included."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "expr" and isinstance(value, str):
+                yield value
+            else:
+                yield from _expressions(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _expressions(item)
+
+
+class TestDashboardsLeaveTheHeartbeatOut:
+    """``AlertingHeartbeat`` fires while all is well: a panel must not call it an alert."""
+
+    def test_every_reader_of_alerts_excludes_the_permanent_one(self):
+        """``ALERTS`` holds the heartbeat for ever: counted, « Alerts firing » is never 0."""
+        readings = [
+            (path.name, expression)
+            for path in sorted(DASHBOARDS_DIR.glob("*.json"))
+            for expression in _expressions(json.loads(path.read_text(encoding="utf-8")))
+            if re.search(r"\bALERTS\b", expression)
+        ]
+
+        assert readings, "no dashboard reads ALERTS: this guard would check nothing"
+        assert [r for r in readings if 'severity!="none"' not in r[1]] == []
+
+
+class TestFiguresAreReadForWhatTheyAre:
+    """An e-mail is translated and read in six languages: « 1.034 » is not one everywhere."""
+
+    @pytest.mark.parametrize("printed", ["$value", "$value | humanize", '$value | printf "%.3f"'])
+    def test_a_figure_with_free_decimals_is_refused(self, printed):
+        """The three ways the core could print « 1.034 »."""
+        assert misreadable_figures({"summary": f"{{{{ {printed} }}}} blocked"})
+
+    @pytest.mark.parametrize(
+        "printed", ['$value | printf "%.0f"', '$value | printf "%.1f"', "$value | humanizeDuration"]
+    )
+    def test_a_rounded_figure_passes(self, printed):
+        """What a count, a percentage and a delay use."""
+        assert misreadable_figures({"summary": f"{{{{ {printed} }}}} blocked"}) == []
+
+    def test_no_core_alert_prints_a_misreadable_figure(self):
+        """Production, 2026-12-26: one lock wait was read as 1 034 of them."""
+        offenders = {
+            alert["alert"]: figures
+            for alert in _core_alerts()
+            if (figures := misreadable_figures(alert["annotations"]))
+        }
+
+        assert offenders == {}
 
 
 class TestInhibitionsNameRealAlerts:

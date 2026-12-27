@@ -22,7 +22,7 @@ from abc import ABC
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, NoReturn, TypeVar
 from uuid import UUID
 
 import httpx
@@ -685,6 +685,7 @@ class BaseOAuthClient(ABC, Generic[ConnectorTypeT]):  # noqa: UP046
         idempotent: bool | None = None,
         timeout: httpx.Timeout | None = None,
         answer: Callable[[httpx.Response], dict[str, Any]] = json_answer,
+        expected_refusals: frozenset[int] = frozenset(),
     ) -> dict[str, Any]:
         """
         Make HTTP request to provider API with retry logic.
@@ -715,6 +716,10 @@ class BaseOAuthClient(ABC, Generic[ConnectorTypeT]):  # noqa: UP046
             timeout: A budget for this call only, in place of the client's.
             answer: What a success answers, for a call whose answer is not its
                 JSON (the address of a Drive upload session is a header).
+            expected_refusals: The client-error statuses this caller reads as an
+                answer (a 404 to « is it still there? »): raised all the same,
+                never logged nor counted as an error. 401 and 429 are not its to
+                declare: they are handled before.
 
         Returns:
             JSON response from API.
@@ -859,33 +864,8 @@ class BaseOAuthClient(ABC, Generic[ConnectorTypeT]):  # noqa: UP046
                     )
 
                 # Other client errors - don't retry (use hook for error parsing)
-                error_detail = self._parse_error_detail(response)
-                with suppress(Exception):
-                    from src.infrastructure.observability.metrics import (
-                        connector_api_errors_total,
-                        connector_api_requests_total,
-                    )
-
-                    connector_api_requests_total.labels(
-                        connector_type=connector_type_value,
-                        operation=_conn_op,
-                        status="error",
-                    ).inc()
-                    connector_api_errors_total.labels(
-                        connector_type=connector_type_value,
-                        error_type=f"http_{response.status_code}",
-                    ).inc()
-                logger.error(
-                    "api_client_error",
-                    user_id=str(self.user_id),
-                    connector_type=connector_type_value,
-                    status_code=response.status_code,
-                    error=error_detail,
-                )
-                raise ConnectorAPIError(
-                    connector_type=connector_type_value,
-                    status_code=response.status_code,
-                    detail=f"{connector_type_value} API error: {error_detail}",
+                self._raise_client_error(
+                    response, connector_type_value, _conn_op, expected_refusals
                 )
 
             except httpx.RequestError as e:
@@ -897,6 +877,56 @@ class BaseOAuthClient(ABC, Generic[ConnectorTypeT]):  # noqa: UP046
             service_name=connector_type_value,
             detail=f"{connector_type_value} API: max retries exceeded",
             error_type="max_retries",
+        )
+
+    def _raise_client_error(
+        self,
+        response: httpx.Response,
+        connector_type_value: str,
+        operation: str,
+        expected: frozenset[int],
+    ) -> NoReturn:
+        """End a call on a refusal no retry changes, as the error or the answer it is.
+
+        Args:
+            response: The provider's refusal.
+            connector_type_value: The connector, for the log, the metrics and the error.
+            operation: The route's label.
+            expected: The statuses the caller declared it reads as an answer.
+
+        Raises:
+            ConnectorAPIError: Always, with the provider's status.
+        """
+        error_detail = self._parse_error_detail(response)
+        answered = response.status_code in expected
+        with suppress(Exception):
+            from src.infrastructure.observability.metrics import (
+                connector_api_errors_total,
+                connector_api_requests_total,
+            )
+
+            connector_api_requests_total.labels(
+                connector_type=connector_type_value,
+                operation=operation,
+                status="success" if answered else "error",
+            ).inc()
+            if not answered:
+                connector_api_errors_total.labels(
+                    connector_type=connector_type_value,
+                    error_type=f"http_{response.status_code}",
+                ).inc()
+        if not answered:
+            logger.error(
+                "api_client_error",
+                user_id=str(self.user_id),
+                connector_type=connector_type_value,
+                status_code=response.status_code,
+                error=error_detail,
+            )
+        raise ConnectorAPIError(
+            connector_type=connector_type_value,
+            status_code=response.status_code,
+            detail=f"{connector_type_value} API error: {error_detail}",
         )
 
     async def _wait_before_resend_or_raise(

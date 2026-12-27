@@ -35,9 +35,13 @@ def register_program_manifests(registry: AgentRegistry) -> None:
     )
     from src.domains.agents.documents.catalogue_manifests import (
         DOCUMENT_AGENT_MANIFEST,
-        read_user_document_catalogue_manifest,
         search_user_documents_catalogue_manifest,
     )
+    from src.domains.agents.documents.dataset_manifest import (
+        extract_documents_data_catalogue_manifest,
+    )
+    from src.domains.agents.documents.list_manifest import list_user_documents_catalogue_manifest
+    from src.domains.agents.documents.read_manifest import read_user_document_catalogue_manifest
     from src.domains.agents.emails.self_send_manifest import (
         send_email_to_me_catalogue_manifest,
     )
@@ -58,7 +62,9 @@ def register_program_manifests(registry: AgentRegistry) -> None:
     register_automation_manifests(registry)
     registry.register_agent_manifest(DOCUMENT_AGENT_MANIFEST)
     registry.register_tool_manifest(search_user_documents_catalogue_manifest)
+    registry.register_tool_manifest(list_user_documents_catalogue_manifest)
     registry.register_tool_manifest(read_user_document_catalogue_manifest)
+    registry.register_tool_manifest(extract_documents_data_catalogue_manifest)
     registry.register_tool_manifest(get_person_overview_catalogue_manifest)
     # Long-term memory as an active lookup (ADR-313). Unflagged: reading the
     # person's memories is gated per account (memory_enabled), like the

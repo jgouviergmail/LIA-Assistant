@@ -47,8 +47,6 @@ from src.core.constants import (
     LLM_SHEET_ZIP_MAX_DECOMPRESSED_KB_DEFAULT,
     LLM_SHEET_ZIP_MAX_FILES_DEFAULT,
     MAX_AGENT_RESULTS_DEFAULT,
-    PROMPT_DATETIME_FORMAT_DEFAULT,
-    PROMPT_TIMEZONE_DEFAULT,
     REDIS_SCAN_COUNT_DEFAULT,
     SETTINGS_SHORTCUTS_MAX_COUNT_DEFAULT,
     SUPPORTED_LANGUAGES,
@@ -449,18 +447,6 @@ class AdvancedSettings(BaseSettings):
     )
 
     # NOTE: use_conversation_repository removed - always use optimized v2 implementation
-
-    # ========================================================================
-    # Dynamic Prompt Configuration
-    # ========================================================================
-    prompt_datetime_format: str = Field(
-        default=PROMPT_DATETIME_FORMAT_DEFAULT,
-        description="Format for datetime in agent prompts (strftime format)",
-    )
-    prompt_timezone: str = Field(
-        default=PROMPT_TIMEZONE_DEFAULT,
-        description="Timezone for datetime in agent prompts (IANA timezone name)",
-    )
 
     # ========================================================================
     # Agent Limits & Constraints

@@ -79,6 +79,7 @@ def copy_locale_views(db: AsyncSession, copies: Sequence[NewsTranslation], saved
                 state=TranslationState.READY,
                 title_text=row.title_text,
                 preview_text=row.preview_text,
+                figures_to_check=list(row.figures_to_check),
                 search_text=row.search_text,
                 view_encrypted=row.view_encrypted,
             )

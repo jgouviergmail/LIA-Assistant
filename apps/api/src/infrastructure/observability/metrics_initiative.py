@@ -35,3 +35,20 @@ initiative_followups_total = Counter(
     "initiative_followups_total",
     "Follow-up suggestions emitted by the initiative node",
 )
+
+# ADR-062 amendment 2026-12-26: the chips are written by a call beside the answer. How each
+# such call ended; a late or discarded call costs what the provider bills, which no ledger
+# row states (the call never reported its usage): it is read here, never as a zero.
+initiative_followup_calls_total = Counter(
+    "initiative_followup_calls_total",
+    "Follow-up chip calls beside the answer, by how they ended",
+    ["outcome"],  # rendered | empty | late | failed | discarded
+)
+
+# ADR-062 amendment 2026-12-26 (b): a suggestion whose act needs a provider category the turn
+# does not serve is withheld (« shall I add it to your agenda? » with no calendar connected).
+initiative_suggestions_withheld_total = Counter(
+    "initiative_suggestions_withheld_total",
+    "Initiative suggestions withheld because their provider category is unserved",
+    ["category"],  # a key of CONNECTOR_FUNCTIONAL_CATEGORIES
+)

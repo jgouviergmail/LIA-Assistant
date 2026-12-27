@@ -28,7 +28,7 @@ export const AVATAR_GALLERY_CHARACTERS = AVATAR_PRESENTATION_CATALOGUE.filter(ch
 export const AVATAR_CONTEXTS = [
   { id: 'neutral', title: 'Prêt à t’accompagner', detail: 'Une présence calme, entre deux échanges.', inputs: {} },
   { id: 'attentive', title: 'Tu écris', detail: 'Son regard suit ta demande.', inputs: { userTyping: true } },
-  { id: 'thinking', title: 'LIA réfléchit', detail: 'L’expression accompagne la recherche.', inputs: { chatStatus: 'streaming', streamPhase: 'progress', lastStepKind: 'reasoning' } },
+  { id: 'thinking', title: 'LIA réfléchit', detail: 'L’expression accompagne la recherche.', inputs: { chatStatus: 'streaming', streamPhase: 'progress' } },
   { id: 'joy', title: 'Une bonne nouvelle', detail: 'Un sourire vient ponctuer la réponse.', inputs: { reaction: 'joy' } },
   { id: 'listening', title: 'Tu parles', detail: 'Lumo reste attentif pendant l’écoute.', inputs: { voiceState: 'recording' } },
   { id: 'speaking', title: 'LIA répond à voix haute', detail: 'Son visage accompagne la parole.', inputs: { voiceState: 'speaking' } },

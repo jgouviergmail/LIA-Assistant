@@ -35,6 +35,7 @@ from src.domains.heartbeat.sms_context import sms_decision_allowed, sms_owner_ma
 from src.domains.shared.conversation_opening import ConversationReading, no_conversation
 from src.domains.sms.summary import sms_signal_current
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.llm.message_view import present_label
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import model_name_of
@@ -43,11 +44,13 @@ from src.infrastructure.owner_identity import owner_identity_block
 logger = structlog.get_logger(__name__)
 
 
-def build_decision_user_prompt(context: HeartbeatContext) -> str:
+def build_decision_user_prompt(context: HeartbeatContext, *, work: bool = False) -> str:
     """Build the user prompt for the decision LLM call.
 
     Args:
         context: Aggregated context from all sources.
+        work: Whether a work follows the decision (``heartbeat/work``): the subjects it
+            looked into lately are then shown too.
 
     Returns:
         Formatted user prompt string.
@@ -56,15 +59,22 @@ def build_decision_user_prompt(context: HeartbeatContext) -> str:
     # other proactive surfaces — P10); an empty summary reads as the store's
     # « none » line rather than a blank the model could misread.
     none = heartbeat_lines()["none_sent_recently"]
-    return read_prompt_file("heartbeat_decision_user_prompt").format(
-        context=context.to_prompt_context(),
-        recent_heartbeats=context.recent_heartbeats_summary or none,
-        recent_interests=context.recent_interest_notifications_summary or none,
-        recent_other=context.recent_other_notifications_summary or none,
+    recent = {
+        "context": context.to_prompt_context(),
+        "recent_heartbeats": context.recent_heartbeats_summary or none,
+        "recent_interests": context.recent_interest_notifications_summary or none,
+        "recent_other": context.recent_other_notifications_summary or none,
+    }
+    if not work:
+        return read_prompt_file("heartbeat_decision_user_prompt").format(**recent)
+    return read_prompt_file("heartbeat_decision_work_user_prompt").format(
+        recent_worked=context.recent_worked_summary or none, **recent
     )
 
 
-def decision_messages(context: HeartbeatContext, user_language: str) -> list[BaseMessage]:
+def decision_messages(
+    context: HeartbeatContext, user_language: str, *, work: bool = False
+) -> list[BaseMessage]:
     """The two messages a decision is asked with: the versioned rules, then the context.
 
     One assembly for the decision and for whoever measures it
@@ -74,11 +84,14 @@ def decision_messages(context: HeartbeatContext, user_language: str) -> list[Bas
     Args:
         context: Aggregated context from all sources.
         user_language: The person's language code.
+        work: Whether a work follows the decision: its rules say so, and what to brief it
+            with instead of an offer (``heartbeat_decision_work_prompt``).
 
     Returns:
         The system message, then the human one.
     """
-    system_prompt = read_prompt_file("heartbeat_decision_prompt").format(
+    rules = "heartbeat_decision_work_prompt" if work else "heartbeat_decision_prompt"
+    system_prompt = read_prompt_file(rules).format(
         user_language=get_language_name(user_language),
     )
     # The context is the person's own mail and agenda: read knowing whose (ADR-412).
@@ -86,7 +99,7 @@ def decision_messages(context: HeartbeatContext, user_language: str) -> list[Bas
         system_prompt = f"{system_prompt}\n\n{told}"
     return [
         SystemMessage(content=system_prompt),
-        HumanMessage(content=build_decision_user_prompt(context)),
+        HumanMessage(content=build_decision_user_prompt(context, work=work)),
     ]
 
 
@@ -158,6 +171,7 @@ async def get_heartbeat_decision(
     user_language: str,
     *,
     user_id: UUID | None = None,
+    work: bool = False,
 ) -> tuple[HeartbeatDecision, int, int, int, int, tuple[LLMBillingRecord, ...]]:
     """Execute the LLM decision phase (structured output).
 
@@ -168,6 +182,8 @@ async def get_heartbeat_decision(
     Args:
         context: Aggregated HeartbeatContext.
         user_language: User's language code (e.g., "fr", "en").
+        user_id: The account the decision is for.
+        work: Whether a work follows the decision (``decision_messages``).
 
     Returns:
         Tuple of (decision, tokens_in, tokens_out, tokens_cache,
@@ -196,7 +212,7 @@ async def get_heartbeat_decision(
     # Resolve provider for structured output (needs provider-specific logic)
     config = get_llm_config_for_agent(get_settings(), "heartbeat_decision")
 
-    messages = decision_messages(context, user_language)
+    messages = decision_messages(context, user_language, work=work)
 
     # Use callback to capture tokens (get_structured_output returns only the model)
     model_name = model_name_of(llm) or config.model
@@ -295,9 +311,16 @@ def message_clock(context: HeartbeatContext) -> tuple[str, str | None]:
     return present_label(zone, context.user_local_time), str(zone)
 
 
-async def _heartbeat_profile_context(
-    user_id: str | UUID | None, user_timezone: str | None
-) -> tuple[str, str]:
+async def profile_context(user_id: str | UUID | None, user_timezone: str | None) -> tuple[str, str]:
+    """The person's psyche and journal portrait blocks, as a notification's writer reads them.
+
+    Args:
+        user_id: The person (no block read when None).
+        user_timezone: Their IANA zone, for the psyche block.
+
+    Returns:
+        ``(psyche block, portrait block)``, each empty when it could not be read.
+    """
     psyche_block = ""
     user_model_block = ""
     if user_id:
@@ -352,7 +375,7 @@ async def message_prompt(
     from src.domains.personalities.constants import default_personality_prompt
 
     current_dt, user_timezone = message_clock(context)
-    psyche_block, user_model_block = await _heartbeat_profile_context(user_id, user_timezone)
+    psyche_block, user_model_block = await profile_context(user_id, user_timezone)
     system_prompt = read_prompt_file("heartbeat_message_prompt").format(
         personality_instruction=personality_instruction or default_personality_prompt(),
         language=get_language_name(user_language),
@@ -462,11 +485,12 @@ async def generate_heartbeat_message(
         capture.ensure_response_record(
             result, model_name=model_name, started_at=started_at, snapshot=pricing_snapshot
         )
-        message = result.text if await sms_signal_current(context.sms) else ""
+        message = answered_text(result) if await sms_signal_current(context.sms) else ""
         logger.info(
             "heartbeat_message_generated",
             language=user_language,
             length=len(message),
+            unanswered=unanswered_reason(result),
             exchanges_shown=len(exchanges or ()),
             conversation_unreadable=exchanges is None,
             tokens_in=capture.tokens_in,

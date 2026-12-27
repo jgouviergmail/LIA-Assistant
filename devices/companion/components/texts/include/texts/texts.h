@@ -53,6 +53,15 @@ size_t texts_with_number(const char *pattern, int number, char *out, size_t size
  */
 size_t texts_with_text(const char *pattern, const char *value, char *out, size_t size);
 
+/**
+ * @brief A day of a month, written the language's way (« 23 déc. », « Dec 23 », « 12月23日 »).
+ *
+ * @param month 1 to 12.
+ * @param day 1 to 31.
+ * @return The length written; 0, and "", for a month or a day that is none. Cut as above.
+ */
+size_t texts_date(texts_language_t language, int month, int day, char *out, size_t size);
+
 #ifdef __cplusplus
 }
 #endif

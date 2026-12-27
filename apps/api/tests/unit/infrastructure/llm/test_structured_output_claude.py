@@ -91,7 +91,15 @@ async def _ask(llm: _FakeClaude) -> _Answer:
 
 
 @pytest.mark.parametrize(
-    "model", ("claude-fable-5-1", "claude-fable-5-2", "claude-opus-5-5", "claude-opus-6")
+    "model",
+    (
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+        "claude-opus-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-opus-6",
+    ),
 )
 async def test_a_model_that_refuses_a_forced_tool_takes_the_auto_door(model: str) -> None:
     """Even with no thinking configured — the refusal is the model's, not the mode's.

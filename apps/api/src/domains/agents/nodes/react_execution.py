@@ -11,7 +11,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import structlog
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
@@ -95,6 +95,26 @@ def pending_calls(state: Mapping[str, Any]) -> tuple[AIMessage | None, list[Tool
             ]
             return message, calls
     return None, []
+
+
+def step_for_calls(
+    state: Mapping[str, Any],
+) -> Literal["react_execute_tools", "react_call_model"] | None:
+    """Where the calls of the latest reply send the loop, or None when it made none.
+
+    They run. One whose arguments did not read was answered with the reply that wrote it
+    (``utils/unreadable_calls``): with nothing left to run, the model writes it again.
+
+    Args:
+        state: The graph state.
+
+    Returns:
+        The next node, or None when the reply called nothing.
+    """
+    request, pending = pending_calls(state)
+    if request is None or not request.tool_calls:
+        return None
+    return "react_execute_tools" if pending else "react_call_model"
 
 
 def runnable_calls(state: Mapping[str, Any]) -> tuple[AIMessage | None, list[ToolCall]]:

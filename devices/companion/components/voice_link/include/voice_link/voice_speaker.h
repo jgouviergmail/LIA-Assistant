@@ -19,8 +19,11 @@ extern "C" {
 /**
  * @brief The renderer, made once, for av_render_cfg_t.audio_render; NULL without memory.
  *
- * Opened and closed by av_render with each stream: it opens the codec at 16-bit (any other width is
- * refused, said), and closes it.
+ * av_render opens it at each stream's first packet: the codec's playback device is then opened at
+ * 16-bit (any other width is refused, said), unless it already is. av_render's close does NOT
+ * close that device: the session's end does (voice_speaker_rest), once, because the port's
+ * library loses the port's clock when a speaker is closed and opened again while the microphone
+ * runs (voice_speaker.c).
  *
  * @param playback The codec's playback device.
  * @param gate     The conversation's turns, told of every frame and asked what to play.
@@ -35,6 +38,14 @@ float voice_speaker_level_dbfs(void);
 
 /** @brief Silence at once (a session over): the level reads -96 until a frame is played again. */
 void voice_speaker_quiet(void);
+
+/**
+ * @brief A session is over: the codec's playback device is closed, and what the renderer still
+ *        holds of the session's voice is let go. The sound port is then as after a start, for
+ *        the next session's microphone. From the link's task, at every session's end, whatever
+ *        the wire; nothing when no device is open.
+ */
+void voice_speaker_rest(void);
 
 #ifdef __cplusplus
 }

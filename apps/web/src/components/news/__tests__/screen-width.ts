@@ -1,7 +1,7 @@
 /**
- * A screen of a chosen width, as `useMediaQuery` reads it: every `(min-width: Nrem)` query the
- * width meets matches, any other query does not, and a resize is announced to the listeners
- * the page subscribed, as a browser does.
+ * A screen of a chosen width, as `useMediaQuery` reads it: every `(min-width: Nrem)` or
+ * `(max-width: Nrem)` query the width meets matches, any other query does not, and a resize is
+ * announced to the listeners the page subscribed, as a browser does.
  *
  * Installed over the setup's `matchMedia` mock and restored by `restore()`.
  */
@@ -10,8 +10,10 @@ import { vi } from 'vitest';
 const REM = 16;
 
 function meets(query: string, width: number): boolean {
-  const min = /\(min-width:\s*([\d.]+)rem\)/.exec(query);
-  return min !== null && width >= Number(min[1]) * REM;
+  const bound = /\((min|max)-width:\s*([\d.]+)rem\)/.exec(query);
+  if (bound === null) return false;
+  const limit = Number(bound[2]) * REM;
+  return bound[1] === 'min' ? width >= limit : width <= limit;
 }
 
 function isListener(value: unknown): value is EventListener {

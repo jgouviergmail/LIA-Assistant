@@ -9,9 +9,10 @@ named ``claude-sonnet-4-5``, absent from the catalogue entirely, and
 ``deepseek-chat``, deactivated. The chain therefore had **no reachable target at
 all**, the middleware mounted it anyway, and nothing anywhere said so.
 
-One implementation, two callers: the boot step says it loudly once, and the
-middleware factory mounts exactly the chain this returns -- so what is announced
-and what is armed can never differ.
+One implementation, two callers: the boot step says it loudly once, and the chain's
+builder (``fallback_policy.create_fallback_middleware``) holds exactly the chain this
+returns -- so what is announced and what would be armed can never differ. Nothing
+mounts that builder today: the chain is announced, and entered by no call (ADR-221).
 """
 
 from __future__ import annotations

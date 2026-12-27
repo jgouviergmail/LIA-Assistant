@@ -28,6 +28,7 @@ from src.domains.diagnostics.query_catalogue_capacity import CAPACITY_QUERIES
 from src.domains.diagnostics.query_catalogue_deliveries import DELIVERY_QUERIES
 from src.domains.diagnostics.query_catalogue_operations import OPERATIONS_QUERIES
 from src.domains.diagnostics.query_catalogue_turns import TURN_QUERIES
+from src.domains.diagnostics.query_catalogue_upkeep import UPKEEP_QUERIES
 from src.domains.diagnostics.query_types import WINDOW as _WINDOW
 from src.domains.diagnostics.query_types import NamedQuery as NamedQuery
 from src.domains.diagnostics.query_types import QueryParam as QueryParam
@@ -64,6 +65,25 @@ EXTERNAL_METRICS_ALLOWLIST: dict[str, str] = {
     ),
     "pg_settings_max_connections": (
         "Produced by postgres-exporter: the cluster's max_connections setting."
+    ),
+    "lia_backup_last_success_timestamp_seconds": (
+        "Written by the backup sidecar's hook after each successful dump, for "
+        "node-exporter's textfile collector (ADR-119)."
+    ),
+    "lia_backup_last_size_bytes": (
+        "Written by the same hook: the size of the dump it just finished."
+    ),
+    "redis_rdb_last_bgsave_status": (
+        "Produced by redis-exporter: whether the last snapshot reached the disk."
+    ),
+    "redis_aof_last_write_status": (
+        "Produced by redis-exporter: whether the last append-only write succeeded."
+    ),
+    "prometheus_rule_evaluation_failures_total": (
+        "Produced by Prometheus about itself: rule evaluations that raised an error."
+    ),
+    "prometheus_notifications_dropped_total": (
+        "Produced by Prometheus about itself: alerts it gave up on sending."
     ),
     "container_start_time_seconds": (
         "Produced by cAdvisor: when each container instance started (a recreation is a "
@@ -350,6 +370,7 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             external_metrics=("up",),
         ),
         *CAPACITY_QUERIES,
+        *UPKEEP_QUERIES,
         NamedQuery(
             query_id="sandbox_egress_runs_by_outcome",
             title="Network sandbox runs by outcome (ADR-298)",
@@ -377,6 +398,17 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             unit="count",
             lia_metrics=(),
             external_metrics=("loki_write_dropped_entries_total", "loki_discarded_samples_total"),
+        ),
+        NamedQuery(
+            query_id="trace_delivery_losses",
+            title="Spans the API handed to the trace store, by outcome (dropped: lost)",
+            promql_template=(
+                "sum by (outcome) (increase(trace_spans_export_total[{window_minutes}m]))"
+            ),
+            params=(_WINDOW,),
+            unit="count",
+            lia_metrics=("trace_spans_export_total",),
+            external_metrics=(),
         ),
         *DELIVERY_QUERIES,
         NamedQuery(

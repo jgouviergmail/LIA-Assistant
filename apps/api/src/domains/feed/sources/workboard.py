@@ -1,6 +1,7 @@
 """The feed's workboard (ADR-422): the tickets someone else updated — LIA, a peer, the other side.
 
-A ticket on the person's board (``board_queries.visible_predicate``: they own it or hold it) is a
+A ticket that is the person's own (``board_queries.personal_predicate``: they own it or hold it
+in their own name — never what another account filed in a built-in lane) is a
 card when its event log holds an event of the window that the person did not make themselves:
 what they did is no news to them. One card per ticket, its LATEST such event, keyed by that event
 — a ticket updated again is a new card. A run starting and a follow switched are not news (a
@@ -22,7 +23,7 @@ from src.domains.feed.schemas import FactValue, FeedCardDraft, FeedFact, FeedTar
 from src.domains.feed.sources.base import LocalSource, SourceContext, SourceResult, capped
 from src.domains.feed.sources.text import clipped
 from src.domains.users.models import User
-from src.domains.workboard.board_queries import visible_predicate
+from src.domains.workboard.board_queries import personal_predicate
 from src.domains.workboard.constants import TicketEventKind
 from src.domains.workboard.models import WorkboardTicket, WorkboardTicketEvent
 from src.infrastructure.database.session import get_db_context
@@ -55,7 +56,7 @@ _FACT_KEYS: Final[frozenset[str]] = frozenset(
 
 def _news_of_others(user_id: UUID, since: datetime) -> tuple[ColumnElement[bool], ...]:
     return (
-        visible_predicate(user_id),
+        personal_predicate(user_id),
         WorkboardTicketEvent.created_at >= since,
         WorkboardTicketEvent.kind.not_in(_NOT_NEWS),
         or_(

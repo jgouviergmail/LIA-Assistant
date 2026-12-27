@@ -38,9 +38,11 @@ const ALL: SettingsSearchAvailability = {
   ragSpacesEnabled: true,
   imageGenerationEnabled: true,
   telephonyEnabled: true,
+  residentEnabled: true,
   hapticsSupported: true,
   avatarEnabled: true,
   debugUserAccess: true,
+  livedIn: true,
 };
 
 const TOKENS = Object.keys(SETTINGS_SECTIONS) as SettingsSectionToken[];

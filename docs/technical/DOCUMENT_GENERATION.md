@@ -12,10 +12,11 @@
 
 ## Overview
 
-`generate_document(instructions, doc_type, source_data?, filename?)` gives the
-assistant its "produce a file" capability in both execution modes: as a plan
-step in pipeline mode (chaining research → document via `$steps` templating on
-`source_data`) and as a regular tool in ReAct mode.
+`generate_document(instructions, doc_type, source_data?, source_dataset?, filename?)`
+gives the assistant its "produce a file" capability in both execution modes: as a
+plan step in pipeline mode (chaining research → document via `$steps` templating on
+`source_data`, which receives whatever the step returned) and as a regular tool in
+ReAct mode.
 
 ### Features
 
@@ -41,6 +42,12 @@ step in pipeline mode (chaining research → document via `$steps` templating on
   colour validated; a document with no tone keeps its grey.
 - **Pictures the person allows**: illustrations drawn by the configured image
   model, within a budget, billed to the turn (ADR-305).
+- **Tables written from a dataset** (ADR-428, [WHOLE_DOCUMENTS.md](WHOLE_DOCUMENTS.md)):
+  `source_dataset` names the data a set of documents gave. The writer PATTERNS one
+  row (`{field}`, `{document.field}`, `{field=value}` to keep a part), and
+  `dataset_tables.py` draws it for each record before anything else is computed:
+  totals, summaries and charts read every row, and no model types one. The result
+  says how many records the tables hold, and which documents their rows come from.
 - Cards below the response via the SSE done chunk and `message_metadata`, ONE
   serializer (`document_store.to_wire_metadata`).
 - **Honest failure**: a truncated model output is refused, never rescued into a

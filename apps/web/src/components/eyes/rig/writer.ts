@@ -7,6 +7,7 @@
  */
 import type { BodyBox, BodyViewport } from '../body-motion-geometry';
 import type { ChannelValues } from './channels';
+import type { EyeRig } from './runtime';
 
 export interface RigWriter {
   /**
@@ -19,10 +20,15 @@ export interface RigWriter {
   /** The page shows the face, or does not. */
   setVisible(visible: boolean): void;
   setReducedMotion(reduced: boolean): void;
+  /** One of the rig's little scenes is due. Answers true when whoever shows the face plays
+   * one of its own instead: there is one clock for both. */
+  takesTurn?(): boolean;
   /** Forget what was written: the next `write` says everything again. */
   reset(): void;
   /** Release the renderer's references; a disposed writer cannot paint. */
   dispose(): void;
 }
 
-export type CreateRigWriter = (element: HTMLElement) => RigWriter;
+/** The rig is handed over for what a writer may ask of it: the face it lends to its own
+ * scenes (`EyeRig.lendFace`), and what the page is doing (`EyeRig.situation`). */
+export type CreateRigWriter = (element: HTMLElement, rig?: EyeRig) => RigWriter;

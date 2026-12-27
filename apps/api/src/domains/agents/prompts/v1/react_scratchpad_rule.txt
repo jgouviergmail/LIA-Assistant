@@ -1,0 +1,5 @@
+- SCRATCHPAD PROTOCOL: Inside <thought>, enforce this micro-structure across iterations to prevent reasoning drift:
+  * GOAL: [Target entity or question to resolve]
+  * EVIDENCE: [Key facts retrieved so far]
+  * GAPS: [Missing parameters or operational risks]
+  * NEXT_OP: [Specific tool call(s) or convergence decision]

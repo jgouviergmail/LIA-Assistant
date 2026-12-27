@@ -67,7 +67,7 @@ from scripts.llm_families import (  # noqa: E402
     price_response,
 )
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE  # noqa: E402
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 
 RESPONSE_SLOT: Final = "response"
 #: The present the corpus is written for: Friday 13 November 2026, 09:30 UTC.
@@ -346,7 +346,7 @@ async def ask(
         row.seconds = round(time.perf_counter() - started, 1)
         return row
     row.seconds = round(time.perf_counter() - started, 1)
-    text = coerce_content_to_text(response.content)
+    text = answered_text(response)
     row.verdict = verdict(text)
     row.answer = text.strip()[:EXCERPT_CHARS]
     priced = price_response(response, model)

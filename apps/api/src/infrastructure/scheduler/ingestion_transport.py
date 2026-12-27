@@ -4,7 +4,8 @@ A received SMS's notification opens the message on its click, and offers two but
 the device draws them (Task 12): « Reply » opens the answer field, « Delete » erases that
 one message through the same two-step command the page uses, with the person's own
 session. ntfy offers « Reply » as a page it opens — a topic never carries an act on LIA's
-data. The in-app stream stays content-free: the page translates its own buttons.
+data. The in-app stream stays content-free: the page translates its own buttons. An
+e-mail from LIA's own mailbox, when the person switched it on, carries the same notice.
 """
 
 import json
@@ -15,6 +16,7 @@ from src.core.i18n import resolve_language
 from src.core.i18n_sms import SMS_NOTICE_ACTIONS
 from src.core.i18n_types import frontend_language_code
 from src.domains.ingestion.delivery_types import (
+    EMAIL_DESTINATION_KEY,
     NTFY_DESTINATION_KEY,
     DeliveryDisposition,
     DeliveryResult,
@@ -31,6 +33,7 @@ from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.cache.user_channel import ChannelSignal, user_notifications_channel
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.external.ntfy_client import NtfyOutcome
+from src.infrastructure.proactive.notification_email import deliver_notification_email
 from src.infrastructure.scheduler.ingestion_delivery import DeliveryEnvelope
 
 
@@ -96,6 +99,21 @@ class IngestionTransport:
                 # Nothing left: neither « nobody is subscribed » nor « unknown ».
                 return DeliveryResult(DeliveryDisposition.RETRYABLE, "TRANSPORT_UNAVAILABLE")
             return _ntfy_result(batch)
+        if envelope.destination_key == EMAIL_DESTINATION_KEY:
+            # LIA's own mailbox carries the notice, as a push does: never the message. Its
+            # door claims each e-mail and never sends it twice, so its verdict is final.
+            left = await deliver_notification_email(
+                envelope.user_id,
+                title=envelope.title,
+                body=envelope.body,
+                run_id=None,
+                language=canonical,
+            )
+            if left:
+                return DeliveryResult(DeliveryDisposition.ACCEPTED)
+            # Refused, lost on the way or broken: the mailbox did not confirm it, and its
+            # own register says which. Closed here: a second e-mail is never tried.
+            return DeliveryResult(DeliveryDisposition.PERMANENT, "EMAIL_NOT_CONFIRMED")
         if envelope.token is None:
             return DeliveryResult(DeliveryDisposition.CANCELLED, "DEVICE_INVALID")
         # The service's public single-device seam performs no SQL. Close the

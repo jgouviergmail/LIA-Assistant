@@ -148,7 +148,7 @@ api:slo:availability:ratio_5m           # SLO availability 5min
 | Radio (`radio_*` — sessions, segments, production time, newsroom; `radio_dialogue_takes_total{outcome}`: several voices in one request — `voiced`, `unplaced`, `failed`, ADR-345; `radio_delivery_unrendered_total{dimension}`: voiced lines whose asked delivery the voice could not express — `energy`, `pace`, `tone`, `reaction`, ADR-324 decision 45) | `metrics_radio.py` |
 | Redis (`redis_*`) | `metrics_redis.py` |
 | Registry/checkpoints (`registry_*`) | `metrics_registry.py` |
-| Sub-agents (`subagent_*` — including `subagent_outcomes_total{agent_name, outcome}`: how each sub-loop ended — `answered`, `closed_on_budget`, `truncated`, `empty`, `error`, ADR-083 amendment 2026-10-13) | `metrics_subagent.py` |
+| Sub-agents (`subagent_*` — including `subagent_outcomes_total{agent_name, outcome}`: how each sub-loop ended — `answered`, `closed_on_budget`, `truncated`, `refused`, `empty`, `error`, ADR-083 amendments 2026-10-13 and 2026-12-22) | `metrics_subagent.py` |
 | Usage limits (`usage_limit_*`) | `metrics_usage_limits.py` |
 | ReAct (`react_*` — budgets, contexte délivré, plafond d'outils) | `metrics_react.py` |
 | Tools (`workbench_*`) | `metrics_workbench.py` |
@@ -348,8 +348,9 @@ système est couvert par cAdvisor + node-exporter). Empreinte `PROMETHEUS_MULTIP
 **Observed only for a turn a person waits for** (a chat turn, a live phone
 delegation): a routine, a ticket or the relay of a finished call streams through
 the same code but is not observed — nobody waits for it, and feeding a
-latency SLI with it made `SSELatencyP95High` fire every morning for a month
-(2026-10-18). One door: `apps/api/src/domains/agents/services/streaming/latency_sli.py`.
+latency SLI with it made an alert fire every morning for a month (2026-10-18;
+`SSELatencyP95High`, which `ChatFirstAnswerSlow` replaced on 2026-12-26 and which
+reads `chat_journey_first_token_seconds`). One door: `apps/api/src/domains/agents/services/streaming/latency_sli.py`.
 
 **Instrumentation:**
 
@@ -662,7 +663,7 @@ sum(rate(router_data_presumption_total[1h]))
 
 **Type**: Counter
 **Description**: How each turn sent to planning came to its engine (ADR-390) — the mode asked for, the engine that ran and the bounded reason
-**Labels**: `requested` (`pipeline` | `react` | `auto`), `engine` (`pipeline` | `react`), `reason` (`EngineReason`: `requested`, `loop_disabled`, `act`, `item_wise`, `skill`, `reference`, `calculation`, `computed`, `cross_check`, `open_ended`, `named_in_text`, `no_decision`, `direct`)
+**Labels**: `requested` (`pipeline` | `react` | `auto`), `engine` (`pipeline` | `react`), `reason` (`EngineReason`: `requested`, `loop_disabled`, `act`, `item_wise`, `skill`, `reference`, `calculation`, `undescribed_answer`, `built_on_documents`, `computed`, `cross_check`, `open_ended`, `named_in_text`, `no_decision`, `direct`)
 
 Incremented once per turn by the router when it settles the engine (`_settle_turn_engine`); a resumed turn keeps the engine it started in and is not counted again. Read by the collapsed « Automatic execution mode (ADR-390) » row of the agents dashboard (`07-agents-pipeline.json`).
 
@@ -1392,8 +1393,8 @@ from src.domains.agents.utils.rate_limiting import rate_limit
 @tool
 @track_tool_metrics(...)
 @rate_limit(
-    max_calls=lambda: settings.rate_limit_contacts_search_calls,
-    window_seconds=lambda: settings.rate_limit_contacts_search_window,
+    max_calls=lambda: settings.rate_limit_default_read_calls,
+    window_seconds=lambda: settings.rate_limit_default_read_window,
     scope=RATE_LIMIT_SCOPE_USER,
 )
 async def search_contacts_tool(...):
@@ -1438,9 +1439,12 @@ except Exception as e:
 **Query PromQL:**
 
 ```promql
-# Any tool family failed to load (should always be 0)
-sum by (module) (increase(tool_module_import_failures_total[1h]))
+# The tool families the running process lacks (no series at all is the healthy state).
+# Never increase(): the series is born with its failure, at boot, and does not move again.
+max by (module) (present_over_time(tool_module_import_failures_total[5m]))
 ```
+
+**Alert**: [ToolFamilyMissing](../runbooks/alerts/ToolFamilyMissing.md).
 
 ---
 
@@ -1625,7 +1629,7 @@ if classification.confidence < 0.7:
 ### hitl_question_ttft_seconds
 
 **Type**: Histogram
-**Description**: Time to first token for HITL question generation (user-perceived latency)
+**Description**: Time to the first WORD of the HITL question (user-perceived latency): a model that thinks first streams wordless chunks before it
 **Buckets**: `[0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0]`
 
 **Critical UX Metric**: P95 < 500ms (vs 2-4s blocking)
@@ -2368,49 +2372,12 @@ sum(rate(voice_websocket_tickets_validated_total[5m]))
 
 ---
 
-## BM25 Index Cache
-
-The hybrid memory search and its two metrics (`memory_hybrid_search_total`,
-`memory_hybrid_search_duration_seconds`) left with `semantic_store.py` in v1.25.30
-(ADR-168); their two dashboard 14 panels left in 2026-10 (audit AC-006). The BM25
-index now serves the RAG Spaces retrieval (`domains/rag_spaces/retrieval.py`), and
-only its cache is instrumented.
-
-### memory_bm25_cache_hits_total / memory_bm25_cache_misses_total
-
-**Types**: Counter / Counter
-**Description**: BM25 index cache hits and misses
-
-**Query PromQL:**
-
-```promql
-# BM25 cache hit rate (target > 80%)
-sum(rate(memory_bm25_cache_hits_total[5m])) /
-(sum(rate(memory_bm25_cache_hits_total[5m])) +
- sum(rate(memory_bm25_cache_misses_total[5m])))
-```
-
----
-
-### memory_bm25_cache_size
-
-**Type**: Gauge
-**Description**: Current BM25 cache size (number of users)
-
-**Configuration**: Max users configured via `MEMORY_BM25_CACHE_MAX_USERS` (default: 100)
-
-**Query PromQL:**
-
-```promql
-# Cache utilization
-memory_bm25_cache_size / 100  # Assuming max 100 users
-```
-
----
-
 ## RAG Spaces (14 métriques)
 
 Métriques pour les espaces de connaissances RAG (upload, processing, retrieval, embedding, reindex).
+The lexical road of retrieval has no metric of its own: its time is the `lexical_ms` field of the
+`rag_retrieval_complete` log line, beside `embed_ms` and `database_ms` (ADR-242 amendment
+2026-12-21). The in-memory BM25 index and its three `memory_bm25_*` metrics are gone.
 Source: `apps/api/src/infrastructure/observability/metrics_rag_spaces.py`
 
 ### Document Processing

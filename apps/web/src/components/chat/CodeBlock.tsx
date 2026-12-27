@@ -10,7 +10,8 @@
  * - Lazy-loaded PrismAsyncLight highlighter + per-language registration
  * - Dark/light theme auto-detected via next-themes
  * - Copy button (Copy → Check toggle) with toast + i18n
- * - Graceful fallback: plain <pre> while highlighter loads or on unknown langs
+ * - Graceful fallback: plain <pre> while highlighter loads, on unknown langs, and for a
+ *   text too long to colour (`COLOURED_MAX_CHARS`)
  * - A long line stays reachable AND says so: the scroll box wears a classic,
  *   always-visible scrollbar (`.code-scroll`) and the frame announces its
  *   overflow (`data-overflowing`, `data-scrolled-end`) so the stylesheet can
@@ -26,6 +27,14 @@ import { useTheme } from 'next-themes';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { readScrollBoxOverflow, type OverflowState } from '@/lib/scroll-box';
 import { SyntaxHighlighter, LANGUAGE_LOADERS, loadStyle, type PrismStyle } from './codeblock-lazy';
+
+/**
+ * Past this length a text is drawn as it is, uncoloured. A page can carry its data beside
+ * its code (ADR-428), and colouring makes an element of every token: measured 2026-12-25 in
+ * Chrome on a desktop, 532 KB took 2.9 s and froze the tab when the JavaScript colours were
+ * already loaded, 0.1 s as plain text. Under it, a block still draws in under a second.
+ */
+export const COLOURED_MAX_CHARS = 100_000;
 
 interface CodeBlockProps {
   language: string;
@@ -109,7 +118,8 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
   }, [language, resolvedTheme]);
 
   const langKnown = Boolean(LANGUAGE_LOADERS[language.toLowerCase()]);
-  const highlighted = Boolean(style) && langReady && langKnown;
+  const highlighted =
+    Boolean(style) && langReady && langKnown && children.length <= COLOURED_MAX_CHARS;
   const { frameRef, state } = useScrollBoxOverflow(highlighted, children);
 
   const handleCopy = useCallback(async () => {

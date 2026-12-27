@@ -137,6 +137,7 @@ def ontology_stats(registry: TypeRegistry, used_types: set[str]) -> dict[str, in
 
 def inventory() -> dict[str, object]:
     """Return counts plus reviewable field-level provenance, never guessed types."""
+    from src.domains.agents.registry.domain_taxonomy import home_domain
     from src.domains.agents.registry.semantic_field_inventory import (
         manifest_fields,
         unknown_annotations,
@@ -155,7 +156,7 @@ def inventory() -> dict[str, object]:
     consumers: dict[str, list[str]] = {}
     unknown: list[str] = []
     for manifest in manifests:
-        domain = manifest.agent.removesuffix("_agent")
+        domain = home_domain(manifest.agent)
         counts = domains.setdefault(
             domain,
             {

@@ -1,4 +1,4 @@
-"""Error classification reads the HTTP status first (ADR-220, ex-F6).
+"""What the person is told of a failed turn follows the ONE reader of failures (ADR-220, ex-F6).
 
 ``_classify_error`` guessed on ``str(exception)`` substrings: any message
 containing "429"/"500"/"502"/"503"/"529" became "transient" — a context-length
@@ -9,18 +9,31 @@ three most frequent OPERATIONS failures (bad key → 401, model not allowed →
 useful message, while the SDK exposed ``status_code`` on the exception the
 whole time.
 
-Truth table: status code first, SDK exception type second, guarded keywords
-last. The historical false positives are pinned as regression cases.
+Since 2026-12-23 the category is DERIVED from the kind the shared reader names
+(``infrastructure/observability/error_taxonomy``): the metric and the message can no
+longer disagree. The stream of a turn carries the failures of everything the turn
+does, so a transport's own failure, which nothing ties to a provider, keeps the
+generic message. The historical false positives are pinned as regression cases.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+import anthropic
+import httpx
+import openai
 import pytest
 from langchain_core.exceptions import ContextOverflowError
 
+from src.domains.agents.api import error_messages
 from src.domains.agents.api.error_messages import SSEErrorMessages
+from src.infrastructure.llm.structured_output_errors import provider_status
+from src.infrastructure.observability.error_taxonomy import LLM_FAILURE_KINDS
 
 LANGS = ("fr", "en", "es", "de", "it", "zh-CN")
+
+_REQUEST = httpx.Request("POST", "https://provider.test/v1/chat")
 
 
 class _WithStatus(Exception):
@@ -31,22 +44,11 @@ class _WithStatus(Exception):
         self.status_code = status_code
 
 
-class _WithResponseStatus(Exception):
-    """httpx-shaped exception: status on ``exc.response.status_code``."""
-
-    def __init__(self, message: str, status_code: int) -> None:
-        super().__init__(message)
-
-        class _Resp:
-            pass
-
-        self.response = _Resp()
-        self.response.status_code = status_code
-
-
-def _named(name: str, message: str = "boom") -> Exception:
-    """An exception whose class NAME matches an SDK type (no status attr)."""
-    return type(name, (Exception,), {})(message)
+def _refused(status: int, **body: str) -> openai.APIStatusError:
+    """An OpenAI-wire refusal, the ``error`` object of its body kept by the SDK."""
+    return openai.APIStatusError(
+        "refused", response=httpx.Response(status, request=_REQUEST), body=body or None
+    )
 
 
 class TestStatusCodeFirst:
@@ -71,8 +73,11 @@ class TestStatusCodeFirst:
     def test_status_code_decides(self, status: int, expected: str) -> None:
         assert SSEErrorMessages._classify_error(_WithStatus("x", status)) == expected
 
-    def test_response_status_code_path(self) -> None:
-        assert SSEErrorMessages._classify_error(_WithResponseStatus("x", 401)) == "auth"
+    def test_the_status_of_an_httpx_response_decides(self) -> None:
+        refused = httpx.HTTPStatusError(
+            "refused", request=_REQUEST, response=httpx.Response(401, request=_REQUEST)
+        )
+        assert SSEErrorMessages._classify_error(refused) == "auth"
 
     def test_retired_model_is_not_transient(self) -> None:
         """A tag the provider RETIRED must never advise a retry.
@@ -96,7 +101,7 @@ class TestStatusCodeFirst:
         """The REAL exception, not a stand-in that already answers the question.
 
         `_WithStatus` proves the ladder; it cannot prove that the object the
-        provider actually raises carries a status the extractor can read. The
+        provider actually raises carries a status the reader can read. The
         installed `ollama.ResponseError` takes `(error, status_code)` and keeps
         it on `status_code` — pinned here so an SDK upgrade that renames the
         attribute fails a test instead of silently sending every retired tag
@@ -107,7 +112,7 @@ class TestStatusCodeFirst:
 
         exc = ResponseError("deepseek-v3.2 was retired at 2026-07-15", 410)
 
-        assert SSEErrorMessages._extract_status_code(exc) == 410
+        assert provider_status(exc) == 410
         assert SSEErrorMessages._classify_error(exc) == "not_found"
 
     def test_status_beats_misleading_text(self) -> None:
@@ -116,19 +121,36 @@ class TestStatusCodeFirst:
         assert SSEErrorMessages._classify_error(exc) == "auth"
 
 
+class TestTheProvidersOwnCode:
+    """The body of a refusal says what its status cannot."""
+
+    def test_a_429_no_wait_will_heal_is_a_spent_credit(self) -> None:
+        assert SSEErrorMessages._classify_error(_refused(429, code="insufficient_quota")) == "quota"
+
+    def test_a_400_its_filter_decided_is_told_as_a_filter(self) -> None:
+        refused = _refused(400, code="content_policy_violation")
+        assert SSEErrorMessages._classify_error(refused) == "content_filter"
+
+
 class TestHistoricalFalsePositives:
     """The audit's measured misclassifications — all must stop being transient."""
 
     @pytest.mark.parametrize(
-        "message",
+        ("message", "expected"),
         [
-            "maximum context length is 4096 tokens, however you requested 4290 tokens",
-            "max_tokens must be <= 5000 for this model",
-            "Input should be less than or equal to 503",
+            (
+                "maximum context length is 4096 tokens, however you requested 4290 tokens",
+                # Named for what it is since the one reader: the window refused the prompt.
+                "context_overflow",
+            ),
+            ("max_tokens must be <= 5000 for this model", "unknown"),
+            ("Input should be less than or equal to 503", "unknown"),
         ],
     )
-    def test_token_and_validation_messages_are_not_transient(self, message: str) -> None:
-        assert SSEErrorMessages._classify_error(ValueError(message)) == "unknown"
+    def test_token_and_validation_messages_are_not_transient(
+        self, message: str, expected: str
+    ) -> None:
+        assert SSEErrorMessages._classify_error(ValueError(message)) == expected
 
     def test_google_style_leading_code_stays_transient(self) -> None:
         """google-api-core prefixes the numeric code — that context is real."""
@@ -139,21 +161,54 @@ class TestHistoricalFalsePositives:
         assert SSEErrorMessages._classify_error(Exception("Error code: 529")) == "transient"
 
 
-class TestSdkTypeNames:
+class TestWhatAnSdkRaisesWithoutAStatus:
+    """The SDK's own classes, never their names: a library renames them."""
+
     @pytest.mark.parametrize(
-        ("type_name", "expected"),
+        ("build", "expected"),
         [
-            ("RateLimitError", "transient"),
-            ("InternalServerError", "transient"),
-            ("APIConnectionError", "transient"),
-            ("AuthenticationError", "auth"),
-            ("PermissionDeniedError", "auth"),
-            ("NotFoundError", "not_found"),
-            ("APITimeoutError", "timeout"),
+            (lambda: openai.APIConnectionError(request=_REQUEST), "transient"),
+            (lambda: anthropic.APIConnectionError(request=_REQUEST), "transient"),
+            (lambda: openai.APITimeoutError(_REQUEST), "timeout"),
+            (lambda: anthropic.APITimeoutError(_REQUEST), "timeout"),
         ],
+        ids=["openai lost", "claude lost", "openai timeout", "claude timeout"],
     )
-    def test_type_name_decides_without_status(self, type_name: str, expected: str) -> None:
-        assert SSEErrorMessages._classify_error(_named(type_name)) == expected
+    def test_the_class_decides_without_status(
+        self, build: Callable[[], Exception], expected: str
+    ) -> None:
+        assert SSEErrorMessages._classify_error(build()) == expected
+
+    def test_a_stranger_named_like_an_sdk_error_is_a_stranger(self) -> None:
+        stranger = type("RateLimitError", (Exception,), {})("boom")
+        assert SSEErrorMessages._classify_error(stranger) == "unknown"
+
+
+class TestAFailureNothingTiesToAProvider:
+    """A turn's stream carries more than model calls: no provider is blamed on a guess."""
+
+    @pytest.mark.parametrize(
+        "build",
+        [
+            lambda: httpx.RemoteProtocolError("peer closed", request=_REQUEST),
+            lambda: httpx.ConnectError("refused", request=_REQUEST),
+            ConnectionResetError,
+        ],
+        ids=["cut stream", "refused connection", "reset socket"],
+    )
+    def test_a_transport_failure_keeps_the_generic_message(
+        self, build: Callable[[], Exception]
+    ) -> None:
+        assert SSEErrorMessages._classify_error(build()) == "unknown"
+
+    @pytest.mark.parametrize(
+        "build",
+        [TimeoutError, lambda: httpx.ReadTimeout("silent", request=_REQUEST)],
+        ids=["wall clock", "read timeout"],
+    )
+    def test_a_wait_that_ended_is_told_as_one(self, build: Callable[[], Exception]) -> None:
+        """« It took too long » blames nobody, and is truer than « a problem occurred »."""
+        assert SSEErrorMessages._classify_error(build()) == "timeout"
 
 
 class TestLastResortKeywords:
@@ -171,6 +226,18 @@ class TestLastResortKeywords:
     )
     def test_keywords(self, message: str, expected: str) -> None:
         assert SSEErrorMessages._classify_error(Exception(message)) == expected
+
+
+class TestEveryKindIsTold:
+    def test_every_kind_of_failure_has_its_category(self) -> None:
+        assert error_messages._CATEGORY_OF_KIND.keys() == LLM_FAILURE_KINDS
+
+    def test_a_kind_without_a_category_stops_the_import(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(error_messages, "_CATEGORY_OF_KIND", {"timeout": "timeout"})
+        with pytest.raises(RuntimeError, match="quota"):
+            error_messages._assert_every_kind_is_told()
 
 
 class TestMessagesForNewCategories:

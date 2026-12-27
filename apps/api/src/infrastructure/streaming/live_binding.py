@@ -158,3 +158,14 @@ async def prepare_live_retirement(owner_id: UUID) -> None:
                 await repository.retire_idle(admission)
     if release and record is not None:
         await store.release(owner_id, record.token)
+
+
+async def live_session_closing(owner_id: UUID) -> bool:
+    """Whether the account's voice slot is held by a session closing its books.
+
+    The end of a session keeps the slot until every relay of its words has joined
+    (``session_end``): for that while there is no session a start could end or take.
+    Read in a transaction of its own, before the start waits on anything (ADR-304).
+    """
+    async with get_db_context() as db:
+        return await ConversationReservationRepository(db).is_closing(owner_id)

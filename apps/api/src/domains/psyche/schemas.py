@@ -176,7 +176,7 @@ class PsycheResetRequest(BaseModel):
         description=(
             "Reset level: "
             "soft = reset mood, emotions, last appraisal and drives; "
-            "full = reset relationship, drives, efficacy and narrative while preserving Big Five traits; "
+            "full = reset relationship, drives and efficacy while preserving Big Five traits; "
             "purge = delete entire state (GDPR)."
         ),
     )

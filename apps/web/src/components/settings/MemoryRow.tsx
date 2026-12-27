@@ -181,7 +181,7 @@ export function MemoryRow({
               aria-hidden="true"
             />
           )}
-          <MarkedText text={memory.content} query={search} />
+          <MarkedText text={memory.content} query={search} everyWord />
         </p>
         {directive ? (
           // A rule is its text: neither a nuance, a topic, a weight nor an importance.
@@ -194,7 +194,7 @@ export function MemoryRow({
           <>
             {memory.usage_nuance && (
               <p className={'text-xs mt-1 italic ' + detailTone(memory.pinned)}>
-                <MarkedText text={memory.usage_nuance} query={search} />
+                <MarkedText text={memory.usage_nuance} query={search} everyWord />
               </p>
             )}
             {memory.trigger_topic && (
@@ -202,7 +202,7 @@ export function MemoryRow({
                 {/* Theme-coloured, not grey: an active trigger topic is not an inactive
                     element (owner rule 2026-08-05). */}
                 <Badge variant="default" className="text-xs">
-                  <MarkedText text={memory.trigger_topic} query={search} />
+                  <MarkedText text={memory.trigger_topic} query={search} everyWord />
                 </Badge>
               </div>
             )}

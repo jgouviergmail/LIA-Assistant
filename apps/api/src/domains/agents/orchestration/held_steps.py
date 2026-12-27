@@ -23,17 +23,21 @@ the second read after the deletion without reading it — it ran before the act.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Collection, Mapping
 
 from src.domains.agents.orchestration.dependency_graph import DependencyGraph
-from src.domains.agents.orchestration.for_each_utils import extract_step_references
+from src.domains.agents.orchestration.for_each_utils import steps_read_by
 from src.domains.agents.orchestration.plan_schemas import (
     ExecutionPlan,
     ExecutionStep,
     for_each_parent_id,
 )
 from src.domains.agents.orchestration.step_scopes import exclusive_scope_of
+
+#: Why a step, or the next item of a loop, never runs in this turn: it is, or needs, a
+#: second task on a resource whose first task asked the person. One such task runs per turn,
+#: whatever they answer (ADR-059 amendment (k), :func:`closed_for_the_turn`).
+ONE_PER_TURN = "one per turn"
 
 
 def held_steps(plan: ExecutionPlan, pending: Mapping[str, list[str]]) -> dict[str, list[str]]:
@@ -125,7 +129,7 @@ def told_after_the_answer(
     frontier = [steps[act] for act in acts if act in steps]
     while frontier:
         step = frontier.pop()
-        for source in (_data_sources(step) | set(step.depends_on)) - served:
+        for source in (steps_read_by(step) | set(step.depends_on)) - served:
             if source in steps:
                 served.add(source)
                 frontier.append(steps[source])
@@ -190,7 +194,7 @@ def _step_hold(
     follows, on a pending step the planner explicitly ordered it after, and on a
     pending step whose exclusive resource it shares (``sharing``).
     """
-    reads = {s for s in _data_sources(step) if s in waiting or s in held}
+    reads = {s for s in steps_read_by(step) if s in waiting or s in held}
     follows = (
         {s for s in depends if s in held}
         | {s for s in step.depends_on if s in waiting}
@@ -222,8 +226,14 @@ def _sharing_a_pending_resource(
         The waiting steps, each with the steps of its scope that asked (a lot for its item).
     """
     scopes = {step.step_id: exclusive_scope_of(step) for step in plan.steps}
-    # A lot's item stands on its lot's resource: it asks through the lot's own step.
-    asked = {for_each_parent_id(step_id) or step_id for step_id in pending}
+    # A lot's item stands on its lot's resource. The item names it once the lot has been
+    # unfolded, its own step having left the plan; the lot's step does before.
+    asked = {
+        step_id
+        for item_id in pending
+        for step_id in (item_id, for_each_parent_id(item_id))
+        if step_id is not None
+    }
     taken: dict[str, set[str]] = {}
     for step_id in asked:
         scope = scopes.get(step_id)
@@ -252,12 +262,6 @@ def _waiting_results(pending: Mapping[str, list[str]]) -> dict[str, list[str]]:
             if source is not None:
                 waiting[source] = list(dict.fromkeys([*waiting.get(source, []), *drafts]))
     return waiting
-
-
-def _data_sources(step: ExecutionStep) -> set[str]:
-    """The steps whose RESULT this step reads (the dependency graph's own reader)."""
-    read = json.dumps(step.parameters or {}) + (step.condition or "") + (step.for_each or "")
-    return extract_step_references(read)
 
 
 def held_now(

@@ -20,11 +20,11 @@ from dataclasses import dataclass
 from datetime import datetime, time, tzinfo
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 
 from src.domains.radio.facts import FactKind, Sensitivity
 from src.domains.radio.personal import MAX_PER_SOURCE, JournalPart, PersonalDraft, PersonalSource
-from src.domains.workboard.board_queries import visible_predicate
+from src.domains.workboard.board_queries import personal_predicate
 from src.domains.workboard.constants import CLOSED_STATUSES, TicketPriority, TicketStatus
 from src.domains.workboard.models import WorkboardTicket
 from src.domains.workboard.repository import WorkboardRepository
@@ -163,8 +163,34 @@ def closed_ticket_drafts(tickets: Sequence[ClosedTicket], *, tz: tzinfo) -> list
     ]
 
 
+def closed_since_stmt(user_id: UUID, since: datetime) -> Select[tuple[WorkboardTicket]]:
+    """The listener's own tickets closed since an instant, oldest closing first.
+
+    Their own: owned, or held in their own name. A ticket another account
+    filed in a built-in lane is on an administrator's board, never in their
+    journal.
+
+    Args:
+        user_id: The listener.
+        since: The instant the day started at.
+
+    Returns:
+        The bounded statement.
+    """
+    return (
+        select(WorkboardTicket)
+        .where(
+            personal_predicate(user_id),
+            WorkboardTicket.status.in_(tuple(sorted(CLOSED_STATUSES))),
+            WorkboardTicket.status_changed_at >= since,
+        )
+        .order_by(WorkboardTicket.status_changed_at.asc(), WorkboardTicket.id.asc())
+        .limit(MAX_PER_SOURCE[PersonalSource.TICKETS])
+    )
+
+
 async def read_closed_tickets(user_id: UUID, *, now: datetime, tz: tzinfo) -> list[PersonalDraft]:
-    """The tickets of the listener's board closed today, oldest closing first.
+    """The listener's own tickets closed today, oldest closing first.
 
     Args:
         user_id: The listener.
@@ -175,18 +201,8 @@ async def read_closed_tickets(user_id: UUID, *, now: datetime, tz: tzinfo) -> li
         The drafts, bounded like every personal source.
     """
     since = datetime.combine(now.astimezone(tz).date(), time(), tzinfo=tz)
-    stmt = (
-        select(WorkboardTicket)
-        .where(
-            visible_predicate(user_id),
-            WorkboardTicket.status.in_(tuple(sorted(CLOSED_STATUSES))),
-            WorkboardTicket.status_changed_at >= since,
-        )
-        .order_by(WorkboardTicket.status_changed_at.asc(), WorkboardTicket.id.asc())
-        .limit(MAX_PER_SOURCE[PersonalSource.TICKETS])
-    )
     async with get_db_context() as db:
-        rows = (await db.execute(stmt)).scalars().all()
+        rows = (await db.execute(closed_since_stmt(user_id, since))).scalars().all()
         tickets = [
             ClosedTicket(id=row.id, title=row.title, closed_at=row.status_changed_at)
             for row in rows
@@ -197,6 +213,7 @@ async def read_closed_tickets(user_id: UUID, *, now: datetime, tz: tzinfo) -> li
 __all__ = [
     "ClosedTicket",
     "TicketLine",
+    "closed_since_stmt",
     "closed_ticket_drafts",
     "read_closed_tickets",
     "read_tickets",

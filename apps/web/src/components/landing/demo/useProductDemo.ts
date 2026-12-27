@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isInView } from '@/lib/in-view';
 import type { ProductSceneId, ProductScenePhase } from './scenes';
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -26,7 +27,7 @@ export function useProductDemo() {
 
   useEffect(() => {
     if (!ref.current) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
+    const observer = new IntersectionObserver(entries => setVisible(isInView(entries)), {
       threshold: 0.15,
     });
     observer.observe(ref.current);

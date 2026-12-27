@@ -65,6 +65,7 @@ ANSWER_DERIVED_KEYS: frozenset[str] = frozenset(
         "MEDIA_AI_ENABLED",
         "NEWS_ENABLED",
         "NEWS_AI_ENABLED",
+        "LIA_MAILBOX_ENABLED",
         "COMPOSIO_ENABLED",
         "EXTERNAL_ACCESS_ENABLED",
         "EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED",
@@ -358,6 +359,9 @@ def derive_environment(
         # the cinema waits for TMDB_API_KEY, a private answer of its own.
         "MEDIA_ENABLED": "true" if public.media else "false",
         "MEDIA_AI_ENABLED": "true" if public.media else "false",
+        # LIA's own mailbox (ADR-427): the connector, its sweep and the e-mail notification
+        # channel; a person connects it through the Google OAuth client set up later.
+        "LIA_MAILBOX_ENABLED": "true" if public.lia_mailbox else "false",
         # News (ADR-402): collection and its AI help, each paid act billed to its person
         # under the daily News allowance; no Compose service and no instance key.
         "NEWS_ENABLED": "true" if public.news else "false",

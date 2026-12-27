@@ -10,16 +10,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from src.core.constants import (
     PEERS_CONTEXT_MESSAGE_MAX_CHARS,
     PEERS_IMAGE_SHARE_COMMENT_MAX_CHARS,
 )
 from src.domains.peers.models import PeerShareDomain, PeerShareLevel
+
+#: What the agents' semantic census reads of the mark a lived-in account carries.
+_WHO_RUNS_IT: Final[dict[str, JsonValue]] = {
+    "x-semantic-disposition": {
+        "category": "description",
+        "reason": "Whether a person or a model runs the account; names no object",
+    }
+}
 
 
 @dataclass(frozen=True)
@@ -115,6 +123,11 @@ class DiscoveryMatch(BaseModel):
             "Searcher's existing relationship with this user. DECLINED/REMOVED "
             "pairs read 'none' on purpose (indistinguishable from no history)."
         ),
+    )
+    lived_in_by_a_model: bool = Field(
+        default=False,
+        description="An artificial intelligence runs this account, not a person.",
+        json_schema_extra=_WHO_RUNS_IT,
     )
 
 
@@ -229,6 +242,11 @@ class ConnectionView(BaseModel):
             "pair is accepted (ADR-189). Null everywhere else, including on a "
             "pending request: not yet connected is not connected."
         ),
+    )
+    lived_in_by_a_model: bool = Field(
+        default=False,
+        description="An artificial intelligence runs the peer's account, not a person.",
+        json_schema_extra=_WHO_RUNS_IT,
     )
     status: str = Field(description="pending | accepted.")
     direction: str | None = Field(

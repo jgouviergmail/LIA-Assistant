@@ -30,7 +30,9 @@ server's SQLSTATE (`55P03`, `57014`), `idle_in_transaction_timeout` from the idl
 the engine kept — asyncpg reports the server's end of an idle transaction as a bare
 disconnect with no SQLSTATE (measured on PostgreSQL 16).
 
-**Threshold**: zero. Each one names a caller holding a lock or a transaction too long.
+**Threshold**: zero. Each one names a caller holding a lock or a transaction too long. One is
+enough: over the seven days before 2026-12-26 production counted four, all from one defect: a request
+that held a connector's row and waited for itself to stamp the key's last use.
 
 **Labels**:
 - `severity`: warning
@@ -63,7 +65,9 @@ own around the write).
 A statement waited for a row, a table or an advisory lock that another transaction held
 past the bound — usually a transaction that itself waits on something (see above), or a
 lock-order inversion between two paths. A transaction may tighten the bound for itself
-with `SET LOCAL lock_timeout` (the OAuth refresh door does); it may not loosen it.
+with `SET LOCAL lock_timeout` (the OAuth refresh door and the « last used » stamps of the
+API keys and the MCP servers do); it may not loosen it. A stamp that gives up fails nobody,
+but it means that a transaction held the row meanwhile: find that one.
 
 ### `statement_timeout`
 No global `statement_timeout` is set: a caller set one for itself and its statement

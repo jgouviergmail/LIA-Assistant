@@ -276,6 +276,7 @@ export const magazineItems: NewsItem[] = STORIES.map((story, index) => {
     source_label: SOURCES[story.source][1],
     title: story.title,
     preview: story.lead || null,
+    figures_to_check: [],
     translation: 'ready',
     published_at: published,
     first_seen_at: published,

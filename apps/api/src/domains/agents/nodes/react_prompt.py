@@ -11,6 +11,9 @@ holds at the start of the turn. The ``<ApplicationSettings>`` rules follow the
 binding the same way: the settings catalogue binds through its domain (ADR-293
 amendment 2026-10-12), so most turns carry none of its tools, and rules about
 ``setting_choices`` and pending drafts would describe tools the model cannot call.
+
+It asks for written reasoning only where the loop's model may be asked (ADR-310
+amendment 2026-12-22): the newer Claude generations may decline such a prompt.
 """
 
 import re
@@ -26,12 +29,15 @@ from src.core.constants import (
 )
 from src.core.context import get_request_tool_manifests, user_mcp_tools_ctx
 from src.core.i18n import get_language_name, resolve_language
+from src.core.llm_config_helper import get_llm_config_for_agent, may_write_its_reasoning
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
-from src.core.time_utils import get_prompt_datetime_formatted
+from src.core.tool_capacity import REACT_SLOT
 from src.domains.agents.analysis.query_intelligence_helpers import get_qi_attr
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.models import MessagesState
+from src.domains.agents.prompts import get_current_datetime_context
 from src.domains.agents.prompts.prompt_loader import load_prompt
+from src.domains.agents.prompts.scratchpad import render_scratchpad
 from src.domains.agents.python_sandbox.egress.offer import (
     NetworkOffer,
     ReachableHost,
@@ -204,7 +210,11 @@ async def build_bound_system_prompt(state: MessagesState, tool_names: Sequence[s
     computation = await sandbox_available(tool_names)
     network = await network_available(tool_names) if computation else None
     return build_system_prompt(
-        state, computation=computation, network=network, tool_names=tool_names
+        state,
+        computation=computation,
+        network=network,
+        tool_names=tool_names,
+        written_reasoning=may_write_its_reasoning(get_llm_config_for_agent(settings, REACT_SLOT)),
     )
 
 
@@ -214,6 +224,7 @@ def build_system_prompt(
     computation: bool = False,
     network: NetworkOffer | None = None,
     tool_names: Sequence[str] | None = None,
+    written_reasoning: bool = False,
 ) -> str:
     """Build the ReAct agent system prompt with context variables.
 
@@ -224,6 +235,9 @@ def build_system_prompt(
         network: What the turn may promise about the network; ignored without
             ``computation``, absent from the prompt when ``None``.
         tool_names: The tools actually bound after relevance and capability caps.
+        written_reasoning: Whether the model that reads the prompt may be asked to
+            write its reasoning (``may_write_its_reasoning``). Nothing said asks for
+            nothing, which every model accepts.
 
     Returns:
         Formatted system prompt string.
@@ -246,10 +260,11 @@ def build_system_prompt(
         domains, include_jinja2_patterns=False, manifests=bound_manifests
     )
 
+    scratchpad = render_scratchpad("react_agent_prompt", written=written_reasoning)
     template = load_prompt("react_agent_prompt")
     prompt = template.format(
         personnalite=personality,
-        current_datetime=get_prompt_datetime_formatted(),
+        current_datetime=get_current_datetime_context(user_tz, user_lang),
         user_timezone=user_tz,
         # Human-readable name ("French") — clearer language directive for the
         # LLM than a raw code ("fr"); same convention as get_response_prompt.
@@ -257,6 +272,9 @@ def build_system_prompt(
         semantic_dependencies=semantic_deps,
         computation_block=_render_computation_block(computation, network),
         settings_block=_render_settings_block(bound_manifests),
+        scratchpad_rule=scratchpad.rule,
+        scratchpad_example=scratchpad.example,
+        scratchpad_output=scratchpad.output,
     )
     # An absent block leaves its two blank lines behind; the model reads one.
     return re.sub(r"(\r?\n){3,}", r"\1\1", prompt)

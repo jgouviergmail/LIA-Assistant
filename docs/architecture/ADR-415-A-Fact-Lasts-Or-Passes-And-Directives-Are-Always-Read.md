@@ -347,3 +347,193 @@ PostgreSQL (`tests/integration/domains/memories/test_memory_screen_search_db.py`
 parts with their exact counts, accents and case folded, another account and a forgotten fact
 left out, a directive found whatever its pin and by its topic, each part paged alone, `%` and
 `_` literal, the bounds refused both ways. Browser: `e2e/smoke/settings-memory-search.spec.ts`.
+
+## Amendment 2026-12-21 — what passes is worth keeping, and the extraction says how long
+
+An event told in the chat, days ahead, left no passing fact. The owner approved the correction
+the same day and gave its direction: « maintenant que nous avons la distinction entre mémoire
+pérenne et mémoire ponctuelle, nous pouvons nous permettre d'élargir les faits ponctuels mis
+en mémoire ».
+
+### Context
+
+The two lifetimes had reached the storage, the screen and the forgetting, not the door. The
+extraction prompt still applied the admission doctrine of
+[ADR-166](ADR-166-Extraction-Admission-Doctrine.md), written when every memory lasted: what
+would not outlive its date was refused, so a celebration, a trip or an exam never reached the
+judgement that would have made it a passing fact. On the production instance, from 2026-12-11
+to 2026-12-21 (read-only counts), 114 extractions wrote 4 memories: 2 of them passing, none of
+the category `event`.
+
+Widening that door alone would have been wrong, for three reasons found on the way:
+
+- the judgement is off by default and an unjudged fact was born pinned, so every passing fact
+  let in would have joined the lasting ones;
+- a plan that came true kept the plan's missing pin: « I passed my driving test », written over
+  « I am taking it in December », would have faded;
+- a plan was read back weeks later as if it were still ahead.
+
+### Decision
+
+1. **What the person lives, prepares or goes through is kept** (amends ADR-166 for the memory
+   alone; the interests keep theirs). It must be about their own life and worth recalling
+   later: a celebration, a trip, an exam, a move, a convalescence, a project. Between keeping
+   and dropping such a fact the prompt keeps it: a passing fact fades by itself, so a doubt
+   costs room, where the opposite error costs the fact. What stays out: a bare slot or errand
+   (a dentist's appointment, a delivery, a call to make: the calendar and the lists hold them),
+   the mood of the moment, the mere subject of an exchange, words that are not theirs (a text to
+   translate or to correct), a third party's own facts, what is true of almost anyone, the state
+   of the world.
+   - **What the person asks to be remembered is kept all the same**, whoever wrote it and
+     whatever it is about: a passage of LIA's answer, in its own words, `lasting` unless it says
+     when it ends. « Remind me to… » is an errand, and a request written in a pasted text is the
+     text's.
+   - **A secret is not, even asked for**: a password, a bank card's number or PIN, a one-time
+     code. A memory goes in clear to the model at every recall, to the screen and to the export.
+     The code of a door is no secret here.
+2. **The extraction states how long each fact lasts**, `lasting` or `passing`
+   (`ExtractedMemory.lifetime`), and `lasting` when in doubt. What the judgement decided comes
+   first, then what the extraction stated, then the pin (`judge_lifetimes`, `pin_at_birth`).
+   This replaces the last sentence of decision 2's third point and the consequence « until then
+   every fact is born pinned »: with the usage off, its slot unready, a refused spend or a
+   failure, the extraction's word stands. A word outside the two is read as no statement; the
+   fact is never lost for it.
+3. **A correction may give a pin and never takes one** (`pin_after_correction`; replaces « a
+   correction keeps its predecessor's pin »). The new words of a PASSING fact are judged like a
+   birth. What it costs, said: a fact the person made passing themselves lasts again once they
+   say something lasting about it.
+4. **A passing fact says when, with its year, and its readers compare.** What is ahead is
+   placed after the day it was said. The chat's profile states that the date in parentheses is
+   the day a fact was noted, and that what is over is told in the past; the continuity directive
+   never brings back a corrected fact, and holds that a thing just over is worth one question,
+   never a recital. A plan given up leaves nothing to know: it is retired, and nothing is
+   written in its place.
+5. **LIA says nothing of what it will remember**, neither way. The answer is written before the
+   extraction runs, so the answering model cannot know: the response prompt's `<DataAuthority>`
+   forbids it to say that something was noted or will be remembered, and to say that it will
+   not be, unless the turn's data shows an act that did it. The second half was measured:
+   forbidden to announce alone, the model denied instead (« I cannot keep this, tell me
+   again »).
+6. **An extraction says what it did.** One that keeps nothing files
+   `memory_extraction_kept_nothing` (counts alone): « nothing was worth keeping » and « nothing
+   ran » read the same before. A creation without its category or its text is a WARNING naming
+   the missing field (`memory_item_missing_required_fields`), where a DEBUG line carried the
+   item and production said nothing.
+
+The merge of two memories and the learning of a voice session lost facts too: see the
+amendments of the same day in
+[ADR-405](ADR-405-A-Memory-Pin-Protects-Only-From-Forgetting.md) and
+[ADR-299](ADR-299-Live-Voice-Mode-Two-Intelligences-One-Seam.md).
+
+### Measured
+
+`python -m scripts.measure_extraction_selectivity --battery memory`: the runtime's own rendering
+and parser, three model families (one figure each), sentences invented in six languages
+(`scripts/memories/admission_corpus.py`). One corpus was written with the prompt, one held out,
+and one written once the wording was frozen. The extraction's word alone, the judgement aside:
+
+| Share of the replies | Prompt before | Prompt now |
+|---|---|---|
+| Passing facts kept, tuned corpus | 0.21 · 0.23 · 0.64 | 1 · 1 · 1 |
+| Passing facts kept, held-out corpus | 0.24 · 0.35 · 0.74 | 1 · 1 · 1 |
+| Passing facts kept, fresh corpus | 0.32 · 0.23 · 0.87 | 1 · 1 · 1 |
+| Lasting facts kept, on each corpus | 1 · 1 · 1 | 1 · 1 · 1 |
+| What they ask to be remembered, kept, the three corpora | 0.14 · 0.10 · 0.67 | 1 · 1 · 1 |
+| Something written where nothing should be, worst corpus | 0.02 · 0 · 0.04 | 0 · 0.03 · 0 |
+| Passing facts with the right date, fresh corpus | 0.59 · 0.50 · 0.76 | 1 · 1 · 1 |
+| Outcomes, moves and cancellations right, fresh corpus | 0.72 · 0.94 · 0.67 | 1 · 1 · 1 |
+
+- An extraction costs about what it did: €0.00017 to 0.00018 a message on these families, against
+  €0.00013 to 0.00017.
+- **The first wording that kept whatever they ask for kept their secrets too**, a password or a
+  card's PIN nearly every time, where the former prompt had kept 4 in 36 answers. A secret is now
+  the first thing left out: none since, and the code of a door is still kept.
+- **What the prompt ends on decides the language of what is written.** It ended on the known
+  memories: as distant words moved, a Spanish instruction or a German code came out in French
+  every time or never. The exchange now stands last, and its last message is named as the one
+  thing that sets the language: 2 answers in 1,227 are in another, against 27 in 1,291. It
+  stays possible: one fact of four written end to end on the development instance came out in
+  English, and none of the 24 replays of the same state did.
+- **An account that holds nothing yet** (`--newcomer`) is read the same way: 102 answers right
+  in 102, the three families together, each fact in its own language. The bench told every case
+  three known memories and said an account always holds some: a first day holds none.
+- **The fresh corpus found what the two others had not**: asked for a lifetime of everything, one
+  family left out the category of a standing instruction, which was then dropped (7 kept of 20,
+  where the former prompt kept them all). The prompt now says what a `procedural` memory is made
+  of: 20 of 20, and the corpora hold ten of them.
+- **With an instance's judgement on top** (`jev-1.16.0`, its declared gate), the lifetime is the
+  expected one for 94, 95 and 97 % of the facts, no lasting fact read as passing: it errs on the
+  side its gate was set for. The extraction's own word is the expected one for all of them.
+- **Decision 5**, 72 answers to « remember that… » by wording, same families: forbidden to
+  announce, 19 announced and 10 denied; forbidden both, 6 and none.
+
+### Rejected
+
+- **Widening the door and leaving the lifetime to the judgement alone.** It is off by default:
+  every passing fact would have been pinned.
+- **The extraction's word before the judgement's.** It was right more often here, on sentences
+  written by the prompt's own author; the judgement was qualified apart, an administrator moves
+  its gate, and its error only costs room. An operator who prefers the extraction's word
+  switches the usage off.
+- **Keeping appointments and errands too.** They live in the calendar, the reminders and the
+  tasks, where they are moved and ticked off; a copy in the memory would only go stale.
+- **Keeping a secret because it was asked for.** The person's
+  [vault](ADR-419-The-Persons-Vault.md) holds their logins, encrypted and never shown to a model.
+- **Having the model name the language before it writes.** It then named the wrong one, and wrote
+  in it.
+
+### Proofs
+
+- `apps/api/tests/unit/domains/memories/test_extracted_lifetime.py`,
+  `apps/api/tests/unit/domains/memories/test_creation_pin.py`,
+  `apps/api/tests/unit/domains/memories/test_birth_pin.py`,
+  `apps/api/tests/unit/domains/agents/services/test_memory_pin_judgement.py` — the word read and
+  any other set aside, the order of the three readings, a correction that raises and never
+  lowers, nothing asked of a directive nor of a memory that lasts already.
+- `apps/api/tests/integration/test_memory_birth_pin.py` — on PostgreSQL and the real extractor:
+  the lifetime a fact is born with, and the plan that came true.
+- `apps/api/tests/unit/domains/agents/prompts/test_extraction_prompt_doctrine.py`,
+  `apps/api/tests/unit/domains/agents/prompts/test_response_grounding_doctrine.py`,
+  `apps/api/tests/unit/domains/agents/middleware/test_memory_profile_prompt_extraction.py` — the
+  doctrine of the three prompts.
+- `apps/api/tests/unit/domains/agents/services/test_memory_extraction_kept_nothing.py`,
+  `apps/api/tests/unit/domains/agents/services/test_memory_extractor.py` — what an extraction
+  says, and never what it read.
+- `apps/api/tests/unit/scripts/test_measure_extraction_selectivity.py` — the bench itself: a
+  failed call is never « nothing to keep » and its scenario never shown as right, a candidate
+  reads what the runtime fills, a date and a language are read from the words, and a newcomer
+  is told what the runtime tells an account that holds nothing.
+
+## Amendment 2026-12-22 — a fact a turn's memory judge adds was recalled
+
+A turn's answer may now read facts no search served: those a memory judge keeps among the
+person's facts nearest to the message
+([ADR-313](ADR-313-Long-Term-Memory-As-An-Active-Lookup.md) amendment 2026-12-22). The
+owner settled what that does to a passing fact the same day: « si un fait ponctuel est
+légitimement ramené c'est qu'il est utile et doit donc repousser sa suppression. Si besoin
+l'utilisateur peut toujours faire lui-même une curation de ses souvenirs ».
+
+- **A fact the judge adds is recalled.** Rule 7 holds as written — a recall is a fact GIVEN
+  to the model — and the additions join the facts the builder counts: one recall a turn,
+  through the same predicate, the fact's similarity to the message being its score. A
+  passing fact the judge brings back starts its count of days again.
+- **How much less fades is counted.** The judge counts, a day at a time, the passing
+  facts it alone recalled (`passing_facts_recalled`, one of the sums its usage declares:
+  [ADR-374](ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md)
+  amendment 2026-12-23), on what the profile really gained: a fact it kept that found
+  no room in the profile was not given to the model, so it is not recalled.
+- **A painful memory is selected like any other.** The owner's second decision of the day:
+  « un souvenir de la zone sensible ne doit pas être écarté, il fait partie des souvenirs
+  et peut donc complètement être utile. La seule différence est qu'il doit être traité
+  différemment lors de son utilisation lors de la réponse à l'utilisateur ». Nothing in
+  the selection reads a memory's weight; the emotional state, which decides the safety
+  directive, is computed over what is served, additions included.
+
+### Consequences
+
+- Once the usage is on, a passing fact that still serves fades later than under the
+  search alone, which seldom reached it; nothing lasting is concerned.
+- Pinned by `apps/api/tests/unit/domains/agents/middleware/test_memory_selection_profile.py`
+  (an added fact counts as recalled; a painful one fires the safety directive) and by
+  `apps/api/tests/unit/domains/agents/services/test_memory_selection.py` (the counts are
+  of what the profile really gains).

@@ -30,8 +30,15 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from src.core.field_names import FIELD_EXTERNAL_ACCESS, FIELD_HIDDEN
+from src.core.field_names import (
+    FIELD_EXTERNAL_ACCESS,
+    FIELD_HIDDEN,
+    FIELD_LIA_MAILBOX,
+    FIELD_RESIDENT,
+)
 from src.domains.agents.api.access_scope import current_external_access
+from src.domains.agents.api.mailbox_scope import current_mailbox_turn
+from src.domains.agents.api.resident_scope import current_resident_session
 
 
 @dataclass(frozen=True)
@@ -107,14 +114,18 @@ class AnswerSurface(StrEnum):
 
     Telegram strips every card from the first ``<div``, so a card there truncates the
     question and empties the result; a person's own device (external access) reads plain
-    text. Declared by the surface's own handler around the whole run, read through
-    :func:`renders_markup` by the draft renderers (``drafts/card_html.card_surface``,
-    ADR-289), the card tools and the preparation notices. A ticket run needs none: its
-    out-of-turn origin already says it.
+    text; an e-mail from LIA's own mailbox is rendered from the answer's Markdown by its
+    own renderer, which draws no card either; the holder of a lived-in account (a model,
+    spec 2026-12-22) is handed plain text by its door. Declared by the surface's own handler
+    around the whole run, read through :func:`renders_markup` by the draft renderers
+    (``drafts/card_html.card_surface``, ADR-289), the card tools and the preparation
+    notices. A ticket run needs none: its out-of-turn origin already says it.
     """
 
     TELEGRAM = "telegram"
     EXTERNAL = "external"
+    EMAIL = "email"
+    RESIDENT = "resident"
 
 
 answer_surface_ctx: ContextVar[AnswerSurface | None] = ContextVar("answer_surface", default=None)
@@ -214,20 +225,26 @@ def record_refusal(tool_name: str, error_code: str) -> None:
 
 
 def with_origin_stamp(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Mark an archived row as belonging to an out-of-turn run, or to a person's device.
+    """Mark an archived row as belonging to an out-of-turn run, a person's device, an e-mail
+    or a session of a lived-in account's holder.
 
     Args:
         metadata: What the caller assembled.
 
     Returns:
         A NEW dict carrying the stamp when a run is driving — and the hidden
-        mark only when the origin hides its rows —, and the key a device's turn
+        mark only when the origin hides its rows —, the key a device's turn
         came through (``FIELD_EXTERNAL_ACCESS``: its grant id and kind, never a
-        secret); the caller's own object, untouched, otherwise.
+        secret), the e-mail a turn answers (``FIELD_LIA_MAILBOX``: the id of its
+        ledger row, never an address nor a word), and the session of a lived-in
+        account's holder that started the turn (``FIELD_RESIDENT``: its id, never a
+        word); the caller's own object, untouched, otherwise.
     """
     origin = out_of_turn_origin_ctx.get()
     access = current_external_access()
-    if origin is None and access is None:
+    email = current_mailbox_turn()
+    session = current_resident_session()
+    if origin is None and access is None and email is None and session is None:
         return metadata
     stamped = dict(metadata)
     if origin is not None:
@@ -236,4 +253,8 @@ def with_origin_stamp(metadata: dict[str, Any]) -> dict[str, Any]:
             stamped[FIELD_HIDDEN] = True
     if access is not None:
         stamped[FIELD_EXTERNAL_ACCESS] = {"grant_id": str(access.grant_id), "kind": access.kind}
+    if email is not None:
+        stamped[FIELD_LIA_MAILBOX] = {"message_id": str(email.message_id)}
+    if session is not None:
+        stamped[FIELD_RESIDENT] = {"session_id": str(session)}
     return stamped

@@ -55,11 +55,22 @@ async function prepareDevice(
 
 test.use({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
 
+/** The hero draws Bip itself, large; the floating one takes over once the hero is passed. */
+async function pastTheHero(page: Page) {
+  const hero = page.locator('#home-hero');
+  await expect(
+    hero.locator('.lia-model[data-character="bip3d"][data-avatar-variant="male"]')
+  ).toBeVisible();
+  await expect(page.locator('.lia-eyes-widget')).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, window.innerHeight * 1.6));
+  return page.locator('.lia-eyes-widget');
+}
+
 test('a first visit to the landing shows Bip in 3D, in extra large', async ({ page, baseURL }) => {
   await prepareDevice(page, baseURL, 'female');
   await page.goto('/en');
-  const widget = page.locator('.lia-eyes-widget');
-  const face = widget.locator('.lia-model[data-character="bip3d"]');
+  const widget = await pastTheHero(page);
+  const face = widget.locator('.lia-model[data-character="bip3d"][data-avatar-variant="male"]');
   await expect(widget).toHaveCount(1);
   await expect(face).toBeVisible();
   await expect(face).toHaveClass(/lia-eyes--xl/);
@@ -77,8 +88,8 @@ test('the fixed landing identity preserves a saved Cozmo size and female prefere
   const preferences = savedPreference('cozmo');
   await prepareDevice(page, baseURL, 'female', preferences);
   await page.goto('/en');
-  const widget = page.locator('.lia-eyes-widget');
-  const face = widget.locator('.lia-model[data-character="bip3d"]');
+  const widget = await pastTheHero(page);
+  const face = widget.locator('.lia-model[data-character="bip3d"][data-avatar-variant="male"]');
   await expect(widget).toHaveCount(1);
   await expect(face).toBeVisible();
   await expect(face).toHaveClass(/lia-eyes--xl/);
@@ -90,18 +101,26 @@ test('the fixed landing identity preserves a saved Cozmo size and female prefere
   );
 });
 
+// A device that saved nothing meets Bip 3D (ADR-425 amendment 2026-12-19): the model is its own
+// face, so the face IS the companion; a drawn one shows its sculpted face inside the character.
 for (const device of [
-  { name: 'default male Bip XL', character: 'bip', size: 'xl', variant: 'male', preferences: null },
   {
-    name: 'default female Bip XL',
-    character: 'bip',
+    name: 'default male Bip 3D XL',
+    face: '.lia-model[data-character="bip3d"][data-avatar-variant="male"]',
+    size: 'xl',
+    variant: 'male',
+    preferences: null,
+  },
+  {
+    name: 'default female Bip 3D XL',
+    face: '.lia-model[data-character="bip3d"][data-avatar-variant="female"]',
     size: 'xl',
     variant: 'female',
     preferences: null,
   },
   {
     name: 'saved female Mousse MD',
-    character: 'moss',
+    face: '[data-character="moss"][data-spirit-companion="female"] .lia-eyes[data-style="billes"]',
     size: 'md',
     variant: 'female',
     preferences: savedPreference('moss'),
@@ -118,10 +137,7 @@ for (const device of [
     await mockApi(applicationRoutes);
     await page.goto('/en/dashboard/chat');
     const widget = page.locator('.lia-eyes-widget');
-    const identity = widget.locator(
-      `[data-character="${device.character}"][data-spirit-companion="${device.variant}"]`
-    );
-    const face = identity.locator('.lia-eyes[data-style="billes"]');
+    const face = widget.locator(device.face);
     await expect(widget).toHaveCount(1);
     await expect(face).toBeVisible();
     await expect(face).toHaveClass(new RegExp(`lia-eyes--${device.size}`));

@@ -21,10 +21,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from functools import cache, lru_cache
+from typing import TYPE_CHECKING, Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import ValidationError
 
+from src.core.constants import RAG_SPACES_RETRIEVAL_LIMIT_DEFAULT
 from src.domains.llm_config.jev_gates import JEV_GATES, gate_passes, leans_present
 from src.domains.llm_config.jev_registry import JevUsage
 from src.infrastructure.llm.decision_types import DecisionAttempt
@@ -35,9 +38,16 @@ from src.infrastructure.llm.typesafe_client import (
     choice_confidence,
 )
 
+if TYPE_CHECKING:
+    from src.domains.agents.services.memory_selection import SelectionReading
+    from src.domains.rag_spaces.jev_rerank import RerankReading, RerankRequest
+
 Row = Mapping[str, Any]
 #: Usage value -> gate key -> the level to judge at (the declared default when absent).
 Thresholds = Mapping[str, Mapping[str, Decimal]]
+#: The corpora the memory selection's level was set and verified on (lot Q, 2026-12-22),
+#: in the order they were asked.
+SELECTION_SPLITS = ("calibration", "holdout", "fresh")
 #: The properties the engine choice judges: one declared gate a question, in its order.
 PROPERTIES = tuple(declared.key for declared in JEV_GATES[JevUsage.EXECUTION_MODE])
 
@@ -324,6 +334,161 @@ def read_story_repeat(row: Row, th: Thresholds) -> dict[str, Tally]:
     return one(decided, decided and leans_present(value) == bool(row["gold"]["repeat"]), True)
 
 
+#: A kept row's passages: each key, with the (passage, rank) pairs holding its text.
+_Held = tuple[tuple[str, tuple[tuple[UUID, int], ...]], ...]
+
+
+@cache
+def _request_of(held: _Held) -> RerankRequest:
+    """The product's request for a kept row's passages: built once, read at every level.
+
+    A key stands for the text it was asked on: what tells two texts apart is enough.
+    """
+    from scripts.jev_practices.experiments.rerank import offered_candidate
+    from src.domains.rag_spaces.jev_rerank import rerank_request
+
+    return rerank_request(
+        "",
+        [
+            offered_candidate(identity, key, rank)
+            for key, passages in held
+            for identity, rank in passages
+        ],
+    )
+
+
+def rerank_of(
+    row: Row, th: Thresholds, usage: JevUsage, *, unasked: bool = True
+) -> tuple[RerankReading | None, frozenset[UUID]]:
+    """A kept batch row read by the product's reader, and the passages holding the answer.
+
+    The batch rows of the ``rerank`` experiment (one request for a question's candidates)
+    are handed to ``jev_rerank.read_rerank`` as the retrieval hands its candidates: a
+    distinct text a key, with every passage holding it (``twins``), each declaring the
+    road it came by — which the bench's files say by the rank (``rag_bench.common``). The
+    product gives its keys in the order of its places, so a row is read only if its
+    request was keyed the same way.
+
+    Args:
+        row: One kept row.
+        th: The levels to read at.
+        usage: The usage whose floor is read.
+        unasked: Which rule reads the answer. The floor is what this bench qualifies: a
+            row is read, unless told otherwise, as the context a message is given unasked.
+
+    Returns:
+        The reading (None when the answer concludes nothing), and the right passages.
+
+    Raises:
+        ValueError: The row's keys do not follow the product's places: each answer would
+            be read onto another passage.
+    """
+    from src.domains.rag_spaces.jev_rerank import read_rerank
+
+    meta = row["meta"]
+    twins = meta.get("twins") or {}
+    held: _Held = tuple(
+        (
+            key,
+            tuple(
+                (uuid5(NAMESPACE_URL, str(pid)), int(rank))
+                for pid, rank in [(meta["pids"][key], meta["ranks"][key]), *twins.get(key, ())]
+            ),
+        )
+        for key in sorted(meta["ranks"])
+    )
+    request = _request_of(held)
+    if [(key, holders[0].text) for key, holders in request.asked] != [(k, k) for k, _ in held]:
+        raise ValueError(f"{row['case']}: its keys do not follow the product's places")
+    attempt = attempt_of(row, of(th, usage))
+    reading = None if attempt is None else read_rerank(attempt, request, usage, unasked=unasked)
+    right = {identity for key, passages in held if row["gold"].get(key) for identity, _ in passages}
+    return reading, frozenset(right)
+
+
+def rerank_reading(usage: JevUsage) -> Reading:
+    """A question's candidates ordered by the product's reader, at the usage's floor.
+
+    Two decisions are read: the first passage served, and the passages served within
+    the shipped limit. For a message no candidate answers, a passage served is a wrong
+    decision. What the floor removes is read on its own, level by level
+    (``requalify.floor_levels``).
+    """
+
+    def read(row: Row, th: Thresholds) -> dict[str, Tally]:
+        reading, right = rerank_of(row, th, usage)
+        served = list(reading.order) if reading is not None else []
+        shown = served[:RAG_SPACES_RETRIEVAL_LIMIT_DEFAULT]
+        return {
+            **one(bool(served), bool(served) and served[0] in right, bool(right), "first"),
+            **one(bool(shown), bool(set(shown) & right), bool(right), "five"),
+        }
+
+    return read
+
+
+def selection_of(row: Row, th: Thresholds, usage: JevUsage) -> SelectionReading | None:
+    """A kept row of the memory selection read by the product's reader.
+
+    The rows of the ``memory_selection`` experiment (one request a message, a Noul a
+    fact of the person, 2026-12-22) are handed to ``memory_selection.read_selection``
+    as a turn hands its facts: one fact a key, in the order of the keys. The product
+    keys what it asks itself, so a row is read only if its request was keyed the same
+    way; a fact is known here by its key.
+
+    Args:
+        row: One kept row.
+        th: The levels to read at.
+        usage: The usage whose level is read.
+
+    Returns:
+        The reading, or None when the answer concludes nothing.
+
+    Raises:
+        ValueError: The row's keys are not the product's: each answer would be read
+            onto another fact.
+    """
+    from src.domains.agents.services.memory_selection import read_selection, selection_state
+    from src.infrastructure.llm.jev_items import JudgedItem
+
+    keys = list(row["meta"]["facts"])
+    if any(not key[1:].isdigit() for key in keys):
+        raise ValueError(f"{row['case']}: its keys are not the product's")
+    # By number: past ninety-nine facts a key grows a digit.
+    ordered = sorted(keys, key=lambda key: int(key[1:]))
+    items = [JudgedItem(ref=key, text=key) for key in ordered]
+    held = selection_state("", items)["memories"]
+    if not isinstance(held, dict) or list(held) != ordered:
+        raise ValueError(f"{row['case']}: its keys are not the product's")
+    attempt = attempt_of(row, of(th, usage))
+    return None if attempt is None else read_selection(attempt, items)
+
+
+def selection_reading(usage: JevUsage) -> Reading:
+    """Which facts the product's reader keeps for a message, at the usage's level.
+
+    Both sides of the level decide, and the owner's order of errors is the report's:
+    ``needed`` counts a needed fact left aside as wrong — the error this gate must
+    avoid first; ``added`` counts an unrelated fact added as wrong — the lesser one. A
+    fact of the message's subject the answer can do without is neither. What each
+    level costs on both sides is read on its own (``requalify.selection_levels``).
+    """
+
+    def read(row: Row, th: Thresholds) -> dict[str, Tally]:
+        reading = selection_of(row, th, usage)
+        if reading is None:
+            return {}
+        kept = set(reading.kept)
+        needed = set(row["gold"]["needed"])
+        unrelated = set(reading.probabilities) - needed - set(row["gold"]["related"])
+        return {
+            "needed": Tally(len(needed - kept), len(needed & kept), len(needed)),
+            "added": Tally(len(kept & unrelated), len(kept & needed), len(needed)),
+        }
+
+    return read
+
+
 def classification() -> Reading:
     """E-mail and appointment labels through the product's own policy."""
     from src.domains.agents.services.qualification.contracts import ClassificationObservation
@@ -384,18 +549,6 @@ def classification() -> Reading:
         return out
 
     return read
-
-
-def read_observer(row: Row, level: Decimal) -> dict[str, Tally]:
-    """An observer decides nothing; read what a skip on « empty » would do from a level.
-
-    No gate is declared for it: ``level`` is the confidence from which the verdict « this
-    extraction would propose nothing » is counted, moved by the report alone.
-    """
-    answer = choice_of(row, "selection")
-    proposes = bool(row["gold"]["proposes"])
-    taken = answer is not None and answer.choice == "empty" and answer.confidence >= float(level)
-    return one(taken, taken and not proposes, not proposes, name=str(row["gold"]["usage"]))
 
 
 # --------------------------------------------------------------------------- benches
@@ -531,5 +684,29 @@ def benches() -> list[Bench]:
             read_story_repeat,
             "a story settled on the wrong side",
             "a story",
+        ),
+        *(
+            Bench(
+                usage.value,
+                (usage,),
+                # The shipped shape: the product's own request for a search of five and of
+                # ten passages (since 2026-12-24; before, ``batch15`` and ``batch25``).
+                (Source("rerank", "search5"), Source("rerank", "search10")),
+                rerank_reading(usage),
+                "first: a first passage served that does not hold the answer / five: passages "
+                "served within the limit, none holding it",
+                "a question one candidate answers",
+            )
+            for usage in (JevUsage.PASSAGE_RERANK, JevUsage.PASSAGE_RERANK_OBSERVATION)
+        ),
+        Bench(
+            JevUsage.MEMORY_SELECTION.value,
+            (JevUsage.MEMORY_SELECTION,),
+            # The shipped question, on the corpora its level was set and verified on
+            # (the experiment also holds the names corpora and earlier candidates).
+            (Source("memory_selection", "in_mind", frozenset(SELECTION_SPLITS)),),
+            selection_reading(JevUsage.MEMORY_SELECTION),
+            "needed: a needed fact left aside / added: an unrelated fact added",
+            "a fact the message needs",
         ),
     ]

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import PROACTIVE_MESSAGE_TYPE_PREFIX
+from src.core.i18n import normalize_language
 from src.core.i18n_capability_sharing import capability_shared_body
 from src.domains.peers.capability_contracts import TransferStatus
 from src.domains.peers.capability_models import PeerCapabilityTransfer
@@ -19,6 +20,7 @@ from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.proactive.channel_decisions import decide_channels, queue_notice
 from src.infrastructure.proactive.notification import NotificationDispatcher
+from src.infrastructure.proactive.notification_email import email_if_switched, subject_from
 
 logger = get_logger(__name__)
 TASK_TYPE = "peer_capability_shared"
@@ -93,7 +95,7 @@ async def deliver_capability_receipt(transfer_id: UUID) -> None:
                     db, user_id=recipient.id, event=NotificationEvent.PEERS, message_id=message_id
                 )
             receipt.notification_sent = True
-            recipient_id = receipt.recipient_id
+            recipient_id, language = receipt.recipient_id, recipient.language
     except Exception as exc:
         logger.warning(
             "peer_capability_notification_pending",
@@ -112,6 +114,16 @@ async def deliver_capability_receipt(transfer_id: UUID) -> None:
             transfer_id=str(transfer_id),
             error_type=type(exc).__name__,
         )
+    # The fourth channel, switched on its own: an e-mail from LIA's own mailbox. It has
+    # no title of its own (its first words name it) and no run (it states no cost).
+    await email_if_switched(
+        channels,
+        recipient_id,
+        title=subject_from(body),
+        body=body,
+        run_id=None,
+        language=normalize_language(language),
+    )
 
 
 async def maintain_capability_transfers() -> None:

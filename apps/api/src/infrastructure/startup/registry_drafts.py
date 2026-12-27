@@ -14,6 +14,11 @@ one that has none.
 A sixth says, for every draft type, whether the person may stop being asked
 about it and what it reaches (ADR-418): an undeclared type would ask forever
 without anyone deciding it should.
+
+A seventh says how what a lived-in account sends tells that a model holds it, or
+why nothing needs saying (ADR-430): an undeclared type, or an application
+operation that names somebody and declares nothing, would let a model pass for a
+person.
 """
 
 from __future__ import annotations
@@ -22,6 +27,8 @@ from collections.abc import Callable
 
 import structlog
 
+from src.infrastructure.startup.errors import StartupCompletenessError
+
 logger = structlog.get_logger(__name__)
 
 
@@ -29,12 +36,13 @@ def validate_draft_registries() -> None:
     """Refuse the boot when a ``DraftType`` is missing from a draft registry.
 
     Raises:
-        RuntimeError: Naming the incomplete registry and the types it lacks.
+        StartupCompletenessError: Naming the incomplete registry and the types it lacks.
     """
     from src.domains.agents.application.cards.completeness import (
         assert_operation_card_completeness,
     )
     from src.domains.agents.authority.acts import assert_act_registry_completeness
+    from src.domains.agents.drafts.disclosure_check import assert_disclosure_complete
     from src.domains.agents.drafts.display import assert_registry_completeness
     from src.domains.agents.drafts.preview_renderer import assert_preview_renderer_completeness
     from src.domains.agents.drafts.result_channel import assert_result_reading_completeness
@@ -71,10 +79,15 @@ def validate_draft_registries() -> None:
             "Act authority registry incomplete",
             assert_act_registry_completeness,
         ),
+        (
+            "draft_disclosures_incomplete",
+            "Draft disclosures incomplete",
+            assert_disclosure_complete,
+        ),
     )
     for event, title, check in checks:
         try:
             check()
-        except AssertionError as exc:
+        except (AssertionError, StartupCompletenessError) as exc:
             logger.error(event, error=str(exc), exc_info=True)
-            raise RuntimeError(f"{title}: {exc}") from exc
+            raise StartupCompletenessError(f"{title}: {exc}") from exc

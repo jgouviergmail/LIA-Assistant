@@ -79,8 +79,9 @@ def _part(
     return Part(name, _object(name, mesh), bone)
 
 
-def _print(text: str, font: str, width: float, height: float, spacing: float) -> Part:
+def _print(text: str, font: str, spacing: float, m: geo.Measures) -> Part:
     """Lettering printed on the belly, cut finely enough to follow its curve."""
+    width, height = m.print
     curve = bpy.data.curves.new("print", "FONT")
     curve.body, curve.align_x, curve.align_y = text, "CENTER", "CENTER"
     curve.font = bpy.data.fonts.load(font, check_existing=True)
@@ -108,7 +109,7 @@ def _print(text: str, font: str, width: float, height: float, spacing: float) ->
                 bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=plane, plane_no=normal
             )
     for v in bm.verts:
-        point, normal = geo.body_front(np.array(v.co.x), np.array(v.co.y + height))
+        point, normal = geo.body_front(np.array(v.co.x), np.array(v.co.y + height), m)
         v.co = Vector(point + normal * 0.0012)
     bm.to_mesh(mesh)
     bm.free()
@@ -119,20 +120,20 @@ def _print(text: str, font: str, width: float, height: float, spacing: float) ->
     return Part("print", _object("print", mesh), "body")
 
 
-def build(font: str) -> list[Part]:
-    """Every part of BIP at rest."""
-    surface, equator = geo.head_surface()
+def build(font: str, m: geo.Measures) -> list[Part]:
+    """Every part of one BIP at rest."""
+    surface, equator = geo.head_surface(m)
     parts = [
-        _part("head-shell", geo.head_shell(surface), ("white",), "head", geo.HEAD_INSIDE),
+        _part("head-shell", geo.head_shell(surface, m), ("white",), "head", geo.HEAD_INSIDE),
         _part("head-cap", geo.cap(surface, equator), ("blue",), "head", geo.HEAD_INSIDE),
-        _part("screen", geo.screen(), ("screen", "bezel"), "head", geo.HEAD_INSIDE),
-        _part("body", geo.body(), ("white",), "body"),
+        _part("screen", geo.screen(m), ("screen", "bezel"), "head", geo.HEAD_INSIDE),
+        _part("body", geo.body(m), ("white",), "body"),
         _part("neck", geo.neck(), ("rubber",), "body"),
-        _print("LIA", font, 0.2135, 0.5445, 1.04),
+        _print("LIA", font, 1.04, m),
     ]
     for side, s in ((1, "L"), (-1, "R")):
-        base, button = geo.ear(side)
-        arm, leg = geo.arm(side), geo.leg(side)
+        base, button = geo.ear(side, m)
+        arm, leg = geo.arm(side, m), geo.leg(side, m)
         parts += [
             _part("ear-base", base, ("blue",), f"ear.{s}"),
             _part("ear-button", button, ("blue",), f"ear.{s}"),

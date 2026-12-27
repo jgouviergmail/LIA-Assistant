@@ -66,6 +66,14 @@ binds command/actor/operation, schema version/fingerprint, canonical intent,
 before/after values, expected digest and expiry. Execution validates that exact
 approved content against the persisted command and current declaration.
 
+How long an approval holds is written in ONE place, the
+[draft's preparation](../../apps/api/src/domains/agents/application/action_preparation.py):
+`APPLICATION_COMMAND_TTL_SECONDS`, or at least the wait of the question that asks for it when the
+person answers by e-mail (an act a reply can finish, never a private form or an upload). An act
+that loses its meaning earlier lowers that end where it is prepared, so that its card says it: a
+reminder created or moved ends with its first occurrence, a download with its archive. An answer
+that comes later is refused as `EXPIRED`, never as a change nobody made.
+
 What the person approves is read on the card its operation declares
 ([ADR-410](../architecture/ADR-410-Every-Application-Operation-Declares-Its-Card.md),
 [`application/cards/`](../../apps/api/src/domains/agents/application/cards/)): the facts in the

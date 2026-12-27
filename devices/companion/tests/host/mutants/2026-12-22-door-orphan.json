@@ -1,0 +1,79 @@
+[
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "orphan->owed = id_kept ? DOOR_ORPHAN_RESTART : DOOR_ORPHAN_NONE;",
+    "mutant": "orphan->owed = id_kept ? DOOR_ORPHAN_NONE : DOOR_ORPHAN_RESTART;",
+    "test": "test_door_orphan",
+    "proves": "a start that finds no session owes nothing, one that finds an id owes its end"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "orphan->owed = id_kept ? DOOR_ORPHAN_RESTART : DOOR_ORPHAN_NONE;",
+    "mutant": "orphan->owed = id_kept ? DOOR_ORPHAN_UNANSWERED : DOOR_ORPHAN_NONE;",
+    "test": "test_door_orphan",
+    "proves": "a session a restart left open is ended under the restart's own code"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "return orphan->owed != DOOR_ORPHAN_NONE;",
+    "mutant": "return orphan->owed == DOOR_ORPHAN_RESTART;",
+    "test": "test_door_orphan",
+    "proves": "an end LIA never answered is owed, as one a restart left is"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "    const door_orphan_cause_t owed = orphan->owed;\n    orphan->owed = DOOR_ORPHAN_NONE;",
+    "mutant": "    const door_orphan_cause_t owed = orphan->owed;",
+    "test": "test_door_orphan",
+    "proves": "what is owed is taken once, never sent a second time beside itself"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "    case DOOR_ORPHAN_RESTART:\n        return CODE_RESTART;",
+    "mutant": "    case DOOR_ORPHAN_RESTART:\n        return CODE_UNANSWERED;",
+    "test": "test_door_orphan",
+    "proves": "each way a session was left has its own close code"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "    case DOOR_ORPHAN_UNANSWERED:\n        return CODE_UNANSWERED;",
+    "mutant": "    case DOOR_ORPHAN_UNANSWERED:\n        return NULL;",
+    "test": "test_door_orphan",
+    "proves": "an end LIA never answered is sent again before the next opening"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "#define CODE_UNANSWERED \"device_end_unanswered\"",
+    "mutant": "#define CODE_UNANSWERED \"device_restart\"",
+    "test": "test_door_orphan",
+    "proves": "the two close codes differ: LIA's log tells a restart from an end it never answered"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "orphan->owed = answered ? DOOR_ORPHAN_NONE : DOOR_ORPHAN_UNANSWERED;",
+    "mutant": "orphan->owed = answered ? DOOR_ORPHAN_NONE : orphan->owed;",
+    "test": "test_door_orphan",
+    "proves": "an end that got no answer is owed, even when nothing was owed before it"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "orphan->owed = answered ? DOOR_ORPHAN_NONE : DOOR_ORPHAN_UNANSWERED;",
+    "mutant": "orphan->owed = answered ? orphan->owed : DOOR_ORPHAN_UNANSWERED;",
+    "test": "test_door_orphan",
+    "proves": "once LIA has answered for the kept id, nothing is owed for it"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "    orphan->owed = answered ? DOOR_ORPHAN_NONE : DOOR_ORPHAN_UNANSWERED;\n    return answered;",
+    "mutant": "    orphan->owed = answered ? DOOR_ORPHAN_NONE : DOOR_ORPHAN_UNANSWERED;\n    return true;",
+    "test": "test_door_orphan",
+    "proves": "the kept id is forgotten only once LIA answered"
+  },
+  {
+    "file": "components/lia_client/src/door_orphan.c",
+    "original": "void door_orphan_opened(door_orphan_t *orphan)\n{\n    orphan->owed = DOOR_ORPHAN_NONE;",
+    "mutant": "void door_orphan_opened(door_orphan_t *orphan)\n{\n    (void)orphan;",
+    "test": "test_door_orphan",
+    "proves": "an opening LIA granted clears what was owed: the kept id is the new session's"
+  }
+]

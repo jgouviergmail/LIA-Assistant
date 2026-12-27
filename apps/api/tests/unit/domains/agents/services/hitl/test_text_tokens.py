@@ -11,7 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from src.domains.agents.services.hitl.interactions.text_tokens import text_tokens
+from src.domains.agents.services.hitl.interactions.text_tokens import (
+    fallback_tokens,
+    text_tokens,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -46,6 +49,12 @@ def test_a_blank_text_streams_nothing() -> None:
     """An empty question must not become a newline the chat archives as a bubble."""
     assert list(text_tokens("")) == []
     assert list(text_tokens(" \n ")) == []
+
+
+def test_a_written_question_starts_a_paragraph_under_the_half_the_model_asked() -> None:
+    """What was streamed stays on the screen: the two must not read as one sentence."""
+    assert list(fallback_tokens("Confirm?", after_words=True)) == ["\n", "\n", "Confirm? ", "\n"]
+    assert list(fallback_tokens("Confirm?", after_words=False)) == list(text_tokens("Confirm?"))
 
 
 # Every place that streams a PREPARED text word by word goes through

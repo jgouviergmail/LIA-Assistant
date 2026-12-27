@@ -557,6 +557,9 @@ fi
 # Fixer les permissions des scripts (CRLF -> LF deja gere dans Dockerfile)
 echo "[2/7] Verification des permissions..."
 chmod +x apps/api/docker-entrypoint.sh 2>/dev/null || true
+# Le hook du sidecar de backup est lance par run-parts, qui ignore EN SILENCE un
+# fichier non executable : un bundle prepare sous Windows n'a pas ce bit.
+chmod 755 infrastructure/observability/backup/90-lia-backup-metrics
 
 # Grafana's non-owner UID must traverse these public bind-mounted directories.
 # A fresh staging transfer can leave them 0700; normalize before Compose starts.

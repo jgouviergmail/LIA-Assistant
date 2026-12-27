@@ -7,7 +7,7 @@ response node can reword a promise, never turn it into an action (invariant 3).
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -38,7 +38,12 @@ async def test_the_offer_reaches_the_prompt_when_the_sandbox_is_available() -> N
     ):
         await react_setup_node({"messages": []}, {"configurable": {}})
     read.assert_awaited_once()
-    assert build.call_args.kwargs == {"computation": True, "network": offer, "tool_names": []}
+    assert build.call_args.kwargs == {
+        "computation": True,
+        "network": offer,
+        "tool_names": [],
+        "written_reasoning": ANY,
+    }
 
 
 async def test_without_the_sandbox_the_offer_is_not_even_read() -> None:
@@ -49,4 +54,9 @@ async def test_without_the_sandbox_the_offer_is_not_even_read() -> None:
     ):
         await react_setup_node({"messages": []}, {"configurable": {}})
     read.assert_not_awaited()
-    assert build.call_args.kwargs == {"computation": False, "network": None, "tool_names": []}
+    assert build.call_args.kwargs == {
+        "computation": False,
+        "network": None,
+        "tool_names": [],
+        "written_reasoning": ANY,
+    }

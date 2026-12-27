@@ -101,9 +101,11 @@ _get_emails_desc = (
     "\n"
     "**RETURNS**: the messages at the requested detail; `result_size_estimate` is the "
     "provider ESTIMATE (never an exact count); `next_page_token` continues the same search; "
-    "`set_aside_on_page`, when present, counts messages of this page that a date or read-state "
-    "condition set aside after the provider's search — the page holds fewer than asked and "
-    "`next_page_token` may hold more matches; `conversation_truncated`, when present, says the "
+    "`set_aside_on_page`, when present, counts LIA's own e-mails (what LIA exchanged with the "
+    "account owner from its own mailbox, and its SMS command e-mails), which this tool never "
+    "reads back: a search reads on past them to the number asked; `search_truncated`, when "
+    "present, says it stopped before that number — more may match, and `next_page_token` "
+    "continues it; `conversation_truncated`, when present, says the "
     f"conversation holds older messages than those read; {REPLY_STATE_DESCRIPTION}."
 )
 

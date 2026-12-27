@@ -8,10 +8,14 @@
  * The lowest is the sum of each internal region's own lowest, reached at moments that need not be
  * the same: a floor, below the true lowest (ESP-IDF's heap_caps_get_info). It is counted since
  * the start, or since a window was opened (a session's own: the figure to read); once a window
- * closes, the count since the start mixes the two and is a floor lower still. A build
- * configured for it (CONFIG_HEAP_TRACING_STANDALONE: a measurement build, never the one in use)
- * also traces what a session allocates in internal memory and leaves allocated; in any other
- * build the two trace calls do nothing.
+ * closes, the count since the start mixes the two and is a floor lower still. Since the start,
+ * the memory ESP-IDF sets aside at boot (CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL) counts for
+ * nothing in it, however much of it is free: a heap made after the start is given a lowest of
+ * zero (heap_caps_init.c). A window counts it like the others.
+ *
+ * A build configured for it (CONFIG_HEAP_TRACING_STANDALONE: a measurement build, never the one
+ * in use) also traces what a session allocates in internal memory and leaves allocated; in any
+ * other build the two trace calls do nothing.
  */
 #pragma once
 

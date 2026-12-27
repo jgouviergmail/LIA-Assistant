@@ -1,0 +1,128 @@
+[
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "*room_up = clampf(half_chord + lower, 0.0f, most);",
+    "mutant": "*room_up = clampf(half_chord - lower, 0.0f, most);",
+    "test": "test_round_screen",
+    "proves": "the room up counts the pair's line under the middle"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "    *room_x = clampf(sqrtf(fmaxf(reach * reach - down * down, 0.0f)) - across, 0.0f, most);",
+    "mutant": "    *room_x = clampf(sqrtf(fmaxf(reach * reach - tall * tall + 0.0f * down, 0.0f)) - across, 0.0f, most);",
+    "test": "test_round_screen",
+    "proves": "the room across is read at the pair's height"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "const float reach = disc.radius - corner; /* where a corner's centre may be */",
+    "mutant": "const float reach = disc.radius; /* where a corner's centre may be */",
+    "test": "test_round_screen",
+    "proves": "the corner's own radius is left to it"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "    if (!eyes_stage_in_disc(e, &rest, floor_px)) {",
+    "mutant": "    if (false) {",
+    "test": "test_round_screen",
+    "proves": "a pair past the arc has no room"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "    const float x = across < 0.0f ? 0.0f : across;",
+    "mutant": "    const float x = fmaxf(across, 0.0f);",
+    "test": "test_round_screen",
+    "proves": "a spread that is not a number has no room"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "const float across = fabsf(0.5f * spread) + cfg->half_width_px - corner;",
+    "mutant": "const float across = 0.5f * spread + cfg->half_width_px - corner;",
+    "test": "test_round_screen",
+    "proves": "a pair written the other way round is the same pair"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "if (kept->dt_us == dt_us && kept->lag_ms == cfg->second_eye_lag_ms &&",
+    "mutant": "if (kept->dt_us != 0u && kept->lag_ms == cfg->second_eye_lag_ms &&",
+    "test": "test_director",
+    "proves": "another time between frames works the springs' steps out again"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "        memcmp(kept->springs, springs, sizeof(springs)) == 0) {",
+    "mutant": "        true) {",
+    "test": "test_director",
+    "proves": "a spring's setting changed is followed"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "if (kept->dt_us == dt_us && kept->lag_ms == cfg->second_eye_lag_ms &&",
+    "mutant": "if (kept->dt_us == dt_us &&",
+    "test": "test_director",
+    "proves": "the trailing eye's setting changed is followed"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "    kept->worked_out++;\n    return &kept->gains;",
+    "mutant": "    return &kept->gains;",
+    "test": "test_director",
+    "proves": "working the steps out is counted"
+  },
+  {
+    "file": "components/eyes_core/src/mood.c",
+    "original": "    if (kept->mood_dt_ms == dt_ms &&",
+    "mutant": "    if (kept->mood_dt_ms != 0.0f &&",
+    "test": "test_director",
+    "proves": "another time between frames works the mood's shares out again"
+  },
+  {
+    "file": "components/eyes_core/src/mood.c",
+    "original": "        memcmp(&kept->mood_settle_ms, settle, sizeof(*settle)) == 0) {",
+    "mutant": "        true) {",
+    "test": "test_director",
+    "proves": "a settling time changed is followed"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "if (periods >= 1 && apart <= DISPLAY_CADENCE_STEP_SLACK_US) {",
+    "mutant": "if (apart <= DISPLAY_CADENCE_STEP_SLACK_US) {",
+    "test": "test_cadence",
+    "proves": "a frame that took time is never given a step of nothing"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "if (periods >= 1 && apart <= DISPLAY_CADENCE_STEP_SLACK_US) {",
+    "mutant": "if (periods >= 1 && apart < DISPLAY_CADENCE_STEP_SLACK_US) {",
+    "test": "test_cadence",
+    "proves": "the slack's own bound is within it"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "const int64_t periods = (owed + period_us / 2u) / period_us;",
+    "mutant": "const int64_t periods = owed / period_us;",
+    "test": "test_cadence",
+    "proves": "the nearest whole number of periods, not the one under"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "        cadence->owed_us = (int32_t)(owed - whole);",
+    "mutant": "        cadence->owed_us = 0;",
+    "test": "test_cadence",
+    "proves": "what a whole step took or left is owed to the next"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "    cadence->owed_us = 0;\n    return (uint32_t)owed;",
+    "mutant": "    cadence->owed_us = 0;\n    return elapsed_us;",
+    "test": "test_cadence",
+    "proves": "a frame off its time takes what was owed with it"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "if (period_us == 0u || owed <= 0 || owed > INT32_MAX) {",
+    "mutant": "if (period_us == 0u || owed > INT32_MAX) {",
+    "test": "test_cadence",
+    "proves": "a frame at once after one given ahead is never given less than nothing"
+  }
+]

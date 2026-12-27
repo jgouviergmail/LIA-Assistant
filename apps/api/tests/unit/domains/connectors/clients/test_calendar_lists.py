@@ -15,9 +15,11 @@ import pytest
 
 from src.core.constants import CALENDAR_LIST_PAGE_MAX, CALENDAR_READ_CONCURRENCY
 from src.domains.connectors.clients.calendar_lists import (
+    calendar_label,
     calendar_ref,
     calendars_to_read,
     is_owned,
+    is_writable,
     merge_calendar_events,
     owned_calendar_by_ref,
     read_calendar_windows,
@@ -48,6 +50,38 @@ class TestOwned:
     )
     def test_the_provider_s_word_decides(self, calendar: dict[str, Any], owned: bool) -> None:
         assert is_owned(calendar) is owned
+
+
+class TestWritable:
+    @pytest.mark.parametrize(
+        ("calendar", "writable"),
+        [
+            ({"id": "x", "accessRole": "owner"}, True),
+            ({"id": "x", "accessRole": "writer"}, True),
+            ({"id": "x", "accessRole": "reader"}, False),
+            ({"id": "x", "accessRole": "freeBusyReader"}, False),
+            ({"id": "x"}, True),
+        ],
+    )
+    def test_the_provider_s_word_decides(self, calendar: dict[str, Any], writable: bool) -> None:
+        assert is_writable(calendar) is writable
+
+
+class TestTheNameAPersonReads:
+    @pytest.mark.parametrize(
+        ("calendar", "name"),
+        [
+            ({"summary": "Work"}, "Work"),
+            ({"summary": "Club 2027 (shared)", "summaryOverride": "Tennis"}, "Tennis"),
+            ({"summary": "Work", "summaryOverride": ""}, "Work"),
+            ({"summary": None}, ""),
+            ({}, ""),
+        ],
+    )
+    def test_their_own_name_for_a_shared_one_comes_first(
+        self, calendar: dict[str, Any], name: str
+    ) -> None:
+        assert calendar_label(calendar) == name
 
 
 class TestCalendarsToRead:

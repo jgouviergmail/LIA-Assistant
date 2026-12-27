@@ -3,20 +3,57 @@
 Two request-scoped, self-contained steps that run BEFORE graph execution:
 the usage-limit pre-check (Layer 1 for scheduled actions) and the best-effort
 last-known-location capture. Extracted verbatim so the frozen service module
-shrinks (file-size ratchet) without behavior change.
+shrinks (file-size ratchet) without behavior change. Beside them, what a turn
+that failed says (:func:`failed_turn_chunk`): a ceiling is refused in the same
+words before a turn and during it.
 """
 
 import uuid
 
 import structlog
 
-from src.core.constants import (
-    INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
-    USAGE_LIMIT_EXCEEDED_ERROR_CODE,
-)
+from src.core.constants import USAGE_LIMIT_EXCEEDED_ERROR_CODE
+from src.core.exceptions_domains import UsageLimitExceededError
+from src.core.field_names import FIELD_ERROR_TYPE
+from src.core.i18n_types import SupportedLanguage
+from src.domains.agents.api.error_messages import SSEErrorMessages
 from src.domains.agents.api.schemas import BrowserContext, ChatStreamChunk
 
 logger = structlog.get_logger(__name__)
+
+
+def _ceiling_chunk(error_code: str, reason: str | None, limit: str | None) -> ChatStreamChunk:
+    """A spend ceiling's refusal, its content technical: the page words it from the code."""
+    return ChatStreamChunk(
+        type="error",
+        content=reason or "Usage limit exceeded",
+        metadata={"error_code": error_code, "limit": limit},
+    )
+
+
+def failed_turn_chunk(failure: Exception, language: SupportedLanguage) -> ChatStreamChunk:
+    """What a turn that failed says, wherever it failed.
+
+    Args:
+        failure: What ended the turn.
+        language: The person's language, for a sentence the backend writes.
+
+    Returns:
+        The error chunk: a ceiling reached during the turn is named by its code, as the
+        gate names it before one; any other failure is a sentence of the category it
+        falls in, never the provider's own words.
+    """
+    if isinstance(failure, UsageLimitExceededError):
+        return _ceiling_chunk(
+            failure.error_code or USAGE_LIMIT_EXCEEDED_ERROR_CODE,
+            failure.reason,
+            failure.limit_name,
+        )
+    return ChatStreamChunk(
+        type="error",
+        content=SSEErrorMessages.stream_error(failure, language=language),
+        metadata={FIELD_ERROR_TYPE: "stream_error"},
+    )
 
 
 async def usage_limit_error_chunk(user_id: uuid.UUID) -> ChatStreamChunk | None:
@@ -28,7 +65,7 @@ async def usage_limit_error_chunk(user_id: uuid.UUID) -> ChatStreamChunk | None:
     Returns:
         The error chunk to yield (caller then stops), or None when allowed.
     """
-    from src.domains.usage_limits.schemas import UsageLimitStatus
+    from src.domains.usage_limits.enforcement import verdict_ceiling_code
     from src.domains.usage_limits.service import UsageLimitService
     from src.infrastructure.observability.metrics_usage_limits import (
         usage_limit_enforcement_total,
@@ -44,20 +81,8 @@ async def usage_limit_error_chunk(user_id: uuid.UUID) -> ChatStreamChunk | None:
     usage_limit_enforcement_total.labels(
         layer="service", limit_type=limit_check.exceeded_limit or "unknown"
     ).inc()
-    error_code = (
-        INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE
-        if limit_check.status is UsageLimitStatus.BLOCKED_INSTANCE_BUDGET
-        else USAGE_LIMIT_EXCEEDED_ERROR_CODE
-    )
-    return ChatStreamChunk(
-        type="error",
-        # Technical, for logs. The sentence the visitor reads is localized by
-        # the frontend from `error_code`.
-        content=limit_check.blocked_reason or "Usage limit exceeded",
-        metadata={
-            "error_code": error_code,
-            "limit": limit_check.exceeded_limit,
-        },
+    return _ceiling_chunk(
+        verdict_ceiling_code(limit_check), limit_check.blocked_reason, limit_check.exceeded_limit
     )
 
 

@@ -4,6 +4,8 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.constants import (
     NEWS_AI_DAY_WINDOW_HOURS,
     NEWS_AI_FEED_CANDIDATES,
@@ -16,11 +18,13 @@ from src.domains.news.ai.schemas import (
     NewsEvidenceArticle,
 )
 from src.domains.news.ai.subjects import read_subjects
+from src.domains.news.article_service import read_news_article
 from src.domains.news.models import NewsPreferences
 from src.domains.news.queries import read_news_preview
 from src.domains.news.read_schemas import NewsItem
 from src.domains.news.snapshot import news_snapshot
-from src.domains.news.translation.schemas import NewsReadContext
+from src.domains.news.translation.evidence import figure_marks
+from src.domains.news.translation.schemas import NewsFigureMark, NewsReadContext
 from src.infrastructure.web_content.html import NewsBlock
 
 
@@ -38,11 +42,34 @@ def select_diverse(items: tuple[NewsItem, ...]) -> tuple[NewsItem, ...]:
     return tuple(selected)
 
 
-def _article(item: NewsItem, number: int) -> NewsEvidenceArticle:
-    blocks = (
+def _blocks(item: NewsItem) -> tuple[NewsBlock, ...]:
+    """What a scheduled reading is given of an article: the words its lists show."""
+    return (
         *((NewsBlock("news_title", "heading", item.title),) if item.title else ()),
         *((NewsBlock("news_preview", "paragraph", item.preview),) if item.preview else ()),
     )
+
+
+async def _figure_marks(
+    db: AsyncSession, context: NewsReadContext, item: NewsItem
+) -> tuple[NewsFigureMark, ...]:
+    """The publisher's own words for a figure in doubt: read only for an article holding one.
+
+    Args:
+        db: The caller's snapshot.
+        context: The reader and their language.
+        item: The article, as the list gives it.
+
+    Returns:
+        The marks of the words given to the reading.
+    """
+    if not item.figures_to_check:
+        return ()
+    view = await read_news_article(db, context, item.ref)
+    return figure_marks(view.metadata, _blocks(item)) if view.metadata else ()
+
+
+def _article(item: NewsItem, number: int, marks: tuple[NewsFigureMark, ...]) -> NewsEvidenceArticle:
     return NewsEvidenceArticle(
         id=number,
         ref=item.ref,
@@ -51,7 +78,8 @@ def _article(item: NewsItem, number: int) -> NewsEvidenceArticle:
         subscription_id=item.subscription_id,
         published_at=item.published_at,
         scope="preview",
-        blocks=blocks,
+        blocks=_blocks(item),
+        marks=marks,
         has_image=bool(item.has_image),
     )
 
@@ -87,10 +115,12 @@ async def prepare_feed_evidence(
         selected = select_diverse(page.items)
         if not selected:
             return None
+        documents = [
+            _article(item, index, await _figure_marks(db, context, item))
+            for index, item in enumerate(selected, start=1)
+        ]
         evidence = NewsEvidence(
-            language=context.language,
-            total=page.total,
-            documents=tuple(_article(item, index) for index, item in enumerate(selected, start=1)),
+            language=context.language, total=page.total, documents=tuple(documents)
         )
         subjects, version = (
             await read_subjects(db, context.owner, evidence)

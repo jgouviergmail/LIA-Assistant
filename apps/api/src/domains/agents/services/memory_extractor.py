@@ -45,10 +45,6 @@ from src.core.prompt_layout import single_call_messages
 from src.core.time_utils import resolve_zone
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.prompts import load_prompt
-from src.domains.agents.services.jev_extraction_observer import (
-    observe_extractor,
-    start_extraction_observation,
-)
 from src.domains.agents.services.memory_embedding_preparation import prepare_memory_embeddings
 from src.domains.agents.services.memory_extraction_context import (
     _maybe_build_health_context as _maybe_build_health_context,
@@ -67,11 +63,11 @@ from src.domains.agents.services.memory_observation import (
     existing_memory_facts,
     observe_memory_result,
 )
-from src.domains.agents.services.memory_pin_judgement import judge_births
+from src.domains.agents.services.memory_pin_judgement import judge_lifetimes, passing_facts
 from src.domains.agents.utils.extraction_guards import enforce_delete_cap
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
-from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.memories.directives import with_standing_directives
+from src.domains.memories.protection import pin_at_birth
 from src.domains.proactive_discussions.reply_receipts import (
     acknowledge_completed_reply,
     acknowledge_empty_reply,
@@ -80,6 +76,7 @@ from src.domains.shared.extraction_targets import extraction_window, find_last_u
 from src.domains.shared.provenance_capture import record_origin
 from src.domains.users.extraction_consent import ExtractionKind, snapshot_extraction_consent
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import parsable_text
 from src.infrastructure.llm.embedding_context import (
     clear_embedding_context,
     set_embedding_context,
@@ -207,7 +204,6 @@ def _get_personality_addon_prompt() -> str:
 # ============================================================================
 
 
-@observe_extractor(JevUsage.OBSERVE_MEMORY)
 async def extract_memories_background(
     user_id: str,
     messages: list[BaseMessage],
@@ -339,6 +335,7 @@ async def extract_memories_background(
             # Extract all needed data INSIDE the session (ORM objects are attached)
             existing_memories_text = _format_existing_memories_with_ids(existing_results)
             known_ids = {str(m.id) for m, _ in existing_results}
+            passing = passing_facts(existing_results)
             observe(
                 "snapshot",
                 "memory_extraction_context",
@@ -383,7 +380,6 @@ async def extract_memories_background(
         llm = get_llm("memory_extraction")
         observed_model = ObservedModel.from_client(llm)
         _llm_start = time.time()
-        observation = start_extraction_observation(prompt)
         result = await invoke_with_instrumentation(
             llm=llm,
             llm_type="memory_extraction",
@@ -392,8 +388,7 @@ async def extract_memories_background(
             user_id=user_id,
         )
         _llm_duration_ms = (time.time() - _llm_start) * 1000
-        observation.set_output(result.text)
-        result_content = result.text
+        result_content = parsable_text(result)
 
         # Persist token usage
         llm_config = get_llm_config_for_agent(settings, "memory_extraction")
@@ -410,9 +405,16 @@ async def extract_memories_background(
 
         # Parse result into actions
         actions = parse_extraction_result(result_content)
-        observation.set_proposals(len(actions))
 
         if not actions:
+            # Said, or « nothing was worth keeping » and « nothing ran » read the same.
+            logger.info(
+                "memory_extraction_kept_nothing",
+                user_id=user_id,
+                session_id=session_id,
+                memories_offered=len(known_ids),
+                answer_length=len(result_content),
+            )
             await acknowledge_empty_reply(user_id, parent_run_id, result_content)
             observe_memory_result(parent_run_id, enabled=True, reason=None)
             return 0
@@ -470,10 +472,14 @@ async def extract_memories_background(
                 _generate_dual_embeddings,
                 extraction_revision=extraction_revision,
             )
-            # Lasting or passing (ADR-415): judged here, with no session open, so the
-            # write below only reads what was decided.
-            births = await judge_births(
-                UUID(user_id), parent_run_id, actions, extraction_revision=extraction_revision
+            # Lasting or passing (ADR-415): read here, with no session open, so the write
+            # below only carries what was decided.
+            lifetimes = await judge_lifetimes(
+                UUID(user_id),
+                parent_run_id,
+                actions,
+                passing=passing,
+                extraction_revision=extraction_revision,
             )
             async with get_db_context() as db:
                 from src.domains.memories.service import MemoryService
@@ -491,7 +497,7 @@ async def extract_memories_background(
                     return 0
                 service = MemoryService(db, embedder=prepared.resolve)
 
-                for action in actions:
+                for action, lasting in zip(actions, lifetimes, strict=True):
                     try:
                         if action.action == "create" and action.content and action.category:
                             created = await service.create_memory(
@@ -503,7 +509,7 @@ async def extract_memories_background(
                                 usage_nuance=action.usage_nuance or "",
                                 importance=action.importance or 0.7,
                                 context_biometric=action.context_biometric,
-                                pinned=births.pin_of(action.content, action.category),
+                                pinned=pin_at_birth(action.category, lasting),
                             )
                             # Where this memory came from, as a BOUNDED pointer
                             # (never a copy of the turn). A memory carried NO
@@ -554,7 +560,8 @@ async def extract_memories_background(
                                 # the old fact leaves the active set pointing at
                                 # its successor, history preserved (ADR-235).
                                 # A pinned fact or a directive is corrected like
-                                # any other; its successor keeps the pin (ADR-405).
+                                # any other; its successor keeps the pin (ADR-405),
+                                # and a passing one that came true takes one.
                                 await service.supersede_with_update(
                                     memory=memory,
                                     content=action.content,
@@ -569,6 +576,7 @@ async def extract_memories_background(
                                     trigger_topic=action.trigger_topic,
                                     usage_nuance=action.usage_nuance,
                                     importance=action.importance,
+                                    lasting=lasting,
                                 )
                                 applied_count += 1
                                 logger.info(

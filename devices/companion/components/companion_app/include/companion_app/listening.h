@@ -1,11 +1,17 @@
 /*
  * companion_app - the listening's lifecycle (spec § 6.4). The BOOT button, or a knock on the
- * screen (which only ever opens), opens a Live direct session on LIA's door, the agent's room is
- * joined, and the green dot shows once the agent is there; the session ends on the button, after
+ * screen (a press in every respect), opens a Live direct session on LIA's door, the agent's room is
+ * joined, and the green dot shows once the agent is there; the session ends on the button or a
+ * knock, after
  * 5 minutes without speech and without a lookup in flight, at its cap, when the agent or the room
  * ends it, when the network is lost, or when it was taken over elsewhere. A rolling cap is
  * extended in silence before its deadline; not extended in time, it ends there like a bounded
  * one, as the page ends it.
+ *
+ * On a network too weak for the voice nothing is launched, and the screen says so: at the press,
+ * by what the last voice asked, the network asked again first what it carries; once LIA has said
+ * which voice it is, by its own. Pressed again soon, LIA is asked all the same: the person may
+ * have chosen another voice there.
  *
  * Pure code with an injected clock (milliseconds): an event in, the actions out; the port runs
  * them (the door, the link, the screen) and reports what follows as events. Closing waits for the
@@ -52,16 +58,26 @@ typedef enum {
     NOTICE_BUDGET_REACHED,  /**< A spend ceiling: the account's, or the instance's day. */
     NOTICE_REFUSED,         /**< Any other refusal. */
     NOTICE_WAITING,         /**< The session opens, the room is joined: « Patiente un peu… ». */
+    NOTICE_FINISHING,       /**< LIA still closes the last session's books: the door is asked
+                                 again by itself. */
+    NOTICE_VOICE_UNAVAILABLE, /**< The device's own microphone did not start: the session is
+                                 ended. Added last, as every new one is: a notice's number is
+                                 kept across restarts (last_session.h). */
+    NOTICE_ON_THE_PHONE,    /**< LIA is on a phone call of the account's: nothing opens until it
+                                 ends. */
+    NOTICE_WIFI_WEAK,       /**< The network carries less than the voice asks: nothing opens. */
     NOTICE_COUNT,           /**< How many there are, not one. */
 } notice_t;
 
 typedef enum {
     LISTEN_EV_BUTTON = 0,
-    LISTEN_EV_KNOCK,         /**< A knock on the screen (inputs/knock.h): it opens, never closes. */
+    LISTEN_EV_KNOCK,         /**< A knock on the screen (inputs/knock.h): a press of BOOT, in
+                                  every phase (the owner, 2026-12-21). */
     LISTEN_EV_OPENED,        /**< The door answered a session (the cap's fields). */
     LISTEN_EV_REFUSED,       /**< The door refused, or could not be reached (`notice`). */
     LISTEN_EV_LINK_READY,    /**< The agent is in the room. */
     LISTEN_EV_LINK_ENDED,    /**< The room is gone (`link`). */
+    LISTEN_EV_LINK_STALLED,  /**< The network takes nothing of what the person says, for now. */
     LISTEN_EV_LOOKUP_ASKED,  /**< The agent asked a lookup. */
     LISTEN_EV_LOOKUP_DONE,   /**< A lookup was answered. */
     LISTEN_EV_SPEECH,        /**< Someone spoke. */
@@ -71,6 +87,7 @@ typedef enum {
     LISTEN_EV_NET_LOST,      /**< The network was lost. */
     LISTEN_EV_ENDED,         /**< The door's end answered, or gave up. */
     LISTEN_EV_BUDGET_REACHED, /**< The meter reached the person's ceiling for a session. */
+    LISTEN_EV_NET_TOLD,      /**< The network, asked at the press, said what it carries. */
     LISTEN_EV_TICK,
 } listen_event_kind_t;
 
@@ -81,6 +98,7 @@ typedef enum {
     LISTEN_LINK_LOST,      /**< The room failed, or no agent came. */
     LISTEN_LINK_REFUSED,   /**< The credential was not one the device can join. */
     LISTEN_LINK_RESUMPTION_FAILED, /**< Lost, and every resumption failed. */
+    LISTEN_LINK_NO_MICROPHONE, /**< The device's own microphone did not start. */
 } listen_link_end_t;
 
 typedef struct {
@@ -90,6 +108,10 @@ typedef struct {
     uint32_t extension_prompt_s;  /**< OPENED: how long before the cap it is extended. */
     notice_t notice;              /**< REFUSED. */
     listen_link_end_t link;       /**< LINK_ENDED. */
+    bool net_answers;             /**< BUTTON, KNOCK: the network says what it carries when it is
+                                       asked: it is worth asking first. */
+    bool too_weak;                /**< BUTTON, KNOCK, NET_TOLD: the network carries less than the
+                                       last voice asked; OPENED: less than this session's asks. */
 } listen_event_t;
 
 /** What to do; several at once. */
@@ -100,6 +122,7 @@ typedef struct {
     bool extend;        /**< Ask the door for more time. */
     bool end;           /**< End the session at the door, with `outcome`. */
     lia_outcome_t outcome;
+    bool ask_network;   /**< Have the network asked again, now, what it carries. */
     bool dot_changed;   /**< The dot turns `dot_green`, or red. */
     bool dot_green;
     notice_t notice;
@@ -114,7 +137,15 @@ typedef struct {
 
 typedef struct {
     listen_phase_t phase;
+    bool asks_network;         /**< Opening, before LIA is asked: the network is, what it
+                                    carries now. */
     bool end_on_open;          /**< The button while opening: end once the opening answers. */
+    bool asks_again;           /**< Opening, between two calls: the door refused for a while
+                                    (`refusal`), it is asked again at `reopen_at_ms`. */
+    int64_t reopen_at_ms;
+    int reopens;               /**< How many times this attempt asked the door again. */
+    notice_t refusal;          /**< What the door answered last, of the two a wait may lift:
+                                    NOTICE_FINISHING or NOTICE_BUSY. */
     bool end_sent;             /**< The door was asked to end the session: never twice. */
     int lookups;               /**< In flight. */
     int64_t last_lookup_ms;    /**< When the latest was asked: it holds the session so long. */
@@ -132,6 +163,7 @@ typedef struct {
     notice_t closing_notice;   /**< Shown once the session is over. */
     int64_t waiting_since_ms;  /**< When the current wait began (opening, room, end). */
     int64_t waiting_said_ms;   /**< When « Patiente un peu… » was last said. */
+    int64_t weak_until_ms;     /**< At rest: until then, a press asks LIA on a weak network too. */
 } listen_t;
 
 void listen_init(listen_t *listening);

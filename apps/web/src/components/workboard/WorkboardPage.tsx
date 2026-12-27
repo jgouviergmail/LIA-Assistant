@@ -41,6 +41,7 @@ import type { Language } from '@/i18n/settings';
 import { hasFilters } from '@/lib/workboard/active-filters';
 import { toastWorkboardError } from '@/lib/workboard/errors';
 import { DEFAULT_FILTERS, filtersFromParams, writeFilters } from '@/lib/workboard/filters-url';
+import { handsToAdministration, lanePatch } from '@/lib/workboard/lanes';
 import type { BoardFilters as Filters, TicketRow } from '@/types/workboard';
 
 export interface WorkboardPageProps {
@@ -168,6 +169,43 @@ function AccountWorkboardPage({
     [t]
   );
 
+  /**
+   * File a ticket in a lane — the ONE door of a drop, of the list on a card and
+   * of the panel's. A built-in lane hands the ticket to other people: every
+   * administrator of the instance reads it from then on, and is told. So the
+   * gesture asks first, as the creation form and the chat's card say it before
+   * THEY write; a refusal writes nothing.
+   */
+  const fileIn = useCallback(
+    async (
+      ticket: TicketRow,
+      lane: string | undefined,
+      write: () => Parameters<typeof settle>[0]
+    ) => {
+      if (lane !== undefined && handsToAdministration(ticket, lane)) {
+        const accepted = await confirm({
+          title: t('workboard.hand_to_admins.title'),
+          description: t('workboard.hand_to_admins.body', {
+            title: ticket.title,
+            lane: t(`workboard.lanes.${lane}`),
+          }),
+          confirmLabel: t('workboard.hand_to_admins.action'),
+          // Filing it elsewhere takes the ticket back: a question, not a deletion.
+          destructive: false,
+        });
+        if (!accepted) return;
+      }
+      await settle(write());
+    },
+    [confirm, settle, t]
+  );
+
+  const onFile = useCallback(
+    (ticket: TicketRow, lane: string) =>
+      void fileIn(ticket, lane, () => board.patch(ticket.id, lanePatch(lane))),
+    [board, fileIn]
+  );
+
   const onDelete = useCallback(
     async (id: string, title: string) => {
       const accepted = await confirm({
@@ -227,6 +265,8 @@ function AccountWorkboardPage({
         filters={filters}
         onChange={setFilters}
         lanes={categories.lanes}
+        feedbackLanes={categories.feedbackLanes}
+        categorized={categories.own.length > 0}
         collapsible={!wide}
       />
 
@@ -276,6 +316,9 @@ function AccountWorkboardPage({
             waitingOn={board.waitingOn}
             meId={user?.id}
             peers={peers}
+            // Whose ticket each one the administration holds is — an
+            // administrator's page alone carries any.
+            authors={board.authors}
             lng={lng}
             lanes={board.lanes}
             // A lane a filter emptied is not drawn: under a narrowing it
@@ -283,11 +326,13 @@ function AccountWorkboardPage({
             narrowed={hasFilters(filters)}
             onAdd={creation.startIn}
             categories={categories.own}
-            onCategoryChange={(id, patch) => void settle(board.patch(id, patch))}
+            onFile={onFile}
             onOpen={openTicket}
-            onMove={(id, status, position, lane) =>
-              void settle(board.move(id, status, position, lane))
-            }
+            onMove={(id, status, position, lane) => {
+              // A card that left the page since it was picked up moves nowhere.
+              const moved = board.tickets.find(row => row.id === id);
+              if (moved) void fileIn(moved, lane, () => board.move(id, status, position, lane));
+            }}
             onFollowChange={(id, follow) => void settle(board.patch(id, { follow }))}
             // The card's own lists where nothing drags (a phone): the same
             // writes the panel makes, so the two cannot disagree.
@@ -320,6 +365,7 @@ function AccountWorkboardPage({
           void board.refetch();
         }}
         onPatch={(id, body) => settle(board.patch(id, body))}
+        onFile={onFile}
         onComment={(id, body) => settle(board.comment(id, body))}
         // The order is the ticket's own write: the same door as its words.
         onSetAfter={(id, after) => settle(board.patch(id, { after: [...after] }))}

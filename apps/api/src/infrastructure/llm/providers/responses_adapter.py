@@ -20,11 +20,16 @@ neither from the messages on its own, so we keep a thin subclass
 (:class:`ChatOpenAICached`, ~1 method) that applies both to each request
 payload. Everything else is standard.
 
-NOTE (documented trade-off): the thin subclass exists ONLY for that cache
-handling. Without it this module would collapse to a plain ``ChatOpenAI(...)``;
-the automatic prefix cache of the models before GPT-5.6 would still work without
-an explicit key, but GPT-5.6 and GPT-6 would pay the write surcharge on every
+NOTE (documented trade-off): the thin subclass exists for that cache handling alone.
+Without it the automatic prefix cache of the models before GPT-5.6 would still work
+without an explicit key, but GPT-5.6 and GPT-6 would pay the write surcharge on every
 call and read nothing.
+
+A function tool bound here says ``strict: false`` unless it names its mode: the
+library's default since langchain-openai 1.8, kept on a measurement (ADR-404 amendment
+2026-12-23). Sent without the key, the Responses API turns a tool strict whenever its
+schema allows it and makes every parameter required: on LIA's tools the model then
+wrote every optional parameter of every call and chose values nobody gave.
 
 References:
     - https://platform.openai.com/docs/api-reference/responses
@@ -149,9 +154,9 @@ class ChatOpenAICached(ChatOpenAI):
     ``prompt_cache_key`` when the caller did not already supply one and to place
     the static-prefix breakpoint on the models that accept it
     (:func:`~src.infrastructure.llm.providers.openai_payload.shape_openai_payload`).
-    All other behaviour (Responses API, tools, structured output, reasoning
-    summaries, usage metadata, streaming) is the stock ``ChatOpenAI``
-    implementation.
+    All other behaviour (Responses API, tools and their ``strict: false``,
+    structured output, reasoning summaries, usage metadata, streaming) is the
+    stock ``ChatOpenAI`` implementation.
 
     This is the ONLY custom OpenAI code remaining after the ResponsesLLM removal.
     """
@@ -194,6 +199,8 @@ def create_responses_llm(
     organization: str | None = None,
     base_url: str | None = None,
     timeout: float | None = None,
+    stream_chunk_timeout: float | None = None,
+    require_finish_signal: bool | None = None,
 ) -> ChatOpenAICached:
     """Build a native ``ChatOpenAI`` (Responses API) with LIA cache-key routing.
 
@@ -205,11 +212,15 @@ def create_responses_llm(
         top_p: Nucleus sampling.
         streaming: Enable streaming.
         reasoning_effort: Reasoning effort for reasoning models (minimal/low/...).
-            When set, reasoning-summary streaming is enabled so the live
-            chain-of-thought can be surfaced (see reasoning_stream).
+            When set, the reasoning summary is requested: the reply carries it,
+            and the administrator's debug panel shows it.
         organization: OpenAI organization id (optional).
         timeout: Per-attempt transport timeout in seconds (ADR-221) — the
             admin-visible per-slot value. None keeps the SDK default.
+        stream_chunk_timeout: What an operator wrote for the slot's silent stream, if
+            anything: the factory otherwise sets the slot's own timeout (ADR-221).
+        require_finish_signal: What an operator wrote for the slot's end signal, if
+            anything: the factory otherwise requires it of this family (ADR-221).
 
     Returns:
         Configured :class:`ChatOpenAICached`.
@@ -225,6 +236,10 @@ def create_responses_llm(
         kwargs["organization"] = organization
     if timeout is not None:
         kwargs["timeout"] = timeout
+    if stream_chunk_timeout is not None:
+        kwargs["stream_chunk_timeout"] = stream_chunk_timeout
+    if require_finish_signal is not None:
+        kwargs["require_finish_signal"] = require_finish_signal
     if base_url:
         # Hermetic qualification override (ADR-215): equals the SDK default
         # in normal operation, points at the fake provider in disposable runs.
@@ -233,8 +248,8 @@ def create_responses_llm(
         kwargs["max_tokens"] = max_tokens
 
     if reasoning_effort:
-        # Reasoning model: the API ignores sampling params; request a reasoning
-        # summary so the thinking can be streamed to the UI.
+        # Reasoning model: the API ignores sampling params; the reasoning summary is
+        # requested, which the debug panel reads from the reply.
         kwargs["reasoning"] = {"effort": reasoning_effort, "summary": "auto"}
     elif is_reasoning_model(model):
         # A reasoning model with no effort asked for. Keying on the EFFORT

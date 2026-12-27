@@ -1,0 +1,75 @@
+{
+  "id": "memoire",
+  "nav": "Mémoire et savoir",
+  "icon": "brain",
+  "title": "Mémoire et savoir",
+  "lede": "Quatre chaînes parallèles vont de ce qui se dit à ce que le modèle saura au tour suivant : ce que LIA retient, le portrait qui s'affine, ce qui s'est dit, et ce que tu sais déjà. Chacune se lit par une seule porte.",
+  "facts": [],
+  "bricks": ["f.memory", "f.journals", "f.psyche", "f.personality", "f.habits", "f.interests", "f.relations", "f.openloops", "f.bookmarks", "f.rag", "t.embeddings", "f.peers"],
+  "tables": [],
+  "diagrams": [
+    {
+      "caption": "L'écriture se fait en arrière-plan, après la réponse. La lecture passe par une porte par chaîne, et un échec de lecture n'est jamais « rien de retenu ».",
+      "nw": 168,
+      "gx": 64,
+      "nodes": [
+        {"id": "turn", "c": 0, "r": 1, "t": "Tour de conversation", "s": "Ce qui vient d'être dit", "icon": "message-square", "brick": "f.chat"},
+        {"id": "src", "c": 0, "r": 3, "t": "Tes sources", "s": "Fichiers, dossiers en ligne, libellés d'e-mails", "icon": "folder-tree", "brick": "f.drive"},
+        {"id": "extract", "c": 1, "r": 0, "t": "Extraction des faits", "s": "Après la réponse, sans la retarder", "icon": "sparkles", "path": ["apps/api/src/domains/agents/nodes/post_response_extractions.py"]},
+        {"id": "learn", "c": 1, "r": 1, "t": "Apprentissage", "s": "Intérêts, habitudes, boucles ouvertes", "icon": "telescope", "brick": "f.habits", "bricks": ["f.interests", "f.openloops"]},
+        {"id": "archive", "c": 1, "r": 2, "t": "Archivage du message", "s": "La seule porte vers le chat", "icon": "history", "path": ["apps/api/src/domains/conversations/service.py"]},
+        {"id": "index", "c": 1, "r": 3, "t": "Indexation", "s": "Découpage, lecture page par page", "icon": "file-text", "path": ["apps/api/src/domains/rag_spaces/document_reading.py"]},
+        {"id": "mem", "c": 2, "r": 0, "t": "Souvenirs et consignes", "s": "Épinglés ou ponctuels, corrigeables", "icon": "brain", "kind": "store", "brick": "f.memory"},
+        {"id": "profile", "c": 2, "r": 1, "t": "Journaux et portrait", "s": "Consolidation, sources déclarées", "icon": "notebook-pen", "kind": "store", "brick": "f.journals"},
+        {"id": "history", "c": 2, "r": 2, "t": "Historique des échanges", "s": "Daté, avec son auteur", "icon": "scroll", "kind": "store", "brick": "f.memory"},
+        {"id": "rag", "c": 2, "r": 3, "t": "Espaces de connaissances", "s": "Vecteurs et index des mots", "icon": "library", "kind": "store", "brick": "f.rag"},
+        {"id": "msearch", "c": 3, "r": 0, "t": "Recherche en mémoire", "s": "Une seule porte", "icon": "search", "path": ["apps/api/src/domains/memories/search.py"]},
+        {"id": "pread", "c": 3, "r": 1, "t": "Profil et humeur", "s": "Psyché, personnalité, portrait", "icon": "smile", "brick": "f.psyche", "bricks": ["f.personality"]},
+        {"id": "dsearch", "c": 3, "r": 2, "t": "Recherche dans les discussions", "s": "Un seul énoncé", "icon": "search", "path": ["apps/api/src/domains/conversations/discussion_search.py"]},
+        {"id": "retr", "c": 3, "r": 3, "t": "Recherche hybride", "s": "Le sens et les mots, sous un seuil", "icon": "scan-search", "brick": "t.embeddings"},
+        {"id": "ctx", "c": 4, "r": 1.5, "t": "Contexte du tour suivant", "s": "Ce que le modèle sait de toi", "icon": "boxes", "kind": "accent", "path": ["apps/api/src/domains/agents/nodes/react_context.py"]},
+        {"id": "book", "c": 2, "r": 4, "t": "Réponses conservées", "s": "Une copie qui t'appartient, hors remise à zéro", "icon": "bookmark", "kind": "store", "bricks": ["f.bookmarks"], "path": ["apps/api/src/domains/bookmarks"], "adr": [282]}
+      ],
+      "zones": [
+        {"t": "Écriture en arrière-plan", "nodes": ["extract", "learn", "archive", "index"]},
+        {"t": "Ce qui est gardé", "nodes": ["mem", "profile", "history", "rag", "book"]},
+        {"t": "Portes de lecture", "nodes": ["msearch", "pread", "dsearch", "retr"]}
+      ],
+      "edges": [
+        {"a": "turn", "b": "extract", "l": "faits"},
+        {"a": "turn", "b": "learn", "l": "signaux"},
+        {"a": "turn", "b": "archive", "l": "message"},
+        {"a": "src", "b": "index", "l": "fichiers"},
+        {"a": "extract", "b": "mem"},
+        {"a": "learn", "b": "profile"},
+        {"a": "archive", "b": "history"},
+        {"a": "index", "b": "rag"},
+        {"a": "mem", "b": "msearch"},
+        {"a": "profile", "b": "pread"},
+        {"a": "history", "b": "dsearch"},
+        {"a": "rag", "b": "retr"},
+        {"a": "msearch", "b": "ctx"},
+        {"a": "pread", "b": "ctx"},
+        {"a": "dsearch", "b": "ctx"},
+        {"a": "retr", "b": "ctx"},
+        {"a": "book", "b": "rag", "l": "projection"}
+      ],
+      "scenarios": [
+        {"id": "retient", "t": "Ce que LIA retient", "nodes": ["turn", "extract", "mem", "msearch", "ctx"], "note": "Un fait dit en passant est extrait en arrière-plan, rangé, visible et corrigeable."},
+        {"id": "portrait", "t": "Te connaître", "nodes": ["turn", "learn", "profile", "pread", "ctx"], "note": "Les sujets qui reviennent et les rythmes deviennent des statistiques explicables, puis un portrait qui dit quelles sources il a lues."},
+        {"id": "dit", "t": "Ce qui s'est dit", "nodes": ["turn", "archive", "history", "dsearch", "ctx"], "note": "L'historique des échanges est gardé à part, daté et avec son auteur, même après une remise à zéro."},
+        {"id": "sait", "t": "Ce que tu sais", "nodes": ["src", "index", "rag", "retr", "ctx"], "note": "Tes documents sont découpés, indexés, puis retrouvés par le sens et par les mots, source citée."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "La recherche en mémoire a une seule porte", "d": "Un échec n'est jamais lu comme « rien de retenu ».", "door": "memories/search.py", "file": "apps/api/src/domains/memories/search.py", "adr": [313]},
+    {"t": "Les consignes se lisent entières, l'oubli se fait par un énoncé", "d": "Les consignes de travail sont lues à chaque échange par une porte. Oublier passe par un seul énoncé.", "door": "memories/directives, memories/forgetting", "file": "apps/api/src/domains/memories/directives.py", "adr": [415]},
+    {"t": "Un message n'atteint le chat que par une porte", "d": "Elle écrit aussi l'historique des échanges : une copie que l'âge, la personne ou le compte effacent, jamais une remise à zéro.", "door": "archive_message", "file": "apps/api/src/domains/conversations/service.py", "adr": [320, 416], "sym": ["archive_message"]},
+    {"t": "Chercher ce qui s'est dit passe par un seul énoncé", "d": "Un historique que la personne a coupé n'est lu par rien.", "door": "conversations/discussion_search", "file": "apps/api/src/domains/conversations/discussion_search.py", "adr": [417]},
+    {"t": "Un domaine nourrit le portrait en offrant son lecteur", "d": "Le journal n'importe aucun domaine source : chaque domaine s'inscrit, et le démarrage vérifie que la liste est complète.", "door": "shared/portrait_sources.py", "file": "apps/api/src/domains/shared/portrait_sources.py", "adr": [292]},
+    {"t": "Les habitudes apprises se consomment par une porte", "d": "Le portail d'apprentissage est fermé par défaut : en cas de doute, rien n'est appris.", "door": "habits/consumption.load_consumable_profile", "file": "apps/api/src/domains/habits/consumption.py", "adr": [214], "sym": ["load_consumable_profile"]},
+    {"t": "Les mots d'un document ont une porte", "d": "Lecture page par page, par fenêtres déclarées, jamais par une coupe fixe.", "door": "rag_spaces/document_reading", "file": "apps/api/src/domains/rag_spaces/document_reading.py", "adr": [400]},
+    {"t": "Un vecteur gardé pour la vie du worker prend sa forme compacte", "d": "Un tableau de flottants sur 32 bits, jamais une liste. Les embeddings passent par un client asynchrone, jamais par un appel bloquant.", "door": "services/tool_vectors.py", "file": "apps/api/src/domains/agents/services/tool_vectors.py", "adr": [283]}
+  ]
+}

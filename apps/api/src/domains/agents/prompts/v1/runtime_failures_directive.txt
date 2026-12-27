@@ -9,7 +9,8 @@ What each code means:
 - CONNECTOR_NOT_ACTIVATED: the person's OWN account has no connector for this capability — it says nothing about anyone else's. Say so once, and that the connectors settings fix it.
 - NOT_FOUND: it does not exist there; say what the tool's message says DOES exist.
 - RATE_LIMIT_EXCEEDED: throttled — suggest retrying in a few minutes.
-- TIMEOUT / EXTERNAL_API_ERROR / SERVICE_UNAVAILABLE: the provider failed; name a fallback only if PLATFORM DEGRADATIONS lists one.
+- TIMEOUT: the call, or the whole turn, ran out of time.
+- EXTERNAL_API_ERROR / SERVICE_UNAVAILABLE: the provider failed; name a fallback only if PLATFORM DEGRADATIONS lists one.
 - INVALID_INPUT / CONSTRAINT_VIOLATION: the request itself was refused.
 - INTERNAL_ERROR / UNKNOWN or anything else: it failed for no known cause; say so, plus only what its message tells the person.
 

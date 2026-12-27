@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -990,7 +990,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Share of the calls to each model that the provider answered, over the window (`llm_api_calls_total{status=\"success\"}` over every status). Target 99 %. A model not called in the window is absent.",
+          "description": "Share of the calls to each model that the provider answered, over the window (`llm_api_calls_total{status=\"success\"}` over every status but `cancelled`: a call LIA cancelled says nothing of its provider). Target 99 %. A model not called in the window is absent.",
           "fieldConfig": {
             "defaults": {
               "decimals": 1,
@@ -1056,7 +1056,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum by (model) (increase(llm_api_calls_total{status=\"success\"}[$slo_window])) / sum by (model) (increase(llm_api_calls_total[$slo_window])) * 100",
+              "expr": "sum by (model) (increase(llm_api_calls_total{status=\"success\"}[$slo_window])) / sum by (model) (increase(llm_api_calls_total{status!=\"cancelled\"}[$slo_window])) * 100",
               "instant": true,
               "legendFormat": "{{model}}",
               "range": false,

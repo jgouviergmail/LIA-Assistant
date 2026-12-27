@@ -23,6 +23,7 @@ import { parseToneAnnotation } from '@/components/eyes/tone';
 import { usePsycheStore } from '@/stores/psycheStore';
 import { parseActivity } from '@/components/eyes/activity';
 import { CHAT_STREAM } from '@/lib/answer-origins';
+import { ceilingMessageKey } from '@/lib/spend-ceiling';
 import { useEyesSignalsStore } from '@/stores/eyesSignalsStore';
 import type { PsycheStateSummary } from '@/types/psyche';
 import {
@@ -108,46 +109,6 @@ function buildAccumulatedStepsContent(steps: string[], t: SSEHandlerContext['t']
   ].join('\n');
 }
 
-/** Escape HTML so the model's reasoning text can't inject markup (rehype-raw). */
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/**
- * Render the live reasoning (💭) block as a `lia-reasoning` HTML sentinel.
- *
- * The raw reasoning is free-form prose split into paragraphs by blank lines
- * (the actual shape emitted by the models — no markdown headers/lists). We
- * split on blank lines, flatten internal single newlines to spaces (so
- * sentences are never cut mid-phrase), HTML-escape each paragraph, and emit a
- * `<div class="lia-reasoning">` containing one `<p>` per paragraph plus a
- * header line. MarkdownContent renders this div via the <ReasoningScroll>
- * component (fixed-height, auto-scrolling container — smooth, no jump).
- *
- * Append-only by design: paragraphs are never dropped mid-stream; the container
- * scrolls instead. Total length is bounded by the backend per-node cap and the
- * whole block is wiped on the first answer token. Returns '' when empty.
- */
-function buildReasoningBlock(reasoning: string, t: SSEHandlerContext['t']): string {
-  const text = reasoning.trim();
-  if (!text) return '';
-
-  const paragraphs = text
-    .split(/\n\s*\n/)
-    .map(p => p.replace(/\s*\n\s*/g, ' ').trim())
-    .filter(p => p.length > 0);
-
-  const title = escapeHtml(t('execution.reasoning.title', { defaultValue: 'Reasoning' }));
-  const header = `<p class="lia-reasoning__title">💭 ${title}</p>`;
-  const body = paragraphs.map(p => `<p>${escapeHtml(p)}</p>`).join('');
-  // Blank lines around the div ensure rehype-raw treats it as a block.
-  return `\n\n<div class="lia-reasoning">${header}${body}</div>\n\n`;
-}
-
 /** Valid trace-step categories (defaults to 'system' for unknown values). */
 const TRACE_CATEGORIES = new Set(['system', 'agent', 'tool', 'context']);
 
@@ -156,16 +117,13 @@ const TRACE_CATEGORIES = new Set(['system', 'agent', 'tool', 'context']);
  *
  * Reuses the same translated ``execution.steps.<i18n_key>`` labels the live
  * progress bubble shows (already i18n ×6), so the retained trace matches what
- * the user saw. Returns null for a reasoning sub-event (kept separately) or
- * when no meaningful label can be resolved.
+ * the user saw. Returns null when no meaningful label can be resolved.
  */
 function buildTraceStep(
   metadata: ProgressMessageMetadata | undefined,
   t: SSEHandlerContext['t'],
   outcome: StepOutcome = {}
 ): ExecutionTraceStep | null {
-  // The caller (handleExecutionStep) already filters reasoning sub-events, so
-  // metadata here is either absent or a real step — no reasoning re-check.
   if (!metadata) return null;
   const emoji = metadata.emoji || '⚙️';
   const rawCategory = metadata.category;
@@ -253,23 +211,6 @@ function accumulateStep(
     traceIndex: traceStep ? traceStepsRef.current.length - 1 : null,
   });
   return true;
-}
-
-/**
- * Compose the progress message: accumulated steps, then the live reasoning
- * block underneath (when present). Single source of truth for the progress
- * bubble content while the assistant is "thinking".
- */
-function buildProgressContent(
-  steps: string[],
-  reasoning: string,
-  t: SSEHandlerContext['t']
-): string {
-  const stepsContent = buildAccumulatedStepsContent(steps, t);
-  const reasoningBlock = buildReasoningBlock(reasoning, t);
-  if (!reasoningBlock) return stepsContent;
-  if (!stepsContent) return reasoningBlock;
-  return `${stepsContent}\n${reasoningBlock}`;
 }
 
 // ============================================================================
@@ -386,12 +327,7 @@ export function handleRouterDecision(chunk: ChatStreamChunk, context: SSEHandler
       category: 'system',
     },
   ];
-  context.traceReasoningRef.current = '';
-  const fullContent = buildProgressContent(
-    executionStepsRef.current,
-    context.reasoningBufRef.current,
-    t
-  );
+  const fullContent = buildAccumulatedStepsContent(executionStepsRef.current, t);
 
   if (!progressMessageId) {
     // First progress event - create message
@@ -529,18 +465,6 @@ function handleConnectorNoticeStep(chunk: ChatStreamChunk, context: SSEHandlerCo
   return true;
 }
 
-/**
- * Expressive eyes: mirror the step kind so the widget can distinguish
- * "thinking" (reasoning) from "searching" (tool work) during the progress
- * phase. Pure signal recording — no dispatch, no rendering impact. Extracted
- * from handleExecutionStep to keep that hotspot under the CC ratchet.
- */
-function recordEyesStepSignal(metadata: ProgressMessageMetadata | undefined): void {
-  if (metadata?.step_type === 'reasoning') {
-    useEyesSignalsStore.getState().recordStep('reasoning');
-  }
-}
-
 /** Execution evidence is separate from planned progress and never enters the transcript. */
 function recordCompanionActivity(chunk: ChatStreamChunk, context: SSEHandlerContext): boolean {
   const metadata = chunk.metadata;
@@ -581,7 +505,6 @@ export function handleExecutionStep(chunk: ChatStreamChunk, context: SSEHandlerC
     setProgressMessageId,
     assistantMessageId,
     executionStepsRef,
-    reasoningBufRef,
   } = context;
 
   logger.debug(
@@ -596,24 +519,11 @@ export function handleExecutionStep(chunk: ChatStreamChunk, context: SSEHandlerC
 
   if (recordCompanionActivity(chunk, context)) return;
 
-  if (!context.isReplay) recordEyesStepSignal(metadata);
-
-  // --- Live reasoning sub-type (💭): accumulate the model's chain-of-thought ---
-  // These events stream continuously during a thinking node; they are appended
-  // to a dedicated buffer (NOT the step accumulator) and rendered as a muted
-  // block beneath the steps. They are wiped on the first answer token, exactly
-  // like the steps (see handleToken / handleContentReplacement).
-  if (metadata?.step_type === 'reasoning') {
-    if (metadata.delta) {
-      reasoningBufRef.current += metadata.delta;
-      // Trace (Lot 2): keep a flip-surviving copy of the reasoning.
-      context.traceReasoningRef.current += metadata.delta;
-    }
-  } else if (!accumulateStep(metadata, context)) {
+  if (!accumulateStep(metadata, context)) {
     return; // Already shown by the router/planner handlers: nothing to redraw.
   }
 
-  const fullContent = buildProgressContent(executionStepsRef.current, reasoningBufRef.current, t);
+  const fullContent = buildAccumulatedStepsContent(executionStepsRef.current, t);
 
   if (progressMessageId) {
     dispatch({
@@ -653,10 +563,9 @@ export function handleToken(chunk: ChatStreamChunk, context: SSEHandlerContext):
   } = context;
 
   if (progressMessageId && !normalStreamInitialized) {
-    // Clear accumulated execution steps + live reasoning — real content is arriving
+    // Clear accumulated execution steps — real content is arriving
     executionStepsRef.current = [];
     context.emittedStepKeysRef.current = new Set();
-    context.reasoningBufRef.current = '';
     // Progress message exists → replace with first token
     dispatch({
       type: 'STREAM_REPLACE',
@@ -705,10 +614,9 @@ export function handleContentReplacement(chunk: ChatStreamChunk, context: SSEHan
   // whether progress events fired, or currentMessageId was cleared by an
   // intermediate event.
   if (!normalStreamInitialized) {
-    // Clear accumulated execution steps + live reasoning — real content is arriving
+    // Clear accumulated execution steps — real content is arriving
     executionStepsRef.current = [];
     context.emittedStepKeysRef.current = new Set();
-    context.reasoningBufRef.current = '';
     dispatch({
       type: 'STREAM_START',
       payload: { messageId: assistantMessageId, phase: 'answer' },
@@ -774,8 +682,8 @@ export function handleDone(chunk: ChatStreamChunk, context: SSEHandlerContext): 
  * Attach the captured execution trace to a message (Lot 2 P2-V1).
  *
  * No-op when no step was captured — a trace of nothing adds a useless empty
- * disclosure. The step/reasoning refs survive the answer flip on purpose, so
- * at `done` they still hold the whole turn.
+ * disclosure. The step refs survive the answer flip on purpose, so at `done`
+ * they still hold the whole turn.
  */
 function attachExecutionTrace(
   context: SSEHandlerContext,
@@ -787,7 +695,6 @@ function attachExecutionTrace(
 
   const trace: ExecutionTrace = {
     steps: [...steps],
-    reasoning: context.traceReasoningRef.current,
     ...(typeof durationMs === 'number' ? { durationMs } : {}),
   };
   context.dispatch({ type: 'TRACE_ATTACH', payload: { messageId, trace } });
@@ -1147,18 +1054,16 @@ export function handleError(chunk: ChatStreamChunk, context: SSEHandlerContext):
   const metadata = chunk.metadata as Record<string, unknown> | null;
   const errorCode = metadata?.error_code as string | undefined;
 
-  // Usage limit exceeded — show specific toast (from Layer 1/2 enforcement).
+  // A spend ceiling's refusal (the account's limit, or the instance's day) is
+  // named by its code, before a turn and during one (Layer 1/2 enforcement).
+  // Its content is technical and English-only (the limit's name): the person
+  // reads the translated sentence, in the toast and in the thread alike, as a
+  // refused POST says it; the technical text stays in the log below.
+  const ceilingKey = ceilingMessageKey(errorCode);
+  const said = ceilingKey ? context.t(ceilingKey) : chunk.content;
   // Replay (ADR-117 Lot 2): the toast already fired when it happened live.
-  if (errorCode === 'usage_limit_exceeded' && !context.isReplay) {
-    toast.error(chunk.content || 'Usage limit exceeded');
-  }
-
-  // The INSTANCE exhausted its daily spend ceiling: nothing is wrong with
-  // this account and contacting an administrator changes nothing today, so
-  // the personal-quota sentence would be wrong twice. The backend content is
-  // technical and English-only — the visitor reads the translated key.
-  if (errorCode === 'instance_budget_exhausted' && !context.isReplay) {
-    toast.error(context.t('errors.chat.instance_budget_exhausted'));
+  if (ceilingKey && !context.isReplay) {
+    toast.error(said);
   }
 
   // Approval card (Lot 1 P1-V1): the one-click decision no longer matches
@@ -1181,6 +1086,6 @@ export function handleError(chunk: ChatStreamChunk, context: SSEHandlerContext):
 
   dispatch({
     type: 'STREAM_ERROR',
-    payload: { error: chunk.content },
+    payload: { error: said },
   });
 }

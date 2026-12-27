@@ -63,13 +63,11 @@ rationale:
   no TCP/TLS handshake per call). Invalidation: config changes change the key;
   API-key/capability reloads call `clear_llm_instance_cache()`.
   `LLM_INSTANCE_CACHE_ENABLED`.
-- **Reasoning-stream negative cache**
-  (`infrastructure/llm/structured_output.py`): buffered structured-output
-  paths that silently paid a SECOND full LLM call when the reasoning stream
-  yielded no terminal output are learned at runtime per (provider, model,
-  path) — at most one double call per combination per worker; Prometheus
-  `llm_reasoning_stream_double_call_total`. `query_analyzer` is permanently
-  excluded from reasoning streaming (one guaranteed call per turn).
+- **Reasoning-stream negative cache**: removed on 2026-12-22. Each worker
+  remembered which calls had paid for a SECOND full answer when their stream
+  brought none; that second purchase no longer exists (ADR-275 amendment
+  2026-12-22 (b)), so there is nothing left to remember. `query_analyzer` stays
+  out of reasoning streaming.
 - **Non-blocking contacts warmup** (`agents/api/service.py`): the 300–800ms
   People API warmup no longer blocks the request path (fire-and-forget with a
   dedicated DB session; cache-miss fallback makes it always-correct).

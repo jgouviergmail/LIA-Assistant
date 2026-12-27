@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from src.domains.rag_spaces.document_text import joined_passages
-from src.domains.rag_spaces.processing import _split_into_passages
+from src.domains.rag_spaces.processing import split_into_passages
 
 pytestmark = pytest.mark.unit
 
@@ -27,7 +27,7 @@ def _minutes() -> str:
 
 def test_the_indexed_passages_give_back_the_text_they_were_cut_from() -> None:
     text = _minutes()
-    passages = _split_into_passages(text)
+    passages = split_into_passages(text)
     assert len(passages) > 5
 
     joined = joined_passages(passages)

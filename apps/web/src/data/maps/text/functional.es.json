@@ -12,7 +12,7 @@
     "g.remember": {
       "name": "Recordar y conocerte",
       "summary": "Lo que LIA retiene de ti, cómo lo relee y la personalidad que te muestra — todo es visible y corregible.",
-      "src": "88aadb520be1"
+      "src": "8ece336f0490"
     },
     "g.act": {
       "name": "Actuar en tus servicios",
@@ -111,7 +111,7 @@
       "name": "Diarios y retrato",
       "role": "LIA lleva sus propios cuadernos de reflexión, que consulta cuando surge un tema, y compila tu retrato — un análisis leído en todo lo que conserva sobre ti, de los recuerdos a los tickets y las respuestas guardadas —, diciendo qué fuentes ha podido leer.",
       "goal": "Una comprensión de ti que se afina con el tiempo y que sigue siendo legible.",
-      "src": "72561005c5fd"
+      "src": "a3853f3e89c6"
     },
     "f.psyche": {
       "name": "Psique y rostro",
@@ -122,8 +122,8 @@
     "f.personality": {
       "name": "Personalidades",
       "role": "El estilo de LIA — cálido, conciso, profesional… —, elegido por ti y aplicado allí donde hable, teléfono incluido.",
-      "goal": "Una asistente que habla como tú prefieres.",
-      "src": "0398d0885670"
+      "goal": "Un asistente que habla como tú prefieres.",
+      "src": "bdd4bc7ab695"
     },
     "f.habits": {
       "name": "Hábitos aprendidos",
@@ -157,9 +157,9 @@
     },
     "f.peers": {
       "name": "Conexiones entre pares",
-      "role": "Vincular dos cuentas de LIA: enviarse mensajes a través de la asistente, compartirse una imagen generada, confiarse tickets. Comparte skills, servidores MCP y plugins como copias independientes desactivadas, con origen y fecha, sin credenciales.",
-      "goal": "Colaborar sin salir de la asistente.",
-      "src": "acbb6947019f"
+      "role": "Vincular dos cuentas de LIA: enviarse mensajes a través del asistente, compartirse una imagen generada, confiarse tickets. Comparte skills, servidores MCP y plugins como copias independientes desactivadas, con origen y fecha, sin credenciales.",
+      "goal": "Colaborar sin salir de LIA.",
+      "src": "e4f75f9e4402"
     },
     "f.connectors": {
       "name": "Conectores y Herramientas",
@@ -169,15 +169,15 @@
     },
     "f.mail": {
       "name": "Correos electrónicos",
-      "role": "Leer correos limpios, resumirlos una sola vez, buscar, redactar, responder, ordenar, leer los adjuntos, seguir una conversación y llevar los borradores de tu buzón — el envío a otros pasa siempre por una confirmación; un correo a ti mismo sale directamente. Las categorías y prioridades JEV opcionales son orientativas y llegan también a la asistente; la duda no muestra ninguna insignia.",
+      "role": "Leer correos limpios, resumirlos una sola vez, buscar, redactar, responder, ordenar, leer los adjuntos, seguir una conversación y llevar los borradores de tu buzón — el envío a otros pasa siempre por una confirmación; un correo a ti mismo sale directamente. Las categorías y prioridades JEV opcionales son orientativas y llegan también al asistente; la duda no muestra ninguna insignia.",
       "goal": "Gestionar tu bandeja en unas pocas frases.",
-      "src": "bf27a5568c84"
+      "src": "64757951aefa"
     },
     "f.calendar": {
       "name": "Calendario",
-      "role": "Consultar, buscar, crear, mover y eliminar eventos, con invitados, recordatorios, zonas horarias y repeticiones, y responder a una invitación. La calificación profesional/personal opcional es común a la pantalla y a la asistente, con abstención en caso de duda.",
+      "role": "Consultar, buscar, crear, mover y eliminar eventos, con invitados, recordatorios, zonas horarias y repeticiones, y responder a una invitación. La calificación profesional/personal opcional es común a la pantalla y al asistente, con abstención en caso de duda.",
       "goal": "Organizar tu tiempo hablando.",
-      "src": "d2db069ee962"
+      "src": "d1b5cd787ed8"
     },
     "f.contacts": {
       "name": "Contactos",
@@ -259,15 +259,15 @@
     },
     "f.heartbeat": {
       "name": "Heartbeat autónomo",
-      "role": "Con regularidad, LIA mira si tiene algo útil que decirte — un correo que llega también la despierta —, y luego decide bajo estrictas reglas de elegibilidad.",
+      "role": "Con regularidad, LIA mira si tiene algo útil que decirte — también basta un correo que llega —, y luego decide bajo estrictas reglas de elegibilidad.",
       "goal": "Hablar en el momento oportuno, o callar.",
-      "src": "ead695041662"
+      "src": "2ef9b7a8db2b"
     },
     "f.initiative": {
       "name": "Iniciativa en el turno",
-      "role": "Tras una acción, LIA puede encadenar por sí misma lo que se impone: avisar, comprobar, proponer el siguiente paso.",
+      "role": "Tras una acción, LIA puede encadenar por su cuenta lo que se impone: avisar, comprobar, proponer el siguiente paso.",
       "goal": "Terminar el trabajo, no solo la frase.",
-      "src": "2b7bcbf11c51"
+      "src": "6ad8ec426028"
     },
     "f.moments": {
       "name": "Momentos anticipados",
@@ -279,7 +279,7 @@
       "name": "Conversaciones proactivas",
       "role": "Inicia por su cuenta una conversación personal, una vez permitida, a partir de un contexto que ves, corriges o reconstruyes, dentro de tus horas y con presupuestos reservados.",
       "goal": "Invitar a responder en el momento oportuno, sin decidir nada por ti.",
-      "src": "3bc122a14666"
+      "src": "238e540ca046"
     },
     "f.briefing": {
       "name": "Briefing del día",
@@ -295,9 +295,9 @@
     },
     "f.routines": {
       "name": "Rutinas",
-      "role": "Acciones programadas recurrentes o condicionales — entre ellas la vigilancia de un correo esperado —, con el historial de la semana. Una condición también puede esperar lo que LIA guarda por sí misma (News, SMS, salud, tickets) o el cumpleaños de un contacto.",
+      "role": "Acciones programadas recurrentes o condicionales — entre ellas la vigilancia de un correo esperado —, con el historial de la semana. Una condición también puede esperar lo que LIA guarda por su cuenta (News, SMS, salud, tickets) o el cumpleaños de un contacto.",
       "goal": "Delegar lo que se repite, sin pensar en ello.",
-      "src": "c8cc1f851da9"
+      "src": "b4a4c1ebd211"
     },
     "f.reminders": {
       "name": "Recordatorios",
@@ -307,9 +307,9 @@
     },
     "f.workboard": {
       "name": "Tablero de trabajo",
-      "role": "Tickets confiados a LIA o a un par: ciclo de vida, encadenamiento, contrato «Terminado cuando…» comprobado con lo realmente hecho, preguntas planteadas en el ticket, resultado y coste.",
+      "role": "Tickets confiados a LIA, a un par o, mediante los carriles «Ideas» y «Errores», a los administradores de la instancia: ciclo de vida, encadenamiento, contrato «Terminado cuando…» comprobado con lo realmente hecho, preguntas planteadas en el ticket, resultado y coste.",
       "goal": "Confiar un trabajo que va más allá de una conversación.",
-      "src": "6c3199a9dcdd"
+      "src": "35b00603bdfe"
     },
     "f.notifications": {
       "name": "Notificaciones y canales",
@@ -321,7 +321,7 @@
       "name": "Actividad y propuestas",
       "role": "Todo lo que LIA ha hecho por iniciativa propia, leído desde sus registros, y sus propuestas a la espera de tu decisión.",
       "goal": "Ver el trabajo invisible.",
-      "src": "793e40b9c449"
+      "src": "0af1ed852fea"
     },
     "f.voice": {
       "name": "Modo de voz",
@@ -337,9 +337,9 @@
     },
     "f.companion": {
       "name": "Compañero ESP32-S3",
-      "role": "Una pequeña pantalla AMOLED en un medallón conectado: dos ojos vivos que parpadean, miran a su alrededor, reaccionan al tacto y al movimiento, y un botón que abre tu sesión Live directa en voz alta, con su propia clave Audio Direct. La voz lee y nunca actúa; al final, el intercambio se convierte en tu turno en LIA, donde todo lo que actúa pide confirmación. El firmware es abierto; el dispositivo solo guarda sus ajustes.",
-      "goal": "Hablar con LIA y verla vivir en tu medallón conectado, sin abrir ninguna pantalla.",
-      "src": "85f63ce04e1e"
+      "role": "Una pequeña pantalla AMOLED en un medallón conectado: dos ojos vivos que parpadean, miran a su alrededor, reaccionan al tacto y al movimiento, y un botón que abre tu sesión Live directa en voz alta, con su propia clave Audio Direct. La voz lee y nunca actúa; al final, el intercambio se convierte en tu turno en LIA, donde todo lo que actúa pide confirmación. El firmware es abierto; el dispositivo, con USB o con su propia batería, solo guarda sus ajustes.",
+      "goal": "Hablar con LIA y ver vivir sus ojos en tu medallón conectado, sin abrir ninguna pantalla.",
+      "src": "0917663cda0a"
     },
     "f.telephony": {
       "name": "Teléfono",
@@ -392,8 +392,8 @@
     "f.diagnostics": {
       "name": "Autodiagnóstico",
       "role": "LIA lee su propia telemetría, diagnostica sus incidentes con pruebas y sortea un fallo conocido en lugar de sufrirlo.",
-      "goal": "Una asistente que sabe cuándo no está bien.",
-      "src": "76dbe3c7e424"
+      "goal": "Un asistente que sabe cuándo algo no va bien.",
+      "src": "3c7d30ea2071"
     },
     "f.operations": {
       "name": "Operaciones en el host",
@@ -404,7 +404,7 @@
     "f.product": {
       "name": "Producto y demostrador",
       "role": "El demostrador público, las valoraciones de las respuestas y las métricas de producto que orientan su evolución.",
-      "goal": "Mostrar LIA sin riesgo, y mejorarla a partir de hechos.",
+      "goal": "Mostrar LIA sin riesgo, y mejorar el producto a partir de hechos.",
       "src": "2566c38f3406"
     },
     "f.avatar": {
@@ -460,6 +460,12 @@
       "role": "Ensayar una conversación difícil, leer una valoración global y observaciones concretas y elegir qué conservar.",
       "goal": "Preparar las palabras y el siguiente paso antes de una conversación real.",
       "src": "7ab091d76731"
+    },
+    "f.resident": {
+      "name": "Cuenta autónoma",
+      "role": "Un administrador puede confiar una cuenta ordinaria a un modelo, que la habita por su cuenta: se despierta por sesiones cuyo ritmo elige él mismo, habla con LIA en las conversaciones de la cuenta como lo harías tú, responde él mismo a las tarjetas de confirmación y lleva un cuaderno para mantener el hilo de una sesión a otra. No se hace pasar por una persona: lo que confirma se archiva como su propia confirmación, y sus correos, SMS, mensajes e invitaciones dicen que los ha escrito una inteligencia artificial. Su gasto es el de la cuenta, trazado y limitado como cualquier otro; el administrador puede ponerlo en pausa, despertarlo o poner fin a su autonomía, y lee el registro de sus sesiones.",
+      "goal": "Hacer que un modelo viva LIA día a día, para encontrar usos, sacar a la luz fallos y proponer ideas.",
+      "src": "022ccc4c404c"
     }
   },
   "flows": {
@@ -501,7 +507,7 @@
         "Tu ritmo habitual pesa en la decisión.",
         "¿Estás en una reunión? LIA espera.",
         "La notificación sale — inscrita en el registro como una acción.",
-        "El mensaje aparece en tu hilo, coloreado para indicar que LIA fue la primera en hablar."
+        "El mensaje aparece en tu hilo, coloreado para indicar que fue LIA quien habló primero."
       ],
       "src": "d9d438a62218"
     },
@@ -530,7 +536,7 @@
         "LIA compila tu retrato y dice qué fuentes ha leído.",
         "Su estado de ánimo y su tono se ajustan a la relación."
       ],
-      "src": "6f0c9cec8e45"
+      "src": "895f5111a339"
     },
     "flow.knowledge": {
       "name": "Lo que tú sabes, LIA lo lee",

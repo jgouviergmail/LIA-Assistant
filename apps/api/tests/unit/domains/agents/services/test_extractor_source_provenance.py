@@ -11,11 +11,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from src.domains.agents.nodes import initiative_node as initiative
 from src.domains.agents.nodes.initiative_schemas import InitiativeDecision
-from src.domains.agents.services import jev_extraction_observer as observer
 from src.domains.agents.services import open_loop_extractor as loops
 from src.domains.agents.weather.catalogue_manifests import get_weather_forecast_catalogue_manifest
 from src.domains.shared.extraction_targets import SYNTHETIC_MESSAGE_KEY
-from src.infrastructure.llm.decision_types import DecisionAttempt
 from src.infrastructure.llm.message_view import as_model_messages
 
 pytestmark = pytest.mark.unit
@@ -87,7 +85,7 @@ async def test_the_initiative_evaluator_reads_the_actual_request():
     assert "PROACTIVE_HOST_PROPOSAL" not in prompt
 
 
-async def test_open_loop_observer_and_extractor_receive_identical_cleaned_tail():
+async def test_the_open_loop_extractor_receives_the_cleaned_tail():
     repository = MagicMock()
     repository.list_open_for_user = AsyncMock(return_value=[])
 
@@ -98,7 +96,6 @@ async def test_open_loop_observer_and_extractor_receive_identical_cleaned_tail()
         session.scalar = AsyncMock(return_value=0)
         yield session
 
-    native = AsyncMock(return_value=DecisionAttempt(outcome="disabled"))
     generative = AsyncMock(return_value=loops.OpenLoopExtraction(items=[]))
     application = AsyncMock(return_value={"opened": 0, "closed": 0, "skipped": 0})
     with (
@@ -113,8 +110,6 @@ async def test_open_loop_observer_and_extractor_receive_identical_cleaned_tail()
         patch("src.infrastructure.llm.structured_output.get_structured_output", generative),
         patch("src.infrastructure.proactive.tracking.track_proactive_tokens", AsyncMock()),
         patch.object(loops, "apply_extraction", application),
-        patch.object(observer, "choose_with_jev", native),
-        patch.object(observer, "record_action", AsyncMock()),
     ):
         await loops.extract_open_loops_background(
             user_id=str(uuid4()),
@@ -125,7 +120,6 @@ async def test_open_loop_observer_and_extractor_receive_identical_cleaned_tail()
         )
 
     prompt = "\n\n".join(message.text for message in generative.await_args.kwargs["messages"])
-    assert native.await_args.kwargs["state"]["extractor_prompt"] == prompt
     assert ACTUAL_REQUEST in prompt
     assert "HOST_REFUSAL_SCAFFOLD" not in prompt
     assert "PROACTIVE_HOST_PROPOSAL" not in prompt

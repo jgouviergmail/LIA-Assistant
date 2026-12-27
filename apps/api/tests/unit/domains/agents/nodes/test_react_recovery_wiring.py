@@ -9,12 +9,12 @@ the passes achieved.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from src.domains.agents.nodes import react_nodes as rn
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = pytest.mark.unit
 
@@ -42,18 +42,12 @@ def state() -> dict[str, Any]:
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[BaseMessage]]:
     """What the node hands to the model, one list per call."""
     captured: list[list[BaseMessage]] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         captured.append(list(messages))
         return AIMessage(content="done", id="out")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return captured
 
 

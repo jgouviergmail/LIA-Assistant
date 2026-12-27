@@ -538,9 +538,22 @@ describe('EyesWidget — accessible names exist in the real locales (en + fr)', 
 });
 
 describe('EyesWidget — expression wiring', () => {
-  it('maps chat status and phase through the engine (progress + tool → searching)', () => {
+  it('maps chat status and phase through the engine (progress + a tool at work → searching)', () => {
     act(() => {
-      useEyesSignalsStore.getState().recordStep('tool');
+      useEyesSignalsStore.getState().beginTurn('answer-1');
+      useEyesSignalsStore.getState().recordActivity(
+        {
+          version: 1,
+          run_id: 'run-1',
+          invocation_id: 'call-1',
+          family: 'reading',
+          intent: 'read',
+          phase: 'started',
+          outcome: null,
+        },
+        'answer-1',
+        false
+      );
     });
     renderWidget({ chatStatus: 'streaming', streamPhase: 'progress' });
     settleMask();

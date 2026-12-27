@@ -142,6 +142,12 @@ class PlatformCapability(str, Enum):
     # was added; a window over other capabilities, reading through their own doors.
     FEED = "feed"
     NEWS_AI = "news_ai"
+    # 2026-12-23 — LIA's own mailbox: a Gmail account the person connects for LIA, swept
+    # for their e-mails, answered as in the discussion, and written from to them alone.
+    LIA_MAILBOX = "lia_mailbox"
+    # 2026-12-22 — an ordinary account an administrator declares lived in by a model: a
+    # sweep wakes it and its sessions spend as the account.
+    RESIDENT = "resident"
 
 
 @dataclass(frozen=True)
@@ -543,6 +549,30 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         route_enforced=True,
         service_enforced=True,
     ),
+    # Spec 2026-12-23 — the routes are the connection and the mailbox's state; the sweep
+    # that answers, every e-mail LIA sends and the e-mail notification channel are
+    # background acts that ask the switch each time. Off, nothing is read, answered or
+    # sent; the connector, its grant and the record of what was exchanged are kept.
+    PlatformCapability.LIA_MAILBOX: CapabilitySpec(
+        capability=PlatformCapability.LIA_MAILBOX,
+        family="reach",
+        env_flag="lia_mailbox_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_LIA_MAILBOX_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
+    ),
+    # Spec 2026-12-22 — a lived-in account's sessions are background acts: the sweep asks
+    # the switch at every tick and a running session before each of its steps; on the
+    # routes it closes the one act that starts a session (« wake now »). Off, no session
+    # starts; the declarations, the journal of the sessions and the notebooks stay.
+    PlatformCapability.RESIDENT: CapabilitySpec(
+        capability=PlatformCapability.RESIDENT,
+        family="work",
+        env_flag="resident_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_RESIDENT_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
+    ),
     PlatformCapability.NTFY: CapabilitySpec(
         capability=PlatformCapability.NTFY,
         family="reach",
@@ -760,18 +790,6 @@ def _register_in_settings_store() -> None:
 
 
 _register_in_settings_store()
-
-
-def get_capability_spec(capability: PlatformCapability) -> CapabilitySpec:
-    """Return the declaration for ``capability``.
-
-    Args:
-        capability: The capability to look up.
-
-    Returns:
-        Its spec.
-    """
-    return CAPABILITY_SPECS[capability]
 
 
 def deployment_allows(capability: PlatformCapability) -> bool:

@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from src.domains.llm_config import jev_gates
 from src.domains.llm_config.constants import JEV_DECISION_MODEL, LLM_DEFAULTS
 from src.domains.llm_config.jev_gates import (
     JEV_GATES,
-    OBSERVER_USAGES,
     GateKind,
     GateScope,
     assert_jev_gates_complete,
@@ -63,6 +63,11 @@ SHIPPED = {
     JevUsage.NEWS_CATEGORIES: {"category": "0.30", "commercial": "0.50"},
     JevUsage.MEMORY_PIN: {"lasting": "0.10"},
     JevUsage.STORY_REPEAT: {"repeat": "0.30"},
+    JevUsage.PASSAGE_RERANK_OBSERVATION: {"useful": "0.30"},
+    JevUsage.PASSAGE_RERANK: {"useful": "0.30"},
+    # Read on jev-1.16.0 on 2026-12-22 (qualification record
+    # docs/superpowers/qualification/jev-memory-selection-2026-12/README.md).
+    JevUsage.MEMORY_SELECTION: {"in_mind": "0.60"},
     JevUsage.PSYCHE_APPRAISAL: {
         "valence": "0.80",
         "energy": "0.80",
@@ -276,10 +281,34 @@ def test_a_bucket_concludes_exactly_when_its_score_passes() -> None:
 
 def test_registry_complete_at_boot() -> None:
     assert_jev_gates_complete()
-    assert set(JEV_GATES) == set(JevUsage) - OBSERVER_USAGES
+    assert set(JEV_GATES) == set(JevUsage)
     for gates in JEV_GATES.values():
         keys = [gate.key for gate in gates]
         assert len(keys) == len(set(keys))
+
+
+def test_the_boot_refuses_a_usage_left_without_a_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every usage decides or observes through a declared gate: one left out of the gates
+    stops the boot, it is never served with no threshold. The extraction observers, the
+    only usages that held none, were retired on 2026-12-23."""
+    incomplete = {
+        usage: gates for usage, gates in JEV_GATES.items() if usage is not JevUsage.MEMORY_PIN
+    }
+    monkeypatch.setattr(jev_gates, "JEV_GATES", incomplete)
+
+    with pytest.raises(RuntimeError, match="declares its gates"):
+        assert_jev_gates_complete()
+
+
+def test_the_boot_refuses_a_gate_declared_for_no_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """« And only those »: a gate filed under a name the registry does not hold is refused
+    like a usage with none."""
+    kept = {usage: gates for usage, gates in JEV_GATES.items() if usage is not JevUsage.MEMORY_PIN}
+    stray = {**kept, "a_usage_nobody_declared": JEV_GATES[JevUsage.MEMORY_PIN]}
+    monkeypatch.setattr(jev_gates, "JEV_GATES", stray)
+
+    with pytest.raises(RuntimeError, match="declares its gates"):
+        assert_jev_gates_complete()
 
 
 def test_each_answer_is_filed_under_the_gate_that_judges_it() -> None:

@@ -82,6 +82,41 @@ class TestTheCallbackReadsWhatLangChainGivesIt:
         captured = handler._call_context[str(run_id)]["params"]
         assert "sk-live-must-not-be-stored" not in str(captured)
 
+    async def test_a_claude_structured_call_keeps_the_effort_it_was_sent_with(self) -> None:
+        """The real client, asked nothing: what it publishes for a native JSON call holds
+        the format alone, while its request carries the effort too. The callback is handed
+        the model as LangChain serialises it, and the record keeps the level."""
+        from langchain_anthropic import ChatAnthropic
+        from langchain_core.load import dumpd
+        from langchain_core.messages import HumanMessage
+
+        llm = ChatAnthropic(
+            model="claude-sonnet-5-6",
+            api_key="not-a-key",
+            output_config={"effort": "low"},
+            max_tokens=1000,
+        )
+        bound = {"output_config": {"format": {"type": "json_schema", "schema": {"type": "object"}}}}
+        published = llm._get_invocation_params(stop=None, **bound)
+        sent = llm._get_request_payload([HumanMessage("x")], **bound)
+        # The premise, on the installed client: the effort is sent and is not published.
+        assert sent["output_config"]["effort"] == "low"
+        assert "effort" not in published["output_config"]
+        handler = _handler(AsyncMock())
+        run_id = uuid.uuid4()
+
+        await handler.on_chat_model_start(
+            dumpd(llm),
+            [[]],
+            run_id=run_id,
+            metadata={"llm_type": "journal_consolidation"},
+            invocation_params=published,
+        )
+
+        captured = handler._call_context[str(run_id)]["params"]
+        assert captured.reasoning_level == "low"
+        assert "not-a-key" not in str(captured)
+
     async def test_a_path_with_no_parameters_still_stores_a_context(self) -> None:
         """Raising here would turn an observability concern into a broken turn."""
         handler = _handler(AsyncMock())

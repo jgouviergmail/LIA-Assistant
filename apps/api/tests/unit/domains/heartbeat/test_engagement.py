@@ -200,7 +200,6 @@ class TestTheReplyWindow:
         with (
             patch.object(proactive_task, "get_db_context", _db),
             patch.object(proactive_task, "settle_sms_notification", AsyncMock()),
-            patch.object(proactive_task, "store_heartbeat_continuity", AsyncMock()),
             patch("src.domains.heartbeat.repository.HeartbeatNotificationRepository") as repository,
             patch.object(proactive_task, "note_departure_told", AsyncMock()),
             patch.object(proactive_task, "note_replyable", AsyncMock()) as opened,

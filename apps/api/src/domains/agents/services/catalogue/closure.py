@@ -13,6 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from src.domains.agents.registry.catalogue import ToolManifest
+from src.domains.agents.registry.domain_taxonomy import home_domain
 from src.domains.agents.services.catalogue.source_paths import (
     SourcePaths,
     construct_source_paths,
@@ -49,7 +50,7 @@ class ClosureResult:
 
 def _domain_of(manifest: ToolManifest) -> str:
     """Functional domain owning a manifest (email_agent -> email)."""
-    return (getattr(manifest, "agent", "") or "").removesuffix("_agent")
+    return home_domain(getattr(manifest, "agent", "") or "")
 
 
 def _constructive_unsatisfied(

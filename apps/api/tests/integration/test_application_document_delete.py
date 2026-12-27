@@ -8,7 +8,11 @@ import pytest
 from sqlalchemy import select
 
 from src.core.config import settings
-from src.core.constants import RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT
+from src.core.constants import (
+    RAG_LEXICAL_FILL_BATCH_SIZE,
+    RAG_LEXICAL_FILL_BUDGET_SECONDS,
+    RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT,
+)
 from src.core.exceptions import BaseAPIException, ResourceConflictError
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.document_delete import (
@@ -16,6 +20,7 @@ from src.domains.agents.application.document_delete import (
     prepare_document_deletion,
 )
 from src.domains.agents.application.document_delete_schemas import DocumentDeleteInput
+from src.domains.rag_spaces.lexical_fill import fill_pending_lexemes
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDriveSource, RAGSpace
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from tests.helpers.committed_account_session import async_session as async_session
@@ -28,6 +33,7 @@ pytestmark = pytest.mark.integration
     "obstacle",
     [
         "none",
+        "words_filled",
         "renamed",
         "chunk_changed",
         "file_changed",
@@ -102,7 +108,13 @@ async def test_selected_document_delete_is_exact_and_rejects_changed_source(
     assert "Private body" not in str(draft.model_dump(mode="json"))
     assert draft.before["documents_to_delete"]["chunks"] == 2
     receipt = PreferenceWriteReceipt()
-    if obstacle == "renamed":
+    if obstacle == "words_filled":
+        # The maintenance writes the words of passages stored before the lexical column:
+        # derived from their text, with no act of the person, so no new consent is due.
+        await fill_pending_lexemes(
+            batch_size=RAG_LEXICAL_FILL_BATCH_SIZE, budget_seconds=RAG_LEXICAL_FILL_BUDGET_SECONDS
+        )
+    elif obstacle == "renamed":
         documents[0].original_filename = "Renamed since consent.txt"
         await async_session.commit()
     elif obstacle == "chunk_changed":
@@ -148,7 +160,7 @@ async def test_selected_document_delete_is_exact_and_rejects_changed_source(
             await async_session.scalar(select(RAGDocument.id).where(RAGDocument.id == selected_id))
             is None
         )
-        pending = obstacle != "none"
+        pending = obstacle in {"cleanup_failed", "cleanup_cancelled"}
         assert receipt.values["documents_to_delete"]["file_cleanup_pending"] is pending
         assert selected_path.exists() is pending and second_path.exists() is pending
         assert await async_session.get(RAGDocument, second_id, populate_existing=True) is None

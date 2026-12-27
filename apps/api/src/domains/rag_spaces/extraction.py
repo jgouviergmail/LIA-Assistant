@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Final
 
 from src.core.html_markdown import html_to_markdown
-from src.core.text_decoding import decode_text
+from src.core.text_decoding import decode_text, storable_text
+from src.domains.document_ocr.page_tables import log_cut, page_text, table_deadline, within
 from src.domains.rag_spaces.docx_text import extract_text_docx as extract_text_docx
 from src.domains.rag_spaces.inflation import (
     MIB,
@@ -41,13 +42,22 @@ PDF_CONTENT_TYPE = "application/pdf"
 
 
 def extract_text_pdf(file_path: Path) -> str:
-    """Extract text from PDF using PyMuPDF."""
+    """Extract text from PDF using PyMuPDF, each page's ruled tables kept as rows.
+
+    The page reading is ``document_ocr.page_tables.page_text``, shared with the OCR
+    reader (``document_ocr.pages.pdf_pages``): one PDF reads the same by both doors, a
+    waited reading within its table budget (``page_tables.waited_reading``).
+    """
     import pymupdf
 
     text_parts: list[str] = []
+    deadline, read_plain = table_deadline(), 0
     with pymupdf.open(str(file_path)) as doc:
         for page in doc:
-            text_parts.append(page.get_text())
+            tables = within(deadline)
+            read_plain += not tables
+            text_parts.append(page_text(page, tables=tables))
+    log_cut(len(text_parts), read_plain)
     return "\n".join(text_parts)
 
 
@@ -167,7 +177,7 @@ def extract_text(file_path: Path, content_type: str, *, max_inflated_mb: int) ->
         max_inflated_mb: The most a zipped document may declare once inflated.
 
     Returns:
-        Extracted text content.
+        Extracted text content, as the database can hold it (``storable_text``).
 
     Raises:
         ValueError: If content type is not supported.
@@ -181,7 +191,7 @@ def extract_text(file_path: Path, content_type: str, *, max_inflated_mb: int) ->
         declared = declared_inflated_bytes(file_path)
         if declared is not None and declared > max_inflated_mb * MIB:
             raise InflatesTooFar(declared // MIB, max_inflated_mb)
-    return extractor(file_path)
+    return storable_text(extractor(file_path))
 
 
 def extraction_failure(error: Exception) -> tuple[str, RAGDocumentErrorCode]:

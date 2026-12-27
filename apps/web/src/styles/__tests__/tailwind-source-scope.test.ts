@@ -15,7 +15,7 @@
  * the dependency set starts growing again, or if a test is scanned again — no
  * test ships, so none is a source of the stylesheet (the `@source not` pair).
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import postcss from 'postcss';
@@ -43,8 +43,18 @@ const GLOBALS = path.join(WEB_ROOT, 'src/styles/globals.css');
  * artefact among them: production sources alone. Raised to 3 000 on the
  * owner's decision of that day — the smallest artefact tree measured (11 163
  * files) still lands far above it, which is the only thing this bound is for.
+ *
+ * On 2026-12-25 it was crossed at 3 009 files, counted folder by folder:
+ * production sources alone again. Raised to 5 000 on the owner's decision of
+ * that day, who asked for room this time: some 2 000 files, about four months
+ * at the pace of the last one, and still under half of that artefact tree.
  */
-const MAX_SCANNED_FILES = 3000;
+const MAX_SCANNED_FILES = 5000;
+
+/** The folders of the 3D engine that globals.css keeps out of the scan: they carry no class. */
+const UNSCANNED_ENGINE = ['theatre', 'shaders', 'scene', 'cast'].map(folder =>
+  path.join(WEB_ROOT, 'src/components/eyes/model', folder)
+);
 
 /** What the `@source not` pair of globals.css keeps out of the scan. */
 const isTestFile = (file: string): boolean =>
@@ -87,6 +97,23 @@ describe('tailwind source scope', () => {
     expect(dependencies.filter(isTestFile)).toEqual([]);
     expect(dependencies.filter(file => file.startsWith('src/types/'))).toEqual([]);
     expect(dependencies.filter(file => /\.mdx?$/.test(file))).toEqual([]);
+  });
+
+  it('leaves out of the scan only what carries no class name', async () => {
+    const files = UNSCANNED_ENGINE.flatMap(folder =>
+      readdirSync(folder, { recursive: true, encoding: 'utf8' })
+        .filter(name => /\.(ts|tsx)$/.test(name))
+        .map(name => path.join(folder, name))
+    );
+    expect(files.length).toBeGreaterThan(40);
+    const styled = files.filter(file =>
+      /className|classList|class=/.test(readFileSync(file, 'utf8'))
+    );
+    expect(styled).toEqual([]);
+    const result = await compile();
+    const scanned = result.messages.filter(message => message.type === 'dependency');
+    for (const folder of UNSCANNED_ENGINE)
+      expect(scanned.some(message => String(message.file).startsWith(folder))).toBe(false);
   });
 
   it('still generates the utilities the app actually uses', async () => {

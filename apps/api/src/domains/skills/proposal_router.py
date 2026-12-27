@@ -26,6 +26,7 @@ from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.skills import proposal_service
 from src.domains.skills.proposal_errors import ProposalRefusal, refuse
 from src.domains.skills.proposal_schemas import SkillProposalResponse
+from src.domains.skills.proposals import PROPOSAL_ID_PATTERN
 from src.domains.users.models import User
 from src.infrastructure.observability.metrics_registry import skill_proposals_total
 
@@ -44,8 +45,7 @@ rate_limit_proposals = create_user_rate_limiter(
 
 _OK: Final = "ok"
 
-#: A proposal id is 32 hex characters (``uuid4().hex``): anything else is no id.
-_PROPOSAL_ID = PathParam(..., pattern=r"^[0-9a-f]{32}$", description="The proposal's id.")
+_PROPOSAL_ID = PathParam(..., pattern=PROPOSAL_ID_PATTERN, description="The proposal's id.")
 
 
 @router.get(
@@ -80,7 +80,7 @@ async def read_proposal(
         "`skill_proposal_disabled`, `skill_proposal_not_found`, `skill_proposal_busy`, "
         "`skill_proposal_stale`, `skill_proposal_name_taken`, "
         "`skill_proposal_quota_reached`, `skill_proposal_invalid`, "
-        "`skill_proposal_unavailable`."
+        "`skill_proposal_unavailable`, `skill_proposal_completion_unknown`."
     ),
 )
 async def install_proposal(

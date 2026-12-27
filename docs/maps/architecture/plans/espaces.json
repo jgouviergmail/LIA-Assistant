@@ -1,0 +1,93 @@
+{
+  "id": "espaces",
+  "nav": "Espaces hors graphe",
+  "icon": "rows-3",
+  "title": "Espaces hors graphe",
+  "lede": "Tout ne passe pas par le graphe d'agents. Les écrans qui lisent, agrègent ou préparent suivent un autre patron : des lecteurs en parallèle, un cache par section, et un appel de modèle seulement quand il sert ce qui sera montré.",
+  "facts": [],
+  "bricks": ["t.feed", "t.news", "t.media", "t.radio", "t.world", "t.focus", "t.writing", "t.languages", "t.training", "t.public-content", "f.feed", "f.news", "f.media", "f.radio", "f.world", "f.focus", "f.writing", "f.languages", "f.theatre", "f.relations", "f.briefing"],
+  "tables": [],
+  "diagrams": [
+    {
+      "title": "Le patron de lecture : le briefing du jour",
+      "caption": "Chaque lecteur ouvre sa propre session de base. Les cartes s'affichent dès qu'elles sont prêtes ; le texte, lié à un modèle, arrive ensuite.",
+      "nw": 172,
+      "gx": 74,
+      "gy": 92,
+      "nodes": [
+        {"id": "page", "c": 0, "r": 0.5, "t": "Page d'accueil", "s": "Un chargement, un acte", "icon": "sunrise", "brick": "f.briefing"},
+        {"id": "act", "c": 1, "r": 0, "t": "Acte de la page", "s": "Jeton signé, de courte durée", "icon": "key-round", "path": ["apps/api/src/domains/briefing/act_token.py", "apps/api/src/domains/briefing/act_snapshot.py"]},
+        {"id": "cards", "c": 1, "r": 1, "t": "Cartes progressives", "s": "Chaque section dès qu'elle est prête", "icon": "rows-3", "path": ["apps/api/src/domains/briefing/progressive.py", "apps/api/src/domains/briefing/router.py"]},
+        {"id": "fetch", "c": 2, "r": 0.5, "t": "Lecteurs de sources", "s": "Un par carte, en parallèle", "icon": "repeat", "path": ["apps/api/src/domains/briefing/fetchers.py"]},
+        {"id": "cache", "c": 3, "r": 0, "t": "Cache par section", "s": "Durée propre à chaque source", "icon": "layers", "kind": "store", "brick": "t.redis", "path": ["apps/api/src/domains/briefing/cache_keys.py", "apps/api/src/domains/briefing/section_outcomes.py"]},
+        {"id": "src", "c": 3, "r": 1, "t": "Sources", "s": "Connecteurs, registres, espaces", "icon": "cable", "brick": "t.connclients"},
+        {"id": "synth", "c": 2, "r": 1.7, "t": "Salut et synthèse", "s": "Un créneau de modèle, coût affiché", "icon": "sparkles", "path": ["apps/api/src/domains/briefing/llm.py"]},
+        {"id": "reg", "c": 3, "r": 2, "t": "Registres", "s": "Consultation et décision classées", "icon": "scroll", "kind": "store", "brick": "t.registers", "path": ["apps/api/src/domains/briefing/consultations.py", "apps/api/src/domains/briefing/act_decision.py"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "page", "b": "act"},
+        {"a": "page", "b": "cards"},
+        {"a": "act", "b": "fetch"},
+        {"a": "cards", "b": "fetch", "l": "sections"},
+        {"a": "fetch", "b": "cache", "l": "lit, écrit"},
+        {"a": "fetch", "b": "src", "l": "sa session"},
+        {"a": "cards", "b": "synth", "l": "texte"},
+        {"a": "synth", "b": "reg", "l": "classé"}
+      ],
+      "scenarios": []
+    },
+    {
+      "title": "Les espaces et ce qui les porte",
+      "caption": "Ces espaces partagent les mêmes services : lecture publique, préparations planifiées, appels de modèle possédés et comptés.",
+      "nw": 168,
+      "gx": 70,
+      "gy": 84,
+      "nodes": [
+        {"id": "feed", "c": 0, "r": 0, "t": "Le fil", "s": "Lecture seule, aucun modèle", "icon": "rows-3", "brick": "t.feed", "bricks": ["f.feed"], "path": ["apps/api/src/domains/feed"]},
+        {"id": "news", "c": 1, "r": 0, "t": "News", "s": "Révisions immuables, reçus", "icon": "file-text", "brick": "t.news", "bricks": ["f.news"], "path": ["apps/api/src/domains/news"]},
+        {"id": "media", "c": 0, "r": 1, "t": "Média", "s": "Guide TV, cinéma, Stream", "icon": "clapperboard", "brick": "t.media", "bricks": ["f.media"], "path": ["apps/api/src/domains/media"]},
+        {"id": "radio", "c": 1, "r": 1, "t": "Radio", "s": "Rédaction d'instance, antenne par auditeur", "icon": "radio", "brick": "t.radio", "bricks": ["f.radio"], "path": ["apps/api/src/domains/radio"]},
+        {"id": "world", "c": 0, "r": 2, "t": "Monde", "s": "Canvas, WebSocket", "icon": "map", "brick": "t.world", "bricks": ["f.world"], "path": ["apps/api/src/domains/world"]},
+        {"id": "focus", "c": 1, "r": 2, "t": "Concentration", "s": "Commandes privées, invitations", "icon": "clock", "brick": "t.focus", "bricks": ["f.focus"], "path": ["apps/api/src/domains/focus"]},
+        {"id": "writing", "c": 0, "r": 3, "t": "Rédaction", "s": "Versions chiffrées, propositions", "icon": "file-text", "brick": "t.writing", "bricks": ["f.writing"], "path": ["apps/api/src/domains/writing"]},
+        {"id": "lang", "c": 1, "r": 3, "t": "Langues", "s": "Carnet chiffré, révisions espacées", "icon": "messages-square", "brick": "t.languages", "bricks": ["f.languages"], "path": ["apps/api/src/domains/language_learning"]},
+        {"id": "theatre", "c": 0, "r": 4, "t": "Théâtre", "s": "Un acteur et un coach distincts", "icon": "messages-square", "brick": "t.training", "bricks": ["f.theatre"], "path": ["apps/api/src/domains/training"]},
+        {"id": "rel", "c": 0, "r": 5, "t": "Relations", "s": "Une fiche par personne, en lecture seule", "icon": "users", "bricks": ["f.relations"], "path": ["apps/api/src/domains/relations"]},
+        {"id": "bench", "c": 1, "r": 4, "t": "Outils, à la main", "s": "Tes gestes, hors des registres", "icon": "wrench", "brick": "t.connclients", "path": ["apps/api/src/domains/workbench", "apps/api/src/domains/tool_assists"]},
+        {"id": "pub", "c": 2.35, "r": 0.3, "t": "Lecture publique commune", "s": "Flux et pages, sous limites", "icon": "globe", "brick": "t.public-content", "path": ["apps/api/src/infrastructure/web_content"]},
+        {"id": "jobs", "c": 2.35, "r": 1.4, "t": "Préparations planifiées", "s": "Générations construites à part", "icon": "clock", "brick": "t.scheduler"},
+        {"id": "llm", "c": 2.35, "r": 2.5, "t": "Appels de modèle possédés", "s": "Revendiqués, comptés, jamais relancés", "icon": "cpu", "brick": "t.llmfactory"},
+        {"id": "conn", "c": 2.35, "r": 3.6, "t": "Connecteurs", "s": "Clé de la personne ou de l'instance", "icon": "cable", "brick": "t.connclients"},
+        {"id": "pg", "c": 3.6, "r": 0.9, "t": "PostgreSQL", "s": "Récits, reçus, tentatives", "icon": "database", "kind": "store", "brick": "t.postgres"},
+        {"id": "redis", "c": 3.6, "r": 2, "t": "Redis", "s": "Caches, autorité partagée", "icon": "layers", "kind": "store", "brick": "t.redis"},
+        {"id": "reg", "c": 3.6, "r": 3.1, "t": "Registres", "s": "Chaque geste payé est tracé", "icon": "scroll", "kind": "store", "brick": "t.registers"}
+      ],
+      "zones": [
+        {"id": "spaces", "t": "Espaces", "nodes": ["feed", "news", "media", "radio", "world", "focus", "writing", "lang", "theatre", "bench", "rel"]}
+      ],
+      "edges": [
+        {"a": "z:spaces", "b": "pub", "frm": "r", "to": "l", "fx": 0.12, "tx": 0.5},
+        {"a": "z:spaces", "b": "jobs", "frm": "r", "to": "l", "fx": 0.36, "tx": 0.5},
+        {"a": "z:spaces", "b": "llm", "frm": "r", "to": "l", "fx": 0.6, "tx": 0.5},
+        {"a": "z:spaces", "b": "conn", "frm": "r", "to": "l", "fx": 0.84, "tx": 0.5},
+        {"a": "pub", "b": "pg"},
+        {"a": "jobs", "b": "pg"},
+        {"a": "jobs", "b": "redis"},
+        {"a": "llm", "b": "redis"},
+        {"a": "llm", "b": "reg", "l": "dépense"},
+        {"a": "conn", "b": "reg"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Un domaine en lecture seule n'entre pas dans le graphe", "d": "Des lecteurs indépendants lancés ensemble, chacun sur sa propre session. C'est le patron à suivre pour un tableau de bord ou un instantané périodique.", "door": "briefing/fetchers.py", "file": "apps/api/src/domains/briefing/fetchers.py"},
+    {"t": "Une session de base n'est jamais partagée entre tâches concurrentes", "d": "SQLAlchemy l'interdit : chaque lecteur parallèle ouvre la sienne.", "door": "get_db_context()", "file": "apps/api/src/infrastructure/database/session.py", "sym": ["get_db_context"]},
+    {"t": "Un appel à un fournisseur se dépense sur ce qui a changé", "d": "Après un acte, un écran relit ce que l'acte a pu changer. Un déclencheur lit une chose une fois.", "door": "connectors/clients/", "file": "apps/api/src/domains/connectors/clients", "adr": [414]},
+    {"t": "Le fil enregistre des clés, et relit à l'affichage", "d": "Rien n'est copié et aucun modèle n'est appelé. Un type de carte est un module du registre, que le démarrage tient complet.", "door": "feed/sources/registry", "file": "apps/api/src/domains/feed/sources/registry.py", "adr": [422]},
+    {"t": "Une reconstruction garde la génération en service", "d": "La nouvelle grille est construite à part puis mise en service d'un coup ; la précédente sert jusque-là.", "door": "domains/media/", "file": "apps/api/src/domains/media"},
+    {"t": "Un euro que personne ne possède atteint tout de même un registre", "d": "Une dépense d'instance a son propre grand livre et son plafond du jour. Un module qui dépense sans le demander dit pourquoi.", "door": "usage_limits/instance_spend.py", "file": "apps/api/src/domains/usage_limits/instance_spend.py", "adr": [272]},
+    {"t": "Deux écrans qui lisent la même chose font un seul acte", "d": "Dans un processus, le premier demandeur exécute. Entre workers, un seul revendique la construction dans Redis.", "door": "utils/shared_flight.py", "file": "apps/api/src/infrastructure/utils/shared_flight.py", "adr": [271]}
+  ]
+}

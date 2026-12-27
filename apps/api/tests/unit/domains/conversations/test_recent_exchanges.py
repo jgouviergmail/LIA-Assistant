@@ -83,7 +83,14 @@ async def test_the_last_visible_rows_are_read_oldest_first_as_words(
         Exchange(written_at=TUESDAY, role="assistant", text="Dentist at ten"),
     ]
     [asked] = archive["asked"]
-    assert asked == {"conversation_id": MAIN, "limit": 6, "order_desc": True}
+    # What the instance tells its administrators is not where their conversation stands:
+    # left out by the read itself, so notices never use up the limit.
+    assert asked == {
+        "conversation_id": MAIN,
+        "limit": 6,
+        "order_desc": True,
+        "administration_notices": False,
+    }
     # A run's hidden rows are not the person's exchange: the repository's default.
     assert asked.get("include_hidden", False) is False
 

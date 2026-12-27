@@ -712,19 +712,37 @@ async def _precheck_import(files: dict[str, str], user_id: str) -> UnifiedToolOu
     return refusal
 
 
-def _proposal_message(name: str, *, replaces: bool) -> str:
-    """What the model is told once a package is proposed (technical English, ADR-256)."""
+def _proposal_message(name: str, *, replaces: bool, card_shown: bool) -> str:
+    """What the model is told once a package is proposed (technical English, ADR-256).
+
+    Args:
+        name: The proposed skill's name.
+        replaces: Whether it replaces one of the person's own skills.
+        card_shown: Whether the surface this run answers on draws the proposal's
+            card. Where it does not (a messaging channel, a person's device, an
+            e-mail), the person installs by asking, on their confirmation: the
+            model is told that, and is given no card to announce.
+
+    Returns:
+        The message: what was proposed, how it gets installed, what never to say.
+    """
+    described = "the card" if card_shown else "their confirmation"
     target = (
-        f"It replaces the user's existing skill '{name}'; the card lists what the "
+        f"It replaces the user's existing skill '{name}'; {described} lists what the "
         "replacement adds, changes and removes."
         if replaces
         else "It is a new skill."
     )
+    how = (
+        "A card under your answer shows it to the user with an Install button: "
+        "NOTHING is installed until they click it."
+        if card_shown
+        else "NOTHING is installed until the user asks you to install it, which "
+        "takes their confirmation."
+    )
     return (
-        f"Skill '{name}' is ready to install. {target} A card under your answer shows "
-        "it to the user with an Install button: NOTHING is installed until they click "
-        "it. Say so in one sentence, and never say the skill is installed, active, "
-        "created or updated."
+        f"Skill '{name}' is ready to install. {target} {how} Say so in one sentence, "
+        "and never say the skill is installed, active, created or updated."
     )
 
 
@@ -749,11 +767,13 @@ async def import_user_skill(
     ],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any] | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
-    """Propose a skill for the user's own skills: they install it from a card.
+    """Propose a skill for the user's own skills: they install it, never this call.
 
-    Nothing is installed by this call. The package is validated exactly as an
-    install would validate it, then shown to the user as a card under your
-    answer with an Install button; only their click installs it (ADR-327).
+    The package is validated exactly as an install would validate it, then kept
+    as a pending proposal (ADR-327). In the chat a card under your answer shows
+    it with an Install button, and only their click installs it. Where no card
+    is drawn (a messaging channel, a device) the user installs it by asking you,
+    on their confirmation. The result says which applies: follow it.
 
     Creating: pass the full file map under a free name.
 
@@ -798,17 +818,20 @@ async def import_user_skill(
         skill_proposals_total.labels(operation="propose", outcome="refused").inc()
         return refusal
 
-    from src.domains.agents.api.run_origin import chat_cards_reach_the_person
+    from src.domains.agents.api.run_origin import chat_cards_reach_the_person, current_origin
 
     context = tool_runtime_context(runtime)
     runtime_id = context.delivery_runtime_id if context is not None else None
-    if not runtime_id or not chat_cards_reach_the_person():
-        # A card needs an answer to sit under, drawn where the person reads
-        # it: a ticket run or a channel shows none, so nobody could install it.
+    origin = current_origin()
+    if not runtime_id or (origin is not None and origin.hidden):
+        # A proposal waits in a conversation, where the person installs it from
+        # its card or by asking. A run whose rows stay out of the chat (a
+        # ticket) has none: nobody could install what it proposed.
         return UnifiedToolOutput.failure(
             message=(
-                "This run shows the user no card, so nothing was proposed. Tell the user "
-                "to ask for this skill in the chat, where a card lets them install it."
+                "This run's answer is not shown in a conversation, so nothing was "
+                "proposed. Tell the user to ask for this skill in the chat, where "
+                "they can install it."
             ),
             error_code="CONFIGURATION_ERROR",
         )
@@ -848,8 +871,14 @@ async def import_user_skill(
 
     skill_proposals_total.labels(operation="propose", outcome="ok").inc()
     return UnifiedToolOutput.action_success(
-        message=_proposal_message(proposal.name, replaces=proposal.replaces is not None),
-        metadata={
+        message=_proposal_message(
+            proposal.name,
+            replaces=proposal.replaces is not None,
+            card_shown=chat_cards_reach_the_person(),
+        ),
+        # What names the proposal for whoever installs it (the catalogue declares
+        # each): never a file's text.
+        structured_data={
             "skill_name": proposal.name,
             "proposal_id": proposal.id,
             "replaces": proposal.replaces is not None,

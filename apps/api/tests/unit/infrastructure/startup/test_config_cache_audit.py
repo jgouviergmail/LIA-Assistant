@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from src.core import bootstrap
+from src.core.reasoning_intent import ReasoningIntent
 from src.domains.llm_config import constants
 from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
@@ -84,3 +85,66 @@ async def test_configuration_audit_never_skips_the_independent_failover_check(
             call.args[0] == "llm_configuration_validation_failed"
             for call in log.error.call_args_list
         )
+
+
+def _slot_asking_for_no_thinking(
+    monkeypatch: pytest.MonkeyPatch, *, default_model: str, override: dict[str, object]
+) -> None:
+    """One slot whose shipped default asks for no thinking, overridden as ``override`` says."""
+    default = constants.LLM_DEFAULTS["response"].model_copy(
+        update={
+            "provider": "anthropic",
+            "model": default_model,
+            "reasoning_effort": ReasoningIntent(level="none"),
+        }
+    )
+    monkeypatch.setattr(constants, "LLM_DEFAULTS", {"response": default})
+    monkeypatch.setattr(LLMConfigOverrideCache, "_overrides", {"response": override})
+    monkeypatch.setattr(ModelCapabilitiesCache, "_loaded", True)
+    monkeypatch.setattr(
+        ModelCapabilitiesCache,
+        "_cache",
+        {
+            model: ModelProfile(model_id=model)
+            for model in ("claude-sonnet-5-5", "claude-sonnet-5-6")
+        },
+    )
+
+
+def test_a_level_nobody_stored_is_not_refused_on_the_model_that_serves_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A slot moved to another model keeps its own default level (ADR-245).
+
+    The runtime serves that level through the new model's ladder, on purpose:
+    nobody chose it for this model, so there is nothing for a person to correct.
+    """
+    _slot_asking_for_no_thinking(
+        monkeypatch, default_model="claude-sonnet-5-5", override={"model": "claude-sonnet-5-6"}
+    )
+
+    bootstrap.validate_llm_defaults_against_matrix(effective=True)
+
+
+def test_a_stored_level_the_model_does_not_offer_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What an administrator stored for a slot is a choice, and the model must offer it."""
+    _slot_asking_for_no_thinking(
+        monkeypatch,
+        default_model="claude-sonnet-5-5",
+        override={"model": "claude-sonnet-5-6", "reasoning_effort": ReasoningIntent(level="none")},
+    )
+
+    with pytest.raises(RuntimeError, match="not offered by claude-sonnet-5-6"):
+        bootstrap.validate_llm_defaults_against_matrix(effective=True)
+
+
+def test_a_shipped_default_is_held_to_its_own_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A default is nobody's inheritance: its level must be one its own model offers."""
+    _slot_asking_for_no_thinking(monkeypatch, default_model="claude-sonnet-5-6", override={})
+
+    with pytest.raises(RuntimeError, match="not offered by claude-sonnet-5-6"):
+        bootstrap.validate_llm_defaults_against_matrix()
+    with pytest.raises(RuntimeError, match="not offered by claude-sonnet-5-6"):
+        bootstrap.validate_llm_defaults_against_matrix(effective=True)

@@ -269,41 +269,54 @@ class TestTheMapCoversWhatTheProductShips:
         )
 
 
+async def _counting_sql(key: str) -> str:
+    """The statement a counted node sends for one account, values included, in lower case."""
+    from contextlib import asynccontextmanager
+
+    from sqlalchemy.dialects import postgresql
+
+    from src.domains.capabilities import service as svc
+
+    node = next(n for n in COUNTED_NODES if n.key == key)
+    captured: list[Any] = []
+
+    async def _execute(stmt: Any) -> MagicMock:
+        captured.append(stmt)
+        result = MagicMock()
+        result.scalar.return_value = 0
+        return result
+
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=_execute)
+
+    @asynccontextmanager
+    async def _ctx() -> Any:
+        yield db
+
+    with patch.object(svc, "get_db_context", _ctx):
+        await _counted(node, uuid.uuid4(), frozenset())
+
+    compiled = captured[0].compile(
+        dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+    )
+    return str(compiled).lower()
+
+
 @pytest.mark.unit
 class TestMemoryNodeCountsActiveOnly:
     """ADR-235 companion: invalidated memories STAY in the table (supersession
     trail), so the memory node must count the ACTIVE set — the same figure the
     memories panel shows. Found by the capability-map audit of 2026-08-20."""
 
-    async def test_memory_probe_filters_the_supersession_trail(self):
-        from unittest.mock import AsyncMock, MagicMock, patch
-        from uuid import uuid4
+    async def test_memory_probe_filters_the_supersession_trail(self) -> None:
+        assert "invalidated_at is null" in await _counting_sql("memory")
 
-        from sqlalchemy.dialects import postgresql
 
-        from src.domains.capabilities import service as svc
+@pytest.mark.unit
+class TestConnectorNodeCountsUsableOnly:
+    """A connector its provider refused STAYS in the table until the person connects it
+    again. Counted, it lit the node over services LIA could no longer use, beside the
+    banner that said so (read on a real account, 2026-12-24)."""
 
-        node = next(n for n in svc.COUNTED_NODES if n.key == "memory")
-        captured: list = []
-
-        async def _execute(stmt):
-            captured.append(stmt)
-            result = MagicMock()
-            result.scalar.return_value = 0
-            return result
-
-        db = MagicMock()
-        db.execute = AsyncMock(side_effect=_execute)
-
-        from contextlib import asynccontextmanager
-
-        @asynccontextmanager
-        async def _ctx():
-            yield db
-
-        with patch.object(svc, "get_db_context", _ctx):
-            filters = node.load_filters() if node.load_filters else {}
-            await svc._count(node.load_model(), uuid4(), **filters)
-
-        sql = str(captured[0].compile(dialect=postgresql.dialect())).lower()
-        assert "invalidated_at is null" in sql
+    async def test_a_disconnected_service_is_not_counted(self) -> None:
+        assert "connectors.status = 'active'" in await _counting_sql("connectors")

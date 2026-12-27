@@ -19,6 +19,7 @@
 import {
   ArrowUpDown,
   Asterisk,
+  Bug,
   CalendarClock,
   CalendarPlus,
   CheckCheck,
@@ -35,9 +36,11 @@ import {
   Lightbulb,
   ListOrdered,
   LoaderCircle,
+  MessageSquarePlus,
   Minus,
   PauseCircle,
   Search,
+  Shield,
   Sparkles,
   Tag,
   Tags,
@@ -48,6 +51,7 @@ import {
 import { priorityInk } from '@/lib/status-tone';
 import { cn } from '@/lib/utils';
 import type { PartyLabel } from '@/lib/workboard/display';
+import type { FeedbackLane } from '@/types/workboard';
 
 /**
  * The mark of a column.
@@ -81,6 +85,30 @@ export function columnIcon(status: string, className: string): React.ReactNode {
 }
 
 /**
+ * How a column's glyph moves while the column holds something.
+ *
+ * An empty column is still: motion is the signal, so it must mean « there is
+ * something here » rather than decorate the header. « En cours » spins, because
+ * its glyph IS a spinner and that is the one column where work is happening as
+ * you look at it; the others breathe. Both are slowed well past Tailwind's
+ * defaults — a board of six headers pulsing at 2 s reads as an alarm — and both
+ * are `motion-safe`, so a reader who asked for stillness gets it.
+ *
+ * Args:
+ *   status: The column.
+ *   count: How many tickets it holds, from the server's aggregate.
+ *
+ * Returns:
+ *   The classes to add to the glyph, or an empty string.
+ */
+export function liveness(status: string, count: number): string {
+  if (count <= 0) return '';
+  return status === 'in_progress'
+    ? 'motion-safe:animate-spin [animation-duration:3s]'
+    : 'motion-safe:animate-pulse [animation-duration:2.6s]';
+}
+
+/**
  * The mark of a party — who holds or owns a ticket.
  *
  * « Moi », « LIA » and a peer's first name are three words of the same weight
@@ -108,6 +136,9 @@ export function partyIcon(kind: PartyLabel['kind'], className: string): React.Re
       return <User className={person} aria-hidden="true" />;
     case 'peer':
       return <Users className={person} aria-hidden="true" />;
+    case 'admin':
+      // A role, not a person: whoever administers the instance.
+      return <Shield className={person} aria-hidden="true" />;
     case 'unknown':
       return <CircleHelp className={className} aria-hidden="true" />;
   }
@@ -207,27 +238,46 @@ export function filterIcon(field: string, className: string): React.ReactNode {
   }
 }
 
+/** Which lane a mark is for: a category, what is filed nowhere, or a built-in lane. */
+export type LaneKind = 'category' | 'unfiled' | FeedbackLane;
+
+/** The kind of a lane, from the two things that tell the three apart. */
+export function laneKindOf(lane: {
+  categoryId: string | null;
+  feedbackLane: FeedbackLane | null;
+}): LaneKind {
+  return lane.feedbackLane ?? (lane.categoryId === null ? 'unfiled' : 'category');
+}
+
 /**
- * The mark of a lane — a category, or the lane of tickets filed under nothing.
+ * The mark of a lane — a category, the lane of tickets filed nowhere, or one
+ * of the two built-in lanes.
  *
  * ONE mark for every category, on purpose: the owner asked for lanes that are
  * told apart by their NAME and by alternating grounds, never by a colour per
  * category (2026-11-11 — « ne ressemblera pas à un arc-en-ciel »). The tag
  * says « this is a category »; the in-tray says « this is what waits to be
- * filed ». The same two marks sit on a lane's header, on the items of the
- * category list and on the badge other screens show.
+ * filed ». The two built-in lanes are the same two on every board, so each has
+ * a mark of its own: a suggestion being written — never the bulb, which is the
+ * « idea » COLUMN's — and a bug. The same marks sit on a lane's header, on the
+ * items of the lane list and on the badge other screens show.
  *
  * Args:
- *   filed: True for a category, false for the lane of what is filed under nothing.
+ *   kind: Which lane.
  *   className: Sizing and colour, decided by the caller.
  *
  * Returns:
  *   Its glyph.
  */
-export function laneIcon(filed: boolean, className: string): React.ReactNode {
-  return filed ? (
-    <Tag className={className} aria-hidden="true" />
-  ) : (
-    <Inbox className={className} aria-hidden="true" />
-  );
+export function laneIcon(kind: LaneKind, className: string): React.ReactNode {
+  switch (kind) {
+    case 'category':
+      return <Tag className={className} aria-hidden="true" />;
+    case 'ideas':
+      return <MessageSquarePlus className={className} aria-hidden="true" />;
+    case 'bugs':
+      return <Bug className={className} aria-hidden="true" />;
+    case 'unfiled':
+      return <Inbox className={className} aria-hidden="true" />;
+  }
 }

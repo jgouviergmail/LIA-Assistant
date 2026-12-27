@@ -28,6 +28,7 @@ import structlog
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import get_language_name, resolve_language
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.core.zone_places import place_of_zone
 from src.domains.agents.analysis.resolved_references import (
     ResolvedReferenceEntry,
     render_reference_lines,
@@ -80,7 +81,7 @@ def escape_braces(s: str) -> str:
 
 def format_with_current_datetime(
     prompt: str,
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
+    user_timezone: str,
     user_language: str | None = None,
 ) -> str:
     """
@@ -157,10 +158,12 @@ _SEASONS = {
 }
 
 
-def get_season(month: int, language: str | None = None) -> str:
-    """Get season name based on month (Northern Hemisphere)."""
+def get_season(month: int, language: str | None = None, *, southern: bool = False) -> str:
+    """Get season name based on month, half a year apart south of the equator."""
     lang = resolve_language(language)
     seasons = _SEASONS[lang]
+    if southern:
+        month = (month + 5) % 12 + 1
 
     if month in [12, 1, 2]:
         return seasons[0]  # Winter
@@ -286,11 +289,12 @@ _WEEK_STATUS = {
 }
 
 
-def get_current_datetime_context(
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE, language: str | None = None
-) -> str:
+def get_current_datetime_context(user_timezone: str, language: str | None = None) -> str:
     """
     Get rich temporal context for LLM prompts with user's timezone.
+
+    The zone is required: a caller that forgot it would tell the model somebody
+    else's hour (ADR-381).
 
     Generates a comprehensive datetime context string with:
     - Full date in user's timezone
@@ -311,7 +315,8 @@ def get_current_datetime_context(
         month = user_now.month
 
         period = get_period_of_day(hour, lang)
-        season = get_season(month, lang)
+        place = place_of_zone(user_timezone)
+        season = get_season(month, lang, southern=place is not None and place.southern)
         is_weekend_day = is_weekend(weekday)
 
         day_name = _DAY_NAMES[lang][weekday]
@@ -801,35 +806,6 @@ def get_smart_planner_prompt(
 
 
 # ============================
-# HITL CLASSIFIER PROMPT
-# ============================
-
-
-def get_hitl_classifier_prompt(
-    action_desc: str,
-    response: str,
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    user_language: str | None = None,
-) -> str:
-    """Get formatted HITL response classifier prompt from versioned file."""
-    from src.core.config import get_settings
-
-    settings = get_settings()
-
-    hitl_prompt_template = load_prompt(
-        "hitl_classifier_prompt", version=settings.hitl_classifier_prompt_version
-    )
-
-    return hitl_prompt_template.format(
-        action_desc=action_desc,
-        response=response,
-        current_datetime=get_current_datetime_context(
-            user_timezone, resolve_language(user_language)
-        ),
-    )
-
-
-# ============================
 # HITL ERROR & CLARIFICATION MESSAGES
 # ============================
 
@@ -922,7 +898,6 @@ __all__ = [
     # Prompt builders
     "get_response_prompt",
     "get_smart_planner_prompt",
-    "get_hitl_classifier_prompt",
     # HITL messages
     "get_hitl_clarification_generic_message",
     # Error messages

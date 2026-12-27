@@ -14,6 +14,7 @@ import { HOME_TIMEZONE, homeBriefing, homeRoutes } from '../fixtures/dashboard-h
 import { appConfig } from '../fixtures/dashboard-shell';
 import { scanPage } from '../a11y/scan';
 import { keepShot } from '../fixtures/evidence';
+import { expectOpenedUnderNotice, unreadNotice } from '../fixtures/unread-notice';
 import { awaitStyledPage, expectNoOverflow, prepareTheme } from './overflow-report';
 import type { WeatherPageResponse } from '../../src/types/weather-page';
 
@@ -289,6 +290,23 @@ for (const sample of [
     }
   });
 }
+
+test('the alerts chip opens the official alerts under an unread notice', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await authenticate({ language: 'en' });
+  await mockApi([...unreadNotice, ...weatherRoutes]);
+  await openWeather(page, 'en');
+  const notice = page.getByRole('region', { name: '1 unread notification' });
+  await expect(notice).toBeVisible();
+
+  await page.locator('a[href="#weather-alerts"]').click();
+
+  await expectOpenedUnderNotice(page.getByRole('heading', { name: 'Official alerts' }), notice);
+});
 
 test('the home weather card opens the weather page', async ({ page, authenticate, mockApi }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

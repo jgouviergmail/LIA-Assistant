@@ -16,6 +16,7 @@ import type { LucideIcon } from '@/lib/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { FadeInOnScroll } from '@/components/landing/FadeInOnScroll';
+import { isInView } from '@/lib/in-view';
 
 import { useMoreAnimation } from './animation-context';
 import { SCENE_LABEL_KEYS } from './more-data';
@@ -41,7 +42,7 @@ export function MoreCard({ cardKey, icon: Icon, scene: Scene, t, delay = 0 }: Mo
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
+    const observer = new IntersectionObserver(entries => setInView(isInView(entries)), {
       threshold: 0.35,
     });
     observer.observe(el);

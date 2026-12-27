@@ -16,9 +16,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from src.domains.psyche.constants import SNAPSHOT_TYPE_MESSAGE
 from src.domains.psyche.models import PsycheHistory, PsycheState
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
@@ -51,7 +53,6 @@ def _make_state(user_id: UUID | None = None, **overrides: object) -> MagicMock:
         "drive_curiosity": 0.6,
         "drive_engagement": 0.5,
         "last_appraisal": None,
-        "narrative_identity": None,
         "psyche_version": 1,
         "created_at": datetime.now(UTC),
         "updated_at": datetime.now(UTC),
@@ -88,6 +89,56 @@ def _make_service_with_mocked_repo(user_id: UUID, state: MagicMock) -> Any:
     service.repo.create_snapshot = AsyncMock()
     service.repo.delete_snapshots_older_than = AsyncMock(return_value=0)
     return service
+
+
+@pytest.fixture
+def _spend() -> Any:
+    """What a summary cost, settled once whatever it said."""
+    with (
+        patch("src.infrastructure.llm.get_llm", return_value=MagicMock()),
+        patch(
+            "src.domains.psyche.billing.settle_summary_capture", new_callable=AsyncMock
+        ) as settled,
+    ):
+        yield settled
+
+
+class TestATextIsAFinishedAnswer:
+    """Shown on the person's screen, kept for a week: never the half a provider stopped at."""
+
+    @staticmethod
+    def _service(state: MagicMock) -> Any:
+        service = _make_service_with_mocked_repo(state.user_id, state)
+        service._load_personality_name = AsyncMock(return_value="Default")
+        service.db.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value="en"))
+        )
+        return service
+
+    @staticmethod
+    def _answers(reply: AIMessage) -> Any:
+        return patch(
+            "src.infrastructure.llm.invoke_helpers.invoke_with_instrumentation",
+            new=AsyncMock(return_value=reply),
+        )
+
+    async def test_a_summary_is_its_words(self, _spend: AsyncMock) -> None:
+        state = _make_state()
+        with self._answers(in_blocks("Curious, and rested.")):
+            summary = await self._service(state).generate_summary(state.user_id, "en")
+
+        assert summary == "Curious, and rested."
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    async def test_an_unfinished_summary_gives_way_to_the_written_one_and_is_billed_once(
+        self, _spend: AsyncMock, reply: AIMessage
+    ) -> None:
+        state = _make_state()
+        with self._answers(reply):
+            summary = await self._service(state).generate_summary(state.user_id, "en")
+
+        assert summary.startswith("Mood: ")
+        _spend.assert_awaited_once()
 
 
 class TestGenerateSummary:

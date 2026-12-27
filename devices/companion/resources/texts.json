@@ -18,14 +18,6 @@
       "it": "Ascolto disattivato",
       "zh": "聆听已关闭"
     },
-    "restarting": {
-      "fr": "Redémarrage…",
-      "en": "Restarting…",
-      "de": "Neustart…",
-      "es": "Reiniciando…",
-      "it": "Riavvio…",
-      "zh": "正在重启…"
-    },
     "card_wifi": {
       "fr": "Wi-Fi",
       "en": "Wi-Fi",
@@ -82,6 +74,38 @@
       "it": "batteria",
       "zh": "电池"
     },
+    "power_charging": {
+      "fr": "en charge",
+      "en": "charging",
+      "de": "lädt",
+      "es": "cargando",
+      "it": "in carica",
+      "zh": "充电中"
+    },
+    "power_charged": {
+      "fr": "chargée",
+      "en": "charged",
+      "de": "voll",
+      "es": "cargada",
+      "it": "carica",
+      "zh": "已充满"
+    },
+    "battery_low": {
+      "fr": "Batterie faible",
+      "en": "Battery low",
+      "de": "Akku fast leer",
+      "es": "Batería baja",
+      "it": "Batteria scarica",
+      "zh": "电量不足"
+    },
+    "powering_off": {
+      "fr": "Extinction…",
+      "en": "Turning off…",
+      "de": "Wird ausgeschaltet…",
+      "es": "Apagando…",
+      "it": "Spegnimento…",
+      "zh": "正在关机…"
+    },
     "not_yet": {
       "fr": "—",
       "en": "—",
@@ -137,6 +161,22 @@
       "es": "Volumen",
       "it": "Volume",
       "zh": "音量"
+    },
+    "card_mic": {
+      "fr": "Micro",
+      "en": "Microphone",
+      "de": "Mikrofon",
+      "es": "Micrófono",
+      "it": "Microfono",
+      "zh": "麦克风"
+    },
+    "card_light": {
+      "fr": "Luminosité",
+      "en": "Brightness",
+      "de": "Helligkeit",
+      "es": "Brillo",
+      "it": "Luminosità",
+      "zh": "亮度"
     },
     "volume_value": {
       "fr": "{} %",
@@ -201,6 +241,30 @@
       "es": "Ya en conversación",
       "it": "Già in conversazione",
       "zh": "对话已在进行"
+    },
+    "notice_on_the_phone": {
+      "fr": "LIA est au téléphone",
+      "en": "LIA is on the phone",
+      "de": "LIA telefoniert gerade",
+      "es": "LIA está al teléfono",
+      "it": "LIA è al telefono",
+      "zh": "LIA 正在通话"
+    },
+    "notice_wifi_weak": {
+      "fr": "Wifi faible",
+      "en": "Weak Wi-Fi",
+      "de": "WLAN zu schwach",
+      "es": "Wi-Fi débil",
+      "it": "Wi-Fi debole",
+      "zh": "Wi-Fi 信号弱"
+    },
+    "notice_finishing": {
+      "fr": "Je finis la précédente…",
+      "en": "Finishing the last one…",
+      "de": "Vorherige endet noch…",
+      "es": "Termino la anterior…",
+      "it": "Finisco la precedente…",
+      "zh": "正在结束上次对话…"
     },
     "notice_too_soon": {
       "fr": "Trop d'essais",
@@ -313,6 +377,102 @@
       "es": "Iniciando…",
       "it": "Avvio in corso…",
       "zh": "正在初始化…"
+    },
+    "date_january": {
+      "fr": "{} janv.",
+      "en": "Jan {}",
+      "de": "{}. Jan.",
+      "es": "{} ene",
+      "it": "{} gen",
+      "zh": "1月{}日"
+    },
+    "date_february": {
+      "fr": "{} févr.",
+      "en": "Feb {}",
+      "de": "{}. Feb.",
+      "es": "{} feb",
+      "it": "{} feb",
+      "zh": "2月{}日"
+    },
+    "date_march": {
+      "fr": "{} mars",
+      "en": "Mar {}",
+      "de": "{}. März",
+      "es": "{} mar",
+      "it": "{} mar",
+      "zh": "3月{}日"
+    },
+    "date_april": {
+      "fr": "{} avr.",
+      "en": "Apr {}",
+      "de": "{}. Apr.",
+      "es": "{} abr",
+      "it": "{} apr",
+      "zh": "4月{}日"
+    },
+    "date_may": {
+      "fr": "{} mai",
+      "en": "May {}",
+      "de": "{}. Mai",
+      "es": "{} may",
+      "it": "{} mag",
+      "zh": "5月{}日"
+    },
+    "date_june": {
+      "fr": "{} juin",
+      "en": "Jun {}",
+      "de": "{}. Juni",
+      "es": "{} jun",
+      "it": "{} giu",
+      "zh": "6月{}日"
+    },
+    "date_july": {
+      "fr": "{} juil.",
+      "en": "Jul {}",
+      "de": "{}. Juli",
+      "es": "{} jul",
+      "it": "{} lug",
+      "zh": "7月{}日"
+    },
+    "date_august": {
+      "fr": "{} août",
+      "en": "Aug {}",
+      "de": "{}. Aug.",
+      "es": "{} ago",
+      "it": "{} ago",
+      "zh": "8月{}日"
+    },
+    "date_september": {
+      "fr": "{} sept.",
+      "en": "Sep {}",
+      "de": "{}. Sept.",
+      "es": "{} sept",
+      "it": "{} set",
+      "zh": "9月{}日"
+    },
+    "date_october": {
+      "fr": "{} oct.",
+      "en": "Oct {}",
+      "de": "{}. Okt.",
+      "es": "{} oct",
+      "it": "{} ott",
+      "zh": "10月{}日"
+    },
+    "date_november": {
+      "fr": "{} nov.",
+      "en": "Nov {}",
+      "de": "{}. Nov.",
+      "es": "{} nov",
+      "it": "{} nov",
+      "zh": "11月{}日"
+    },
+    "date_december": {
+      "fr": "{} déc.",
+      "en": "Dec {}",
+      "de": "{}. Dez.",
+      "es": "{} dic",
+      "it": "{} dic",
+      "zh": "12月{}日"
     }
   }
 }

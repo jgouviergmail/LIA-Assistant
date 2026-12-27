@@ -68,26 +68,39 @@ test.describe('landing header — navigation fits at its responsive boundaries',
     });
   }
 
-  test('the release entry stays out of the saturated row', async ({ page }) => {
-    // Measured: adding it here ran the French row 96px past the viewport. It
-    // returns at `xl`; below that the band is reached by scrolling, from the
-    // footers, or from the mobile menu.
+  test('the release entry stays out of the saturated row, and in the menu', async ({ page }) => {
+    // Measured: adding it to the row ran the French row 96px past the viewport.
+    // It joins the row at `xl`; below that the release page is reached from the
+    // mobile menu or the footers.
+    await page.setViewportSize({ width: 1024, height: 900 });
     await page.goto('/fr');
-    await awaitStyledPage(page, 'nav row fr');
+    await awaitStyledPage(page, 'nav row fr at lg');
 
     const header = page.getByRole('banner').or(page.locator('header')).first();
+    await expect(header.getByRole('link', { name: 'Présentation' })).toBeVisible();
     await expect(header.getByRole('link', { name: 'Nouveautés' })).toBeHidden();
     // The maps entry shares the release entry's fate below xl (same saturation).
     await expect(header.getByRole('link', { name: 'Cartes' })).toBeHidden();
-    // The band itself is on the page regardless of the header's width.
-    await expect(page.locator('#changelog')).toHaveCount(1);
+
+    // Below the row, the menu carries every page, the release history included.
+    await page.setViewportSize({ width: 880, height: 900 });
+    await header.getByRole('button', { name: 'Menu' }).click();
+    const menu = page.locator('#landing-mobile-menu');
+    await expect(menu.getByRole('link', { name: 'Nouveautés' })).toHaveAttribute(
+      'href',
+      '/changelog'
+    );
+    await expect(menu.getByRole('link', { name: 'Présentation' })).toHaveAttribute(
+      'href',
+      '/presentation'
+    );
   });
 });
 
-test.describe('landing header — the release band, from xl up', () => {
+test.describe('landing header — the product pages, from xl up', () => {
   test.use({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR' });
 
-  test('follows the presentation anchor and scrolls to the band', async ({ page }) => {
+  test('opens the presentation, then the release history', async ({ page }) => {
     await page.goto('/fr');
     await awaitStyledPage(page, 'nav row fr at xl');
     await expectNoOverflow(page, 'header row at 1280px');
@@ -104,16 +117,26 @@ test.describe('landing header — the release band, from xl up', () => {
     expect(labels.indexOf('Cartes')).toBe(labels.indexOf('Nouveautés') + 1);
     expect(labels.indexOf('Story')).toBe(labels.indexOf('Cartes') + 1);
 
-    await header.getByRole('link', { name: 'Nouveautés' }).click();
-    const band = page.locator('#changelog');
-    await expect(band).toBeVisible();
-    // The band quotes releases, and hands the full history to `/changelog`
-    // (the public FAQ never carried one). Scoped: the shuffled blog grid can
-    // surface a post whose title also contains the word, and the pick changes
-    // between runs.
-    await expect(band.getByRole('link', { name: /historique/i })).toHaveAttribute(
-      'href',
-      '/changelog'
+    // Both were anchors of the long home page; since the home became a short
+    // answer (owner, 2026-12-19) they are pages of their own.
+    await header.getByRole('link', { name: 'Présentation' }).click();
+    await expect(page).toHaveURL(/\/presentation$/);
+    await awaitStyledPage(page, 'presentation at xl');
+    await expect(header.getByRole('link', { name: 'Présentation' })).toHaveAttribute(
+      'aria-current',
+      'page'
     );
+    await expectNoOverflow(page, 'presentation header row at 1280px');
+    // The presentation's band quotes releases, and hands the full history to
+    // `/changelog` (the public FAQ never carried one). Scoped: the shuffled blog
+    // grid can surface a post whose title also contains the word, and the pick
+    // changes between runs.
+    await expect(
+      page.locator('#changelog').getByRole('link', { name: /historique/i })
+    ).toHaveAttribute('href', '/changelog');
+
+    await header.getByRole('link', { name: 'Nouveautés' }).click();
+    await expect(page).toHaveURL(/\/changelog$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 });

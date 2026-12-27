@@ -18,6 +18,7 @@ from langchain_core.tools import InjectedToolArg
 from src.core.config import settings
 from src.core.constants import INTERACTIVE_PAGE_TOOL_NAME
 from src.core.field_names import FIELD_REGISTRY_ID
+from src.core.run_config import run_id_of
 from src.domains.agents.constants import AGENT_INTERACTIVE_PAGE, CONTEXT_DOMAIN_PAGE_APPS
 from src.domains.agents.context.runtime_context import LiaRuntimeContext, tool_runtime_context
 from src.domains.agents.data_registry.models import (
@@ -31,12 +32,17 @@ from src.domains.agents.interactive_page.catalogue_manifests import (
     PAGE_INSTRUCTIONS_DESCRIPTION,
     PAGE_MODE_DESCRIPTION,
     PAGE_SOURCE_DATA_DESCRIPTION,
+    PAGE_SOURCE_DATASET_DESCRIPTION,
     PAGE_TOOL_DESCRIPTION,
     PageModeName,
 )
+from src.domains.agents.interactive_page.page_data import PageBuiltOn, page_built_on
 from src.domains.agents.interactive_page.page_sources import resolve_page_base
+from src.domains.agents.interactive_page.run_said import run_facts, run_said
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.agents.tools.dataset_reading import built_on_said
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.source_material import SourceMaterial, handed_said, source_text
 from src.domains.agents.tools.tool_registry import registered_tool
 from src.domains.agents.utils.rate_limiting import rate_limit
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
@@ -97,6 +103,15 @@ _REFUSAL_MESSAGES: Final[dict[PageRefusal, str]] = {
         "which the sandbox never shows. A page shows only what it holds: ask for the "
         "same page without an embedded document."
     ),
+    PageRefusal.NO_DATA_ELEMENT: (
+        "No page was produced: the page written does not read the data it was to be "
+        "built on, so it would show none of it. Ask again for the same page."
+    ),
+    PageRefusal.TOO_HEAVY: (
+        "No page was produced: with its data the page weighs more than a message keeps, "
+        "and it would be gone at the next reload. Build it on fewer documents, or ask "
+        "for a simpler page."
+    ),
 }
 
 
@@ -115,7 +130,49 @@ def _parsed_mode(raw: str) -> PageMode | None:
         return None
 
 
-def _page_output(page: ProducedPage, mode: PageMode) -> UnifiedToolOutput:
+def _data_facts(page: ProducedPage, built: PageBuiltOn) -> dict[str, Any]:
+    """What the result says of the data the page was built on.
+
+    Args:
+        page: The checked page.
+        built: The data the call put in it.
+
+    Returns:
+        The facts of all of it, or, for a page that shows the documents it chose, of those
+        its run found in its views.
+    """
+    run = page.run
+    if run is None or not run.chosen:
+        return built.read.facts
+    return built.read.shown(run.documents_whole, run.documents_in_part)
+
+
+def _made_from(
+    mode: PageMode, facts: dict[str, Any] | None, instructions: str, material: str
+) -> str:
+    """What the result says the page was made from: a dataset, a text, its instructions alone.
+
+    A revision works on its page and a showing writes nothing: neither has a source to
+    tell, and « handed nothing » would deny the data their page already holds.
+
+    Args:
+        mode: The mode the call answers.
+        facts: What is said of the data the page was built on (``_data_facts``), ``None``
+            for a page built on none.
+        instructions: The instructions the writer was given.
+        material: The text of ``source_data``, as the writer reads it.
+
+    Returns:
+        The sentence for the model; empty for a page that is not new and names no dataset.
+    """
+    if facts is not None:
+        return built_on_said(facts)
+    return handed_said(material, instructions=instructions) if mode is PageMode.CREATE else ""
+
+
+def _page_output(
+    page: ProducedPage, mode: PageMode, facts: dict[str, Any] | None, made_from: str
+) -> UnifiedToolOutput:
     """The tool's success: the widget for the chat, a sentence for the model.
 
     ``structured_data`` is never empty: a reader falls back on the registry
@@ -124,9 +181,14 @@ def _page_output(page: ProducedPage, mode: PageMode) -> UnifiedToolOutput:
     Args:
         page: The checked page.
         mode: The mode it answers.
+        facts: What is said of the data the page was built on (``_data_facts``), ``None``
+            for a page that holds its own.
+        made_from: What the result says the page was made from (``_made_from``).
 
     Returns:
-        The output carrying one ``PAGE_APP`` item.
+        The output carrying one ``PAGE_APP`` item; a page built on data says on what,
+        with the dataset's own counts, and a new page built on none says what its writer
+        was handed.
     """
     frame = page_frame(page.source)
     registry_id = generate_registry_id(RegistryItemType.PAGE_APP, f"page_{time.time_ns()}")
@@ -147,18 +209,22 @@ def _page_output(page: ProducedPage, mode: PageMode) -> UnifiedToolOutput:
         ),
     )
     message = _SOURCE_MESSAGE if mode is PageMode.CODE else _SHOWN_MESSAGE
+    entry: dict[str, Any] = {
+        "title": page.title,
+        "filename": page.stored.filename if page.stored else None,
+        FIELD_REGISTRY_ID: registry_id,
+    }
+    if facts is not None:
+        entry["data"] = facts
+    message += made_from
+    run = run_facts(page)
+    if run is not None:
+        entry["run"] = run
+        message += run_said(page)
     return UnifiedToolOutput.data_success(
         message=message + (_TRUNCATED_NOTE if page.truncated_source else ""),
         registry_updates={registry_id: item},
-        structured_data={
-            CONTEXT_DOMAIN_PAGE_APPS: [
-                {
-                    "title": page.title,
-                    "filename": page.stored.filename if page.stored else None,
-                    FIELD_REGISTRY_ID: registry_id,
-                }
-            ],
-        },
+        structured_data={CONTEXT_DOMAIN_PAGE_APPS: [entry]},
         metadata={"mode": mode.value, "page_bytes": len(page.source.encode("utf-8"))},
     )
 
@@ -218,7 +284,8 @@ def _failure_of(error: Exception) -> UnifiedToolOutput:
 async def generate_interactive_page(
     instructions: Annotated[str, PAGE_INSTRUCTIONS_DESCRIPTION] = "",
     mode: Annotated[PageModeName, PAGE_MODE_DESCRIPTION] = "create",
-    source_data: Annotated[str, PAGE_SOURCE_DATA_DESCRIPTION] = "",
+    source_data: Annotated[SourceMaterial, PAGE_SOURCE_DATA_DESCRIPTION] = "",
+    source_dataset: Annotated[str, PAGE_SOURCE_DATASET_DESCRIPTION] = "",
     filename: Annotated[str, PAGE_FILENAME_DESCRIPTION] = "",
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -247,6 +314,20 @@ async def generate_interactive_page(
             error_code=ToolErrorCode.MISSING_REQUIRED_PARAM.value,
         )
 
+    # A plan may chain a step's whole result here: the writer reads text either way.
+    source_data = source_text(source_data)
+    base = await resolve_page_base(
+        parsed_mode,
+        source_data,
+        context.conversation_id,
+        user_id=context.user_id,
+        run_id=run_id_of(runtime.config if runtime else None),
+    )
+    # The data is read, and held to what a page carries, before any writer is paid.
+    built = await page_built_on(context.user_id, source_dataset.strip(), parsed_mode, base)
+    if isinstance(built, UnifiedToolOutput):
+        return built
+
     try:
         page = await produce_page(
             PageRequest(
@@ -256,10 +337,11 @@ async def generate_interactive_page(
                 delivery_runtime_id=context.delivery_runtime_id,
                 instructions=instructions,
                 source_data=source_data,
-                base=await resolve_page_base(parsed_mode, source_data, context.conversation_id),
+                base=base,
                 requested_filename=filename,
                 language=context.language,
                 config=runtime.config if runtime else None,
+                data=built.data if built else None,
             )
         )
     except Exception as exc:
@@ -274,8 +356,12 @@ async def generate_interactive_page(
         mode=parsed_mode.value,
         page_bytes=len(page.source.encode("utf-8")),
         filed=page.stored is not None,
+        data_bytes=built.read.facts["data_bytes"] if built else 0,
     )
-    return _page_output(page, parsed_mode)
+    facts = _data_facts(page, built) if built else None
+    return _page_output(
+        page, parsed_mode, facts, _made_from(parsed_mode, facts, instructions, source_data)
+    )
 
 
 # The loop binds this schema, never the manifest: one wording for both.

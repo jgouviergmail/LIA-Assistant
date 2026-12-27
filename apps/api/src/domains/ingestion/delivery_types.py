@@ -21,6 +21,8 @@ class DeliveryDisposition(StrEnum):
 
 #: The one destination reaching every active ntfy subscription of the person (ADR-391).
 NTFY_DESTINATION_KEY = "ntfy"
+#: The one destination that is an e-mail from LIA's own mailbox (spec 2026-12-23).
+EMAIL_DESTINATION_KEY = "email"
 
 
 @dataclass(frozen=True, slots=True)

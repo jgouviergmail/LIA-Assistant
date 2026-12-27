@@ -131,3 +131,24 @@ int frame_plan_band_lines(int width, int lines_left, int max_pixels)
     }
     return lines < lines_left ? lines : lines_left;
 }
+
+frame_plan_span_t frame_plan_order(eyes_rect_t *rects, int count)
+{
+    frame_plan_span_t span = {0, -1, 0};
+    /* A handful at the most, already nearly in order: each is slid up to its place. */
+    for (int i = 0; i < count; i++) {
+        const eyes_rect_t rect = rects[i];
+        int at = i;
+        for (; at > 0 && (rects[at - 1].y > rect.y ||
+                          (rects[at - 1].y == rect.y && rects[at - 1].x > rect.x));
+             at--) {
+            rects[at] = rects[at - 1];
+        }
+        rects[at] = rect;
+        const int last = rect.y + rect.h - 1;
+        span.top = (i == 0 || rect.y < span.top) ? rect.y : span.top;
+        span.bottom = (i == 0 || last > span.bottom) ? last : span.bottom;
+        span.pixels += rect.w * rect.h;
+    }
+    return span;
+}

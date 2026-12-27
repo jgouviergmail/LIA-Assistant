@@ -48,3 +48,23 @@ async def test_an_active_call_excludes_its_account_from_the_next_pass(
     await admission.mark_call_dispatched(claim, receipt.call_ids[0], now=NOW)
     ready = await claim_due_jobs(db_session, now=NOW, limit=2)
     assert [item.user_id for item in ready] == [other.id]
+
+
+async def test_the_limit_bounds_the_instance_when_passes_overlap(
+    priced_news: None,
+    db_session: AsyncSession,
+) -> None:
+    """Passes overlap (ADR-402 amendment 2026-12-26): what the others hold counts first."""
+    owners = [await person(db_session) for _ in range(3)]
+    admission, jobs = NewsAdmission(db_session), NewsJobsRepository(db_session)
+    receipts = [
+        await admission.admit_plan(owner.id, request(), plan(tokens=1), now=NOW) for owner in owners
+    ]
+    held = await jobs.claim_job(receipts[0].job_id, now=NOW)
+    assert held is not None
+
+    second_pass = await claim_due_jobs(db_session, now=NOW, limit=2)
+    third_pass = await claim_due_jobs(db_session, now=NOW, limit=2)
+
+    assert len(second_pass) == 1
+    assert third_pass == ()

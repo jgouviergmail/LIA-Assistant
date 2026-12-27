@@ -49,6 +49,8 @@ export interface PublicPage {
  */
 export const PUBLIC_PAGES: readonly PublicPage[] = [
   { path: '/', changeFrequency: 'weekly', priority: 1.0, lastModified: 'release' },
+  // Everything the short home page no longer carries (owner, 2026-12-19).
+  { path: '/presentation', changeFrequency: 'weekly', priority: 0.9, lastModified: 'release' },
   { path: '/blog', changeFrequency: 'weekly', priority: 0.8, lastModified: 'articles' },
   { path: '/faq', changeFrequency: 'monthly', priority: 0.7, lastModified: 'release' },
   { path: '/changelog', changeFrequency: 'weekly', priority: 0.6, lastModified: 'release' },

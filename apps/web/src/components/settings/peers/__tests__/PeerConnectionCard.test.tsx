@@ -56,6 +56,18 @@ describe('PeerConnectionCard', () => {
     expect(screen.getByText('m…@g….com')).toBeInTheDocument();
   });
 
+  it('says beside the name that an AI runs the account, and says nothing of a person’s', () => {
+    // Before anything is shared: the folded row is what one reads, and its button's name.
+    const said = 'settings.peers.lived_in_by_a_model';
+    const { unmount } = setup({ connection: { ...CONNECTION, lived_in_by_a_model: true } });
+    expect(screen.getByRole('button', { name: /Marie Dupont/ })).toHaveAccessibleName(
+      new RegExp(said)
+    );
+    unmount();
+    setup({ connection: { ...CONNECTION, lived_in_by_a_model: false } });
+    expect(screen.queryByText(said)).not.toBeInTheDocument();
+  });
+
   it('keeps the anti-impersonation identity visible while consent controls start folded', async () => {
     const { user } = setup();
     const identity = screen.getByRole('button', { name: /Marie Dupont/ });

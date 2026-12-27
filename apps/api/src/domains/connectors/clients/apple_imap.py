@@ -10,28 +10,39 @@ the person's own by its name, whatever its case (``mail_folders``).
 
 A message is found again in the folder its id names (``imap_handles``): a UID
 names a message within ONE folder, so no read ever guesses the folder.
+
+A search holding what a person wrote goes through ONE door (``search_uids``): the
+library writes every search in US-ASCII, and « réunion » failed before anything
+was sent (2026-12-27).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import ssl
+from collections import UserString
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from typing import Any, Final, Protocol
+from imaplib import IMAP4
+from typing import Any, Final, Protocol, cast
 from uuid import UUID
 
 import structlog
 from imap_tools import MailBox
-from imap_tools.errors import MailboxDeleteError, MailboxExpungeError
+from imap_tools.errors import MailboxDeleteError, MailboxExpungeError, MailboxUidsError
 from imap_tools.utils import check_command_status
 
 from src.core.config import settings
 from src.core.mail_vocabulary import SENT_LABEL, add_label
 from src.core.read_budget import current_read_owner
 from src.domains.connectors.clients.bounded_imap import BoundedMailBox
-from src.domains.connectors.clients.mail_folders import MailFolder, find_mail_folder
+from src.domains.connectors.clients.mail_folders import (
+    SEARCH_CHARACTERS_REFUSED,
+    MailFolder,
+    find_mail_folder,
+)
 from src.domains.connectors.clients.mailbox_drafts import (
     MailboxDraftNotFoundError,
     MailboxFolderUnavailableError,
@@ -93,6 +104,15 @@ _SEARCH_LOCATIONS: Final[dict[str, str]] = {
     "archive": ARCHIVE_ROLE,
 }
 
+#: One quoted string of a search, and what a backslash protects in it (RFC 3501 §9).
+_QUOTED_STRING: Final = re.compile(r'"((?:[^"\\]|\\.)*)"', re.DOTALL)
+_ESCAPED: Final = re.compile(r"\\(.)", re.DOTALL)
+#: What would end a command, or cannot be in one: ``imaplib`` refuses it in an argument and
+#: looks at no literal.
+_COMMAND_BREAKS: Final = re.compile(r"[\x00\r\n]")
+#: How a tagged NO opens when it names its reason (``[BADCHARSET (US-ASCII)]``).
+_RESPONSE_CODE: Final = re.compile(rb"\s*\[([A-Za-z-]+)")
+
 
 class _FolderInfo(Protocol):
     name: str
@@ -117,6 +137,15 @@ class _Session(Protocol):
 
     @property
     def client(self) -> _SelectedConnection: ...
+
+
+class _LiteralConnection(Protocol):
+    """``imaplib``'s connection as its ``_command`` reads it: the stubs know of one literal,
+    a text, and of text arguments."""
+
+    literal: Callable[[bytes], bytes] | None
+
+    def uid(self, command: str, *args: str | bytes) -> tuple[str, Sequence[bytes | None]]: ...
 
 
 def open_imap_mailbox(factory: Callable[..., MailBox]) -> MailBox:
@@ -269,6 +298,105 @@ def search_folder(mailbox: _Session, requested: str | None) -> str:
     return find_mail_folder(folders, requested).folder_id
 
 
+def search_uids(mailbox: MailBox, criteria: UserString) -> list[str]:
+    """The UIDs of the selected folder that answer ``criteria``, whatever the script of its words.
+
+    A search in plain ASCII is the library's own. In any other, each quoted string holding
+    more than ASCII leaves as a LITERAL of its UTF-8 octets, under ``CHARSET UTF-8``: a quoted
+    string holds 7-bit characters alone (RFC 3501 §4.3). Whether iCloud serves it could not be
+    measured (ADR-287), so a refusal is said, never read as « no mail ».
+
+    Args:
+        mailbox: An open session, the folder selected.
+        criteria: The search, as the library writes it for IMAP.
+
+    Returns:
+        The UIDs, as the server orders them.
+
+    Raises:
+        ValueError: The server refuses the characters (``SEARCH_CHARACTERS_REFUSED``), or the
+            search holds a line break: an ANSWER, which the client's retry never asks again.
+        MailboxUidsError: The server refuses the search for a reason of its own.
+    """
+    text = str(criteria)
+    if text.isascii():
+        return mailbox.uids(criteria)
+    if _COMMAND_BREAKS.search(text):
+        raise ValueError("NUL, CR and LF not allowed in a search")
+    first, *rest = _lines_with_literals(text)
+    connection = cast(_LiteralConnection, mailbox.client)
+    connection.literal = _SearchLines(rest).next_line
+    try:
+        answer = connection.uid("SEARCH", "CHARSET", "UTF-8", first)
+    except IMAP4.abort:
+        raise
+    except IMAP4.error:  # BAD, whose text may quote the search: neither chained nor logged
+        raise _characters_refused("BAD", None) from None
+    finally:
+        # Left there by a command that never went, it would be appended to the next one.
+        connection.literal = None
+    status, data = answer
+    said = data[0] or b""
+    if status == "NO":
+        code = _RESPONSE_CODE.match(said)
+        if code is None or code[1].upper() == b"BADCHARSET":
+            raise _characters_refused("NO", "BADCHARSET" if code else None)
+    check_command_status(answer, MailboxUidsError)
+    return said.decode().split()
+
+
+def _lines_with_literals(criteria: str) -> list[bytes]:
+    """The lines of a search whose strings beyond ASCII travel as literals (RFC 3501 §4.3).
+
+    Each line but the last ends by announcing how many octets open the next one.
+
+    Raises:
+        UnicodeEncodeError: Text beyond ASCII outside a quoted string, or that UTF-8 has no
+            octets for (a lone surrogate); a ``ValueError``, raised before anything is sent.
+    """
+    lines, line, read = [], b"", 0
+    for quoted in _QUOTED_STRING.finditer(criteria):
+        if quoted[0].isascii():
+            continue
+        octets = _ESCAPED.sub(r"\1", quoted[1]).encode("utf-8")
+        lines.append(line + criteria[read : quoted.start()].encode("ascii") + b"{%d}" % len(octets))
+        line, read = octets, quoted.end()
+    return [*lines, line + criteria[read:].encode("ascii")]
+
+
+class _SearchLines:
+    """The lines of a search after its first, each handed over when the server asks for it.
+
+    ``imaplib`` calls ``literal`` at every continuation when it is a bound METHOD — anything
+    else is taken for the one text to send — and ends what it is handed with CRLF.
+    """
+
+    def __init__(self, lines: Sequence[bytes]) -> None:
+        self._lines = iter(lines)
+
+    def next_line(self, _continuation: bytes) -> bytes:
+        """The next line, its CRLF left to ``imaplib``.
+
+        Raises:
+            IMAP4.abort: The server asks for more than the search holds.
+        """
+        line = next(self._lines, None)
+        if line is None:
+            raise IMAP4.abort("the server asks for more than the search holds")
+        return line
+
+
+def _characters_refused(status: str, code: str | None) -> ValueError:
+    """What a search the server refuses in UTF-8 raises; its facts are logged, not its words.
+
+    RFC 3501 §6.4.4: NO is « can't search that charset or criteria », its ``BADCHARSET``
+    code only recommended. Any OTHER code names a trouble of the server's (RFC 5530), and
+    stays a failure like another.
+    """
+    logger.warning("apple_search_characters_refused", status=status, response_code=code)
+    return ValueError(SEARCH_CHARACTERS_REFUSED)
+
+
 def mailbox_account_scope(principal: str) -> str:
     """Pseudonymous endpoint/account identity; a reconfiguration isolates old caches and IDs."""
     if not principal.strip():
@@ -349,17 +477,6 @@ def located_message(message_id: str) -> MessageLocation:
     return location
 
 
-def page_offset(page_token: str | None) -> int:
-    """Read an IMAP page token (a decimal offset); anything else is page one."""
-    if not page_token:
-        return 0
-    try:
-        return max(0, int(page_token))
-    except ValueError:
-        logger.info("apple_email_page_token_ignored", token_length=len(page_token))
-        return 0
-
-
 def checked_uid(handle: str) -> str:
     """A UID, or not found: anything but digits never reaches an IMAP command."""
     if not is_uid(handle):
@@ -408,7 +525,6 @@ __all__ = [
     "checked_uid",
     "is_sent_folder",
     "marked_as_sent",
-    "page_offset",
     "mailbox_scope",
     "mailbox_account_scope",
     "message_cache_key",
@@ -419,6 +535,7 @@ __all__ = [
     "reads_sent_folder",
     "requests_sent_folder",
     "search_folder",
+    "search_uids",
     "select_message_folder",
     "special_folder",
 ]

@@ -15,22 +15,17 @@ the run history, the rescheduling and the notification — those are the
 routine's, and the workboard has its own equivalents. Admission and settlement
 use short owned sessions, never a transaction around a provider or Redis wait.
 
-Everything the retry loop does is a defect the routine path paid for. A
-``content_replacement`` chunk REPLACES the accumulated tokens rather than
-appending — the post-processed content arrives after the deltas, and
-accumulating only tokens built the notification from the pre-post-processing
-text. A HITL interrupt is NOT retryable — asking again a question nobody
-answered is not a retry. Each attempt gets a fresh session id, because attempt
-one may have half-run the graph and attempt two must not resume a broken
-checkpoint. And only the first attempt archives the question (ADR-117), or a
-retry would duplicate the row.
+Everything the retry loop does is a defect the routine path paid for. A HITL
+interrupt is NOT retryable — asking again a question nobody answered is not a
+retry. Each attempt gets a fresh session id, because attempt one may have
+half-run the graph and attempt two must not resume a broken checkpoint. And
+only the first attempt archives the question (ADR-117), or a retry would
+duplicate the row.
 
-**A question is read from the chunks the stream actually emits.** The stream
-never carries a bare ``hitl_interrupt`` chunk: an interrupt arrives as
-``hitl_interrupt_metadata`` (the action requests), the question's tokens, then
-``hitl_interrupt_complete``. Measured 2026-09-09: the previous reader waited
-for a chunk type nothing produces, so a turn that stopped on a clarification
-settled as a SUCCESS with the tokens streamed before it (ADR-276, lot 7).
+What an attempt said is read by ONE reader, shared with every other driver of a
+turn (``turn_stream_reader.TurnStreamReader``): the post-processed answer that
+replaces the deltas, the question read from the chunks the stream actually
+emits, the stream's own verdict.
 """
 
 from __future__ import annotations
@@ -46,11 +41,7 @@ from uuid import UUID
 
 import structlog
 
-from src.core.constants import (
-    DEFAULT_USER_DISPLAY_TIMEZONE,
-    INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
-    USAGE_LIMIT_EXCEEDED_ERROR_CODE,
-)
+from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.conversation_execution import (
     AdmissionsClosed,
     ConversationBusy,
@@ -59,7 +50,6 @@ from src.core.conversation_execution import (
     RunEnd,
 )
 from src.core.conversation_selection import ConversationSelection
-from src.core.hitl_question import AskedDraft, drafts_asked
 from src.core.i18n import language_scope, normalize_language
 from src.core.llm_config_helper import run_bound_seconds
 from src.core.run_authority import current_run_authority, run_authority_scope
@@ -70,13 +60,11 @@ from src.domains.agents.api.run_origin import RunOrigin, out_of_turn_origin_ctx
 from src.domains.agents.api.trigger_note import shown_request_scope, with_trigger_note
 from src.domains.agents.api.turn_stop import StopWatch, settle_stop
 from src.domains.agents.effects.replay_guard import run_may_have_acted as _run_acted
-from src.domains.agents.services.hitl.protocols import HitlInteractionType
-from src.domains.agents.services.nothing_new import DONE_KEY as NOTHING_NEW_DONE_KEY
 from src.domains.agents.services.nothing_new import quiet_run_scope
 from src.domains.agents.services.streaming.latency_sli import awaited_by_a_person
-from src.domains.agents.services.unanswered import DONE_KEY as UNANSWERED_DONE_KEY
-from src.domains.agents.services.unanswered import FAILURE_CODE as UNANSWERED_FAILURE_CODE
 from src.domains.shared.mcp_preapproval import MCPPreapproval, mcp_preapproval_scope
+from src.infrastructure.scheduler.turn_stream_reader import StreamFailure, TurnStreamReader
+from src.infrastructure.scheduler.turn_stream_reader import TurnInterrupt as TurnInterrupt
 
 if TYPE_CHECKING:
     from src.domains.agents.api.schemas import BrowserContext
@@ -178,33 +166,6 @@ def run_end_of(outcome: RunOutcome) -> RunEnd:
             return RunEnd.UNSTARTED
         case _:
             assert_never(outcome)
-
-
-#: The error codes a refusal by a spend ceiling arrives under. Read
-#: STRUCTURALLY from the chunk's metadata, never matched on its prose: the
-#: sentence is localized by the frontend and would change under us.
-_QUOTA_ERROR_CODES = frozenset(
-    {USAGE_LIMIT_EXCEEDED_ERROR_CODE, INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE}
-)
-
-
-@dataclass(frozen=True)
-class StreamFailure:
-    """What the stream itself said went wrong, read from its error chunk.
-
-    Attributes:
-        code: The stable ``error_code`` of the chunk's metadata, when it
-            carried one.
-        message: The technical sentence the chunk carried, for the row.
-    """
-
-    code: str | None
-    message: str
-
-    @property
-    def is_quota(self) -> bool:
-        """Whether a spend ceiling is what refused the call."""
-        return self.code in _QUOTA_ERROR_CODES
 
 
 @dataclass(frozen=True)
@@ -311,6 +272,15 @@ class StreamRequest:
             2026-11-12 c): the answering model is then told how to declare
             that its answer says nothing new, and ``RunResult.nothing_new``
             carries the declaration; False for every other caller.
+        attachment_ids: The stored files a message of the person's carries (an
+            e-mail to LIA's own mailbox), handed to the turn as the chat hands an
+            upload; empty for every run that carries none.
+        hitl_decision: The structured answer to the question that waits in the
+            discussion — a card's own decision: its ``message_id``, its ``action``
+            and what the action carries —, handed to the turn as the chat's route
+            hands a click. Its caller resumes the run that asked (``resume_pending``,
+            ``original_run_id``); None for every run that answers in words or
+            answers nothing.
     """
 
     user_id: UUID
@@ -343,29 +313,8 @@ class StreamRequest:
     trigger_note: str | None = None
     browser_context: BrowserContext | None = None
     cancellable: bool = False
-
-
-@dataclass(frozen=True)
-class TurnInterrupt:
-    """The question a turn stopped on, as the stream described it.
-
-    Attributes:
-        kind: The action request type — ``draft_critique``, ``clarification``…
-        question: What LIA would have asked, in the person's language: the
-            generated question when the stream carried one, else the tokens
-            it streamed for it.
-        draft: On a draft critique, what must be confirmed — ``draft_id``,
-            ``draft_type``, ``draft_content`` and ``tool_name``, exactly what
-            the chat's card would have shown. None for any other question.
-        drafts: Every draft the question asks to confirm now (``drafts_asked``):
-            what a device asking for concise answers is told waits (external
-            access). Empty for a question that names no draft.
-    """
-
-    kind: str
-    question: str
-    draft: dict[str, Any] | None = None
-    drafts: tuple[AskedDraft, ...] = ()
+    attachment_ids: tuple[UUID, ...] = ()
+    hitl_decision: Mapping[str, str | int] | None = None
 
 
 def interrupt_log_facts(interrupt: TurnInterrupt | None) -> dict[str, str | None]:
@@ -409,6 +358,10 @@ class RunResult:
             says nothing new (a routine told to notify only of something
             new) — on a successful run only, and only on an explicit
             declaration: doubt notifies.
+        made_files: The stored files the turn's answer shows as cards (an image,
+            a document it made), in the chat's order, read from the ``done``
+            chunk: a surface that draws no card carries the files themselves.
+            They are the answer's: a turn that stopped on a question carries none.
     """
 
     outcome: RunOutcome
@@ -421,6 +374,7 @@ class RunResult:
     error_code: str | None = None
     admission: RunAdmission | None = None
     nothing_new: bool = False
+    made_files: tuple[UUID, ...] = ()
 
 
 async def resolve_run_context(db: Any, user_id: UUID) -> RunContext | None:
@@ -667,7 +621,7 @@ async def _attempt_until_settled(request: StreamRequest) -> RunResult:
                 error_code=type(fatal).__name__,
             )
 
-        text, interrupt, failure = read.text, read.interrupt, read.declared_failure
+        text, interrupt, failure = read.answer, read.interrupt, read.failure
         if interrupt is not None:
             # Nobody answered the question; asking it again is not a retry.
             return _settled(
@@ -705,6 +659,7 @@ async def _attempt_until_settled(request: StreamRequest) -> RunResult:
             text=text,
             register=read.register,
             nothing_new=read.nothing_new and outcome is RunOutcome.SUCCESS,
+            made_files=read.made_files,
         )
 
     return _settled(
@@ -776,7 +731,7 @@ async def _may_have_started(run_id: str | None) -> bool:
     )
 
 
-async def _one_attempt(request: StreamRequest, attempt: int) -> _StreamReader:
+async def _one_attempt(request: StreamRequest, attempt: int) -> TurnStreamReader:
     """Consume one full generation.
 
     The generator is consumed to its end even when it announces a question:
@@ -797,7 +752,7 @@ async def _one_attempt(request: StreamRequest, attempt: int) -> _StreamReader:
     session_id = request.session_id if attempt == 1 else f"{request.session_id}_retry_{attempt}"
     from src.domains.agents.api.service import AgentService
 
-    reader = _StreamReader()
+    reader = TurnStreamReader()
     stream = AgentService().stream_chat_response(
         user_message=with_trigger_note(request.prompt, request.trigger_note),
         user_id=request.user_id,
@@ -831,227 +786,15 @@ async def _one_attempt(request: StreamRequest, attempt: int) -> _StreamReader:
         target=request.admission.target if request.admission is not None else None,
         admission=request.admission,
         browser_context=request.browser_context,
+        # None for a run that carries no file, as the chat sends a message with no upload.
+        attachment_ids=list(request.attachment_ids) or None,
+        # A copy: the turn may not write into what its caller still holds.
+        hitl_decision=dict(request.hitl_decision) if request.hitl_decision is not None else None,
     )
     async with aclosing(stream):
         async for chunk in stream:
             reader.feed(chunk)
     return reader
-
-
-@dataclass
-class _StreamReader:
-    """What one generation said, read chunk by chunk.
-
-    Attributes:
-        tokens: The answer's deltas, in order.
-        replacement: The post-processed answer, when the stream sent one.
-        asked: The first action request of an interrupt, when one arrived.
-        question_tokens: The question's own deltas.
-        question: The question the stream settled on, when it said so.
-        failure: The refusal the stream announced, when it announced one.
-        register: The register the ``done`` chunk declared (ADR-253), if any.
-        nothing_new: Whether the ``done`` chunk carried the answering model's
-            declaration that its answer says nothing new.
-        unanswered: The ``done`` chunk's declaration that no answer was written
-            — a refusal, an empty reply, the node's timeout or error — read as
-            a failure (ADR-303 amendment 2026-11-24).
-    """
-
-    tokens: list[str] = field(default_factory=list)
-    replacement: str | None = None
-    asked: Mapping[str, Any] | None = None
-    question_tokens: list[str] = field(default_factory=list)
-    question: str | None = None
-    failure: StreamFailure | None = None
-    register: str | None = None
-    nothing_new: bool = False
-    unanswered: StreamFailure | None = None
-
-    def feed(self, chunk: Any) -> None:
-        """Read one chunk.
-
-        Args:
-            chunk: A ``ChatStreamChunk`` (or anything with the same three
-                attributes).
-        """
-        text = chunk.content if isinstance(chunk.content, str) else None
-        if chunk.type == "token" and text is not None:
-            self.tokens.append(text)
-        elif chunk.type == "content_replacement" and text is not None:
-            # REPLACES the deltas: the post-processed content is the canonical
-            # answer, and appending would ship the pre-processing text too.
-            self.replacement = text
-        elif chunk.type == "hitl_interrupt_metadata":
-            self.asked = _first_action_request(chunk)
-        elif chunk.type == "hitl_question_token" and text is not None:
-            self.question_tokens.append(text)
-        elif chunk.type == "hitl_interrupt_complete":
-            self.question = _generated_question(chunk)
-        elif chunk.type == "error":
-            # The stream's OWN verdict. Dropping it is how every refusal — a
-            # spend ceiling, a provider failure, a pending question on the
-            # conversation — reached the ticket as « LIA answered nothing »:
-            # measured 2026-09-10, an error chunk left the reader with no
-            # token and no interrupt, and `plan_settle` reads that as
-            # `workboard_empty_answer`. An invented diagnosis (ADR-182), on
-            # the one line the person reads to know what happened.
-            self.failure = StreamFailure(code=_error_code(chunk), message=text or "")
-        elif chunk.type == "done":
-            self.register = _register_of(chunk)
-            self.nothing_new = _declares_nothing_new(chunk)
-            self.unanswered = _unanswered_of(chunk)
-
-    @property
-    def declared_failure(self) -> StreamFailure | None:
-        """The failure the stream announced, else the answer it says was not written."""
-        return self.failure if self.failure is not None else self.unanswered
-
-    @property
-    def text(self) -> str:
-        """The answer: the post-processed one when sent, else the deltas."""
-        return self.replacement if self.replacement is not None else "".join(self.tokens)
-
-    @property
-    def interrupt(self) -> TurnInterrupt | None:
-        """The question the turn stopped on, or None when it ran to its end."""
-        if self.asked is None and self.question is None:
-            return None
-        return _interrupt_of(self.asked, self.question or "".join(self.question_tokens))
-
-
-def _unanswered_of(chunk: Any) -> StreamFailure | None:
-    """The ``done`` chunk's declaration that no answer was written, as a failure.
-
-    An apology stands in the chat for an answer the model did not write; with
-    nobody watching, the run that ends on it failed — never a success
-    (ADR-303 amendment 2026-11-24).
-
-    Args:
-        chunk: The ``done`` chunk.
-
-    Returns:
-        The failure, its reason in the message; None when every answer was written.
-    """
-    metadata = getattr(chunk, "metadata", None)
-    reason = metadata.get(UNANSWERED_DONE_KEY) if isinstance(metadata, Mapping) else None
-    if not isinstance(reason, str):
-        return None
-    return StreamFailure(
-        code=UNANSWERED_FAILURE_CODE, message=f"the answering model wrote no answer ({reason})"
-    )
-
-
-def _declares_nothing_new(chunk: Any) -> bool:
-    """Whether the ``done`` chunk carries an explicit « nothing new » declaration.
-
-    Args:
-        chunk: The ``done`` chunk.
-
-    Returns:
-        True on the boolean ``True`` alone: doubt notifies.
-    """
-    metadata = getattr(chunk, "metadata", None)
-    return isinstance(metadata, Mapping) and metadata.get(NOTHING_NEW_DONE_KEY) is True
-
-
-def _register_of(chunk: Any) -> str | None:
-    """The register the ``done`` chunk's expressivity annotation names, or None.
-
-    Args:
-        chunk: The ``done`` chunk.
-
-    Returns:
-        ``metadata.expressivity.register`` when it is a non-empty string.
-    """
-    metadata = getattr(chunk, "metadata", None)
-    if not isinstance(metadata, Mapping):
-        return None
-    annotation = metadata.get("expressivity")
-    if not isinstance(annotation, Mapping):
-        return None
-    register = annotation.get("register")
-    return register if isinstance(register, str) and register else None
-
-
-def _error_code(chunk: Any) -> str | None:
-    """The stable code an error chunk carries, or None when it carries none.
-
-    Args:
-        chunk: The error chunk.
-
-    Returns:
-        Its ``error_code``, when the metadata is a mapping that has one.
-    """
-    metadata = getattr(chunk, "metadata", None)
-    if not isinstance(metadata, Mapping):
-        return None
-    code = metadata.get("error_code")
-    return code if isinstance(code, str) else None
-
-
-def _first_action_request(chunk: Any) -> Mapping[str, Any]:
-    """The action the interrupt asks about, as the metadata chunk carries it.
-
-    Args:
-        chunk: The ``hitl_interrupt_metadata`` chunk.
-
-    Returns:
-        The first action request; an empty mapping when the chunk names none,
-        so the turn still settles as stopped rather than as finished.
-    """
-    metadata = getattr(chunk, "metadata", None) or {}
-    requests = metadata.get("action_requests") if isinstance(metadata, Mapping) else None
-    if isinstance(requests, list) and requests and isinstance(requests[0], Mapping):
-        return requests[0]
-    return {}
-
-
-def _generated_question(chunk: Any) -> str:
-    """The question the stream settled on, as the completion chunk carries it.
-
-    Args:
-        chunk: The ``hitl_interrupt_complete`` chunk.
-
-    Returns:
-        The generated question, or an empty string when the chunk has none.
-    """
-    metadata = getattr(chunk, "metadata", None) or {}
-    generated = metadata.get("generated_question") if isinstance(metadata, Mapping) else None
-    return generated if isinstance(generated, str) else ""
-
-
-def _interrupt_of(action: Mapping[str, Any] | None, question: str) -> TurnInterrupt:
-    """Reduce an interrupt to what a settle needs.
-
-    Args:
-        action: The first action request, when the stream named one.
-        question: What LIA would have asked.
-
-    Returns:
-        The question, and the draft when the interrupt is a draft critique —
-        the ONE kind a ticket can carry to the person (lot 7).
-    """
-    request = dict(action or {})
-    kind = str(request.get("type") or "unknown")
-    draft: dict[str, Any] | None = None
-    if kind == HitlInteractionType.DRAFT_CRITIQUE.value:
-        draft = {
-            key: request.get(key)
-            for key in ("draft_id", "draft_type", "draft_content", "tool_name")
-        }
-        # A FOR_EACH batch presents its first draft and confirms them ALL on
-        # one answer: the ticket must show every one of them, and the replay's
-        # identity must cover the whole list (lot 7).
-        batch = request.get("batch_drafts")
-        if isinstance(batch, list) and len(batch) > 1:
-            draft["batch"] = [
-                {key: item.get(key) for key in ("draft_id", "draft_type", "draft_content")}
-                for item in batch
-                if isinstance(item, Mapping)
-            ]
-    return TurnInterrupt(
-        kind=kind, question=question.strip(), draft=draft, drafts=drafts_asked(request)
-    )
 
 
 def _settled(
@@ -1065,6 +808,7 @@ def _settled(
     register: str | None = None,
     error_code: str | None = None,
     nothing_new: bool = False,
+    made_files: tuple[UUID, ...] = (),
 ) -> RunResult:
     """Build the result, carrying whatever the gate refused along the way.
 
@@ -1078,6 +822,7 @@ def _settled(
         register: The register the answer was said in, when one was declared.
         error_code: Structured exception type or stream error code.
         nothing_new: Whether the answering model declared it had nothing new.
+        made_files: The stored files the answer's cards show.
 
     Returns:
         The result the caller settles its row from.
@@ -1093,6 +838,7 @@ def _settled(
         error_code=error_code,
         nothing_new=nothing_new,
         admission=request.admission,
+        made_files=made_files,
     )
 
 

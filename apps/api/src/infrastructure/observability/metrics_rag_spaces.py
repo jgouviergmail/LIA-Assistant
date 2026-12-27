@@ -258,3 +258,19 @@ rag_system_retrieval_total = Counter(
     "Total system RAG context retrievals",
     ["has_results"],  # has_results: true|false
 )
+
+# ============================================================================
+# Datasets: documents transcribed into records
+# ============================================================================
+
+rag_dataset_documents_total = Counter(
+    "rag_dataset_documents_total",
+    "Documents asked to be transcribed into records, by what became of each "
+    "(rag_spaces.datasets.transcription.outcome_of): whole (every line of the document "
+    "is held), repaired (held after ONE repair), unresolved (no record holds some of its "
+    "lines: the data keeps them as written, which the result says), or the reason it was left "
+    "untranscribed (empty, failed, refused, usage_limit, out_of_time, too_long). A "
+    "rising share of unresolved means documents the transcription does not fit: prose, "
+    "or a layout its reading flattens",
+    ["outcome"],
+)

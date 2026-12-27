@@ -11,7 +11,7 @@ Lire ce fichier, puis l'ADR-425. L'état exact est dans le **Journal**, en bas.
 3. Les accessoires et leurs animations deviennent de vrais objets 3D : couronne de glace, parapluie, écharpe, éventail, nuages, pluie, neige, vent, brouillard, soleil, goutte, larme, étincelle, signes au-dessus de la tête. **La lune reste en 2D**, derrière l'avatar.
 4. **Phase 2** : un second moteur d'animations, propre aux modèles 3D, avec des mouvements et des interactions plus ambitieux.
 5. Quand tous les avatars seront migrés, l'ancien rendu et ses animations seront supprimés.
-6. **La page d'accueil publique présente BIP 3D** (19/12, 03:05). Dans l'application, BIP en 2D reste l'avatar par défaut.
+6. **La page d'accueil publique présente BIP 3D** (19/12, 03:05). Dans l'application, BIP en 2D est resté l'avatar par défaut jusqu'au 19/12, 22:41 : depuis, **BIP 3D est l'avatar par défaut** (« les installations neuves devront avec BIP 3D par défaut », amendement de l'ADR-425) ; un choix enregistré est gardé.
 7. **La bouche ne s'ouvre jamais** (19/12, 03:21) : « juste un trait expressif », courbé, plié, droit.
 8. Le développement lit ses vidéos d'accueil sur GitHub, comme la production (19/12, 03:09).
 9. **Troisième maquette acceptée** (19/12, 19:31) : « Là c'est très bien ! […] tu peux intégrer […] créer tous les autres modèles 2D en 3D (version masculin et féminin) + leurs animations […] Garde bien cette exigence sur la qualité ». Bip reste le même pour les deux genres (décision 1).
@@ -132,3 +132,21 @@ Maquette jetable (troisième version), à ouvrir avant de coder : `exports/bip-3
 - 19/12 16:08 — **phase 2 : deuxième maquette**, après le retour du propriétaire : membres annoncés solides, collisions mesurées puis supprimées, huit mannequins taillés sur les avatars 2D, cinq familles, six scènes propres. **Refusée** : membres étirés, tête décollée, jambes détachées.
 - 19/12 18:31 — **phase 2 : troisième maquette**. Squelette refait en jouet articulé, toutes les scènes rejouées pour des bras courts, contrôle qui mesure les articulations et les longueurs (135 passages, aucun refus), film regardé de bout en bout en planches (6 images par seconde, puis 3 sur la version livrée). Rien n'est codé dans LIA.
 - Reste : l'avis du propriétaire sur cette troisième version, puis son accord sur la phase 2 ; une mesure sur un vrai téléphone.
+- 19/12 23:45 — **BIP 3D devient l'avatar par défaut** (décision 6, amendement ADR-425) et **correctif dans `apps/web/src/components/eyes/model/`** : `deferredPainter` (`painter.ts`) reçoit désormais une FABRIQUE (`() => Painter`), construite seulement si le compagnon est encore là — un compagnon démonté avant l'arrivée de son code téléchargeait quand même `model.bin`. `writer.ts` et `__tests__/painters.test.ts` suivent. **Au portage de l'atelier** (`exports/avatars-3d/atelier/model/`, dont `painter.ts` et `writer.ts` sont antérieurs) : fusionner ce correctif, ne pas l'écraser.
+- 20/12 — **phase 2 portée dans LIA**, non commitée. Les décisions 1 (« le même pour les deux genres ») et 9 sont
+  dépassées : chaque compagnon a son modèle, en féminin et en masculin, BIP compris (« BIP n'a pas son équivalent
+  féminin ? ») ; les six écrans partagent un socle. Décision écrite : ADR-426 (le théâtre), amendements ADR-425 et
+  ADR-330 ; `docs/technical/COMPANION_3D.md` réécrit. Sauvegarde avant portage :
+  `C:\Users\jgouv\LIA-sauvegardes\avant-portage-avatars-3d-2026-12-20`.
+  - Film « LIA_petit_theatre » retourné en entier avec les modèles définitifs et publié pour le nouveau chapitre de
+    l'accueil (`public/landing/avatars/`, un film pour six langues, image clé au début de chaque partie).
+  - Défaut trouvé : un `IntersectionObserver` livre parfois plusieurs franchissements d'un coup ; les lecteurs prenaient
+    le premier et un bloc restait invisible (2 visites sur 60) ; `lib/in-view.ts`, 200 sauts sans échec ensuite.
+  - La page attendait la carte graphique à la naissance d'un compagnon (144 à 598 ms) : programmes faits à côté de la
+    page (`whenMade`), plus aucun appel au-delà de 3 ms.
+- 21/12 — retours du propriétaire, corrigés : la fin du film publié était dégradée (WebM à débit moyen : 157 kbit/s pour
+  la dernière scène) → WebM à qualité constante, et l'outil refuse une partie sous `LEAST_SSIM` ; « les pupilles
+  deviennent transparentes » dans un grand sourire → `lookShown`, une seule règle pour le verre et la peau, la joue ne
+  retire plus jamais le regard ; film retourné et republié, copie du propriétaire mise à jour (l'ancienne gardée).
+  Vérifié : `task lint:frontend` vert, suite frontale complète verte, 59 parcours du compagnon verts.
+- Reste : la décision du propriétaire de retirer, ou non, les avatars dessinés ; une mesure sur un vrai téléphone.

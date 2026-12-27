@@ -384,7 +384,7 @@ class TestReturnedFailureIsCounted:
                 "error_code": "FORBIDDEN",
             }
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             result = await failing_tool()
 
         assert result["success"] is False
@@ -393,6 +393,8 @@ class TestReturnedFailureIsCounted:
         )
         record = next(r for r in caplog.records if "tool_returned_failure" in r.getMessage())
         assert "FORBIDDEN" in record.getMessage()
+        # A refused door is nobody's defect: said at INFO, by its code (2026-12-26).
+        assert record.levelname == "INFO"
         # The code labels the failure; the message would carry the URL.
         assert "secret.example" not in record.getMessage()
 

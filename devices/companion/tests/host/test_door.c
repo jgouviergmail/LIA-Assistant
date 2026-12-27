@@ -523,8 +523,49 @@ static void only_lia_s_word_says_a_session_is_gone(void)
     CHECK(!door_session_gone(NULL));
 }
 
+static void a_call_comes_to_what_its_answer_says(void)
+{
+    /* Read whole, and signed by LIA. */
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 200, true) == LIA_CALL_DONE);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 201, true) == LIA_CALL_DONE);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 204, true) == LIA_CALL_DONE);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 299, true) == LIA_CALL_DONE);
+    /* A success nobody signed is a portal's or a proxy's, not the door's. */
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 200, false) == LIA_CALL_UNREADABLE);
+    /* A refusal is one whoever wrote it: LIA, or what stands before it. */
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 409, true) == LIA_CALL_REFUSED);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 404, false) == LIA_CALL_REFUSED);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 300, true) == LIA_CALL_REFUSED);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 199, true) == LIA_CALL_REFUSED);
+    /* An answer longer than the device keeps is read by nobody; nothing came is nobody's. */
+    CHECK(door_call_status(DOOR_EXCHANGE_TOO_LONG, 200, true) == LIA_CALL_UNREADABLE);
+    CHECK(door_call_status(DOOR_EXCHANGE_FAILED, 0, false) == LIA_CALL_UNREACHABLE);
+    CHECK(door_call_status(DOOR_EXCHANGE_FAILED, 200, true) == LIA_CALL_UNREACHABLE);
+}
+
+/* Read in the device's log, 2026-12-22: « end: refused, status -1, 0 bytes, 10006 ms (ESP_OK) ».
+ * The end's answer never came (its deadline), the connection still said the exchange had gone
+ * through, and the end counted as answered: the session's id was forgotten while LIA held the
+ * session, and every opening after it was refused as « already talking ». */
+static void an_exchange_that_read_no_status_reached_nobody(void)
+{
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, -1, false) == LIA_CALL_UNREACHABLE);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, -1, true) == LIA_CALL_UNREACHABLE);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 0, true) == LIA_CALL_UNREACHABLE);
+    /* What no server answers with is no answer: the lowest and the highest status there is. */
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 99, true) == LIA_CALL_UNREACHABLE);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 100, true) == LIA_CALL_REFUSED);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 599, true) == LIA_CALL_REFUSED);
+    CHECK(door_call_status(DOOR_EXCHANGE_ANSWERED, 600, true) == LIA_CALL_UNREACHABLE);
+    /* A request that was too long to be written left the device for nobody either. */
+    CHECK(door_call_status(DOOR_EXCHANGE_TOO_LONG, 0, false) == LIA_CALL_UNREACHABLE);
+    CHECK(door_call_status(DOOR_EXCHANGE_TOO_LONG, -1, true) == LIA_CALL_UNREACHABLE);
+}
+
 int main(void)
 {
+    RUN(a_call_comes_to_what_its_answer_says);
+    RUN(an_exchange_that_read_no_status_reached_nobody);
     RUN(an_opening_is_read_whole);
     RUN(a_provider_that_names_no_wait_gets_the_default);
     RUN(an_opening_that_is_not_the_doors_is_refused);

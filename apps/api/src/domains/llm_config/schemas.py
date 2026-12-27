@@ -250,6 +250,13 @@ class ModelCapabilities(BaseModel):
         default=True,
         description="Whether reasoning can be turned off ('none' is offerable)",
     )
+    reasoning_applied_levels: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "For every level of the ladder, the level this model serves it at: the "
+            "runtime's own coercion, so a slot moved to this model shows what it runs"
+        ),
+    )
     reasoning_supports_budget: bool = Field(
         default=False,
         description="Whether an explicit token budget is expressible",

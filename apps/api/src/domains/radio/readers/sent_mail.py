@@ -23,12 +23,14 @@ from uuid import UUID
 from src.domains.briefing.constants import ERROR_CODE_CONNECTOR_OAUTH_EXPIRED
 from src.domains.briefing.exceptions import ConnectorAccessError
 from src.domains.connectors.active_client import ActiveClient, ClientUnavailable, open_active_client
+from src.domains.connectors.readable_mail import search_readable_mail
 from src.domains.radio.facts import FactKind, Sensitivity, local_time_text
 from src.domains.radio.personal import MAX_PER_SOURCE, JournalPart, PersonalDraft, PersonalSource
 from src.domains.shared.commercial_content import is_commercial_content
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.shared.lia_own_mail import lia_addresses_of
 
-#: How many sent messages are listed for the day (the bound is applied after the filter).
+#: How many of the listener's sent messages are read for the day (what the station tells is
+#: bounded after its own filters).
 _SCAN_MESSAGES: Final[int] = 20
 
 
@@ -135,15 +137,18 @@ async def read_sent_mail(user_id: UUID, *, now: datetime, tz: tzinfo) -> list[Pe
             )
         if not isinstance(opened, ActiveClient):
             return []  # no mailbox connected: nothing to read
-        result = await opened.client.search_emails(
-            f"in:sent after:{since:%Y/%m/%d}", max_results=_SCAN_MESSAGES, headers_only=True
+        # LIA's own traffic is never mail the listener sent today: its SMS command e-mails
+        # are SMS handed to the iPhone (spec 2026-11-18: their subject is the sending code),
+        # and what the listener wrote to LIA's mailbox alone is a conversation LIA already
+        # had (spec 2026-12-23).
+        found = await search_readable_mail(
+            opened.client,
+            f"in:sent after:{since:%Y/%m/%d}",
+            count=_SCAN_MESSAGES,
+            lia_addresses=await lia_addresses_of(user_id),
+            headers_only=True,
         )
-    # LIA's own SMS command e-mails are SMS handed to the iPhone, never mail the listener
-    # sent today (spec 2026-11-18): their subject is the sending code.
-    hits, _commands = without_sms_commands(
-        hit for hit in result.get("messages") or [] if isinstance(hit, dict)
-    )
-    lines = [line for hit in hits if (line := sent_mail_line(hit))]
+    lines = [line for hit in found.messages if (line := sent_mail_line(hit))]
     return sent_mail_drafts(lines, now=now, tz=tz)[: MAX_PER_SOURCE[PersonalSource.SENT_MAILS]]
 
 

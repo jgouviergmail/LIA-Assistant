@@ -16,13 +16,14 @@ def _required_semantic_types(domains: list[str]) -> set[str]:
     """Read required types from the request catalogue, then the global fallback."""
     from src.core.context import get_request_tool_manifests, request_tool_manifests_ctx
     from src.domains.agents.registry.agent_registry import get_global_registry
+    from src.domains.agents.registry.domain_taxonomy import home_domain
     from src.domains.agents.semantic.manifest_semantics import parameter_semantic_types
 
     if request_tool_manifests_ctx.get() is not None:
         return {
             type_name
             for manifest in get_request_tool_manifests()
-            if manifest.agent.removesuffix("_agent") in domains
+            if home_domain(manifest.agent) in domains
             for param in manifest.parameters
             for type_name in parameter_semantic_types(param)
         }

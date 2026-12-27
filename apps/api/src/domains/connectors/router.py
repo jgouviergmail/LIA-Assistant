@@ -146,11 +146,15 @@ from src.domains.connectors.place_route_router import place_route_router  # noqa
 
 router.include_router(place_route_router)
 
+from src.domains.connectors.lia_mailbox_router import (  # noqa: E402
+    router as lia_mailbox_oauth_router,
+)
 from src.domains.connectors.microsoft_oauth_router import microsoft_oauth_router  # noqa: E402
 from src.domains.connectors.oauth_bulk_router import bulk_oauth_router  # noqa: E402
 
 router.include_router(bulk_oauth_router)
 router.include_router(microsoft_oauth_router)
+router.include_router(lia_mailbox_oauth_router)
 
 
 # ========== GMAIL ATTACHMENT PROXY ==========

@@ -155,8 +155,10 @@ export class FishAudioRealtimeTransport implements LiveTransport {
   }
 
   private dispatch(message: Json): void {
-    // An event the seam does not read is let go.
-    if (typeof message.type === 'string') this.handlers.get(message.type)?.(message);
+    // An event the seam does not read is let go: only an entry of the table is ever called.
+    if (typeof message.type !== 'string' || !this.handlers.has(message.type)) return;
+    const handler = this.handlers.get(message.type);
+    if (typeof handler === 'function') handler(message);
   }
 
   /** What each server event does, one entry per event the seam reads. */

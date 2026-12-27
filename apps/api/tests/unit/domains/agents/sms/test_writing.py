@@ -17,6 +17,8 @@ from langchain_core.messages import BaseMessage
 
 from src.core.config import settings
 from src.core.external_content import EXTERNAL_CONTENT_OPEN_TAG
+from src.domains.agents.api.resident_scope import lived_in_turn_ctx
+from src.domains.agents.authority.disclosure import room_for_words
 from src.domains.agents.emails import reply_drafting
 from src.domains.agents.sms import writing
 from src.domains.agents.sms.writing import (
@@ -118,6 +120,27 @@ async def test_the_writer_renders_every_fact_on_the_mail_slot_and_bills_the_call
     ):
         assert fact in dynamic
     assert str(settings.sms_send_max_body_chars) in system + dynamic
+
+
+async def test_a_model_s_writer_is_told_the_room_the_sentence_leaves(
+    seen: dict[str, Any],
+) -> None:
+    """What a lived-in account sends is signed: the bound told is the one held (ADR-184)."""
+    held = lived_in_turn_ctx.set(True)
+    try:
+        room = room_for_words(settings.sms_send_max_body_chars, "fr")
+        await draft_sms_body(
+            instruction="dis oui",
+            recipients=["Alice"],
+            conversation=(),
+            user_language="fr",
+            user_id="owner",
+            config=None,
+        )
+    finally:
+        lived_in_turn_ctx.reset(held)
+    told = "".join(str(message.content) for message in seen["messages"])
+    assert str(room) in told and str(settings.sms_send_max_body_chars) not in told
 
 
 async def test_a_suggestion_with_no_instruction_commits_the_person_to_nothing(

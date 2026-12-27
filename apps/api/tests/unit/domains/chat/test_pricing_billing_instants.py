@@ -502,7 +502,13 @@ async def test_paid_partial_error_keeps_start_price_and_is_recorded_once(
         assert row.cost_usd == record.cost_usd
         assert row.cost_eur == record.cost_eur
         cost_metric.labels.return_value.inc.assert_called_once_with(record.cost_eur)
-        calls.labels.assert_called_once_with(model="windowed", node_name="response", status="error")
+        # A cancelled stream is paid for what it reported and counted as cancelled,
+        # never as a failed call (ADR-303).
+        cancelled = isinstance(error, asyncio.CancelledError)
+        assert row.failure_kind == ("cancelled" if cancelled else "unknown")
+        calls.labels.assert_called_once_with(
+            model="windowed", node_name="response", status="cancelled" if cancelled else "error"
+        )
         calls.labels.return_value.inc.assert_called_once_with()
     finally:
         tracker.cleanup_run_records(run_id)

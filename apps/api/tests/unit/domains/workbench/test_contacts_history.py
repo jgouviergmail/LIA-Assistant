@@ -44,6 +44,7 @@ from src.domains.workbench.schemas.contacts import (
     HistoryCall,
     HistoryText,
 )
+from tests.helpers.lia_own_mail import install_lia_addresses
 
 pytestmark = pytest.mark.unit
 
@@ -74,7 +75,7 @@ def _mail(answers: dict[str, list[dict[str, Any]]] | None = None) -> MagicMock:
     async def search(query: str, **_: Any) -> dict[str, Any]:
         return {"messages": known.get(query, [])}
 
-    return MagicMock(search_emails=AsyncMock(side_effect=search))
+    return MagicMock(SEARCH_HITS_ARE_WHOLE=True, search_emails=AsyncMock(side_effect=search))
 
 
 def _event(event_id: str, days: int = 1, **fields: Any) -> dict[str, Any]:
@@ -272,7 +273,8 @@ class TestTheMail:
 
     async def test_a_mailbox_that_failed_is_never_read_as_empty(self) -> None:
         mail = MagicMock(
-            search_emails=AsyncMock(side_effect=ConnectorAPIError("gmail", 503, "down"))
+            SEARCH_HITS_ARE_WHOLE=True,
+            search_emails=AsyncMock(side_effect=ConnectorAPIError("gmail", 503, "down")),
         )
 
         history = await _history(mail, _calendar([_by_ana("e1")]))
@@ -675,3 +677,21 @@ async def test_lia_s_own_sms_command_email_is_no_exchange_with_anyone() -> None:
     history = await _history(mail, _calendar())
 
     assert [row.id for row in history.received] == ["r1"] and history.sent == []
+
+
+async def test_a_contact_filed_for_lia_s_own_mailbox_shows_what_was_exchanged_with_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-12-23, § 10: LIA sets its own e-mails aside where a model reads the mailbox
+    on its own. Here the person looks at what their mailbox holds with one address, and no
+    model reads it: both sides of the exchange with LIA's mailbox are shown as they are."""
+    install_lia_addresses(monkeypatch, ANA)
+    received = _exchanged("r1", 5, mine=False)
+    sent = _exchanged("s1", 2, mine=True)
+    mail = _mail({f"from:{ANA}": [received], f"in:sent to:{ANA}": [sent]})
+    mail.conversations_of = AsyncMock(return_value={})
+
+    history = await _history(mail, _calendar())
+
+    assert [row.id for row in history.received] == ["r1"]
+    assert [row.id for row in history.sent] == ["s1"]

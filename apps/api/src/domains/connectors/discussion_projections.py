@@ -8,7 +8,7 @@ from urllib.parse import quote, unquote
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from src.core.mail_authorship import MailAuthorship
+from src.core.mail_authorship import owner_sent, read_mail_authorship
 from src.core.time_parsing import parse_provider_datetime, parse_rfc3339
 from src.domains.connectors.clients.calendar_answers import own_answer
 from src.domains.shared.discussion_lines import evidence_lines
@@ -224,7 +224,7 @@ def _email_nuance(record: EmailRecord) -> str | None:
     said = [
         lines[key]
         for key, holds in (
-            ("email_sent_nuance", record.mail_authorship == MailAuthorship.SENT_BY_OWNER),
+            ("email_sent_nuance", owner_sent(read_mail_authorship(record.mail_authorship))),
             ("email_answered_nuance", bool(record.reply_state)),
         )
         if holds

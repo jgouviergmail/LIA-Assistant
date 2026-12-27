@@ -138,6 +138,9 @@ SETTING_SPECS: dict[SystemSettingKey, SettingSpec[Any]] = {
             SystemSettingKey.JEV_MEMORY_PIN_THRESHOLDS,
             SystemSettingKey.JEV_STORY_REPEAT_THRESHOLDS,
             SystemSettingKey.JEV_PSYCHE_APPRAISAL_THRESHOLDS,
+            SystemSettingKey.JEV_PASSAGE_RERANK_OBSERVATION_THRESHOLDS,
+            SystemSettingKey.JEV_PASSAGE_RERANK_THRESHOLDS,
+            SystemSettingKey.JEV_MEMORY_SELECTION_THRESHOLDS,
         )
     },
     **{
@@ -146,10 +149,6 @@ SETTING_SPECS: dict[SystemSettingKey, SettingSpec[Any]] = {
             SystemSettingKey.JEV_RADIO_VERIFICATION_ENABLED,
             SystemSettingKey.JEV_CONSULTATION_PATH_ENABLED,
             SystemSettingKey.JEV_CONSULTATION_BOUNDED_ENABLED,
-            SystemSettingKey.JEV_OBSERVE_MEMORY_ENABLED,
-            SystemSettingKey.JEV_OBSERVE_INTERESTS_ENABLED,
-            SystemSettingKey.JEV_OBSERVE_JOURNAL_ENABLED,
-            SystemSettingKey.JEV_OBSERVE_OPEN_LOOPS_ENABLED,
             SystemSettingKey.JEV_HITL_EXCLUSION_ENABLED,
             SystemSettingKey.JEV_MEMORY_REFERENCE_PRESENCE_ENABLED,
             SystemSettingKey.JEV_HITL_REJECTION_ENABLED,
@@ -161,6 +160,9 @@ SETTING_SPECS: dict[SystemSettingKey, SettingSpec[Any]] = {
             SystemSettingKey.JEV_MEMORY_PIN_ENABLED,
             SystemSettingKey.JEV_STORY_REPEAT_ENABLED,
             SystemSettingKey.JEV_PSYCHE_APPRAISAL_ENABLED,
+            SystemSettingKey.JEV_PASSAGE_RERANK_OBSERVATION_ENABLED,
+            SystemSettingKey.JEV_PASSAGE_RERANK_ENABLED,
+            SystemSettingKey.JEV_MEMORY_SELECTION_ENABLED,
         )
     },
     SystemSettingKey.JEV_ENABLED: SettingSpec(

@@ -4,15 +4,55 @@ import { GhostWord } from '../cosmic/GhostWord';
 import { CHAPTERS, WORLD_CHAPTER_ANCHOR } from './chapters-data';
 import { ChapterIllustration } from './ChapterIllustration';
 import { ChapterSection } from './ChapterSection';
+import { AvatarsFilm } from './AvatarsFilm';
 import { CompanionFilm } from './CompanionFilm';
 import { SecurityDetail } from './SecurityDetail';
 import { WorldPlaces } from './WorldPlaces';
+import { BODY_COUNT } from '@/components/eyes/model/catalogue';
+import type { FilmPart } from '@/lib/landing/avatars-film';
+import type { AvatarsFilmLabels } from './AvatarsFilm';
+import type { Translate } from './FeatureCatalog';
+
+/** The words of the avatars' film, resolved on the server: its island carries no catalogue. */
+function avatarsFilmLabels(t: Translate): AvatarsFilmLabels {
+  const film = 'landing.chapters.c13';
+  const words = (part: FilmPart) => ({
+    title: t(`${film}.parts.${part}.title`),
+    line: t(`${film}.parts.${part}.line`, { count: BODY_COUNT }),
+  });
+  return {
+    description: t(`${film}.film_description`),
+    play: t('landing.chapters.film_play'),
+    pause: t('landing.chapters.film_pause'),
+    next: t('landing.chapters.film_next'),
+    caption: t(`${film}.film_caption`),
+    parts: {
+      itch: words('itch'),
+      coffee: words('coffee'),
+      barbell: words('barbell'),
+      caught: words('caught'),
+      glass: words('glass'),
+      battery: words('battery'),
+      message: words('message'),
+      rewind: words('rewind'),
+      bowtie: words('bowtie'),
+      thirsty: words('thirsty'),
+      triumphs: words('triumphs'),
+      arrives: words('arrives'),
+      downpour: words('downpour'),
+      carousel: words('carousel'),
+      saver: words('saver'),
+      everyone: words('everyone'),
+    },
+  };
+}
 
 /**
  * Each chapter takes its infographic, drawn in the reader's language (owner request 2026-12-05:
  * the owner's pictures replaced the application captures and the product scenes the chapters
  * showed; `lib/landing/chapter-illustrations.ts`), the companion's its film, filmed from the
- * device's own engine (owner request 2026-12-19; `lib/landing/companion-film.ts`).
+ * device's own engine (owner request 2026-12-19; `lib/landing/companion-film.ts`), and the 3D
+ * avatars' theirs (owner request 2026-12-20; `lib/landing/avatars-film.ts`).
  *
  * `ghosts` (used by the cosmos landing, default off):
  * each chapter receives its translated GhostWord with alternating drift.
@@ -35,7 +75,9 @@ export async function EditorialChapters({
           t={t}
           chapter={chapter}
           visual={
-            chapter.film ? (
+            chapter.id === 'avatars' ? (
+              <AvatarsFilm labels={avatarsFilmLabels(t)} />
+            ) : chapter.film ? (
               <CompanionFilm
                 lng={lng}
                 labels={{

@@ -34,7 +34,8 @@ maps cannot be allowed to miss are CHECKED against the tree, by the same
   a new one fails the build until somebody says where it belongs;
 * every path a brick points at exists, every screen a brick names is a route;
 * every reference between bricks, families, layers, themes and flows resolves,
-  and every icon the documents draw is vendored;
+  and every icon the documents draw is vendored WITH its shape — an icon the
+  installed package does not yield is said, never written empty;
 * every unit of text exists in every language of the site, and no translation
   is STALE: when the French changes, the fingerprint no longer matches and the
   unit is named until it is translated again (then ``--restamp`` it);
@@ -204,9 +205,16 @@ RELEASE_RE = re.compile(r"^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})", re.M)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TEXT_FILE_RE = re.compile(r"^(functional|technical|history)\.([a-z]{2}(?:-[A-Z]{2})?)\.json$")
 LOCALE_FILE_RE = re.compile(rf"^{LOCALES_DIR}/([^/]+)/translation\.json$")
+# An icon file of the installed lucide-react holds `__iconData = { ..., node: [...] }`;
+# a renamed icon is a module that only re-exports its new name.
+LUCIDE_NODES_RE = re.compile(r"\bnode:\s*\[")
+LUCIDE_ALIAS_RE = re.compile(r"^export \{ default \} from '\./([\w-]+)\.mjs';", re.M)
 LUCIDE_NODE_RE = re.compile(r'\[\s*"(\w+)"\s*,\s*\{([^}]*)\}\s*\]')
 LUCIDE_ATTR_RE = re.compile(r'([A-Za-z][\w-]*)\s*:\s*"([^"]*)"')
 LUCIDE_DIR = "apps/web/node_modules/lucide-react/dist/esm/icons"
+
+# One drawn element of an icon: its SVG tag, then its geometry attributes.
+IconNode = list[str | dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -500,24 +508,127 @@ def referenced_icons(maps: Maps) -> set[str]:
     return names
 
 
-def vendor_icons(root: Path, names: set[str]) -> tuple[dict[str, list], list[str]]:
-    """Extract the geometry of the named Lucide icons from the installed package."""
-    out: dict[str, list] = {}
-    missing: list[str] = []
+def icon_has_shape(nodes: object) -> bool:
+    """Whether a vendored icon can be drawn: at least one element, each with its geometry."""
+    return (
+        isinstance(nodes, list)
+        and bool(nodes)
+        and all(
+            isinstance(node, list)
+            and len(node) == 2
+            and isinstance(node[0], str)
+            and isinstance(node[1], dict)
+            and bool(node[1])
+            for node in nodes
+        )
+    )
+
+
+def icons_to_vendor(maps: Maps) -> set[str]:
+    """The icons a refresh reads from the package: drawn, and absent or held without a shape."""
+    return {name for name in referenced_icons(maps) if not icon_has_shape(maps.icons.get(name))}
+
+
+class IconNotRead(Exception):
+    """An icon could not be read from the installed package; the message says why."""
+
+
+def _lucide_node_list(source: str) -> str:
+    """The text of an icon file's ``node`` list, or nothing when the file holds none.
+
+    The list ends where its opening bracket closes, strings skipped: other
+    properties may follow it (``aliases``), so no fixed ending is assumed.
+    """
+    opening = LUCIDE_NODES_RE.search(source)
+    if opening is None:
+        return ""
+    start = opening.end() - 1
+    depth = 0
+    in_string = False
+    for index in range(start, len(source)):
+        char = source[index]
+        if in_string:
+            in_string = char != '"'
+        elif char == '"':
+            in_string = True
+        elif char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+            if depth == 0:
+                return source[start : index + 1]
+    return ""
+
+
+def read_lucide_icon(icons_dir: Path, name: str) -> list[IconNode]:
+    """Read the geometry of one Lucide icon from the installed package.
+
+    A renamed icon survives as a module re-exporting its new name: the alias is
+    followed to the file that holds the geometry, so a name the documents draw
+    keeps its shape.
+
+    Args:
+        icons_dir: The ``dist/esm/icons`` directory of the installed lucide-react.
+        name: The icon the documents draw.
+
+    Returns:
+        One ``[tag, attributes]`` pair per element, React's ``key`` left out.
+
+    Raises:
+        IconNotRead: The package holds no such icon, its aliases lead nowhere, or
+            its file holds no geometry in the shape this reader knows. An icon
+            is never returned empty.
+    """
+    followed: list[str] = []
+    current = name
+    while True:
+        if current in followed:
+            raise IconNotRead(
+                f"icon {name}: its aliases name each other ({' -> '.join([*followed, current])})"
+            )
+        followed.append(current)
+        path = icons_dir / f"{current}.mjs"
+        if not path.exists():
+            absent = f"no Lucide icon named {current} in {LUCIDE_DIR}"
+            raise IconNotRead(
+                absent if current == name else f"icon {name}: its alias leads nowhere, {absent}"
+            )
+        source = path.read_text(encoding="utf-8")
+        alias = LUCIDE_ALIAS_RE.search(source)
+        if alias is None:
+            break
+        current = alias.group(1)
+    nodes: list[IconNode] = [
+        [tag, {k: v for k, v in LUCIDE_ATTR_RE.findall(attrs) if k != "key"}]
+        for tag, attrs in LUCIDE_NODE_RE.findall(_lucide_node_list(source))
+    ]
+    if not icon_has_shape(nodes):
+        raise IconNotRead(
+            f"icon {name}: {LUCIDE_DIR}/{current}.mjs holds no geometry in the shape "
+            "this script reads (if lucide-react changed its files, adapt `read_lucide_icon`)"
+        )
+    return nodes
+
+
+def vendor_icons(root: Path, names: set[str]) -> tuple[dict[str, list[IconNode]], list[str]]:
+    """Read the geometry of the named Lucide icons from the installed package.
+
+    Args:
+        root: The repository root.
+        names: The icons to read.
+
+    Returns:
+        The icons read, and one sentence per icon that could not be: an icon is
+        vendored with its shape or not at all.
+    """
+    out: dict[str, list[IconNode]] = {}
+    failures: list[str] = []
     for name in sorted(names):
-        src = root / LUCIDE_DIR / f"{name}.mjs"
-        if not src.exists():
-            missing.append(name)
-            continue
-        text = src.read_text(encoding="utf-8")
-        start = text.find("__iconNode = [")
-        body = text[start : text.find("];", start)]
-        nodes = []
-        for tag, attrs in LUCIDE_NODE_RE.findall(body):
-            kept = {k: v for k, v in LUCIDE_ATTR_RE.findall(attrs) if k != "key"}
-            nodes.append([tag, kept])
-        out[name] = nodes
-    return out, missing
+        try:
+            out[name] = read_lucide_icon(root / LUCIDE_DIR, name)
+        except IconNotRead as failure:
+            failures.append(str(failure))
+    return out, failures
 
 
 # --------------------------------------------------------------------------- checks
@@ -776,11 +887,13 @@ def check_all(maps: Maps, tree: Tree) -> list[str]:
     check_history(maps, tree, f_by_id, t_by_id, problems)
     check_text(maps, tree, problems)
 
-    # Icons of the generated documents.
+    # Icons of the generated documents: each one vendored, and with a shape to draw.
     for name in sorted(referenced_icons(maps) - set(maps.icons)):
         problems.append(
             f"icons: {name} is drawn but not vendored (run `task docs:maps` with --refresh-icons)"
         )
+    for name in sorted(name for name, nodes in maps.icons.items() if not icon_has_shape(nodes)):
+        problems.append(f"icons: {name} is vendored without a shape (run `task docs:maps`)")
     return problems
 
 
@@ -974,7 +1087,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--refresh-icons",
         action="store_true",
-        help="vendor the icons the data names and drop the unused ones (reads apps/web/node_modules for a new one)",
+        help="vendor the icons the data names and drop the unused ones (reads apps/web/node_modules for a new one, or one held without a shape)",
     )
     parser.add_argument(
         "--restamp",
@@ -1008,15 +1121,15 @@ def main(argv: list[str] | None = None) -> int:
     maps = load_maps(data_dir, icons_path)
 
     if args.refresh_icons:
-        # Only a NEW icon needs the installed package: the vendored ones are kept
-        # as they are, so the task also works where apps/web was never installed.
+        # Only an icon that is NEW, or was vendored without a shape, needs the
+        # installed package: the others are kept as they are, so the task also
+        # works where apps/web was never installed. Nothing is written unless
+        # every icon asked for was read.
         wanted = referenced_icons(maps)
-        fresh, missing = vendor_icons(root, wanted - set(maps.icons))
-        if missing:
-            print(
-                f"doc_maps: no Lucide icon named {', '.join(missing)} in {LUCIDE_DIR}",
-                file=sys.stderr,
-            )
+        fresh, failures = vendor_icons(root, icons_to_vendor(maps))
+        if failures:
+            for failure in failures:
+                print(f"doc_maps: {failure}", file=sys.stderr)
             return 1
         icons = {name: nodes for name, nodes in {**maps.icons, **fresh}.items() if name in wanted}
         icons_path.write_text(

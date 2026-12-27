@@ -35,6 +35,7 @@ from src.core.constants import (
     DOCUMENT_OCR_MIN_PICTURE_COVERAGE,
     DOCUMENT_OCR_RENDER_SCALE,
 )
+from src.domains.document_ocr.page_tables import log_cut, page_text, table_deadline, within
 
 if TYPE_CHECKING:
     from PIL.Image import Image as PillowImage
@@ -103,7 +104,9 @@ def pdf_pages(data: bytes) -> list[PdfPage]:
 
     A scan is a page whose text layer holds fewer than ``DOCUMENT_OCR_MIN_PAGE_TEXT_CHARS``
     characters (a page number, a stamp) and whose pictures cover at least
-    ``DOCUMENT_OCR_MIN_PICTURE_COVERAGE`` of it.
+    ``DOCUMENT_OCR_MIN_PICTURE_COVERAGE`` of it. The text kept for a page that is no scan
+    is the one ``page_tables.page_text`` reads, its ruled tables as rows (ADR-400
+    amendment 2026-12-21); the scan decision reads the plain layer.
 
     Args:
         data: The PDF.
@@ -114,6 +117,7 @@ def pdf_pages(data: bytes) -> list[PdfPage]:
     import pymupdf
 
     pages: list[PdfPage] = []
+    deadline, read_plain = table_deadline(), 0
     with pymupdf.open(stream=data, filetype="pdf") as doc:
         for page in doc:
             text = page.get_text()
@@ -122,7 +126,10 @@ def pdf_pages(data: bytes) -> list[PdfPage]:
                 len(words) < DOCUMENT_OCR_MIN_PAGE_TEXT_CHARS
                 and _picture_coverage(page) >= DOCUMENT_OCR_MIN_PICTURE_COVERAGE
             )
-            pages.append(PdfPage(text, scanned))
+            tables = not scanned and within(deadline)
+            read_plain += not scanned and not tables
+            pages.append(PdfPage(page_text(page, plain=text, tables=tables), scanned))
+    log_cut(len(pages), read_plain)
     return pages
 
 

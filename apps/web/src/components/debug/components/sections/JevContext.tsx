@@ -29,7 +29,7 @@ export function JevContext({
 }: {
   context: JevCallTrace['context'];
   lng: Language;
-  labelKey?: 'context' | 'observedResult' | 'classificationResult' | 'applicationResult';
+  labelKey?: 'context' | 'classificationResult' | 'applicationResult';
 }) {
   const { t } = useTranslation(lng);
   const [open, setOpen] = useState(false);

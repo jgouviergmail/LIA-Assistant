@@ -10,6 +10,7 @@ import type {
 } from '../../src/types/focus';
 import type { BoardPage, TicketRow } from '../../src/types/workboard';
 import { suiteIso, suiteNow } from '../fixtures/clock';
+import { lanesOfPlainBoard } from '../fixtures/workboard-world';
 
 const intervalId = '00000000-0000-4000-8000-0000000000f1';
 
@@ -617,6 +618,7 @@ function boardTicket(): TicketRow {
     owner_user_id: 'fictional-owner',
     parent_id: null,
     category_id: null,
+    feedback_lane: null,
     title: 'Write the project introduction',
     description: null,
     done_when: null,
@@ -679,7 +681,7 @@ test('history resumes the next step; a preparation can select a native ticket, c
     tickets: [ticket],
     total: 1,
     counts_by_status: { todo: 1 },
-    lanes: [],
+    lanes: lanesOfPlainBoard({ todo: 1 }),
   };
   let boardReads = 0;
   await mockApi([

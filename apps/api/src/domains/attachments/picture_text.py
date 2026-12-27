@@ -10,6 +10,10 @@ person waits for the upload), billed to the person who added it through the out-
 reading, capped; a document none of whose words could be read says why to the model
 (``unread_line``) instead of reaching it as nothing. A document without a picture keeps the text
 its upload stored, and nothing is spent on it.
+
+A PDF's ruled tables (ADR-400 amendment 2026-12-21): the upload's own reader reads a page plain,
+the door's keeps a table's rows. The door's reading of a PDF therefore stands in for the upload's
+text whenever the two differ — the tables are looked for once, here, within the waited budget.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from src.core.config import settings
 from src.core.constants import ATTACHMENT_OCR_TASK_TYPE
 from src.domains.attachments.models import Attachment
 from src.domains.attachments.repository import AttachmentRepository
+from src.domains.document_ocr.page_tables import waited_reading
 from src.domains.rag_spaces.document_reading import (
     DocumentReading,
     OcrBilling,
@@ -65,12 +70,14 @@ async def read_pictures(
     )
 
     async def read(billing: OcrBilling) -> DocumentReading:
-        return await read_document_bytes(
-            data,
-            mime_type,
-            max_inflated_mb=settings.attachments_max_inflated_mb,
-            billing=billing,
-        )
+        # Someone waits: a PDF's tables are looked for within the budget.
+        with waited_reading():
+            return await read_document_bytes(
+                data,
+                mime_type,
+                max_inflated_mb=settings.attachments_max_inflated_mb,
+                billing=billing,
+            )
 
     try:
         reading, _spend = await billed_reading(request, read)
@@ -78,10 +85,12 @@ async def read_pictures(
         # Facts only (ADR-317): a reader's message may quote the document.
         logger.warning("attachment_picture_reading_failed", error_type=type(error).__name__)
         return
-    text = _stored_text(reading)
+    text = _stored_text(reading, mime_type)
     if text is None:
         return
     capped = text[: settings.attachments_max_pdf_text_chars]
+    if capped == attachment.extracted_text:
+        return  # the door read nothing the upload had not
     await AttachmentRepository(db).replace_extracted_text(attachment.id, owner, capped)
     await db.commit()
     attachment.extracted_text = capped
@@ -94,11 +103,15 @@ async def read_pictures(
     )
 
 
-def _stored_text(reading: DocumentReading) -> str | None:
-    """What the model reads now, or None when the upload's own text stands."""
+def _stored_text(reading: DocumentReading, mime_type: str) -> str | None:
+    """What the model reads now, or None when the upload's own text stands.
+
+    The door's reading stands in when it read pictures, and for any PDF: its page reader
+    keeps a ruled table's rows, which the upload's own reader reads plain.
+    """
     if reading.refusal is not None:
         return unread_line(reading.refusal)
-    if reading.ocr_read or reading.unread_pages:
+    if reading.ocr_read or reading.unread_pages or mime_type == PDF_CONTENT_TYPE:
         return reading.text.strip() or None
     return None
 

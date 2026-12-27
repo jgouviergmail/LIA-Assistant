@@ -133,6 +133,16 @@ class AdminUserUsageLimitResponse(BaseModel):
     total_messages: int = Field(description="Total messages sent (lifetime).")
     total_cost: Decimal = Field(description="Total cost (EUR) (lifetime).")
 
+    # The share of the cycle spent by the model that lives in the account
+    own_model_cycle_tokens: int | None = Field(
+        default=None,
+        description="Of the cycle's tokens, its own model's; None when no model lives there.",
+    )
+    own_model_cycle_cost: Decimal | None = Field(
+        default=None,
+        description="Of the cycle's cost (EUR), its own model's; None when no model lives there.",
+    )
+
     # Computed
     status: UsageLimitStatus = Field(description="Overall enforcement status.")
     created_at: datetime = Field(description="User creation timestamp.")

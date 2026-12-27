@@ -119,7 +119,7 @@ ALLOWED: set[tuple[str, str]] = {
     # listing is shared with `search_emails`, which caps its `top` at the agent ceiling before
     # it calls (as `_calendar_view` is shared with `list_events`).
     ("gmail_search_mixin.py", "list_message_refs"),
-    ("microsoft_outlook_client.py", "_listing"),
+    ("outlook_listing.py", "_listing"),
 }
 
 

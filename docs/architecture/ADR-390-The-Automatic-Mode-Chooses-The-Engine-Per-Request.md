@@ -49,8 +49,8 @@ automatic answer says which engine produced it, in a small badge that holds on a
    other (`cross_check`), open-ended work (`open_ended`), someone or something only an item's written text
    names (`named_in_text` — a plan's `$steps` reference passes a FIELD, never a name read in a
    description). A property present, a judgement undecided or no judgement at all (`no_decision`) goes to
-   the loop. Fourteen bounded reasons since the amendment of 2026-12-12 (thirteen at the decision), one
-   `EngineReason`; « judged absent » has one door,
+   the loop. Fifteen bounded reasons since the amendment of 2026-12-24 (fourteen since 2026-12-12,
+   thirteen at the decision), one `EngineReason`; « judged absent » has one door,
    `property_absent`, read by the verdict and by the qualification bench.
 
 3. **The judgement is a native JEV usage** (`execution_mode`, slot `jev_execution_mode`, switch
@@ -405,6 +405,30 @@ answer keeps the limit: it did on the thirty turns read here, and nothing enforc
 waits of the three series are not compared beyond the two limited requests: they ran one after
 the other over one cache. The 86 s of production belong to turns that do more than these
 eight.
+
+### Amendment, 2026-12-24: what is built on the person's documents goes to the loop
+
+**Measured** ([ADR-428](ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md)). A
+page or a file built on what a set of documents gives takes three steps: list the documents, transcribe
+the ones the request is about, build. Which of them belong is judged after the list is read, and nobody
+judges between two steps of a plan: the pipeline transcribed the fifty documents of the ranking for
+« a page with every movement of the current account for the first quarter », where the loop kept the three
+statements and answered in a third of the time. Yet « auto » sent that request to the pipeline: no
+figure to work out, nothing to cross-check, no open end, and an analysis that reads no act and nothing
+for each item.
+
+**Decision.** A fifteenth reason, `built_on_documents`: the turn's domains hold the documents AND a domain
+offering a tool that takes a dataset of documents. The second set is read from the declarations
+(`services/found_documents.document_builders`: a parameter typed `document_dataset_id`), like the undescribed
+answers. It is read with the shapes of the analysis, so no judgement is awaited, and only in « auto »: an
+explicit choice is obeyed, and a switched-off loop still plans in the pipeline. A question on
+documents, or an artefact of anything else, is chosen as before.
+
+The analysis names the documents from the request's words, and missed them three times in fourteen; what the
+turn's own retrieval found joins it first (`with_found_documents`), so the rule does not hang on that draw.
+
+Not measured: the qualification corpus holds no request of this kind, so the reason was judged on the
+fictional corpus of ADR-428, in real turns.
 
 ## Left, and said
 

@@ -12,6 +12,8 @@
  * - `faq.sections` — the public FAQ and the dashboard FAQ;
  * - `faq.changelog`, `faq.intro` — the dashboard FAQ (the landing band and the
  *   changelog page render the releases on the SERVER);
+ * - `user_guide` — the user guide's own pages, under the help page (their
+ *   layout scopes it);
  * - `blog` — no client component (the blog pages and the landing's preview
  *   resolve every string on the server).
  *
@@ -85,6 +87,7 @@ const SETTINGS_TRANSLATION_SCOPES = [
   'settings.capability_share',
   'settings.external_access',
   'settings.vault',
+  'settings.resident_notebook',
 ] as const;
 
 /** Personal settings also read by /more's interactive examples. */
@@ -179,6 +182,9 @@ const LANDING_SERVER_ONLY_SCOPES = [
   'landing.proof',
   'landing.blog_preview',
   'landing.editorial',
+  'landing.presentation_page',
+  // The short home page's texts: its server sections hand them to their client islands.
+  'landing.home',
 ] as const;
 
 /**
@@ -207,6 +213,7 @@ export const ROUTE_SCOPED_TRANSLATIONS = [
   'faq.sections',
   'faq.changelog',
   'faq.intro',
+  'user_guide',
   'blog',
   ...DASHBOARD_TRANSLATION_SCOPES,
   'more',

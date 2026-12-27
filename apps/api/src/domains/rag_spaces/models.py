@@ -30,10 +30,11 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.constants import RAG_JOB_WORKER_ID_MAX_LENGTH
+from src.infrastructure.database.consent_witness import DERIVED_FROM_ROW
 from src.infrastructure.database.models import BaseModel
 
 # --- Domain constants (str, not Enum — avoids _CHECKPOINT_ALLOWED_MODULES registration) ---
@@ -109,7 +110,7 @@ class RAGDocumentErrorCode(StrEnum):
     OCR_DISABLED = "ocr_disabled"
     # More pages of pictures than one document may send to OCR (DOCUMENT_OCR_MAX_PAGES).
     OCR_TOO_MANY_PAGES = "ocr_too_many_pages"
-    # OCR answered for no page: every answer was cut at its budget or empty.
+    # OCR answered for no page: every answer was cut at its budget, declined or empty.
     OCR_UNREADABLE = "ocr_unreadable"
     NO_TEXT_CONTENT = "no_text_content"
     NO_CHUNKS = "no_chunks"
@@ -809,6 +810,20 @@ class RAGChunk(BaseModel):
         comment="Extra metadata: original_filename, space_name, page_number, etc.",
     )
 
+    # The passage's words, as the application's tokenizer reads them
+    # (rag_spaces/lexical_terms.py): PostgreSQL stores and matches them, never
+    # parses them. NULL is « not yet written », which only a passage stored
+    # before the column existed can be: the maintenance fills it. A passage
+    # without a word holds the EMPTY vector (ADR-242 amendment 2026-12-21).
+    # Derived from ``content``: a consent's witness leaves it out.
+    lexemes: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        nullable=True,
+        default=None,
+        comment="Words of the passage for the lexical road, from the application's tokenizer",
+        info={DERIVED_FROM_ROW: True},
+    )
+
     # Relationships
     document: Mapped[RAGDocument] = relationship(
         "RAGDocument",
@@ -822,4 +837,7 @@ class RAGChunk(BaseModel):
         Index(
             "ix_rag_chunks_generation", "space_id", "embedding_model", func.vector_dims(embedding)
         ),
+        Index("ix_rag_chunks_lexemes", lexemes, postgresql_using="gin"),
+        # What the maintenance fill reads, ordered by id; empty once filled.
+        Index("ix_rag_chunks_lexemes_pending", "id", postgresql_where=lexemes.is_(None)),
     )

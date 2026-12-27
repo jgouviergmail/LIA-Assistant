@@ -61,7 +61,9 @@ def sample_action_context():
 @pytest.mark.asyncio
 async def test_classify_approve_oui(classifier, sample_action_context):
     """Test classification of 'oui' as APPROVE."""
-    result = await classifier.classify(user_response="oui", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="oui", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "APPROVE"
     assert result.confidence >= 0.8  # High confidence for clear approval
@@ -74,7 +76,9 @@ async def test_classify_approve_oui(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_approve_ok(classifier, sample_action_context):
     """Test classification of 'ok' as APPROVE."""
-    result = await classifier.classify(user_response="ok", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="ok", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "APPROVE"
     assert result.confidence >= 0.8
@@ -84,7 +88,7 @@ async def test_classify_approve_ok(classifier, sample_action_context):
 async def test_classify_approve_daccord(classifier, sample_action_context):
     """Test classification of "d'accord" as APPROVE."""
     result = await classifier.classify(
-        user_response="d'accord", action_context=sample_action_context
+        user_response="d'accord", action_context=sample_action_context, user_timezone="Europe/Paris"
     )
 
     assert result.decision == "APPROVE"
@@ -94,7 +98,9 @@ async def test_classify_approve_daccord(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_approve_vas_y(classifier, sample_action_context):
     """Test classification of 'vas-y' as APPROVE."""
-    result = await classifier.classify(user_response="vas-y", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="vas-y", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "APPROVE"
     assert result.confidence >= 0.7
@@ -104,7 +110,7 @@ async def test_classify_approve_vas_y(classifier, sample_action_context):
 async def test_classify_approve_confirme(classifier, sample_action_context):
     """Test classification of 'confirme' as APPROVE."""
     result = await classifier.classify(
-        user_response="confirme", action_context=sample_action_context
+        user_response="confirme", action_context=sample_action_context, user_timezone="Europe/Paris"
     )
 
     assert result.decision == "APPROVE"
@@ -115,7 +121,7 @@ async def test_classify_approve_confirme(classifier, sample_action_context):
 async def test_classify_approve_bien_sur(classifier, sample_action_context):
     """Test classification of 'bien sûr' as APPROVE."""
     result = await classifier.classify(
-        user_response="bien sûr", action_context=sample_action_context
+        user_response="bien sûr", action_context=sample_action_context, user_timezone="Europe/Paris"
     )
 
     assert result.decision == "APPROVE"
@@ -130,7 +136,9 @@ async def test_classify_approve_bien_sur(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_reject_non(classifier, sample_action_context):
     """Test classification of 'non' as REJECT."""
-    result = await classifier.classify(user_response="non", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="non", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "REJECT"
     assert result.confidence >= 0.8
@@ -142,7 +150,9 @@ async def test_classify_reject_non(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_reject_stop(classifier, sample_action_context):
     """Test classification of 'stop' as REJECT."""
-    result = await classifier.classify(user_response="stop", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="stop", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "REJECT"
     assert result.confidence >= 0.7
@@ -151,7 +161,9 @@ async def test_classify_reject_stop(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_reject_annule(classifier, sample_action_context):
     """Test classification of 'annule' as REJECT."""
-    result = await classifier.classify(user_response="annule", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="annule", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "REJECT"
     assert result.confidence >= 0.8
@@ -160,7 +172,9 @@ async def test_classify_reject_annule(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_reject_ko(classifier, sample_action_context):
     """Test classification of 'ko' as REJECT."""
-    result = await classifier.classify(user_response="ko", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="ko", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "REJECT"
     assert result.confidence >= 0.7
@@ -170,7 +184,9 @@ async def test_classify_reject_ko(classifier, sample_action_context):
 async def test_classify_reject_pas_maintenant(classifier, sample_action_context):
     """Test classification of 'pas maintenant' as REJECT."""
     result = await classifier.classify(
-        user_response="pas maintenant", action_context=sample_action_context
+        user_response="pas maintenant",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "REJECT"
@@ -186,7 +202,9 @@ async def test_classify_reject_pas_maintenant(classifier, sample_action_context)
 async def test_classify_edit_pas_x_mais_y(classifier, sample_action_context):
     """Test classification of 'pas X mais Y' as EDIT."""
     result = await classifier.classify(
-        user_response="pas jean mais Huà", action_context=sample_action_context
+        user_response="pas jean mais Huà",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "EDIT"
@@ -200,7 +218,9 @@ async def test_classify_edit_pas_x_mais_y(classifier, sample_action_context):
 async def test_classify_edit_plutot(classifier, sample_action_context):
     """Test classification of 'plutôt X' as EDIT."""
     result = await classifier.classify(
-        user_response="plutôt Jean", action_context=sample_action_context
+        user_response="plutôt Jean",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "EDIT"
@@ -212,7 +232,9 @@ async def test_classify_edit_plutot(classifier, sample_action_context):
 async def test_classify_edit_change(classifier, sample_action_context):
     """Test classification of 'change X en Y' as EDIT."""
     result = await classifier.classify(
-        user_response="change jean en Jean Dupont", action_context=sample_action_context
+        user_response="change jean en Jean Dupont",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "EDIT"
@@ -224,7 +246,9 @@ async def test_classify_edit_change(classifier, sample_action_context):
 async def test_classify_edit_corrige(classifier, sample_action_context):
     """Test classification of 'corrige...' as EDIT."""
     result = await classifier.classify(
-        user_response="corrige ça, c'est Huà pas jean", action_context=sample_action_context
+        user_response="corrige ça, c'est Huà pas jean",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "EDIT"
@@ -241,7 +265,9 @@ async def test_classify_edit_corrige(classifier, sample_action_context):
 async def test_classify_ambiguous_peut_etre(classifier, sample_action_context):
     """Test classification of 'peut-être' as AMBIGUOUS."""
     result = await classifier.classify(
-        user_response="peut-être", action_context=sample_action_context
+        user_response="peut-être",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "AMBIGUOUS"
@@ -254,7 +280,9 @@ async def test_classify_ambiguous_peut_etre(classifier, sample_action_context):
 async def test_classify_ambiguous_je_sais_pas(classifier, sample_action_context):
     """Test classification of 'je sais pas' as AMBIGUOUS."""
     result = await classifier.classify(
-        user_response="je sais pas", action_context=sample_action_context
+        user_response="je sais pas",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "AMBIGUOUS"
@@ -265,7 +293,9 @@ async def test_classify_ambiguous_je_sais_pas(classifier, sample_action_context)
 @pytest.mark.asyncio
 async def test_classify_ambiguous_hmm(classifier, sample_action_context):
     """Test classification of 'hmm' as AMBIGUOUS."""
-    result = await classifier.classify(user_response="hmm", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="hmm", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "AMBIGUOUS"
     assert result.confidence < 0.7
@@ -275,7 +305,9 @@ async def test_classify_ambiguous_hmm(classifier, sample_action_context):
 @pytest.mark.asyncio
 async def test_classify_ambiguous_empty(classifier, sample_action_context):
     """Test classification of empty/dots as AMBIGUOUS."""
-    result = await classifier.classify(user_response="...", action_context=sample_action_context)
+    result = await classifier.classify(
+        user_response="...", action_context=sample_action_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "AMBIGUOUS"
     assert result.confidence < 0.7
@@ -292,7 +324,8 @@ async def test_classify_typo_tolerance(classifier, sample_action_context):
     """Test classification tolerates typos."""
     result = await classifier.classify(
         user_response="oui bine sur",
-        action_context=sample_action_context,  # Typo: bine -> bien
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",  # Typo: bine -> bien
     )
 
     assert result.decision == "APPROVE"
@@ -303,7 +336,9 @@ async def test_classify_typo_tolerance(classifier, sample_action_context):
 async def test_classify_familier(classifier, sample_action_context):
     """Test classification with familiar language."""
     result = await classifier.classify(
-        user_response="ouais vas-y", action_context=sample_action_context
+        user_response="ouais vas-y",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "APPROVE"
@@ -314,7 +349,9 @@ async def test_classify_familier(classifier, sample_action_context):
 async def test_classify_multi_word_approve(classifier, sample_action_context):
     """Test classification with multi-word approval."""
     result = await classifier.classify(
-        user_response="oui c'est bon", action_context=sample_action_context
+        user_response="oui c'est bon",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result.decision == "APPROVE"
@@ -332,7 +369,9 @@ async def test_classify_context_aware(classifier):
         }
     ]
 
-    result = await classifier.classify(user_response="oui", action_context=delete_context)
+    result = await classifier.classify(
+        user_response="oui", action_context=delete_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "APPROVE"
     assert result.confidence >= 0.7
@@ -352,7 +391,9 @@ async def test_classify_multiple_actions(classifier):
         },
     ]
 
-    result = await classifier.classify(user_response="oui pour tout", action_context=multi_context)
+    result = await classifier.classify(
+        user_response="oui pour tout", action_context=multi_context, user_timezone="Europe/Paris"
+    )
 
     assert result.decision == "APPROVE"
     assert result.confidence >= 0.6
@@ -366,7 +407,9 @@ async def test_classify_multiple_actions(classifier):
 @pytest.mark.asyncio
 async def test_classify_with_empty_context(classifier):
     """Test classification handles empty context gracefully."""
-    result = await classifier.classify(user_response="oui", action_context=[])
+    result = await classifier.classify(
+        user_response="oui", action_context=[], user_timezone="Europe/Paris"
+    )
 
     # Should still classify (context helps but isn't required)
     assert result.decision in ["APPROVE", "REJECT", "EDIT", "AMBIGUOUS"]
@@ -404,7 +447,9 @@ async def test_full_conversation_flow(classifier, sample_action_context):
     """Test full HITL conversation flow: ambiguous → clarification → approve."""
     # Step 1: User gives ambiguous response
     result1 = await classifier.classify(
-        user_response="peut-être", action_context=sample_action_context
+        user_response="peut-être",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result1.decision == "AMBIGUOUS"
@@ -412,7 +457,9 @@ async def test_full_conversation_flow(classifier, sample_action_context):
 
     # Step 2: User clarifies with approval
     result2 = await classifier.classify(
-        user_response="oui vas-y", action_context=sample_action_context
+        user_response="oui vas-y",
+        action_context=sample_action_context,
+        user_timezone="Europe/Paris",
     )
 
     assert result2.decision == "APPROVE"

@@ -4,11 +4,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Palette, RefreshCw, Sparkles } from '@/lib/icons';
 import { AnimatedEmoji } from '@/components/ui/animated-emoji';
 import { Button } from '@/components/ui/button';
-import { OptionCard } from '@/components/ui/option-card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useTranslation } from '@/i18n/client';
+import { selectedStyle, StyleChoice } from '@/components/settings/personality-style';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { useAuth } from '@/hooks/useAuth';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
@@ -19,78 +18,44 @@ import { toast } from 'sonner';
 import type { PersonalityListItem } from '@/types/personality';
 import type { BaseSettingsProps } from '@/types/settings';
 
-interface StyleChoiceProps {
-  personality: PersonalityListItem;
-  selected: boolean;
-  blocked: boolean;
-  pending: boolean;
-  defaultLabel: string;
-  onSelect: (id: string) => void;
-}
-
-function StyleChoice({
+/** The personality in force, told at length beside the catalogue; nothing while none is known. */
+function CurrentStyle({
   personality,
-  selected,
-  blocked,
-  pending,
-  defaultLabel,
-  onSelect,
-}: StyleChoiceProps) {
-  const id = useId();
-  const [active, setActive] = useState(false);
+  label,
+  hint,
+}: {
+  personality: PersonalityListItem | undefined;
+  label: string;
+  hint: string;
+}) {
+  if (!personality) return null;
   return (
-    <OptionCard
-      aria-label={personality.title}
-      aria-describedby={id}
-      selected={selected}
-      aria-disabled={blocked}
-      aria-busy={pending || undefined}
-      onClick={() => {
-        if (!blocked) onSelect(personality.id);
-      }}
-      onMouseEnter={() => setActive(true)}
-      onMouseLeave={() => setActive(false)}
-      onFocus={() => setActive(true)}
-      onBlur={() => setActive(false)}
-      className="min-h-20 [overflow-wrap:anywhere] motion-reduce:transition-none"
-      icon={
-        <span className="flex size-10 items-center justify-center rounded-xl bg-primary/8">
-          {pending ? (
-            <LoadingSpinner />
-          ) : (
-            <AnimatedEmoji
-              glyph={personality.emoji}
-              animate={active}
-              imgClassName="size-7 object-contain"
-              spanClassName="text-2xl"
-            />
-          )}
-        </span>
-      }
-      title={personality.title}
-      description={
-        <span id={id} className="whitespace-pre-wrap">
+    <section
+      aria-label={label}
+      className="flex min-w-0 items-start gap-4 rounded-lg border border-primary/15 bg-primary/5 p-4 xl:col-start-1 xl:row-start-2 xl:flex-col xl:p-5"
+    >
+      <span
+        aria-hidden="true"
+        className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 xl:size-20"
+      >
+        <AnimatedEmoji
+          glyph={personality.emoji}
+          animate
+          imgClassName="size-10 object-contain xl:size-14"
+          spanClassName="text-4xl xl:text-5xl"
+        />
+      </span>
+      <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+        <p className="text-xs font-medium text-primary">{label}</p>
+        <h4 className="text-xl font-semibold leading-tight tracking-tight xl:text-2xl">
+          {personality.title}
+        </h4>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
           {personality.description}
-        </span>
-      }
-      detail={
-        personality.is_default ? (
-          <span className="text-xs text-muted-foreground">{defaultLabel}</span>
-        ) : undefined
-      }
-    />
-  );
-}
-
-function selectedStyle(
-  personalities: readonly PersonalityListItem[],
-  current: PersonalityListItem | null,
-  currentId: string | null
-) {
-  return (
-    current ??
-    personalities.find(personality => personality.id === currentId) ??
-    (currentId === null ? personalities.find(personality => personality.is_default) : undefined)
+        </p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+      </div>
+    </section>
   );
 }
 
@@ -182,36 +147,11 @@ function PersonalitySettingsContent({
             selected && 'xl:grid-cols-[minmax(12rem,0.65fr)_minmax(0,1.8fr)]'
           )}
         >
-          {selected && (
-            <section
-              aria-label={t('personality.current')}
-              className="flex min-w-0 items-start gap-4 rounded-lg border border-primary/15 bg-primary/5 p-4 xl:col-start-1 xl:row-start-2 xl:flex-col xl:p-5"
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 xl:size-20"
-              >
-                <AnimatedEmoji
-                  glyph={selected.emoji}
-                  animate
-                  imgClassName="size-10 object-contain xl:size-14"
-                  spanClassName="text-4xl xl:text-5xl"
-                />
-              </span>
-              <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
-                <p className="text-xs font-medium text-primary">{t('personality.current')}</p>
-                <h4 className="text-xl font-semibold leading-tight tracking-tight xl:text-2xl">
-                  {selected.title}
-                </h4>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                  {selected.description}
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t('personality.selection_hint')}
-                </p>
-              </div>
-            </section>
-          )}
+          <CurrentStyle
+            personality={selected}
+            label={t('personality.current')}
+            hint={t('personality.selection_hint')}
+          />
           <section aria-labelledby={headingId} className="contents">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 xl:group-data-[selected=true]/personality:col-start-2 xl:group-data-[selected=true]/personality:row-start-1">
               <h4

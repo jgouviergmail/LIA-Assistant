@@ -46,6 +46,7 @@ from src.domains.connectors.preferences.owner_defaults import (
     CALENDAR,
     resolve_owner_container_id,
 )
+from src.domains.connectors.readable_mail import COMMANDS_ALONE, search_readable_mail
 from src.domains.relations.providers.emails import (
     NO_SUBJECT,
     exchange_queries,
@@ -58,7 +59,7 @@ from src.domains.relations.providers.events import (
     organizes,
 )
 from src.domains.relations.providers.schemas import ExchangedEmail
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.domains.shared.text_normalization import fold_email
 from src.domains.workbench.calls import provider_call
 from src.domains.workbench.clients import open_tool_client
@@ -179,13 +180,19 @@ async def _exchanged(client: EmailClientProtocol, addresses: list[str]) -> list[
     found: dict[str, _Found] = {}
     for address in addresses:
         for direction, search in exchange_queries(address):
-            page = await client.search_emails(
-                search, max_results=_ITEMS, use_cache=False, headers_only=True
-            )
             # LIA's own SMS command e-mails are SMS handed to the iPhone, never mail
-            # exchanged with anyone (spec 2026-11-18).
-            listed, _commands = without_sms_commands(page.get("messages") or [])
-            for message in listed:
+            # exchanged with anyone (spec 2026-11-18). What LIA sent from its own mailbox
+            # stays: the person looks at what their mailbox holds with this address, and
+            # no model reads it (``MAIL_LISTERS.own_mail``, spec 2026-12-23).
+            exchanged = await search_readable_mail(
+                client,
+                search,
+                count=_ITEMS,
+                lia_addresses=COMMANDS_ALONE,
+                use_cache=False,
+                headers_only=True,
+            )
+            for message in exchanged.messages:
                 email = to_exchanged_email(message, direction)
                 if email is not None:
                     found.setdefault(email.id, (email, message))
@@ -195,13 +202,17 @@ async def _exchanged(client: EmailClientProtocol, addresses: list[str]) -> list[
 async def _mail_with(user_id: UUID, zone: ZoneInfo, addresses: list[str]) -> _Mail:
     async with open_tool_client(_MAIL, user_id) as opened:
         client: EmailClientProtocol = opened.client
+        lia_addresses = await lia_addresses_of(user_id)
         async with provider_call(_MAIL, "history", act=False):
             latest = await _exchanged(client, addresses)
             received = [row for row in latest if row[0].direction == _RECEIVED][:_ITEMS]
             sent = [row for row in latest if row[0].direction != _RECEIVED][:_ITEMS]
             # One read for the rows shown, both lists together (ADR-379).
             states = await reply_states_of(
-                client, [message for _, message in (*received, *sent)], user_timezone=zone.key
+                client,
+                [message for _, message in (*received, *sent)],
+                lia_addresses=lia_addresses,
+                user_timezone=zone.key,
             )
     return _Mail(
         received=[_mail_row(email, states) for email, _ in received],

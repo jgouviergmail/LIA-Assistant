@@ -132,6 +132,7 @@ describe('the root catalogue', () => {
       'faq.sections',
       'faq.changelog',
       'faq.intro',
+      'user_guide',
       'blog',
     ]);
     const root = omitTranslations(whole, ROUTE_SCOPED_TRANSLATIONS);

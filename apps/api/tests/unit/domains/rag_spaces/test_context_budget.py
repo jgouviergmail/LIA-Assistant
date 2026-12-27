@@ -6,7 +6,7 @@ import pytest
 import tiktoken
 
 from src.core.config import settings
-from src.domains.rag_spaces.retrieval import RAGContext, RAGRetrievedChunk
+from src.domains.rag_spaces.retrieved_context import RAGContext, RAGRetrievedChunk
 
 pytestmark = pytest.mark.unit
 

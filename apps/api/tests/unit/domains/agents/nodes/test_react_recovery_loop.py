@@ -10,7 +10,6 @@ changes nothing ends the turn, with the gap still declared.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
@@ -25,6 +24,7 @@ from src.domains.agents.models import add_messages_with_truncate
 from src.domains.agents.nodes import react_nodes as rn
 from src.domains.agents.nodes.react_recovery import react_recovery_node
 from src.domains.agents.nodes.routing import route_from_react_call_model
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = pytest.mark.unit
 
@@ -42,20 +42,14 @@ def _apply(state: dict[str, Any], update: dict[str, Any]) -> None:
 def model(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """A scripted model: each call pops the next reply and records what it was sent."""
     script: dict[str, Any] = {"replies": [], "sent": []}
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
     monkeypatch.setattr(settings, "react_recovery_passes_max", 1)
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         script["sent"].append(list(messages))
         reply: AIMessage = script["replies"].pop(0)
         return reply
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return script
 
 

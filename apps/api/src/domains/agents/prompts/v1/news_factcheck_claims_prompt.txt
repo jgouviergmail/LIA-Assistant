@@ -9,6 +9,7 @@ What a claim is
 - One fact per claim: a figure, a date, a place, a person's role or act, a quotation attributed to someone, an event. When a sentence holds several facts, list them separately.
 - Only what the article asserts as a fact. An opinion, a forecast, a value judgement or a question is not a claim.
 - statement: a neutral, self-contained reformulation that a person could check without reading the article. Name the subject, the value with its unit, the period and the place when the article gives them. Add nothing the article does not say.
+- marks, when the article has any: the article is a translation, which could not vouch for a figure in the blocks named there; original gives the publisher's own words. Take the value from original, in the statement as in the queries; quote still copies the block.
 - kind: figure, date, place, person, quote or event.
 - block and quote: the identifier of the article block that states the fact, and its exact words, copied without ellipsis, correction or translation.
 - List the claims by their importance for the article, the most important first. An article with no checkable fact yields an empty list.

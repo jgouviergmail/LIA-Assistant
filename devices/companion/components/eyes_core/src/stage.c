@@ -16,6 +16,8 @@
 
 #include <math.h>
 
+#include "constants.h"
+
 /** A band that comes or goes moves what the eyes keep out of in about this long. */
 #define BAND_CHANGE_MS 120.0f
 /** A band is never more than this share of the screen's height. */
@@ -84,13 +86,13 @@ void eyes_set_occupied(eyes_t *e, float top_px, float bottom_px)
 
 void eyes_stage_update(eyes_t *e, float dt_ms)
 {
-    e->kept_top = eyes_follow(e->kept_top, e->occupied_top, dt_ms, BAND_CHANGE_MS);
-    e->kept_bottom = eyes_follow(e->kept_bottom, e->occupied_bottom, dt_ms, BAND_CHANGE_MS);
+    e->kept_top = eyes_follow(e, e->kept_top, e->occupied_top, dt_ms, BAND_CHANGE_MS);
+    e->kept_bottom = eyes_follow(e, e->kept_bottom, e->occupied_bottom, dt_ms, BAND_CHANGE_MS);
     /* Each way out closes; a scene that still asks for it, where it is free, opens it again
      * this frame (eyes_stage_keep). */
-    e->offstage_px = eyes_follow(e->offstage_px, 0.0f, dt_ms, OFFSTAGE_CLOSES_MS);
-    e->offstage_top_px = eyes_follow(e->offstage_top_px, 0.0f, dt_ms, OFFSTAGE_CLOSES_MS);
-    e->offstage_bottom_px = eyes_follow(e->offstage_bottom_px, 0.0f, dt_ms, OFFSTAGE_CLOSES_MS);
+    e->offstage_px = eyes_follow(e, e->offstage_px, 0.0f, dt_ms, OFFSTAGE_CLOSES_MS);
+    e->offstage_top_px = eyes_follow(e, e->offstage_top_px, 0.0f, dt_ms, OFFSTAGE_CLOSES_MS);
+    e->offstage_bottom_px = eyes_follow(e, e->offstage_bottom_px, 0.0f, dt_ms, OFFSTAGE_CLOSES_MS);
 }
 
 void eyes_stage_look(const eyes_t *e, bool leaves, float *look_x, float *look_y)
@@ -166,6 +168,160 @@ static void keep_inside(eyes_shape_t *shape, const bounds_t *bounds)
     shape->cy = clampf(shape->cy, bounds->min_y + above(shape), bounds->max_y - below(shape));
 }
 
+/*
+ * A round screen (screen_round): the visible area is the disc inscribed in the screen's square.
+ * Each eye is held by its rounded box (its bend counted in its height, as above), the farthest of
+ * whose points from the disc's centre must stay within the disc. Moving a box along a line, that
+ * distance is a convex function of the move, so the moves that keep a pair in the disc are one
+ * interval: halving it finds its end.
+ */
+typedef struct {
+    float x;
+    float y;
+    float radius;
+} disc_t;
+
+/** Halvings of a move: a sixty-five-thousandth of it, under a hundredth of a pixel. */
+#define DISC_SEARCH_STEPS 16
+
+static disc_t disc_of(const eyes_config_t *cfg, float inset)
+{
+    return (disc_t){
+        .x = 0.5f * (float)cfg->screen_w,
+        .y = 0.5f * (float)cfg->screen_h,
+        .radius = 0.5f * fminf((float)cfg->screen_w, (float)cfg->screen_h) - inset,
+    };
+}
+
+/* How far the farthest point of an eye, moved by (ox, oy), is from the disc's centre. */
+static float reach_of(const eyes_shape_t *eye, float ox, float oy, const disc_t *disc)
+{
+    const float corner = clampf(eye->radius, 0.0f, fminf(eye->hw, eye->hh));
+    const float top = eye->cy + oy - above(eye);
+    const float bottom = eye->cy + oy + below(eye);
+    /* Each held at nothing from below by a test a figure that is not a number goes through: an
+     * eye that is nowhere is in no disc (fmaxf would answer 0 for it: at the disc's middle). */
+    const float across = fabsf(eye->cx + ox - disc->x) + eye->hw - corner;
+    const float down = fabsf(0.5f * (top + bottom) - disc->y) + 0.5f * (bottom - top) - corner;
+    const float x = across < 0.0f ? 0.0f : across;
+    const float y = down < 0.0f ? 0.0f : down;
+    return sqrtf(x * x + y * y) + corner;
+}
+
+static bool pair_in_disc(const eyes_pose_t *pose, float ox, float oy, const disc_t *disc)
+{
+    return reach_of(&pose->eye[EYES_LEFT], ox, oy, disc) <= disc->radius &&
+           reach_of(&pose->eye[EYES_RIGHT], ox, oy, disc) <= disc->radius;
+}
+
+bool eyes_stage_in_disc(const eyes_t *e, const eyes_pose_t *pose, float inset_px)
+{
+    const disc_t disc = disc_of(&e->cfg, inset_px);
+    return pair_in_disc(pose, 0.0f, 0.0f, &disc);
+}
+
+/* The longest move along (dir_x, dir_y), up to `most`, that keeps the pair in the disc; 0 when
+ * it is not in it where it is. */
+static float room_along(const eyes_pose_t *pose, float dir_x, float dir_y, float most,
+                        const disc_t *disc)
+{
+    if (!pair_in_disc(pose, 0.0f, 0.0f, disc)) {
+        return 0.0f;
+    }
+    if (pair_in_disc(pose, most * dir_x, most * dir_y, disc)) {
+        return most;
+    }
+    float inside = 0.0f;
+    float outside = most;
+    for (int step = 0; step < DISC_SEARCH_STEPS; step++) {
+        const float middle = 0.5f * (inside + outside);
+        if (pair_in_disc(pose, middle * dir_x, middle * dir_y, disc)) {
+            inside = middle;
+        } else {
+            outside = middle;
+        }
+    }
+    return inside;
+}
+
+/* The pair brought back towards the disc's centre, its two eyes together, by the least that puts
+ * both in; a scene that takes the eyes away opens the disc as it opens the edges. */
+static void keep_pair_in_disc(const eyes_t *e, eyes_pose_t *pose)
+{
+    disc_t disc = disc_of(&e->cfg, e->cfg.safe_margin_px);
+    disc.radius += e->offstage_px;
+    if (pair_in_disc(pose, 0.0f, 0.0f, &disc)) {
+        return;
+    }
+    const float away_x = 0.5f * (pose->eye[EYES_LEFT].cx + pose->eye[EYES_RIGHT].cx) - disc.x;
+    const float away_y = 0.5f * (pose->eye[EYES_LEFT].cy + pose->eye[EYES_RIGHT].cy) - disc.y;
+    const float away = sqrtf(away_x * away_x + away_y * away_y);
+    float back = away; /* a pair too large for the disc anywhere goes to its middle */
+    if (away > 0.0f) {
+        eyes_pose_t moved = *pose;
+        for (int side = 0; side < EYES_COUNT; side++) {
+            moved.eye[side].cx -= away_x;
+            moved.eye[side].cy -= away_y;
+        }
+        /* From the middle, how far out along the way the pair came it may stay. */
+        back = away - room_along(&moved, away_x / away, away_y / away, away, &disc);
+    }
+    const float scale = away > 0.0f ? back / away : 0.0f;
+    for (int side = 0; side < EYES_COUNT; side++) {
+        pose->eye[side].cx -= away_x * scale;
+        pose->eye[side].cy -= away_y * scale;
+    }
+}
+
+void eyes_stage_rest_pair(const eyes_t *e, float spread, eyes_pose_t *out)
+{
+    const eyes_config_t *cfg = &e->cfg;
+    *out = (eyes_pose_t){0};
+    for (int side = 0; side < EYES_COUNT; side++) {
+        out->eye[side] = (eyes_shape_t){
+            .cx = 0.5f * (float)cfg->screen_w + (side == EYES_LEFT ? -0.5f : 0.5f) * spread,
+            .cy = cfg->center_y_px,
+            .hw = cfg->half_width_px,
+            .hh = cfg->half_height_px,
+            .radius = EYES_RADIUS_RATIO * fminf(cfg->half_width_px, cfg->half_height_px),
+        };
+    }
+}
+
+/*
+ * Whether the pair at rest fits is the disc's own answer (eyes_stage_in_disc), as for any pose.
+ * How far it may then move is a closed case of reach_of: two unbent boxes, alike, either side of
+ * the disc's middle. The farthest point of the eye on the way is its corner's circle: its centre
+ * (across, down) from the disc's, plus the corner. Each room is where that centre meets the
+ * circle the corner leaves it, read off Pythagoras: no search, each frame gravity asks. The test
+ * holds each room to the disc's answer: moved by it the pair fits, a little further it does not.
+ * To either side and up: nothing makes the pair fall down the screen (eyes.c, gravity_pull).
+ */
+void eyes_stage_round_rooms(const eyes_t *e, float spread, float floor_px, float *room_x,
+                            float *room_up)
+{
+    const eyes_config_t *cfg = &e->cfg;
+    eyes_pose_t rest;
+    eyes_stage_rest_pair(e, spread, &rest);
+    *room_x = 0.0f;
+    *room_up = 0.0f;
+    if (!eyes_stage_in_disc(e, &rest, floor_px)) {
+        return; /* past the arc where it rests (or no number): nowhere to fall to */
+    }
+    const disc_t disc = disc_of(cfg, floor_px);
+    const float corner = rest.eye[EYES_RIGHT].radius;
+    const float reach = disc.radius - corner; /* where a corner's centre may be */
+    const float across = fabsf(0.5f * spread) + cfg->half_width_px - corner;
+    const float tall = cfg->half_height_px - corner;
+    const float lower = cfg->center_y_px - disc.y; /* the pair's line under the disc's middle */
+    const float down = fabsf(lower) + tall;
+    const float most = (float)(cfg->screen_w > cfg->screen_h ? cfg->screen_w : cfg->screen_h);
+    /* The disc said it fits: what is under each root is not negative but for a rounding. */
+    const float half_chord = sqrtf(fmaxf(reach * reach - across * across, 0.0f)) - tall;
+    *room_x = clampf(sqrtf(fmaxf(reach * reach - down * down, 0.0f)) - across, 0.0f, most);
+    *room_up = clampf(half_chord + lower, 0.0f, most);
+}
+
 void eyes_stage_keep(eyes_t *e, eyes_pose_t *pose, bool leaves)
 {
     if (leaves) {
@@ -187,5 +343,8 @@ void eyes_stage_keep(eyes_t *e, eyes_pose_t *pose, bool leaves)
     keep_pair_inside(pose, &bounds);
     for (int side = 0; side < EYES_COUNT; side++) {
         keep_inside(&pose->eye[side], &bounds);
+    }
+    if (e->cfg.screen_round) {
+        keep_pair_in_disc(e, pose);
     }
 }

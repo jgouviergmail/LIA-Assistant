@@ -29,9 +29,11 @@ const ALL: SettingsSearchAvailability = {
   ragSpacesEnabled: true,
   imageGenerationEnabled: true,
   telephonyEnabled: true,
+  residentEnabled: true,
   hapticsSupported: true,
   avatarEnabled: true,
   debugUserAccess: true,
+  livedIn: true,
 };
 describe('native world function inventory', () => {
   it('reuses native conversational commands without executing them or inventing a tool vocabulary', () => {

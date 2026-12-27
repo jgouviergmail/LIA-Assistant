@@ -1,6 +1,7 @@
 'use client';
 /**
- * A ticket's category, as a badge (ADR-276).
+ * The lane a ticket is filed in — a category, or a built-in lane — as a badge
+ * (ADR-276).
  *
  * What every screen OUTSIDE the board shows: on the board a card sits in its
  * lane, and repeating the lane on it would cost a row for a fact already on
@@ -20,26 +21,29 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { laneIcon } from '@/lib/workboard/icons';
 import { cn } from '@/lib/utils';
+import type { FeedbackLane } from '@/types/workboard';
 
 export interface CategoryBadgeProps {
-  /** The category's name, as its owner wrote it. */
+  /** The category's name as its owner wrote it, or the locale's name of a built-in lane. */
   name: string;
+  /** The built-in lane, when the badge is for one: it wears that lane's mark. */
+  feedbackLane?: FeedbackLane;
   className?: string;
 }
 
-export function CategoryBadge({ name, className }: CategoryBadgeProps) {
+export function CategoryBadge({ name, feedbackLane, className }: CategoryBadgeProps) {
   const { t } = useTranslation();
   return (
     <Badge
       variant="outline"
-      icon={laneIcon(true, 'h-3 w-3 text-primary')}
+      icon={laneIcon(feedbackLane ?? 'category', 'h-3 w-3 text-primary')}
       className={cn('max-w-full', className)}
       data-testid="category-badge"
     >
       {/* The glyph is decorative; the word « category » is for a reader who
           cannot see it, with the punctuation its language uses. */}
       <span className="sr-only">
-        {t('workboard.form.category')}
+        {t(feedbackLane ? 'workboard.form.lane' : 'workboard.form.category')}
         {t('workboard.history.separator')}
       </span>
       <span className="min-w-0 break-words">{name}</span>

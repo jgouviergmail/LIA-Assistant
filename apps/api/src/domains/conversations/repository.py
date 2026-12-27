@@ -40,6 +40,7 @@ from src.domains.conversations.message_reads import (
     out_of_graph_rows,
     token_summary_payload,
     visible_only,
+    without_administration_notices,
 )
 from src.domains.conversations.models import (
     Conversation,
@@ -170,6 +171,7 @@ class ConversationRepository(BaseRepository[Conversation]):
         limit: int = 50,
         order_desc: bool = True,
         include_hidden: bool = False,
+        administration_notices: bool = True,
     ) -> Sequence[ConversationMessage]:
         """
         Get messages for a conversation with optional limit and ordering.
@@ -178,6 +180,9 @@ class ConversationRepository(BaseRepository[Conversation]):
             conversation_id: Conversation UUID
             limit: Maximum number of messages to return
             order_desc: If True, order by created_at DESC (newest first)
+            administration_notices: False leaves out what the instance told the account
+                as one of its administrators, BEFORE the limit counts: a reader of where
+                the conversation stands is never left with notices alone
 
         Returns:
             List of conversation messages
@@ -196,6 +201,8 @@ class ConversationRepository(BaseRepository[Conversation]):
                 ),
                 include_hidden=include_hidden,
             )
+            if not administration_notices:
+                stmt = without_administration_notices(stmt)
 
             if order_desc:
                 stmt = stmt.order_by(ConversationMessage.created_at.desc())

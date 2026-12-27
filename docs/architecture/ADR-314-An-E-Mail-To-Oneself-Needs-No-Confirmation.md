@@ -133,3 +133,22 @@ waiting. Without the name a model family already recovers most of the time on a 
 prefix and falls to 1 in 5 on a production-sized one. The production turn itself (the
 account's thread, its context blocks, 223 tools) is not reproduced: the model that gave up
 there recovers in every harness run.
+
+## Amendment 2026-12-24 — LIA's own mailbox is the first route
+
+Owner request (2026-12-23,
+[ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md)): what LIA
+sends the person leaves from LIA's mailbox, « not via the user's mailbox ». While the account has a
+mailbox for LIA, `send_email_to_me_tool` (`agents/tools/email_self_tools.py`) sends through the
+mailbox's one door (`lia_mailbox/sending.send_to_owner`), which reads the account's verified
+address itself: the tool still names no recipient. The e-mail ends with what the turn had consumed
+when it left, in the sentence that says so. The two routes of the decision follow in their order —
+a connected mailbox of the person's, then LIA's relay to the verified address — and a route that
+sent nothing hands over to the next; a send whose outcome is unknown is never tried another way,
+because it may have left. Its result names which of the person's own addresses received the
+e-mail, never who carried it, and no message id of a mailbox that is not theirs: a route read
+there as a destination made the answer doubt a send that had succeeded, and offer it again
+(played on 2026-12-25). Played again the same day, the answer named the right address and still
+could not « confirm » the send: it had looked for the e-mail in the person's mailbox, where
+LIA's own traffic is set aside (`shared/lia_own_mail`). The result therefore says that the mail
+service accepted it, and that no search can show it.

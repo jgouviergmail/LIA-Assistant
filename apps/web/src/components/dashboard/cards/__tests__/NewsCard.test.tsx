@@ -105,6 +105,39 @@ describe('the passive News card', () => {
     expect(screen.queryByRole('button', { name: /mark_read/ })).not.toBeInTheDocument();
   });
 
+  it('says a figure to check beside the title that holds it, and describes its link with it', () => {
+    const SIGN = 'news.article.figures_to_check';
+    const [plain, doubtful, lead] = articles(3);
+    const items: NewsItem[] = [
+      plain!,
+      { ...doubtful!, figures_to_check: ['title'] },
+      // The card shows no lead: a figure to check there is said where the lead is read.
+      { ...lead!, figures_to_check: ['preview'] },
+    ];
+    renderWithProviders(
+      <NewsCard {...props} section={section({ page: { ...pageData, items } })} />
+    );
+    const row = screen.getByRole('link', { name: 'Titre 1' });
+    expect(within(row).getByText(SIGN)).toBeVisible();
+    // The title names the link: what is said of it is read after it, with the source and hour.
+    expect(row).toHaveAccessibleDescription(`Source 1 14:32 1 déc. 2026 ${SIGN}`);
+    expect(screen.getAllByText(SIGN)).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Titre 0' })).toHaveAccessibleDescription(
+      'Source 0 14:32 1 déc. 2026'
+    );
+  });
+
+  it('shows the articles an older API lists without a word on their figures', () => {
+    const items: NewsItem[] = [{ ...articles(1)[0]!, figures_to_check: undefined }];
+    renderWithProviders(
+      <NewsCard {...props} section={section({ page: { ...pageData, items } })} />
+    );
+    expect(screen.getByRole('link', { name: 'Titre 0' })).toHaveAccessibleDescription(
+      'Source 0 14:32 1 déc. 2026'
+    );
+    expect(screen.queryByText('news.article.figures_to_check')).not.toBeInTheDocument();
+  });
+
   it('shows the first points of LIA’s newest brief, and says how many the feed still holds', () => {
     const view = section({ brief: brief(['Premier point.', 'Deuxième point.', 'Troisième.']) });
     renderWithProviders(<NewsCard {...props} section={view} />);

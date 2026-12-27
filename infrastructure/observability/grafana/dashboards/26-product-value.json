@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -2604,7 +2604,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Seconds a person waited, measured in the browser (spec 2026-10-21 O2): from sending to the first answer token, and from the dashboard's load to its first card, all its cards and its text. Runs beside the server-side SLI; SSELatencyP95High migrates only after two weeks of observation (ADR-119 amendment).",
+      "description": "Seconds a person waited, measured in the browser (spec 2026-10-21 O2): from sending to the first answer token, and from the dashboard's load to its first card, all its cards and its text. Runs beside the server-side SLI: ChatFirstAnswerSlow reads the server's own journey, never the browser's (ADR-119).",
       "fieldConfig": {
         "defaults": {
           "custom": {

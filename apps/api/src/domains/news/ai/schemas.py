@@ -28,7 +28,7 @@ from src.core.constants import (
 from src.core.i18n_news_research import NEWS_RESEARCH_ANGLES, NewsResearchAngle
 from src.domains.news.contracts import NewsSearchProvider
 from src.domains.news.factcheck.schemas import NewsFactInputs
-from src.domains.news.translation.schemas import NewsContentRef
+from src.domains.news.translation.schemas import NewsContentRef, NewsFigureMark
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.web_content.html import NewsBlock
 
@@ -68,6 +68,13 @@ class NewsEvidenceArticle(BaseModel):
     published_at: datetime | None = Field(description="Actual publisher instant, if known")
     scope: NewsEvidenceScope = Field(description="What the supplied words actually cover")
     blocks: tuple[NewsBlock, ...] = Field(min_length=1, description="Exact admitted source blocks")
+    # Absent when empty: an act on an article without a doubt is sealed as it always was.
+    marks: tuple[NewsFigureMark, ...] = Field(
+        default=(),
+        exclude_if=lambda marks: not marks,
+        description="The blocks above holding a figure their translation could not vouch for, "
+        "each with the publisher's own words",
+    )
     has_image: bool = Field(
         default=False,
         description="Whether the source declared an illustration when it was read: a screen "

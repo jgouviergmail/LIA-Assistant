@@ -1,0 +1,170 @@
+[
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "    if (exchange == DOOR_EXCHANGE_FAILED || !answered) {",
+    "mutant": "    if (exchange == DOOR_EXCHANGE_FAILED || (!answered && false)) {",
+    "test": "test_door",
+    "proves": "an exchange that read no HTTP status reached nobody, whatever the connection says"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "#define HTTP_STATUS_FIRST 100",
+    "mutant": "#define HTTP_STATUS_FIRST 0",
+    "test": "test_door",
+    "proves": "a status below the first HTTP has is no answer"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "http_status >= HTTP_STATUS_FIRST &&",
+    "mutant": "http_status > HTTP_STATUS_FIRST &&",
+    "test": "test_door",
+    "proves": "the first status HTTP has is an answer"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "http_status <= HTTP_STATUS_LAST;",
+    "mutant": "http_status < HTTP_STATUS_LAST;",
+    "test": "test_door",
+    "proves": "the last status HTTP has is an answer"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "#define HTTP_STATUS_LAST 599",
+    "mutant": "#define HTTP_STATUS_LAST 999",
+    "test": "test_door",
+    "proves": "a status above the last HTTP has is no answer"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "    if (exchange == DOOR_EXCHANGE_TOO_LONG) {\n        return LIA_CALL_UNREADABLE;\n    }\n",
+    "mutant": "",
+    "test": "test_door",
+    "proves": "an answer longer than the device keeps is read by nobody, a success included"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "    if (http_status < 200 || http_status > 299) {",
+    "mutant": "    if (http_status < 199 || http_status > 299) {",
+    "test": "test_door",
+    "proves": "a success begins at 200"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "    if (http_status < 200 || http_status > 299) {",
+    "mutant": "    if (http_status < 200 || http_status > 300) {",
+    "test": "test_door",
+    "proves": "a success ends at 299"
+  },
+  {
+    "file": "components/lia_client/src/door.c",
+    "original": "    return lia_signed ? LIA_CALL_DONE : LIA_CALL_UNREADABLE;",
+    "mutant": "    return lia_signed ? LIA_CALL_DONE : LIA_CALL_DONE;",
+    "test": "test_door",
+    "proves": "a success the door did not sign is not its answer"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": " || (zero_first && digits > 1)) {",
+    "mutant": " || (zero_first && digits > 99)) {",
+    "test": "test_url_policy",
+    "proves": "an octet with a zero before another digit is no decimal: the stack reads it as octal"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": "        if (length > 0 && !numeric_label(label, length)) {",
+    "mutant": "        if (length > 0 && !numeric_label(label, 1)) {",
+    "test": "test_url_policy",
+    "proves": "a label is a number by all of its characters, not by its first"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": "    if (length == 0 || !is_digit(label[0])) {",
+    "mutant": "    if (length == 0) {",
+    "test": "test_url_policy",
+    "proves": "a name that begins with a letter is a name, made of hexadecimal letters or not"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": "        const char c = lower(label[i]);",
+    "mutant": "        const char c = label[i];",
+    "test": "test_url_policy",
+    "proves": "a hexadecimal number is one in capitals too"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": "(c >= 'a' && c <= 'f') || c == 'x')) {",
+    "mutant": "(c >= 'a' && c <= 'f'))) {",
+    "test": "test_url_policy",
+    "proves": "the x of a hexadecimal number is part of a number"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": "(c >= 'a' && c <= 'f') || c == 'x')) {",
+    "mutant": "c == 'x')) {",
+    "test": "test_url_policy",
+    "proves": "the letters of a hexadecimal number are part of a number"
+  },
+  {
+    "file": "components/net/src/url_policy.c",
+    "original": "    if (!is_name(host)) {\n        return false;\n    }\n",
+    "mutant": "    if (!is_name(host) && false) {\n        return false;\n    }\n",
+    "test": "test_url_policy",
+    "proves": "what is no name and no address the device reads is never local"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": "        squares += (int32_t)pcm[i] * (int32_t)pcm[i];",
+    "mutant": "        squares = (int32_t)pcm[i] * (int32_t)pcm[i];",
+    "test": "test_pcm_level",
+    "proves": "a frame's level is every sample's, not its last one's"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": "        squares += (int32_t)pcm[i] * (int32_t)pcm[i];",
+    "mutant": "        squares += (int16_t)(pcm[i] * pcm[i]);",
+    "test": "test_pcm_level",
+    "proves": "a sample's square is kept whole, never cut to the sample's own width"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": "samples > 0 ? sqrt(",
+    "mutant": "samples > 1 ? sqrt(",
+    "test": "test_pcm_level",
+    "proves": "a frame of one sample has that sample's level"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": "    return rms < 1 ? PCM_LEVEL_SILENCE_DBFS",
+    "mutant": "    return rms < 2 ? PCM_LEVEL_SILENCE_DBFS",
+    "test": "test_pcm_level",
+    "proves": "one whole step of the sixteen bits is a sound, not silence"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": "    return rms < 1 ? PCM_LEVEL_SILENCE_DBFS",
+    "mutant": "    return rms <= 0 ? PCM_LEVEL_SILENCE_DBFS",
+    "test": "test_pcm_level",
+    "proves": "under one step of the sixteen bits is silence"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": "#define FULL_SCALE 32768",
+    "mutant": "#define FULL_SCALE 32767",
+    "test": "test_pcm_level",
+    "proves": "full scale is the loudest sample there is: nothing reads above zero"
+  },
+  {
+    "file": "components/voice_link/src/pcm_level.c",
+    "original": ": 20 * log10(rms / FULL_SCALE);",
+    "mutant": ": 10 * log10(rms / FULL_SCALE);",
+    "test": "test_pcm_level",
+    "proves": "a level is twenty times the logarithm of an amplitude"
+  },
+  {
+    "file": "components/voice_link/include/voice_link/fish_protocol.h",
+    "original": "    char tool_name[LIA_TOOL_NAME_MAX + 1];",
+    "mutant": "    char tool_name[LIA_TOOL_NAME_MAX];",
+    "test": "test_fish_protocol",
+    "proves": "a tool's name as long as the door takes one is read on the Fish Audio wire"
+  }
+]

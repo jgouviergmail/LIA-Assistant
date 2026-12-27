@@ -306,6 +306,10 @@ consolidation slot's window is counted in hundreds of thousands.
    number beside them, a long text by its beginning with the cut said — and
    `said_since` answers whether anything was said since an instant. Like the chat's search
    and a turn's recall, it reads the switch: a history switched off answers nothing.
+   Since 2026-12-22 a reader that marks what it read by an instant names where its
+   period ends (`until`, included, in the page and in both counts): what is said while
+   the consolidation runs belongs to its next pass and to no other
+   ([ADR-079](ADR-079-Stratified-Journal-Consciousness.md), amendment 2026-12-22).
 2. **A routine's turn is no exchange of the person's.** The instruction a routine replays
    (`automated`) and the answer of its run (the same `run_id`) are left out of the block
    and counted apart, and they never buy a consolidation (ADR-343 amendment 2026-12-10,
@@ -343,7 +347,10 @@ consolidation slot's window is counted in hundreds of thousands.
   PostgreSQL: the period in the order it was said, a routine's instruction (with or
   without its run) and its answer left out and counted, another account's routine never
   leaving a turn out, the newest kept with the exact size, a long text by its beginning,
-  LIA's unprompted words with their kind, a history switched off read as nothing.
+  LIA's unprompted words with their kind, a history switched off read as nothing; and,
+  since 2026-12-22, a period that ends at the instant its reader names — no exchange read
+  twice nor lost between two reads, a routine run after that instant leaving no earlier
+  turn out.
 - `apps/api/tests/integration/domains/journals/test_multi_conversation_sources.py` — the
   block: dated in the person's zone, grouped by discussion, the newest that fit the share,
   the unavailable line when the read fails.

@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from html.parser import HTMLParser
 from itertools import groupby
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.messages import (
     AIMessage,
@@ -33,8 +33,11 @@ from src.domains.agents.display.plain_text import strip_html_if_markup
 from src.domains.shared.markdown_literal import read_as_markdown
 from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.message_view import model_view_content
-from src.infrastructure.llm.tool_call_blocks import CALL_BLOCK_TYPES as _CALL_BLOCK_TYPES
-from src.infrastructure.llm.tool_call_blocks import REASONING_BLOCK_TYPES, SPOKEN_BLOCK_TYPES
+from src.infrastructure.llm.tool_call_blocks import (
+    REASONING_BLOCK_TYPES,
+    SPOKEN_BLOCK_TYPES,
+    call_block_id,
+)
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_langgraph import langgraph_history_repairs_total
 
@@ -597,120 +600,6 @@ def remove_orphan_tool_messages(messages: list[BaseMessage]) -> list[BaseMessage
     return validated
 
 
-def _repaired_carrier(msg: AIMessage, answered_ids: set[str]) -> AIMessage | None:
-    """The pairing verdict for ONE AIMessage: keep it, mend it, or drop it.
-
-    Args:
-        msg: A candidate carrier from the history.
-        answered_ids: ``tool_call_id`` values that a ``ToolMessage`` answers.
-
-    Returns:
-        The message unchanged, a mended copy without its orphan call blocks,
-        or ``None`` when nothing valid remains and the carrier must go.
-    """
-    if msg.tool_calls:
-        call_ids = {tc["id"] for tc in msg.tool_calls if isinstance(tc, dict) and "id" in tc}
-        missing = call_ids - answered_ids
-        if missing:
-            langgraph_history_repairs_total.labels(shape="tool_calls", action="removal").inc()
-            note_verdict("history_repaired", "tool_calls:removal")
-            logger.warning(
-                "unanswered_tool_calls_carrier_removed",
-                missing_tool_call_ids=sorted(missing),
-            )
-            return None
-
-    # Direction 2 again, one layer down: under responses/v1 and Anthropic the
-    # call ALSO exists as a CONTENT BLOCK, serialized independently of
-    # ``tool_calls``. A message whose tool_calls are clean can still carry an
-    # orphan — that is how a repaired-once history kept poisoning providers.
-    content, dangling_blocks = _purge_dangling_call_blocks(msg.content, answered_ids)
-    if not dangling_blocks:
-        return msg
-
-    if not coerce_content_to_text(content).strip() and not msg.tool_calls:
-        # Nothing readable and nothing left to answer: history, not a message.
-        langgraph_history_repairs_total.labels(shape="call_block", action="removal").inc()
-        note_verdict("history_repaired", "call_block:removal")
-        logger.warning("unanswered_call_blocks_carrier_removed", dangling_blocks=dangling_blocks)
-        return None
-
-    langgraph_history_repairs_total.labels(shape="call_block", action="replacement").inc()
-    note_verdict("history_repaired", "call_block:replacement")
-    logger.warning("unanswered_call_blocks_purged", dangling_blocks=dangling_blocks)
-    # Answered ``tool_calls`` are carried over explicitly; ``additional_kwargs``
-    # is NOT, for the same measured reason as the turn-start repair — the
-    # provider's raw calls live there too and the Responses API re-serializes
-    # them, which would put back exactly what this branch just removed.
-    return AIMessage(content=content, id=msg.id, tool_calls=msg.tool_calls)
-
-
-def enforce_tool_message_pairing(messages: list[BaseMessage]) -> list[BaseMessage]:
-    """Enforce the provider tool-pairing contract in BOTH directions.
-
-    OpenAI and Anthropic reject a history when:
-
-    1. a ToolMessage has no preceding AIMessage carrying its ``tool_call_id``
-       (orphan tool result), or
-    2. an AIMessage declares an unanswered call — either in ``tool_calls`` or
-       as a CALL BLOCK inside list-shaped ``content``.
-
-    :func:`remove_orphan_tool_messages` only covers direction 1; this helper
-    first drops AIMessages with unanswered tool_calls (direction 2 — their
-    already-answered ToolMessages become orphans by construction), then
-    removes every orphan ToolMessage. Dropping only orphan ToolMessages can
-    never un-answer a remaining carrier, so one pass of each is stable.
-
-    Direction 2 has a second shape, and missing it kept a production
-    conversation broken for good (2026-09-02): under
-    ``output_version="responses/v1"`` and on Anthropic, the call ALSO lives as
-    a typed block inside ``content`` and is serialized independently of
-    ``tool_calls``. A message whose ``tool_calls`` are clean can therefore
-    still carry an orphan. Such blocks are purged from the message rather than
-    dropping it — the text around them is legitimate history — and the message
-    goes only when nothing readable and no answerable call remains.
-
-    Args:
-        messages: Message list potentially violating the pairing contract
-            (typically after any truncation/filtering step).
-
-    Returns:
-        A provider-valid message list (order preserved).
-    """
-    if not messages:
-        return []
-
-    answered_ids = {
-        msg.tool_call_id
-        for msg in messages
-        if isinstance(msg, ToolMessage) and getattr(msg, "tool_call_id", None)
-    }
-
-    without_unanswered_carriers: list[BaseMessage] = []
-    dropped_carriers = 0
-    for msg in messages:
-        if not isinstance(msg, AIMessage):
-            without_unanswered_carriers.append(msg)
-            continue
-        repaired = _repaired_carrier(msg, answered_ids)
-        if repaired is None:
-            dropped_carriers += 1
-            continue
-        without_unanswered_carriers.append(repaired)
-
-    validated = remove_orphan_tool_messages(without_unanswered_carriers)
-
-    if dropped_carriers > 0:
-        logger.info(
-            "tool_pairing_enforced",
-            original_count=len(messages),
-            validated_count=len(validated),
-            carriers_removed=dropped_carriers,
-        )
-
-    return validated
-
-
 def _assistant_for_llm_context(msg: AIMessage, neutralize_formatting: bool) -> AIMessage | None:
     """One final assistant answer, with its existing legacy or semantic policy."""
     if msg.tool_calls:
@@ -987,6 +876,7 @@ __all__ = [
     "filter_conversational_messages",
     "filter_for_llm_context",
     "filter_tool_messages",
+    "record_history_repair",
     "remove_orphan_tool_messages",
     "split_messages_by_turn",
     "tool_call_not_run",
@@ -1007,30 +897,6 @@ MessageContent = str | list[str | dict[Any, Any]]
 # why stripping ``tool_calls`` alone cannot repair a poisoned history.
 
 
-def _call_block_id(block: str | dict[Any, Any]) -> str | None:
-    """Return the call id a content block refers to, when it is a call block.
-
-    Args:
-        block: One entry of a list-shaped ``AIMessage.content``.
-
-    Returns:
-        The block's ``call_id`` (Responses API) or ``id`` (Anthropic), or
-        ``None`` when the block is not a call block or carries no identifier.
-        A call block WITHOUT an identifier deliberately returns ``None``: it
-        cannot be matched against an answer, and guessing would corrupt
-        history silently.
-    """
-    if not isinstance(block, dict) or block.get("type") not in _CALL_BLOCK_TYPES:
-        return None
-    # A Responses block carries BOTH: ``call_id`` names the CALL, ``id`` names
-    # the item (``fc_…``). Anthropic's ``tool_use`` has only ``id``, and there
-    # it IS the call. So the KEY decides, not truthiness — falling through on a
-    # falsy ``call_id`` would hand back an item id that matches no answer and
-    # purge a block we merely failed to identify.
-    call_id = block.get("call_id") if "call_id" in block else block.get("id")
-    return call_id if isinstance(call_id, str) and call_id else None
-
-
 def _is_dangling_call_block(block: str | dict[Any, Any], answered_ids: set[str]) -> bool:
     """Whether a content block is a call whose result never came back.
 
@@ -1043,7 +909,7 @@ def _is_dangling_call_block(block: str | dict[Any, Any], answered_ids: set[str])
         else — text, reasoning, an answered call, an unidentifiable one — is
         not dangling and must survive untouched.
     """
-    call_id = _call_block_id(block)
+    call_id = call_block_id(block)
     return call_id is not None and call_id not in answered_ids
 
 
@@ -1070,6 +936,30 @@ def _purge_dangling_call_blocks(
     kept = [block for block in content if not _is_dangling_call_block(block, answered_ids)]
     dropped = len(content) - len(kept)
     return (kept, dropped) if dropped else (content, 0)
+
+
+#: What poisoned a repaired message: the ``shape`` label of the repair counter.
+HistoryRepairShape = Literal["tool_calls", "call_block", "empty_answer", "reasoning_scratchpad"]
+#: What a repair cost the message: the ``action`` label of the repair counter.
+HistoryRepairAction = Literal["replacement", "removal"]
+
+
+def record_history_repair(shape: HistoryRepairShape, action: HistoryRepairAction) -> None:
+    """Count ONE history repair and offer it to the debug panel watching the turn that made it.
+
+    The counter and the ``history_repaired`` verdict are two readings of one fact. Written
+    apart, a repair was counted and never said: measured on 2026-12-22, the verdict's only
+    producer was a pairing helper nothing called, while the turn-start repairs wrote the
+    counter alone (ADR-107 amendment 2026-12-23). Every repair goes through here, and
+    nothing else writes the counter or notes the verdict (guard
+    ``test_history_repair_door_guard.py``).
+
+    Args:
+        shape: What poisoned the message.
+        action: Whether the message was replaced or removed.
+    """
+    langgraph_history_repairs_total.labels(shape=shape, action=action).inc()
+    note_verdict("history_repaired", f"{shape}:{action}")
 
 
 def _dangling_repair_operation(
@@ -1100,11 +990,11 @@ def _dangling_repair_operation(
     # the removal branch below was unreachable for list-shaped content. The
     # shared coercion answers the real question: is there text left?
     has_content = bool(coerce_content_to_text(content).strip())
-    action = "replacement" if (answered_calls or has_content) else "removal"
+    action: HistoryRepairAction = "replacement" if (answered_calls or has_content) else "removal"
     if dangling_calls:
-        langgraph_history_repairs_total.labels(shape="tool_calls", action=action).inc()
+        record_history_repair("tool_calls", action)
     if dangling_blocks:
-        langgraph_history_repairs_total.labels(shape="call_block", action=action).inc()
+        record_history_repair("call_block", action)
     logger.warning(
         "stale_dangling_tool_calls_sanitized",
         message_id=msg.id,
@@ -1237,5 +1127,5 @@ def empty_answer_removals(
             continue
         if _says_nothing(message):
             removals.append(RemoveMessage(id=message.id))
-            langgraph_history_repairs_total.labels(shape="empty_answer", action="removal").inc()
+            record_history_repair("empty_answer", "removal")
     return removals

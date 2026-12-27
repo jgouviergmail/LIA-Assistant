@@ -191,8 +191,7 @@ async def test_completed_call_ignores_later_hot_switch(
             module, "_build_previous_turn_directives_section", AsyncMock(return_value=("", set()))
         )
         monkeypatch.setattr(module, "build_introspection_prompt", lambda **_: "synthetic prompt")
-        monkeypatch.setattr(module, "start_extraction_observation", MagicMock())
-        operation = module.extract_journal_entry_background.__wrapped__(
+        operation = module.extract_journal_entry_background(
             str(USER),
             [HumanMessage(content="A synthetic message")],
             "synthetic-session",

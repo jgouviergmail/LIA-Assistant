@@ -105,6 +105,107 @@ EMPTY_DECLARATIONS: frozenset[str] = frozenset(
     }
 )
 
+#: Where the first sentence of a line ends, and its first clause: what follows explains it.
+_SENTENCE_END = re.compile(r"[.!…](?=\s|$)|[。．！]")
+_CLAUSE_END = re.compile(r"[.!?…:;,(。．！？：；，（]|\s[-–—]\s")
+
+#: What makes a line a gap again, wherever it says it: « nothing missing, EXCEPT April ».
+_EXCEPTION = re.compile(
+    r"\b(?:except|but|only|however|besides|apart from"
+    r"|sauf|hormis|excepté|hors|mais|seule?s?|toutefois|cependant|à part"
+    r"|außer|ausgenommen|nur|aber|jedoch"
+    r"|salvo|excepto|menos|pero|s[oó]lo"
+    r"|tranne|eccetto|ma|però)\b|[除但只仅]",
+    re.IGNORECASE,
+)
+
+
+def _nothing_is_missing(
+    *, no: str, missing: str, inverted: str, introduces: str, complement: str
+) -> re.Pattern[str]:
+    """How a language says it: « no », at most three plain words, « missing », a complement.
+
+    A word that introduces another thing (« no access TO THE missing statement ») or says
+    what was done (« no missing statement WAS FOUND ») leaves the line a gap.
+
+    Args:
+        no: What the sentence opens on.
+        missing: « Missing » and its synonyms, with the noun they may stand before.
+        inverted: The sentences that say « missing » first.
+        introduces: The words refused between ``no`` and ``missing``.
+        complement: What a complement opens on.
+
+    Returns:
+        The pattern a whole clause is held to.
+    """
+    plain = rf"(?!(?:{introduces})\b)[\w'’-]+\s+"
+    said = rf"(?:{no})\s+(?:{plain}){{0,3}}?(?:{missing})|{inverted}"
+    return re.compile(rf"(?:{said})(?:\s+(?:{complement})\b.*)?", re.IGNORECASE)
+
+
+#: « Nothing is missing », said as a sentence where the protocol asks for no block at all.
+#: Measured on 33 blocks of real turns (2026-12-24): 12 were one of these, read as a gap
+#: worth a pass that had nothing to find. A line that does not fit stays a gap: a pass for
+#: nothing costs less than a gap nobody looked for again.
+_NOTHING_IS_MISSING: Mapping[str, re.Pattern[str]] = {
+    "en": _nothing_is_missing(
+        no=r"(?:there\s+(?:is|are)\s+)?(?:no|nothing)",
+        missing=r"(?:missing|unresolved|outstanding)(?:\s+\w+)?(?:\s+remains?)?",
+        inverted=r"there\s+is\s+nothing\s+missing",
+        introduces="the|a|an|this|that|to|of|for|from|in|on|at|by|with|because|since|as|due",
+        complement="for|from|in|on|about|among",
+    ),
+    "fr": _nothing_is_missing(
+        no="aucune?|rien",
+        missing=r"manquante?s?|manque|(?:non\s+|ir)résolue?s?|en\s+suspens",
+        inverted=r"il\s+ne\s+manque\s+(?:rien|aucune?\s+\w+)",
+        introduces="le|la|les|l|ce|cet|cette|un|une|du|des|de|d|au|aux|à|pour|dans|sur|par"
+        "|avec|car|parce|puisque|faute",
+        complement="pour|dans|sur|parmi|concernant|à|au|aux|de|du|des",
+    ),
+    "de": _nothing_is_missing(
+        no=r"kein\w{0,2}|nichts",
+        missing=r"fehlt|fehlen"
+        r"|(?:fehlend|offen|ungelöst|ungeklärt|ausstehend)\w{0,2}(?:\s+\w+)?",
+        inverted=r"es\s+fehlt\s+nichts|es\s+fehl(?:t|en)\s+kein\w{0,2}\s+\w+",
+        introduces="der|die|das|den|dem|des|ein|eine|einen|auf|für|von|vom|zu|zum|zur|in|im"
+        "|aus|bei|mit|weil|da|denn|wegen",
+        complement="für|in|im|zu|zum|zur|bei|aus|von|unter",
+    ),
+    "es": _nothing_is_missing(
+        no=r"ning[uú]n[oa]?|nada|no\s+(?:hay|quedan?)",
+        missing=r"faltan?|faltantes?|pendientes?|sin\s+resolver|no\s+resuelt[oa]s?",
+        inverted=r"no\s+falta\s+(?:nada|ning[uú]n[oa]?\s+\w+)",
+        introduces="el|la|los|las|un|una|este|esta|del|al|de|a|para|por|en|con|porque|ya",
+        complement="para|en|de|del|entre|sobre",
+    ),
+    "it": _nothing_is_missing(
+        no=r"nessun(?:[oa]|['’]\w+)?|niente|nulla|non\s+(?:ci\s+sono|c['’]è)",
+        missing=r"manca|mancano|mancant[ei]|irrisolt[oaie]|non\s+risolt[oaie]|in\s+sospeso",
+        inverted=r"non\s+manca\s+(?:nulla|niente|nessun[oa]?\s+\w+)",
+        introduces=r"il|lo|la|i|gli|le|l|un|una|di|d|del\w*|a|al\w*|per|in|nel\w*|su|con"
+        "|perché|poiché",
+        complement=r"per|in|nel\w*|di|del\w*|tra|fra|su\w*",
+    ),
+    "zh-CN": re.compile(
+        "(?:没有|并?无)(?:任何)?(?:缺失|缺少|遗漏|未解决|未获得)的?"
+        "(?:信息|事实|内容|数据|资料|项目|事项|问题|部分)?"
+    ),
+}
+
+
+def _declares_nothing(fact: str) -> bool:
+    """Whether a line says that nothing is missing instead of naming what is."""
+    if fact.rstrip(_TRAILING).lower() in EMPTY_DECLARATIONS:
+        return True
+    if _EXCEPTION.search(fact):
+        return False
+    sentence = _SENTENCE_END.split(fact, maxsplit=1)[0].strip().lower()
+    if sentence and sentence in EMPTY_DECLARATIONS:
+        return True
+    clause = _CLAUSE_END.split(fact, maxsplit=1)[0].strip()
+    return any(form.fullmatch(clause) for form in _NOTHING_IS_MISSING.values())
+
 
 def declared_unresolved(message: BaseMessage | None) -> tuple[str, ...]:
     """The facts a message declares unresolved, in order, without duplicates.
@@ -124,7 +225,7 @@ def declared_unresolved(message: BaseMessage | None) -> tuple[str, ...]:
     for block in UNRESOLVED_BLOCK.findall(coerce_content_to_text(message.content)):
         for raw in block.splitlines():
             fact = _BULLET.sub("", raw).strip()
-            if fact.rstrip(_TRAILING).lower() in EMPTY_DECLARATIONS or fact in facts:
+            if _declares_nothing(fact) or fact in facts:
                 continue
             facts.append(fact)
     return tuple(facts)
@@ -264,7 +365,7 @@ def recovery_outcome(
     Args:
         passes: The turn's recovery records.
         final: The loop's last message.
-        cut: Whether a budget ended the loop with calls still pending.
+        cut: Whether the loop stopped short (``react_budget.loop_cut_reason``).
 
     Returns:
         ``resolved``, ``partial``, ``still_unresolved`` or ``cut``; None when the
@@ -298,7 +399,7 @@ def recovery_report(
     Args:
         state: Current graph state.
         final: The loop's last message.
-        cut: Whether a budget ended the loop with calls still pending.
+        cut: Whether the loop stopped short (``react_budget.loop_cut_reason``).
 
     Returns:
         ``{"recovery": {"passes": n, "outcome": ...}}`` when the turn took a pass,

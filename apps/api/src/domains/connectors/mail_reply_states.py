@@ -6,6 +6,11 @@ asks HERE, so they all tell the same fact: one read of the page's conversations 
 mailbox's own client (``conversations_of``), one decider (``conversation_replies``),
 one bound and one time budget (``MAIL_REPLY_STATE_*``).
 
+LIA's own words answer nobody: copied on a mail to somebody, LIA answers the person in the
+same conversation (ADR-427), and « a reply was received » would be told of the one still
+awaited. The door leaves them out of what it decides on; whoever asks says which address is
+LIA's, read once for everything one trigger does (``shared/lia_own_mail``).
+
 Nothing is cached — a reply sent a second ago must be seen — and nothing here costs a
 model call. The door fails OPEN: the switch turned off, a mailbox that cannot be read or
 a budget reached leave the page WITHOUT states, which reads « not known », never
@@ -22,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any, Final, Literal, Protocol
 
@@ -32,8 +38,13 @@ from src.core.field_names import FIELD_MAIL_ANSWERED, FIELD_MAIL_ANSWERED_AT
 from src.core.mail_reply_state import REPLY_STATE_KEY, ReplyState, answered_words
 from src.core.mail_vocabulary import DRAFT_LABEL, labels_of
 from src.core.time_utils import now_in_timezone
-from src.domains.connectors.clients.conversation_replies import mailbox_mark, reply_state_of
+from src.domains.connectors.clients.conversation_replies import (
+    mailbox_mark,
+    own_copy,
+    reply_state_of,
+)
 from src.domains.connectors.clients.mail_conversation import Conversation
+from src.domains.shared.lia_own_mail import is_lia_traffic, without_lia_traffic
 from src.infrastructure.observability.metrics_mail_reply_state import (
     mail_reply_state_read_duration_seconds,
     mail_reply_state_reads_total,
@@ -41,6 +52,10 @@ from src.infrastructure.observability.metrics_mail_reply_state import (
 )
 
 logger = structlog.get_logger(__name__)
+
+#: What a caller passes as LIA's addresses when it keeps « answered » alone: only what the
+#: person sent to the one who wrote settles that, whoever else spoke in the conversation.
+ANSWERED_ALONE: Final[frozenset[str]] = frozenset()
 
 #: What nobody answers, as the mailboxes that label it say it: a message filed as
 #: junk, one thrown away, one never sent. No conversation is read for these.
@@ -80,9 +95,24 @@ def _situated(messages: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return asked[: settings.mail_reply_state_max_messages]
 
 
+def _between_people(
+    message: Mapping[str, Any], conversation: Conversation, lia_addresses: frozenset[str]
+) -> Conversation:
+    """The conversation ``message`` is situated in, LIA's own words left out.
+
+    An e-mail of LIA's own, which the person's view of their mailbox shows, is situated
+    among them: what the person wrote back does answer it.
+    """
+    if is_lia_traffic(own_copy(message, conversation) or message, lia_addresses):
+        return conversation
+    said, _own = without_lia_traffic(conversation.messages, lia_addresses)
+    return replace(conversation, messages=tuple(said))
+
+
 def _decided(
     asked: Sequence[Mapping[str, Any]],
     conversations: Mapping[str, Conversation],
+    lia_addresses: frozenset[str],
     user_timezone: str | None,
 ) -> dict[str, ReplyState | None]:
     """What each asked message's conversation says of it; None where it says nothing."""
@@ -94,7 +124,7 @@ def _decided(
         decided[str(message["id"])] = (
             reply_state_of(
                 message,
-                conversation,
+                _between_people(message, conversation, lia_addresses),
                 observed_at=observed_at,
                 validity=validity,
                 excerpt_max_chars=settings.mail_reply_state_excerpt_max_chars,
@@ -109,6 +139,7 @@ async def reply_states_of(
     client: _ConversationReader,
     messages: Sequence[Mapping[str, Any]],
     *,
+    lia_addresses: frozenset[str],
     user_timezone: str | None,
 ) -> dict[str, ReplyState]:
     """Where each of ``messages`` stands in its conversation.
@@ -116,6 +147,8 @@ async def reply_states_of(
     Args:
         client: The mailbox's client.
         messages: Listed messages, in the ``EmailMessage`` vocabulary.
+        lia_addresses: The addresses of the account's mailbox for LIA
+            (``lia_own_mail.lia_addresses_of``); empty when it has none.
         user_timezone: The ACCOUNT's zone: every instant a state carries is told in
             it. None or unknown falls back to the default display zone.
 
@@ -139,7 +172,7 @@ async def reply_states_of(
             conversations = await client.conversations_of(
                 asked, settings.mail_reply_state_conversation_max_messages
             )
-        decided = _decided(asked, conversations, user_timezone)
+        decided = _decided(asked, conversations, lia_addresses, user_timezone)
     except TimeoutError:
         outcome = "timeout"
     except Exception as error:
@@ -168,6 +201,7 @@ async def attach_reply_states(
     client: _ConversationReader,
     messages: Sequence[dict[str, Any]],
     *,
+    lia_addresses: frozenset[str],
     user_timezone: str | None,
 ) -> None:
     """Write on each of ``messages`` where it stands, under ``REPLY_STATE_KEY``.
@@ -182,9 +216,12 @@ async def attach_reply_states(
     Args:
         client: The mailbox's client.
         messages: Listed messages, annotated in place.
+        lia_addresses: The addresses of the account's mailbox for LIA (idem).
         user_timezone: The account's zone (see :func:`reply_states_of`).
     """
-    states = await reply_states_of(client, messages, user_timezone=user_timezone)
+    states = await reply_states_of(
+        client, messages, lia_addresses=lia_addresses, user_timezone=user_timezone
+    )
     for message in messages:
         state = states.get(str(message.get("id") or ""))
         if state is not None:
@@ -212,4 +249,4 @@ def answered_mark(message: Mapping[str, Any]) -> str:
     return answered_words(at) if marked else ""
 
 
-__all__ = ["answered_mark", "attach_reply_states", "reply_states_of"]
+__all__ = ["ANSWERED_ALONE", "answered_mark", "attach_reply_states", "reply_states_of"]

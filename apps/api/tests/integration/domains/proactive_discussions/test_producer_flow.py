@@ -279,7 +279,7 @@ async def test_funded_context_decision_wording_archive_and_outbox_commit_as_one_
         assert (run.state, run.reason) == ("completed", "published")
         assert run.stats is not None and run.stats["context_calls"] == 1
     # The opening is LIA's own act: claimed before its message is posted, settled once
-    # the commit that posts it returned (« Actions menées d'elle-même »).
+    # the commit that posts it returned (« Actions menées de sa propre initiative »).
     assert RECORDED_ACTS == [("claim", str(opening.run_id)), ("settle", True)]
 
 

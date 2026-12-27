@@ -32,7 +32,7 @@ from src.infrastructure.startup.errors import StartupCompletenessError
 
 
 class GridRow(Protocol):
-    """One row of the grid: an event, its section and its three channels."""
+    """One row of the grid: an event, its section and its channels."""
 
     @property
     def event(self) -> NotificationEvent:
@@ -59,6 +59,11 @@ class GridRow(Protocol):
         """Inside the app: the banner under the header, until read."""
         ...
 
+    @property
+    def email(self) -> bool:
+        """Outside the app: an e-mail from LIA's own mailbox, as the person set it."""
+        ...
+
 
 class Grid(Protocol):
     """The grid as the settings show it."""
@@ -73,12 +78,17 @@ class Grid(Protocol):
         """Whether this instance offers the banner at all."""
         ...
 
+    @property
+    def email_available(self) -> bool:
+        """Whether the e-mail channel is offered to this account now."""
+        ...
+
 
 class NotificationGridDoor(Protocol):
     """What the grid's owner offers: its read, its row lock and its switch."""
 
     async def grid(self, db: AsyncSession, user_id: UUID, *, superuser: bool) -> Grid:
-        """Every event the account receives, with its three channels.
+        """Every event the account receives, with its channels.
 
         Args:
             db: The caller's session.

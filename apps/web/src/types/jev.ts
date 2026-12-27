@@ -4,10 +4,6 @@ export type JevUsage =
   | 'radio_verification'
   | 'consultation_path'
   | 'consultation_bounded'
-  | 'observe_memory'
-  | 'observe_interests'
-  | 'observe_journal'
-  | 'observe_open_loops'
   | 'hitl_exclusion'
   | 'memory_reference_presence'
   | 'hitl_rejection'
@@ -18,7 +14,10 @@ export type JevUsage =
   | 'news_categories'
   | 'memory_pin'
   | 'story_repeat'
-  | 'psyche_appraisal';
+  | 'psyche_appraisal'
+  | 'passage_rerank_observation'
+  | 'passage_rerank'
+  | 'memory_selection';
 export type JevReadiness =
   'ready' | 'missing_key' | 'unavailable_model' | 'missing_price' | 'unavailable';
 /**
@@ -47,10 +46,25 @@ export interface JevUsageStatus {
   readiness: JevReadiness;
   /** The usage only observes: its answers are compared, never applied. */
   observes: boolean;
-  /** None for an extraction observer, compared with its extractor's own proposal. */
+  /** One per declared gate: every usage decides or observes through its own. */
   gates: JevGateStatus[];
   /** Every threshold still equals the value its record qualified. */
   qualified: boolean;
+  /** A provisional observation's counter towards « OK »; absent or null for any other. */
+  observation_window?: JevObservationWindow | null;
+}
+/**
+ * Where a provisional observation stands: « OK » once its days since the first
+ * observation, or the operations it observed, reach what it declares enough.
+ */
+export interface JevObservationWindow {
+  /** The first UTC day an observation was filed (ISO date); null before the first. */
+  first_day: string | null;
+  days: number;
+  required_days: number;
+  operations: number;
+  required_operations: number;
+  ready: boolean;
 }
 export interface JevSettings {
   enabled: boolean;
@@ -87,13 +101,6 @@ export interface JevGateStatistics {
   /** Null for a gate nothing decides in place of: there is nothing to compare. */
   agreement: JevGateAgreement | null;
 }
-/** An observer's verdicts beside what its extractor proposed, for one bucket. */
-export interface JevAgreementRow {
-  verdict: string;
-  bucket: number;
-  proposed: boolean;
-  count: number;
-}
 /** One usage over the window: cost, outcomes, judgements. */
 export interface JevUsageStatistics {
   usage: JevUsage;
@@ -105,11 +112,14 @@ export interface JevUsageStatistics {
   outcomes: Record<string, number>;
   /** Operations over the window, whatever their outcome. */
   operations: number;
-  /** Operations whose JEV answer was applied (an observer's: kept); the rest is a doubt or a failure. */
+  /** Operations whose JEV answer was applied (an observing usage's: kept); the rest is a doubt or a failure. */
   concluded: number;
+  /**
+   * What the usage counted of its own work, under each name it declares, in its order:
+   * zero where nothing was counted, empty for a usage that declares none.
+   */
+  tallies: Record<string, number>;
   gates: JevGateStatistics[];
-  /** An extraction observer's verdicts beside its extractor; null for any other usage. */
-  agreement: JevAgreementRow[] | null;
 }
 export interface JevStatisticsResponse {
   /** Whole UTC days, today included. */
@@ -160,7 +170,7 @@ export interface JevCallTrace {
     source_limited?: boolean;
   };
   observed_result?: JevCallTrace['context'] | null;
-  observed_result_origin?: 'extraction_proposal' | 'classification' | null;
+  observed_result_origin?: 'classification' | null;
   response: JevChoicePreview | null;
   responses?: Record<string, JevChoicePreview>;
   omitted_responses?: number;

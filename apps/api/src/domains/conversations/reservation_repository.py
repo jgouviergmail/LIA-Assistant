@@ -113,6 +113,24 @@ class ConversationReservationRepository(BaseRepository[ConversationReservationWo
             )
         )
 
+    async def is_closing(self, owner: UUID) -> bool:
+        """Whether the owner's voice slot is held by a session that is closing its books.
+
+        A closing keeps the slot until the last of its work has joined (a direct
+        session's words leave as a chat turn): nothing is left to end, and a start
+        is told to come back rather than « a session is in progress ».
+        """
+        return bool(
+            await self.db.scalar(
+                select(
+                    exists().where(
+                        LiveReservation.user_id == owner,
+                        LiveReservation.phase == ExecutionPhase.DRAINING,
+                    )
+                )
+            )
+        )
+
     async def active_admission(self, owner_id: UUID) -> LiveAdmission | None:
         """Read the owner's private voice reservation for cache reconciliation only."""
         row = await self.db.scalar(

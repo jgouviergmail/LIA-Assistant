@@ -85,6 +85,18 @@ describe('AssistantMessageBody', () => {
     expect(details?.querySelector('mark')).toHaveTextContent('booking');
   });
 
+  it('opens when one word of the search stands in the cards and another in the words', () => {
+    // The search found the message on both words (ADR-417): the one in the cards
+    // would be marked where nobody sees it.
+    const { container } = render(
+      <AssistantMessageBody content={`${PROSE}\n\n${CARD}`} searchHighlight="unread booking" />
+    );
+
+    const details = container.querySelector('details');
+    expect(details?.open).toBe(true);
+    expect(details?.querySelector('mark')).toHaveTextContent('booking');
+  });
+
   it('stays closed when the search only matches the words', () => {
     render(<AssistantMessageBody content={`${PROSE}\n\n${CARD}`} searchHighlight="unread" />);
 

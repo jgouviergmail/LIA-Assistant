@@ -191,6 +191,10 @@ from src.domains.agents.application.skill_library_import_spec import (
     LIBRARY_UPDATE_OPERATION,
 )
 from src.domains.agents.application.skill_library_read_spec import SKILL_LIBRARY_READ_OPERATION
+from src.domains.agents.application.skill_proposal_install_spec import (
+    SKILL_PROPOSAL_INSTALL_OPERATION,
+)
+from src.domains.agents.application.skill_proposal_read_spec import SKILL_PROPOSAL_READ_OPERATION
 from src.domains.agents.application.skill_read_spec import SKILL_READ_OPERATION
 from src.domains.agents.application.skill_restore_spec import SKILL_RESTORE_OPERATION
 from src.domains.agents.application.skill_update_spec import SKILL_UPDATE_OPERATION
@@ -254,6 +258,7 @@ NATIVE_OPERATIONS = (
     EMAIL_SHARE_READ_OPERATION,
     SKILL_READ_OPERATION,
     SKILL_LIBRARY_READ_OPERATION,
+    SKILL_PROPOSAL_READ_OPERATION,
     PLUGIN_READ_OPERATION,
     PERSONAL_MCP_READ_OPERATION,
     PERSONAL_MCP_STATE_OPERATION,
@@ -276,6 +281,7 @@ NATIVE_OPERATIONS = (
     SKILL_UPDATE_OPERATION,
     SKILL_DELETE_OPERATION,
     SKILL_RESTORE_OPERATION,
+    SKILL_PROPOSAL_INSTALL_OPERATION,
     MEMORY_IMPORT_OPERATION,
     SKILL_FILE_UPLOAD_OPERATION,
     SKILL_URL_IMPORT_OPERATION,

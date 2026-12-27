@@ -173,6 +173,9 @@ class TestDraftModifier:
             + "Options, each left out or null unless asked for: reminder_minutes (minutes before "
             "it starts, 0 when it starts, -1 for none), busy (false shows it as free), private "
             "(true keeps its details back)."
+            + LF
+            + "The calendar this event is in cannot be changed here. Leave the calendar field out "
+            "unless another calendar is asked for; then write the name they asked for."
         )
         assert service._build_context_info({"name": "Jean"}, "contact") == "Contact: Jean"
         assert service._build_context_info({"title": "Buy milk"}, "task") == "Task: Buy milk"

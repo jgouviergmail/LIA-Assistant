@@ -250,7 +250,7 @@ class TestThinkingTokenBudgetFloor:
 class TestAModelThatReasonsUnasked:
     """``provider_default`` is not "no reasoning" on a Claude generation that thinks unasked.
 
-    Fable 5, 5.1, 5.2 and Opus 5.5 cannot switch thinking off; Opus 5 and
+    Fable 5, 5.1, 5.2, Opus 5.5 and the 5.6 pair cannot switch thinking off; Opus 5 and
     Sonnet 5 think unless told not to (ADR-306). Leaving the level unset there
     buys the vendor's implicit depth -- billed inside ``max_tokens`` like any
     other -- so the incident guard must read that depth, not the empty field.
@@ -268,6 +268,8 @@ class TestAModelThatReasonsUnasked:
             ("claude-fable-5-1", "high"),
             ("claude-fable-5", "high"),
             ("claude-opus-5-5", "medium"),
+            ("claude-opus-5-6", "medium"),
+            ("claude-sonnet-5-6", "medium"),
             ("claude-opus-5", "high"),
             ("claude-sonnet-5", "high"),
         ],

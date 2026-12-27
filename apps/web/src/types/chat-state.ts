@@ -320,7 +320,7 @@ export type ChatAction =
     }
 
   // Execution trace (Lot 2 P2-V1): attach the captured backstage record
-  // (steps + reasoning + duration) to a completed assistant message so it
+  // (steps + duration) to a completed assistant message so it
   // survives the response instead of being wiped at the progress→answer flip.
   | {
       type: 'TRACE_ATTACH';

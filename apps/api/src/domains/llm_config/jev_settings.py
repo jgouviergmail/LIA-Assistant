@@ -82,11 +82,7 @@ async def read_routing(db: AsyncSession) -> JevRouting:
         "global": SystemSettingKey.JEV_ENABLED,
         **{usage.value: spec.setting_key for usage, spec in JEV_USAGES.items()},
     }
-    stored = {
-        spec.thresholds_key: usage.value
-        for usage, spec in JEV_USAGES.items()
-        if spec.thresholds_key is not None
-    }
+    stored = {spec.thresholds_key: usage.value for usage, spec in JEV_USAGES.items()}
     rows = (
         await db.execute(
             select(SystemSetting.key, SystemSetting.value).where(
@@ -130,7 +126,7 @@ def resolve_thresholds(usage: JevUsage, stored: str | None) -> dict[str, Decimal
         stored: The raw JSON object stored for it, or ``None``.
 
     Returns:
-        Gate key → threshold, one entry per declared gate (none for an observer).
+        Gate key → threshold, one entry per declared gate.
     """
     resolved = gate_defaults(usage)
     if not stored or not resolved:

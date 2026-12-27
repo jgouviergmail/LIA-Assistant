@@ -178,3 +178,11 @@ resolves them for the planner, and the loop never received them — it searched 
 mounts `<DesignatedItems>` (`react_context.build_designated_items_block`): the planner's own
 rendering, quoted as external content, read from the state the SMS policy guarded, and only on a
 turn that designates an item.
+
+## Amendment 2026-12-22 — results nobody read are not an answer
+
+One tool may spend the whole tool budget. The loop then ends on that tool's result, before any
+model read it, and the finalize node took the last message for a finished answer: nothing told the
+person that the search had been cut. `loop_cut_reason` now reports the budget that ended the loop
+whenever its last message answers a call. When no budget was reached, a resumed message ends on its
+results by design, and nothing is reported.

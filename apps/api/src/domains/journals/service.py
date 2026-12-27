@@ -242,7 +242,9 @@ class JournalService:
         """Apply a revision-checked update and one distinct reaction event.
 
         Different content is a new proposition: its revision advances and its
-        validation resets. Title/hint edits retain validation. Embeddings are
+        validation resets, as for a new level, or a theme that makes the entry an
+        observation about the person. Title/hint edits retain validation, and so
+        does a move between the other themes (``evidence.starts_unproven``). Embeddings are
         prepared before the owner/entry locks; no provider call holds them.
         An outcome about replaced words cannot validate the new proposition.
         """

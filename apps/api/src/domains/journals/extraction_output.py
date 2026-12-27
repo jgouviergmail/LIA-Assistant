@@ -33,7 +33,7 @@ class ExtractionAction(ExtractedJournalEntry):
 
 
 def _action_array(raw: str) -> list[Any]:
-    payload = load_complete_json(raw, allow_fence=True)
+    payload = load_complete_json(raw)
     if isinstance(payload, dict):
         if set(payload) != {"actions"}:
             raise ValueError("extraction object must contain actions only")

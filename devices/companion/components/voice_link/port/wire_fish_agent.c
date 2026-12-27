@@ -7,6 +7,7 @@
  * (transcript.h). Everything here runs on the link's task; the SDK's callbacks only copy and
  * post.
  */
+#include <stdio.h>
 #include <string.h>
 #include <sys/time.h>
 
@@ -26,6 +27,8 @@ static const char *TAG = "wire_fish_agent";
 
 _Static_assert(VOICE_TRANSCRIPT_STREAMS <= CONFIG_LK_MAX_DATA_STREAM_READERS,
                "one SDK reader per transcription stream followed");
+_Static_assert(UPKEEP_INTERNAL_LARGEST_FLOOR_BYTES >= 2 * CONFIG_LK_ENGINE_TASK_STACK_SIZE,
+               "a device left running at rest always has room for a session's largest stack");
 
 #define RESULT_BUFFER_BYTES (FISH_RESULT_MAX_BYTES + 512)
 #define AUDIO_READY_BYTES 96
@@ -60,6 +63,87 @@ static int64_t now_us(void)
 {
     return esp_timer_get_time();
 }
+
+#if VOICE_FULL_DUPLEX_TRIAL
+/* --- What a trial's log says of the conversation ---------------------------------------------- */
+
+/* In a session whose microphone stays open the provider decides who speaks, and the device is told
+ * nothing of it that it acts on. A trial's log keeps the TYPE of each agent message the device
+ * does not act on (a word of the protocol, never its content): said the first time it comes, and
+ * counted at the session's end. With who opens each turn (stream_open), it says whether the
+ * agent's voice was cut, and how often. */
+#define UNREAD_TYPES 12
+#define UNREAD_TYPE_CHARS 40
+
+static struct {
+    char type[UNREAD_TYPE_CHARS];
+    uint32_t seen;
+} s_unread[UNREAD_TYPES];
+static uint32_t s_unread_others;
+
+static void forget_unread(void)
+{
+    memset(s_unread, 0, sizeof(s_unread));
+    s_unread_others = 0;
+}
+
+static bool is_type_char(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+           c == '.' || c == '_' || c == '-';
+}
+
+static void note_unread(const char *payload, size_t len)
+{
+    static const char key[] = "\"type\"";
+    const size_t key_len = sizeof(key) - 1;
+    char type[UNREAD_TYPE_CHARS] = "";
+    for (size_t i = 0; i + key_len < len; i++) {
+        if (memcmp(payload + i, key, key_len) != 0) {
+            continue;
+        }
+        size_t at = i + key_len;
+        while (at < len && (payload[at] == ' ' || payload[at] == ':' || payload[at] == '"')) {
+            at++;
+        }
+        size_t n = 0;
+        while (at < len && n + 1 < sizeof(type) && is_type_char(payload[at])) {
+            type[n++] = payload[at++];
+        }
+        type[n] = '\0';
+        break;
+    }
+    if (type[0] == '\0') {
+        strcpy(type, "untyped");
+    }
+    for (size_t t = 0; t < UNREAD_TYPES; t++) {
+        if (s_unread[t].seen > 0 && strcmp(s_unread[t].type, type) == 0) {
+            s_unread[t].seen++;
+            return;
+        }
+        if (s_unread[t].seen == 0) {
+            strcpy(s_unread[t].type, type);
+            s_unread[t].seen = 1;
+            ESP_LOGI(TAG, "an agent message the device does not act on, first of its type: %s",
+                     type);
+            return;
+        }
+    }
+    s_unread_others++;
+}
+
+static void tell_unread(void)
+{
+    for (size_t t = 0; t < UNREAD_TYPES && s_unread[t].seen > 0; t++) {
+        ESP_LOGI(TAG, "agent messages not acted on: %s, %u", s_unread[t].type,
+                 (unsigned)s_unread[t].seen);
+    }
+    if (s_unread_others > 0) {
+        ESP_LOGI(TAG, "agent messages not acted on: of other types, %u",
+                 (unsigned)s_unread_others);
+    }
+}
+#endif
 
 /* --- The SDK's callbacks: copy, post, return -------------------------------------------------- */
 
@@ -175,7 +259,8 @@ static bool wait_until_closed(livekit_room_handle_t room)
     }
 }
 
-static void close_room(voice_link_end_t why, fish_end_reason_t reason)
+/* `how`: in words, for the log and LIA's books ("" when `why` says it all). */
+static void close_room(voice_link_end_t why, const char *how)
 {
     s_fish.leaving = true;
     if (s_fish.room != NULL) {
@@ -195,18 +280,25 @@ static void close_room(voice_link_end_t why, fish_end_reason_t reason)
     }
     memset(s_fish.token, 0, sizeof(*s_fish.token)); /* the credential is spent */
     s_fish.agent[0] = '\0';
-    ESP_LOGI(TAG, "the agent's reason: %d", (int)reason);
-    voice_core_ended(why);
+#if VOICE_FULL_DUPLEX_TRIAL
+    tell_unread();
+#endif
+    voice_core_ended(why, how);
 }
 
-static void leave(voice_link_end_t why)
+static void hang_up(voice_link_end_t why, const char *how)
 {
     const voice_link_state_t state = voice_core_state_now();
     if (state == VOICE_LINK_CONNECTED || state == VOICE_LINK_READY) {
         publish(FISH_USER_HANGUP);
         vTaskDelay(pdMS_TO_TICKS(VOICE_HANGUP_GRACE_MS));
     }
-    close_room(why, FISH_END_USER_HANGUP);
+    close_room(why, how);
+}
+
+static void leave(voice_link_end_t why)
+{
+    hang_up(why, "");
 }
 
 static bool open_room(void)
@@ -259,14 +351,16 @@ static bool join(const char *credential, size_t credential_len, const char *setu
     }
     voice_core_conversation(s_fish.token->session_id);
     transcript_reset(s_fish.transcript);
+#if VOICE_FULL_DUPLEX_TRIAL
+    forget_unread();
+#endif
     s_fish.leaving = false;
     s_fish.audio_ready_sent = false;
     s_fish.audio_ready_tries = 0;
     s_fish.since_us = now_us();
     voice_core_state(VOICE_LINK_JOINING);
     if (!open_room()) {
-        ESP_LOGW(TAG, "room not opened");
-        close_room(VOICE_LINK_END_CONNECTION_LOST, FISH_END_USER_HANGUP);
+        close_room(VOICE_LINK_END_CONNECTION_LOST, "room not opened");
     }
     return true;
 }
@@ -283,9 +377,10 @@ static void room_state(livekit_connection_state_t state)
         voice_core_state(VOICE_LINK_CONNECTED);
     } else if (state == LIVEKIT_CONNECTION_STATE_FAILED ||
                (state == LIVEKIT_CONNECTION_STATE_DISCONNECTED && !s_fish.leaving)) {
-        ESP_LOGW(TAG, "room %s: %s", livekit_connection_state_str(state),
+        char how[LIA_END_DETAIL_MAX + 1];
+        snprintf(how, sizeof(how), "room %s: %s", livekit_connection_state_str(state),
                  livekit_failure_reason_str(livekit_room_get_failure_reason(s_fish.room)));
-        close_room(VOICE_LINK_END_CONNECTION_LOST, FISH_END_USER_HANGUP);
+        close_room(VOICE_LINK_END_CONNECTION_LOST, how);
     }
 }
 
@@ -301,7 +396,7 @@ static void agent(livekit_participant_state_t state, const char *identity)
         }
     } else if (state == LIVEKIT_PARTICIPANT_STATE_DISCONNECTED &&
                voice_core_state_now() != VOICE_LINK_IDLE) {
-        close_room(VOICE_LINK_END_AGENT_GONE, FISH_END_USER_HANGUP);
+        close_room(VOICE_LINK_END_AGENT_GONE, "the agent left the room");
     }
 }
 
@@ -339,10 +434,16 @@ static void agent_data(const char *payload, size_t len)
     case FISH_EVENT_ERROR:
         voice_core_agent_error(event->provider_error, event->recovered);
         break;
-    case FISH_EVENT_SESSION_ENDED:
-        close_room(VOICE_LINK_END_AGENT, event->end_reason);
+    case FISH_EVENT_SESSION_ENDED: {
+        char how[LIA_END_DETAIL_MAX + 1];
+        snprintf(how, sizeof(how), "the agent's reason: %d", (int)event->end_reason);
+        close_room(VOICE_LINK_END_AGENT, how);
         break;
+    }
     case FISH_EVENT_IGNORED:
+#if VOICE_FULL_DUPLEX_TRIAL
+        note_unread(payload, len);
+#endif
         break;
     }
 }
@@ -350,6 +451,9 @@ static void agent_data(const char *payload, size_t len)
 static void stream_open(const char *id, const char *sender)
 {
     const bool from_agent = s_fish.agent[0] != '\0' && strcmp(sender, s_fish.agent) == 0;
+#if VOICE_FULL_DUPLEX_TRIAL
+    ESP_LOGI(TAG, "words begin: %s", from_agent ? "the agent's" : "the person's");
+#endif
     if (transcript_open(s_fish.transcript, id, from_agent, s_fish.turn)) {
         voice_core_turn(s_fish.turn);
     }
@@ -431,11 +535,9 @@ static void tick(void)
     }
     const int64_t waited_ms = (now - s_fish.since_us) / 1000;
     if (state == VOICE_LINK_CONNECTED && waited_ms > VOICE_AGENT_WAIT_MS) {
-        ESP_LOGW(TAG, "no agent after %d ms", (int)waited_ms);
-        leave(VOICE_LINK_END_CONNECTION_LOST);
+        hang_up(VOICE_LINK_END_CONNECTION_LOST, "no agent in time");
     } else if (state == VOICE_LINK_JOINING && waited_ms > VOICE_CONNECT_WAIT_MS) {
-        ESP_LOGW(TAG, "room not joined after %d ms", (int)waited_ms);
-        close_room(VOICE_LINK_END_CONNECTION_LOST, FISH_END_USER_HANGUP);
+        close_room(VOICE_LINK_END_CONNECTION_LOST, "room not joined in time");
     }
 }
 

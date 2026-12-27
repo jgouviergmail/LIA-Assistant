@@ -35,9 +35,16 @@ import { newsErrorKey } from '@/lib/news/errors';
 import { newsArticleHref, newsSettingsHref } from '@/lib/news/navigation';
 import { sameLanguage } from '@/lib/language-match';
 import { cn } from '@/lib/utils';
-import type { NewsAssistView, NewsEvidenceArticle, NewsFeedAssist, NewsTopic } from '@/types/news';
+import {
+  NEWS_TITLE_BLOCK,
+  type NewsAssistView,
+  type NewsEvidenceArticle,
+  type NewsFeedAssist,
+  type NewsTopic,
+} from '@/types/news';
 import { NewsAssistAnswer, NewsAssistFacts } from './NewsAssistAnswer';
 import { NewsAssistOutcome } from './NewsAssistOutcome';
+import { QuotedFigureSign } from './NewsFigureSign';
 
 const FOLD_KEY = 'lia_news_essentials';
 const FOLDS = ['open', 'closed'] as const;
@@ -49,6 +56,7 @@ function shownOf(assist: NewsFeedAssist, lng: Language): NewsAssistView | null {
   return written(assist.current) ?? written(assist.previous);
 }
 
+/** An article a reading names: its source, its title and, after it, a figure to check there. */
 function ArticleLink({ article, lng }: { article: NewsEvidenceArticle; lng: Language }) {
   return (
     <Link
@@ -58,7 +66,8 @@ function ArticleLink({ article, lng }: { article: NewsEvidenceArticle; lng: Lang
     >
       <span className="text-xs font-medium text-muted-foreground">{article.source_label}</span>
       <span className="block break-words font-medium [overflow-wrap:anywhere]">
-        {article.title}
+        {article.title}{' '}
+        <QuotedFigureSign article={article} block={NEWS_TITLE_BLOCK} className="align-middle" />
       </span>
     </Link>
   );

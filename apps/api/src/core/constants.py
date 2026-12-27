@@ -75,6 +75,15 @@ TASKS_TOOL_DEFAULT_LIMIT = 10
 EMAILS_TOOL_DEFAULT_LIMIT = 10
 #: How many messages ``get_emails_tool`` reads whole from ids, a conversation's included.
 EMAILS_TOOL_ID_BATCH_MAX: Final = 10
+#: How many messages one search of the mailbox passes over before it stops short of the
+#: number asked (``connectors/readable_mail``), where each is a whole read (Gmail, iCloud):
+#: fifty of them are half of what Gmail serves one person in a minute
+#: (docs/technical/GOOGLE_API.md).
+MAIL_PASSED_OVER_MAX: Final = 50
+#: How many pages it asks at most, on every provider. It alone bounds one whose page is a
+#: single request whatever it holds (Outlook: ten full pages of heads), and it ends any that
+#: answers empty pages, or the same one, for ever.
+MAIL_SEARCH_PAGES_MAX: Final = 10
 DRIVE_TOOL_DEFAULT_LIMIT = 10
 
 # External APIs with specific limits
@@ -583,6 +592,22 @@ DOCUMENT_OCR_MIN_PAGE_TEXT_CHARS: Final = 30
 # ...and whose pictures cover at least this share of the page: a scan fills its page, a logo or a
 # signature on a title page does not (one paid call saved per such page).
 DOCUMENT_OCR_MIN_PICTURE_COVERAGE: Final = 0.4
+# A PDF page's tables, read as rows (document_ocr/page_tables.py, ADR-400 amendment 2026-12-21).
+# The table finder costs ~100 ms even on a page of plain text (measured 2026-12-18): it runs only
+# on a page whose vector drawings hold at least this many lines and rectangles — the largest
+# value letting every table page of the production PDFs through (21/12: 97 pages, the fewest
+# drawings 3; at 4 two of them would read as before). A table found is kept only when it has
+# the rows, the columns and the filled cells of a real one.
+PDF_TABLE_MIN_DRAWING_ITEMS: Final = 3
+PDF_TABLE_MIN_ROWS: Final = 2
+PDF_TABLE_MIN_COLUMNS: Final = 2
+PDF_TABLE_MIN_FILLED_SHARE: Final = 0.5
+# A reading someone waits for (an attachment, a Drive file, a document joined to a message)
+# starts no page's table search past this long, and reads the remaining pages plain: every word kept,
+# the rows' layout lost. Measured on the production host (2026-12-21, 56 PDFs): the table
+# reading adds 0.29 s per PDF in median, 2.35 s at p95, 11.5 s for 55 pages; a space's
+# indexing reads every table (owner arbitration 2026-12-21, recommended option).
+PDF_TABLE_WAITED_SECONDS: Final = 3.0
 # What a files listing shows of a drive file's words: a preview, its cut STATED (the whole
 # is ``read_document_tool``'s, by windows); it used to cut at this length in silence.
 DRIVE_FILE_PREVIEW_MAX_CHARS: Final = 10_000
@@ -940,12 +965,22 @@ NEWS_TRANSLATION_QUEUE_MAX: Final = 20
 # The most articles one pass shows as they arrive, where their words need no model: what is
 # left waits for its account's sweep.
 NEWS_ARRIVAL_ORIGINALS_MAX: Final = 200
-# The version of the rules a paid translation is held to (`translation/validation.py`): a code
-# fact, never a setting. Bump it when a rule would decide differently (held to the rules by
+# The version of the rules a paid translation is held to (`translation/validation.py` for its
+# structure, `translation/judgement.py` for its figures and its language): a code fact, never a
+# setting. Bump it when a rule would decide differently (held to the rules by
 # `test_translation_rules_version.py`): every refusal judged under an older version is offered
 # to the automatic pass again. Production, 2026-12-13: 93 titles refused by a figure rule
-# corrected on 2026-12-05 had stayed refused, for good.
-NEWS_TRANSLATION_RULES_VERSION: Final = 1
+# corrected on 2026-12-05 had stayed refused, for good. Version 2 (2026-12-24): a figure is in
+# doubt, no longer paired one for one, and a whole article is judged block by block.
+NEWS_TRANSLATION_RULES_VERSION: Final = 2
+# The largest whole number a language may write in words where another writes a digit, without
+# the figure rule holding it in doubt (`translation/figures.py`): the months, a clock's hours, a
+# dozen. A rule's fact, like the version above: changing it changes verdicts.
+NEWS_TRANSLATION_SMALL_FIGURE_MAX: Final = 12
+# The most of a whole article's own words a translation may leave untranslated and still be
+# shown, those words named beside their blocks (`translation/judgement.py`); beyond it the
+# answer is refused. Words the article quotes in another language than its own are not counted.
+NEWS_TRANSLATION_UNTRANSLATED_MAX_SHARE: Final = 0.1
 # The waits before the automatic pass offers a refused translation again, one per further
 # attempt (an answer varies: a later one may hold its figures); a refusal after the last wait is
 # final until the rules change. Default of `NEWS_TRANSLATION_RETRY_WAITS_SECONDS`.
@@ -1135,6 +1170,15 @@ ANTHROPIC_GRAMMAR_MEASURED_LIMIT = 147
 # keeps its tool path.
 ANTHROPIC_GRAMMAR_MARGIN = 4
 STRUCTURED_OUTPUT_DIAGNOSTIC_MAX_CHARS = 2000
+# A stop word LIA does not know ends no answer (ADR-275 amendment 2026-12-23) and is
+# logged once per worker: what a log line keeps of a provider's word, and how many
+# distinct words a worker reports before it stops (a provider that invents one per
+# answer must not flood the log; the verdict never depends on it).
+MODEL_STOP_WORD_LOG_MAX_CHARS = 40
+MODEL_STOP_WORDS_SAID_MAX = 32
+# How many stop words an operator may declare as ending a finished answer
+# (LLM_FINISHED_STOP_WORDS): a gateway has one or two of its own, never a vocabulary.
+LLM_FINISHED_STOP_WORDS_MAX = 16
 
 # A token written to a prompt cache costs this multiple of the input price —
 # the same on both vendors that charge a write (pricing pages read 2026-09-23,
@@ -1886,6 +1930,11 @@ ROUTINE_BIRTHDAY_MAX_DAYS: Final = 30
 #: check does not reach was within reach of an earlier one. Far under the ledger's own
 #: bound (``CONDITION_LEDGER_MAX_KEYS``): a fact still present is never evicted from it.
 ROUTINE_WATCH_MAX_ITEMS: Final = 20
+#: How far back a mail watch reads outside the inbox (ADR-322 amendment 2026-12-27).
+#: Long enough for a fact the daily cap, a pending question or an outage put off to be
+#: found by a later check; short enough that a folder of old unread mail does not fire
+#: whole the day a watch is posted. The inbox itself has no such bound.
+ROUTINE_MAIL_WATCH_WINDOW_DAYS: Final = 3
 #: Most tickets a board watch reads, those waiting on the person first. Not a tunable: it
 #: only has to exceed what a board holds waiting or late at once — its ledger is a
 #: snapshot, and a ticket pushed past the bound would read as new once back under it.
@@ -2088,27 +2137,19 @@ HITL_RATE_LIMIT_REQUESTS = 10
 HITL_RATE_LIMIT_WINDOW_SECONDS = 60
 
 # ============================================================================
-# LLM CONTEXT MANAGEMENT - TWO DISTINCT MECHANISMS
+# LLM CONTEXT MANAGEMENT
 # ============================================================================
 #
-# 1. MESSAGE_WINDOW_SIZE (Orchestration Nodes: router, planner, response)
+# MESSAGE_WINDOW_SIZE (Orchestration Nodes: router, planner, response)
 #    - Controls how many conversation TURNS are sent to LLM
 #    - Purpose: Reduce latency by limiting context size
 #    - Units: TURNS (1 turn = 1 user message + 1 assistant response = ~2 messages)
 #    - Used by: get_*_windowed_messages() functions
 #    - Injected via: MessagesPlaceholder (router/response) or inject_conversation_history (planner)
 #
-# 2. AGENT_HISTORY_KEEP_LAST (ReAct Agents: contacts, emails, calendar, etc.)
-#    - Controls how many MESSAGES are kept for agent LLM input
-#    - Purpose: Keep tool results visible for context resolution
-#    - Units: MESSAGES (not turns)
-#    - Used by: MessageHistoryMiddleware in base_agent_builder.py
-#    - ReAct agents need more context because tool results are critical
-#
-# Why different values?
-# - Orchestration nodes need SPEED (routing, planning are latency-critical)
-# - ReAct agents need CONTEXT (tool results must be visible for follow-up)
-# - Store persists ALL business context regardless of windowing
+# The store persists ALL business context regardless of windowing. The second
+# mechanism this block described (AGENT_HISTORY_KEEP_LAST, a per-message filter of
+# the compiled agents' loops) left with those loops (ADR-107 amendment 2026-12-22 (d)).
 #
 # See: src/domains/agents/utils/conversation_context.py for full architecture docs
 # ============================================================================
@@ -2144,11 +2185,6 @@ WIDGET_PERSIST_MAX_BYTES_DEFAULT = 1_048_576
 # trace equals what the live bubble showed. Each step is ~80 bytes of JSON
 # ({emoji, i18n_key, category}), so the worst case stays under 8 kB per message.
 EXECUTION_TRACE_PERSIST_MAX_STEPS_DEFAULT = 100
-
-# Compiled agents' context (browser, query)
-# OPTIMIZED 2025-12-24: Reduced from 50 → 30 (-40% tokens)
-# Agents have access to data registry and tool context, 30 messages is sufficient
-AGENT_HISTORY_KEEP_LAST_DEFAULT = 30  # Messages to keep in agent LLM input (includes ToolMessages)
 
 # Message Windowing (response node + ReAct history)
 # Window size = number of conversation TURNS (1 turn = user + assistant = ~2 messages)
@@ -2866,7 +2902,8 @@ DELIVERY_RETRY_AFTER_MAX_SECONDS: Final = 86400
 SCHEDULER_JOB_OAUTH_HEALTH = "oauth_health_check"
 
 # Redis key patterns (conform to existing oauth:* namespace)
-# Pattern: oauth:health:notified:{user_id}:{connector_id}
+# Pattern: oauth:health:notified:{user_id}:{authorization}, one per authorization to give
+# again; its value lists the connectors the last reminder named.
 OAUTH_HEALTH_NOTIFIED_KEY_PREFIX = "oauth:health:notified"
 
 # SSE connection tracking (for push deduplication)
@@ -2886,6 +2923,9 @@ SSE_CONNECTION_TTL_SECONDS_DEFAULT = 120
 # useNotifications), so 8 serves four fully-live tabs — while the incident
 # shape this cap exists for (2026-08-14/15) was DOZENS of half-dead streams.
 SSE_MAX_STREAMS_PER_USER_DEFAULT = 8
+#: How long a stopping notification stream gives the read it abandons to end: the
+#: stream ends when its worker starts to stop (ADR-117 amendment 2026-12-26).
+SSE_DRAIN_READ_CANCEL_SECONDS = 1.0
 
 # ============================================================================
 # ADMIN BROADCASTS
@@ -3090,6 +3130,15 @@ CONVERSATION_LEGACY_CLEANUP_WAIT_SECONDS = 10
 ACCOUNT_CLEANUP_WAIT_SECONDS = 30
 UNVERIFIED_ACCOUNT_CLEANUP_BATCH_SIZE = 100
 SCHEDULER_JOB_CONVERSATION_CLEANUP = "conversation_cleanup"
+# Checkpoint history (ADR-022 amendment 2026-12-23): every step of a turn saves a
+# checkpoint and a turn reads only the latest. The leader prunes idle runtimes to it.
+CHECKPOINT_PRUNE_INTERVAL_SECONDS = 600
+CHECKPOINT_PRUNE_BATCH_SIZE = 20
+# What a prune can leave in a thread's root namespace: its latest checkpoint, and the
+# parent a checkpoint written before format v4 reads its pending sends from. A runtime
+# holding more has a history to prune; not an env setting, it is the library's contract.
+CHECKPOINT_PRUNE_KEPT_ROOT_CHECKPOINTS = 2
+SCHEDULER_JOB_CHECKPOINT_PRUNE = "checkpoint_prune"
 CONVERSATION_RUN_ID_MAX_LENGTH = 255
 CONVERSATION_LIST_DEFAULT_LIMIT = 30
 CONVERSATION_LIST_MAX_LIMIT = 100
@@ -3643,13 +3692,6 @@ MEMORY_CATEGORY_RELATIONSHIP = "relationship"
 EXTRACTION_MAX_DELETES_PER_RUN_DEFAULT = 2
 
 # ============================================================================
-# BM25 LEXICAL INDEX (RAG Spaces retrieval)
-# ============================================================================
-# Reference: infrastructure/store/bm25_index.py
-# Maximum users in BM25 local cache (LRU eviction)
-MEMORY_BM25_CACHE_MAX_USERS_DEFAULT = 100
-
-# ============================================================================
 # VOICE STT (Speech-to-Text) - Sherpa-onnx Whisper
 # ============================================================================
 # Offline STT using Sherpa-onnx Whisper Small INT8 model.
@@ -3752,6 +3794,10 @@ FOR_EACH_MAX_DEFAULT = 10
 # Hard limit that cannot be exceeded (schema validation)
 FOR_EACH_MAX_HARD_LIMIT = 100
 
+# Longest wait between two items of a loop that spaces them, in milliseconds (schema
+# validation)
+FOR_EACH_DELAY_MAX_MS = 10_000
+
 # Special value indicating "all items" in cardinality detection
 # Used by QueryAnalyzer when user says "tous", "all", "every"
 CARDINALITY_ALL = 999
@@ -3824,6 +3870,10 @@ FOR_EACH_PREVIEW_FIELDS: dict[str, list[tuple[str, str | None]]] = {
     "file": [
         ("name", None),
         ("mimeType", None),
+    ],
+    "document": [
+        ("filename", None),
+        ("space", None),
     ],
     "place": [
         ("name", None),
@@ -4068,6 +4118,24 @@ HEARTBEAT_CONTEXT_NEWS_MAX: Final = 5
 HEARTBEAT_DEPARTURE_LOOKAHEAD_HOURS_DEFAULT = 3
 HEARTBEAT_DEPARTURE_CACHE_TTL_SECONDS_DEFAULT = 900
 
+# The heartbeat's work (2026-12-26), off by default: what the decision retained is worked
+# by a loop with every reading tool of the account before it is told (``heartbeat/work``).
+HEARTBEAT_WORK_ENABLED_DEFAULT = False
+# How far ahead the decision sees the agenda while the work is on: an event a few days off
+# is something to prepare, never to announce (shown apart, ``heartbeat/context_prompt``).
+HEARTBEAT_WORK_AHEAD_DAYS_DEFAULT = 7
+# The most of those events shown, soonest first.
+HEARTBEAT_WORK_AHEAD_EVENTS_MAX: Final = 10
+# Rounds of tool calls before the work's closing pass writes from what it found.
+HEARTBEAT_WORK_MAX_ROUNDS_DEFAULT = 8
+# The longest a work may last; a slot that needs longer lifts it (``run_bound_seconds``).
+HEARTBEAT_WORK_TIMEOUT_SECONDS_DEFAULT = 180
+# How long a subject worked for nothing is shown to the next decisions as looked into, so
+# that a pass every half hour does not work it again; and how many are kept per account.
+HEARTBEAT_WORKED_MEMORY_HOURS_DEFAULT = 12
+HEARTBEAT_WORKED_MEMORY_MAX: Final = 10
+REDIS_KEY_HEARTBEAT_WORKED_PREFIX: Final = "heartbeat:worked:"  # + {user_id}
+
 # Weather change detection thresholds
 HEARTBEAT_WEATHER_RAIN_THRESHOLD_HIGH_DEFAULT = 0.6
 HEARTBEAT_WEATHER_RAIN_THRESHOLD_LOW_DEFAULT = 0.4
@@ -4127,9 +4195,16 @@ INTEREST_NOTIFY_INTERVAL_MINUTES_DEFAULT = 5
 # Used when truncating notification content for push notifications
 PROACTIVE_NOTIFICATION_MAX_LENGTH_DEFAULT = 150
 
-# Per-event notification channels (ADR-406). A channel nobody switched is ON: the
-# owner's decision Q1 (2026-12-07) — push, toast and banner, for every event.
-NOTIFICATION_CHANNEL_DEFAULT_ENABLED = True
+# Per-event notification channels (ADR-406): what a channel nobody switched is. Push,
+# toast and banner are ON for every event (owner's decision Q1, 2026-12-07); an e-mail
+# from LIA's own mailbox is OFF until the person switches it on (owner's request,
+# 2026-12-23). Keyed by the channel's value; the boot refuses a channel with no default.
+NOTIFICATION_CHANNEL_DEFAULTS: Final[dict[str, bool]] = {
+    "push": True,
+    "toast": True,
+    "banner": True,
+    "email": False,
+}
 # The banner under the header (the persistent, unread notifications).
 NOTIFICATION_BANNER_ENABLED_DEFAULT = True
 # Unread notices one account keeps; the oldest beyond go (the chat keeps them all).
@@ -4378,6 +4453,11 @@ CONTEXT_REFERENCE_CONFIDENCE_THRESHOLD_DEFAULT = 0.7
 # HITL classifier demotion confidence (when demoting EDIT → AMBIGUOUS)
 HITL_DEMOTION_CONFIDENCE_DEFAULT = 0.5
 
+# How many times a person's reply to a confirmation may be read by the model. The second
+# reading is only for an answer that names no verdict: a cut, declined or lost one is never
+# asked for again (ADR-221, ADR-275), and the person is waiting.
+HITL_REPLY_READINGS_MAX = 2
+
 # Semantic validation fallback confidence (when validation uses fallback mode)
 SEMANTIC_VALIDATION_FALLBACK_CONFIDENCE_DEFAULT = 0.5
 
@@ -4387,11 +4467,6 @@ CONTEXT_CURRENT_ITEM_CONFIDENCE_DEFAULT = 0.95
 CONTEXT_ACTIVE_WINDOW_TURNS_DEFAULT = 3
 CONTEXT_RESOLUTION_TIMEOUT_MS_DEFAULT = 500
 
-# Retry middleware defaults
-RETRY_INITIAL_DELAY_DEFAULT = 1.0
-RETRY_MAX_DELAY_DEFAULT = 60.0
-RETRY_JITTER_DEFAULT = True
-
 
 # --- Agents config defaults ---
 MAX_AGENT_RESULTS_DEFAULT = 10
@@ -4400,42 +4475,19 @@ MAX_ROUTING_HISTORY_DEFAULT = 30
 # ceilings (MCP react / browser / sub-agent go up to 600 s) — a 120 s soft
 # plan budget silently stopped scheduling waves after any long legitimate step.
 TASK_ORCHESTRATOR_EXECUTION_TIMEOUT_SECONDS_DEFAULT = 600.0
-RETRY_MAX_ATTEMPTS_DEFAULT = 3
-RETRY_BACKOFF_FACTOR_DEFAULT = 2.0
-# The history summarizer names no model here: it writes with the ``compaction``
-# slot (infrastructure/llm/slot_summarization.py).
-SUMMARIZATION_TRIGGER_FRACTION_DEFAULT = 0.7
-SUMMARIZATION_KEEP_MESSAGES_DEFAULT = 10
 # Both previous entries were dead: claude-sonnet-4-5 is absent from the
 # catalogue entirely and deepseek-chat is deactivated, so the failover chain had
 # no reachable target. Verified against the catalogue 2026-08-24: both
 # replacements are active, priced and not retiring. 2026-09-12: DeepSeek
 # renamed its flagship deepseek-flash (DeepSeek-V4.1-Flash, migration
-# e9b5d7f3a2c4) and deepseek-v4-flash is a retired alias the API still serves;
-# the failover keeps the alias until the vendored registry snapshot carries the
-# new name, because test_no_deprecated_model_referenced_guard refuses a fallback
-# no registry knows — a reviewed `task llm:catalogue:fetch` moves it.
-FALLBACK_MODELS_DEFAULT = "claude-sonnet-4-6,deepseek-v4-flash"
-TOOL_RETRY_MAX_ATTEMPTS_DEFAULT = 3
-TOOL_RETRY_BACKOFF_FACTOR_DEFAULT = 1.5
-MODEL_CALL_THREAD_LIMIT_DEFAULT = 100
-MODEL_CALL_RUN_LIMIT_DEFAULT = 20
-# ToolCallLimitMiddleware — per-tool call ceilings for paid external APIs.
-# Format "tool_name:max_calls_per_run,…"; empty string disables. Bounds how
-# many times ONE run may invoke a paid tool (image generation, Perplexity,
-# Brave) — @rate_limit bounds calls in time and ModelCallLimit bounds LLM
-# calls, but neither stopped a single run looping on one paid tool.
-TOOL_CALL_RUN_LIMITS_DEFAULT = (
-    "generate_image:2,edit_image:2,perplexity_search_tool:4,perplexity_ask_tool:4,"
-    "brave_search_tool:6,brave_news_tool:6"
-)
-# ContextEditingMiddleware (langchain v1 ClearToolUsesEdit semantics):
-# when the model context exceeds the trigger, older tool results are replaced
-# by a placeholder, keeping only the most recent ones. The former per-result
-# truncation setting mapped to an API (TruncateToolResult) that no longer
-# exists in langchain v1.
-CONTEXT_EDIT_CLEAR_TRIGGER_TOKENS_DEFAULT = 100000  # langchain ClearToolUsesEdit default
-CONTEXT_EDIT_CLEAR_KEEP_TOOL_RESULTS_DEFAULT = 3  # langchain ClearToolUsesEdit default
+# e9b5d7f3a2c4) and deepseek-v4-flash became a retired alias the API still
+# serves; the failover kept the alias until the vendored registry snapshot
+# carried the new name, because test_no_deprecated_model_referenced_guard
+# refuses a fallback no registry knows. 2026-12-24: the refreshed snapshot knows
+# the new name and dates the alias retired — the chain names the current model
+# (owner's decision of that day). 2026-12-25: claude-haiku-5-5 leads it, by the
+# owner's choice.
+FALLBACK_MODELS_DEFAULT = "claude-haiku-5-5,deepseek-flash"
 SEMANTIC_VALIDATION_CONFIDENCE_THRESHOLD_DEFAULT = 0.70  # Aligned from .env.prod (was 0.7)
 PLAN_PATTERN_PRIOR_ALPHA_DEFAULT = 2
 PLAN_PATTERN_PRIOR_BETA_DEFAULT = 1
@@ -4567,14 +4619,15 @@ VOICE_PROSODY_STABILITY_GAIN = 0.2
 VOICE_PROSODY_DEFAULT_STABILITY = 0.5
 VOICE_PROSODY_DEFAULT_STYLE = 0.0
 
-# Memory Consolidation (daily semantic deduplication of near-identical memories)
-# A pair is consolidated only if similarity >= threshold, categories match, and
-# emotional weights don't differ drastically; pinned memories are merged too
-# (ADR-405). A run compares only the memories not compared yet.
+# Memory Consolidation (daily deduplication of the memories the extraction missed)
+# A memory is replaced only by a newer one that says all of its words, whatever their
+# similarity: above the threshold a pair is a candidate, never a verdict (ADR-405).
+# Categories must match and emotional weights stay close; pinned memories are merged
+# too. A run compares only the memories not compared yet.
 MEMORY_CONSOLIDATION_ENABLED_DEFAULT = True
 MEMORY_CONSOLIDATION_HOUR_DEFAULT = 5  # UTC, right after memory_cleanup (4 AM UTC)
 MEMORY_CONSOLIDATION_SIMILARITY_THRESHOLD_DEFAULT = 0.9  # Cosine similarity threshold
-MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER_DEFAULT = 50  # Cap per user per run
+MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER_DEFAULT = 50  # Mergeable pairs per user per run
 MEMORY_CONSOLIDATION_EMOTIONAL_DIFF_SKIP_DEFAULT = 5  # Skip pair if |weight_a - weight_b| > this
 SEMANTIC_TOOL_SELECTOR_MAX_TOOLS_DEFAULT = 8
 V3_TOOL_SELECTOR_HYBRID_ALPHA_DEFAULT = 0.6
@@ -4749,7 +4802,19 @@ INTEREST_SUBJECT_MAX_LENGTH_DEFAULT = 100  # Matches DB String(100)
 RATE_LIMIT_SCOPE_DEFAULT = "user"
 CLIENT_RATE_LIMIT_GOOGLE_PER_SECOND_DEFAULT = 10
 CLIENT_RATE_LIMIT_PERPLEXITY_PER_SECOND_DEFAULT = 2.0
-PERPLEXITY_SEARCH_MODEL_DEFAULT = "sonar-pro"
+# The depth a Perplexity search runs at. The vendor's Agent API takes an EFFORT LEVEL where
+# its Sonar chat-completions API — unsupported since 2026-09-27 — took a model id
+# (migration guide read on 2026-12-24, ADR-108 amendment of that day).
+PERPLEXITY_EFFORT_LEVELS: Final = ("fast", "low", "medium", "high", "xhigh", "ultra")
+PERPLEXITY_SEARCH_EFFORT_DEFAULT = "fast"
+# What a Sonar model id an instance still names under the retired key
+# PERPLEXITY_SEARCH_MODEL runs as: the vendor's own table, copied.
+PERPLEXITY_SONAR_EFFORTS: Final = {
+    "sonar": "fast",
+    "sonar-pro": "fast",
+    "sonar-reasoning-pro": "low",
+    "sonar-deep-research": "high",
+}
 CLIENT_RATE_LIMIT_BRAVE_SEARCH_PER_SECOND_DEFAULT = 20.0
 # ONE bucket for the whole instance: every account's search leaves from the
 # same address, and the public engines SearXNG asks throttle an address.
@@ -4815,6 +4880,10 @@ API_KEY_CLIENT_RETRY_AFTER_MAX_SECONDS = 8
 # second key, four parallel searches got 12 of 16 answers on three attempts and
 # 16 of 16 on four — a lost search costs the model a whole round to redo it.
 API_KEY_CLIENT_RATE_LIMIT_ATTEMPTS = 4
+# How long a provider's word on a key's window is kept without being repeated
+# (ADR-108 amendment 2026-12-26): every answer repeats it, so it only lapses for a
+# key nobody uses any more.
+CLIENT_LEARNED_WINDOW_TTL_SECONDS = 6 * 3600
 APPLE_IMAP_HOST_DEFAULT = "imap.mail.me.com"
 APPLE_IMAP_PORT_DEFAULT = 993
 APPLE_SMTP_HOST_DEFAULT = "smtp.mail.me.com"
@@ -4845,6 +4914,10 @@ DEFAULT_LANGUAGE_DEFAULT: Final = "fr"
 ENTITY_RESOLUTION_MAX_CANDIDATES_DEFAULT = 5
 # The most options « which of these? » may offer: its number words go to ten.
 ENTITY_RESOLUTION_MAX_CANDIDATES_CAP = 10
+# The longest instructions an « edit » answer to a draft card carries (characters): the
+# card's own schema (domains/agents/api/schemas.py) and the gesture that answers a card
+# with no browser (domains/resident/gestures.py) hold the same bound.
+HITL_EDIT_INSTRUCTIONS_MAX_CHARS: Final = 2000
 # ADR-367: a description may designate what the last three answers showed, and
 # the analyzer is shown at most fifteen of those items (≈25 tokens each).
 ENTITY_RESOLUTION_MAX_TURN_AGE_DEFAULT = 3
@@ -4858,8 +4931,6 @@ HITL_PENDING_DATA_TTL_SECONDS_DEFAULT = 3600
 HITL_DETECTION_CACHE_TTL_SECONDS_DEFAULT = 5
 AGENT_STREAM_SLEEP_INTERVAL_DEFAULT = 0.0
 TOKEN_ENCODING_NAME_DEFAULT = "o200k_base"
-PROMPT_DATETIME_FORMAT_DEFAULT = "%Y-%m-%d %H:%M:%S UTC"
-PROMPT_TIMEZONE_DEFAULT = "UTC"
 JINJA_MAX_RECURSION_DEPTH_DEFAULT = 20  # Aligned from .env.prod (was 10)
 
 # --- Observability config defaults ---
@@ -5265,8 +5336,8 @@ STATE_KEY_INITIATIVE_ITERATION = "initiative_iteration"
 STATE_KEY_INITIATIVE_RESULTS = "initiative_results"
 STATE_KEY_INITIATIVE_SKIPPED_REASON = "initiative_skipped_reason"
 STATE_KEY_INITIATIVE_SUGGESTION = "initiative_suggestion"
-# UXR Lot 4 (A2): tappable follow-up suggestions surfaced under the answer.
-STATE_KEY_INITIATIVE_FOLLOWUPS = "initiative_followups"
+# UXR Lot 4 (A2): tappable follow-up suggestions surfaced under the answer. Written beside
+# the answer since 2026-12-26 (``services/streaming/followup_call``), never into the state.
 INITIATIVE_FOLLOWUPS_MAX = 3  # Chips rendered under the assistant answer
 INITIATIVE_FOLLOWUP_MAX_CHARS = 200  # Server-side clamp per suggestion
 # Provenance line of the initiative (Lot 1-A3): one short user-language
@@ -5279,6 +5350,14 @@ INITIATIVE_MAX_ACTIONS_PER_ITERATION_DEFAULT = 3
 # Initiative node independently of the pipeline. On by default; the ReAct draft
 # path (already wired to initiative) is unaffected by this flag.
 INITIATIVE_REACT_ENABLED_DEFAULT = True
+# ADR-062 amendment 2026-12-26: the follow-up chips are written by a call beside the answer.
+# How long the stream waits for it once the answer ended (measured that day, production's
+# slot: the call took 5.0 s at most while the answer it runs beside takes 3.1 s at its tenth
+# percentile), how many such calls a worker holds at once (a leak guard: each turn settles or
+# closes its own), and how long a cancelled call is given to end.
+INITIATIVE_FOLLOWUPS_AWAIT_SECONDS_DEFAULT = 2.0
+INITIATIVE_FOLLOWUP_CALLS_MAX_PENDING = 64
+INITIATIVE_FOLLOWUP_CANCEL_WAIT_SECONDS = 2.0
 INITIATIVE_MEMORY_LIMIT = 3  # Max memory facts injected
 INITIATIVE_MEMORY_MIN_SCORE = 0.45  # Calibrated for Gemini embeddings (may need re-tuning)
 INITIATIVE_INTERESTS_LIMIT = 5  # Top N active interests
@@ -5548,6 +5627,29 @@ JEV_PARAMETER_KIND_MAX_VALUES = 8
 # How many of the person's last interest messages one story is held against: several weeks
 # of them, whatever their interest, where the writer is shown the last few of one interest.
 JEV_STORY_REPEAT_MESSAGES_MAX = 24
+# Passage reranking (plan 2026-12-18, lot 3; plan 2026-12-24, lot 1). ONE request gives
+# its places in this order: the nearest admitted passages, this many, and the lexical
+# candidates beside them (the shape measured on 2026-12-18: fifteen and ten); then the
+# document candidates; then the rest of the admitted pool.
+JEV_PASSAGE_RERANK_NEAREST: Final = 15
+# At most this many distinct texts in that request: the largest shape of today's callers
+# is 30 admitted, 10 lexical and 10 document candidates (a search of ten passages).
+JEV_PASSAGE_RERANK_MAX_PASSAGES: Final = 60
+# A provisional observation says « OK » on the JEV screen on the last of this many UTC days
+# counted from its first observation (« day 7 of 7 »), or once it observed this many searches
+# — the volume of seven days measured in production on 2026-12-18 (120 searches).
+JEV_OBSERVATION_WINDOW_DAYS: Final = 7
+JEV_PASSAGE_RERANK_OBSERVED_SEARCHES: Final = 120
+# Memory selection (plan 2026-12-22): ONE request reads the message and the person's facts
+# nearest to it, one condition a fact. The default and the ceiling of how many facts it
+# reads are the largest size the qualification measured (200 facts: median 309 ms, p95
+# 469 ms from the development host, the judgement of the same pairs unmoved by the size);
+# a fact and a message are cut at the lengths the question was measured on. Record:
+# docs/superpowers/qualification/jev-memory-selection-2026-12/README.md.
+JEV_MEMORY_SELECTION_MAX_FACTS_DEFAULT: Final = 200
+JEV_MEMORY_SELECTION_MAX_FACTS_CEILING: Final = 200
+JEV_MEMORY_SELECTION_FACT_MAX_CHARS: Final = 600
+JEV_MEMORY_SELECTION_MESSAGE_MAX_CHARS: Final = 4000
 # A JEV call waits as long as its slot says; this only stands in for a slot with none.
 JEV_DEFAULT_TIMEOUT_SECONDS = 2.0
 # The administration screen's statistics window (ADR-374), in whole UTC days.
@@ -6312,17 +6414,8 @@ GMAIL_INBOX_ONLY_KEYWORDS: frozenset[str] = frozenset(
 # `-in:trash` exclusion, surfacing deleted mail as if it were live. The tool
 # description teaches the LLM to emit `label:TRASH` for "corbeille"/"trash"/
 # "deleted", and a whole-query "trash"/"deleted" is mapped to the operator by
-# `_LLM_ERROR_NORMALIZATIONS` (emails_tools), so both intents stay covered.
+# `_LLM_ERROR_NORMALIZATIONS` (emails/mail_query), so both intents stay covered.
 GMAIL_TRASH_KEYWORDS: frozenset[str] = frozenset(["in:trash", "label:trash"])
-
-# Gmail date operators for date filter detection
-GMAIL_DATE_OPERATORS: frozenset[str] = frozenset(
-    ["after:", "before:", "newer:", "older:", "newer_than:", "older_than:"]
-)
-
-# Default search window for Gmail queries (days)
-# Applied when user doesn't specify a date range to prevent token explosion
-GMAIL_DEFAULT_SEARCH_DAYS: int = 90
 
 # ============================================================================
 # TTS (Text-to-Speech) COST TRACKING
@@ -6391,14 +6484,6 @@ SCOPE_OPERATION_TYPES: dict[str, str] = {
     "label": "delete_labels",
     "labels": "delete_labels",
 }
-
-# ============================================================================
-# ONBOARDING
-# ============================================================================
-# Onboarding tutorial configuration
-# Used by: OnboardingTutorial component (frontend) and preference endpoints
-
-ONBOARDING_TOTAL_PAGES = 7
 
 # ============================================================================
 # Channels (evolution F3) — Multi-Channel Messaging (Telegram, etc.)
@@ -6551,6 +6636,11 @@ REDIS_KEY_FISHAUDIO_CAPACITY_PREFIX = "fishaudio:capacity:"
 # account slot most of the time.
 REDIS_KEY_FISHAUDIO_VOICES_PREFIX = "fishaudio:voices:"
 FISHAUDIO_VOICES_CACHE_TTL_SECONDS = 600
+# A pinned voice the vendor no longer serves is remembered, per catalogue revision, so
+# the list rebuilt every few minutes neither asks the vendor nor warns about it again
+# (2026-12-26: two dead pins, 20 warnings and 40 requests a day); asked again daily.
+REDIS_KEY_FISHAUDIO_PIN_GONE_PREFIX = "fishaudio:pin_gone:"
+FISHAUDIO_PIN_RECHECK_SECONDS = 24 * 3600
 FISHAUDIO_VOICES_PAGE_SIZE = 100
 FISHAUDIO_VOICES_MAX_PAGES = 10
 FISHAUDIO_VOICES_TIMEOUT_SECONDS = 15.0
@@ -7153,9 +7243,52 @@ RAG_SPACES_MAX_CHUNKS_PER_DOCUMENT_DEFAULT = 500
 # Unicode ranges of the scripts written without spaces: Hiragana/Katakana, CJK
 # ideographs (+ Extension A and Compatibility), halfwidth kana, Hangul. Used as a
 # regex character class by the two places that must not treat such a run as one
-# word: the BM25 tokenizer (bigram splitting) and the embedding token estimator
-# (~1 token per character instead of ~4 characters per token). ADR-242.
+# word: the lexical tokenizer (bigram splitting, rag_spaces/lexical_terms.py) and
+# the embedding token estimator (~1 token per character instead of ~4 characters
+# per token). ADR-242.
 CJK_SCRIPT_RANGES = r"぀-ヿ㐀-䶿一-鿿豈-﫿･-ﾟ가-힯"
+
+# Lexical road of RAG retrieval, in the database (ADR-242 amendment 2026-12-21).
+# A term longer than this is an encoded blob nobody types (a token, a key, a
+# base64 run), never a word of a question; leaving it out also keeps every
+# lexeme far below PostgreSQL's 2047-byte limit (4 bytes per character at most).
+RAG_LEXICAL_TERM_MAX_CHARS: Final = 100
+# The maintenance tick writes the words of the passages stored before the column
+# (rag_spaces/lexical_fill.py): a batch per short session pair, and a budget per
+# tick so the leader's other maintenance keeps its rhythm. Measured on 37,852
+# passages: 38 batches of 1,000 in 34 s on the workstation (2026-12-18 bench).
+RAG_LEXICAL_FILL_BATCH_SIZE: Final = 500
+RAG_LEXICAL_FILL_BUDGET_SECONDS: Final = 30.0
+# A word weighs only when it is rare in the searched scope: held by at most this
+# share of its passages, and never by fewer than the floor, so a small account
+# keeps its frequent words. Measured on 24 corpus sizes from 400 to 37,852
+# passages: as good as or better than the in-memory BM25 in 23 (2026-12-18).
+RAG_LEXICAL_RARE_SHARE: Final = 0.05
+RAG_LEXICAL_RARE_FLOOR: Final = 50
+# Each term of a question costs one count in the database. Every question of the
+# 2026-12-18 bench keeps all its terms (at most 43 distinct, p99 31 over its 559
+# frozen questions, read again on 2026-12-22); a pasted page keeps its longest
+# ones, the likeliest to be rare.
+RAG_LEXICAL_QUERY_MAX_TERMS: Final = 48
+# The best lexical passages of a scope proposed to a reranker beside the semantic
+# pool: with ten, the right passage reaches the reranker's five for 84.8 % of the
+# bench's questions against 80.8 % without (2026-12-18, analysis §5).
+RAG_LEXICAL_CANDIDATES: Final = 10
+# The passages nearest to the question in the first documents of the admitted
+# passages, proposed to a reranker beside them: this many documents, this many
+# passages of each that the search does not hold yet. On the frozen bench
+# (2026-12-24, 374 questions, a search of ten passages) the right passage is among
+# the ones judged for 335 questions with them against 323 without; a third document
+# and eight passages a document brought less than they cost.
+RAG_DOCUMENT_CANDIDATE_DOCUMENTS: Final = 2
+RAG_DOCUMENT_CANDIDATES_PER_DOCUMENT: Final = 5
+# What one search proposes of them in all, however many embedding generations it reads.
+RAG_DOCUMENT_CANDIDATES: Final = (
+    RAG_DOCUMENT_CANDIDATE_DOCUMENTS * RAG_DOCUMENT_CANDIDATES_PER_DOCUMENT
+)
+# The semantic search reads this many times the passages a question keeps: the
+# gate and the lexical bonus choose among them (15 nearest for a limit of 5).
+RAG_SEMANTIC_POOL_FACTOR: Final = 3
 
 # Retrieval
 RAG_SPACES_RETRIEVAL_LIMIT_DEFAULT = 5
@@ -7176,6 +7309,79 @@ RAG_SPACES_MAX_CONTEXT_TOKENS_DEFAULT = 2000
 # matches without ever outranking a clearly better semantic match. Measured over
 # 0.00-0.30 on 4 scenarios, 0.05 maximises the worst case.
 RAG_SPACES_BM25_BONUS_WEIGHT_DEFAULT = 0.05
+# How many documents ONE call of the documents tools lists, or reads whole: a page of a
+# listing is what one whole read takes, so the two share one bound.
+RAG_SPACES_DOCUMENT_PAGE_MAX_DEFAULT = 50
+# How many of its opening characters a listed document comes with. Measured 2026-12-23
+# on two people's look-alike documents no file name tells apart: with 240 the nine right
+# ones were kept and no other, 11 draws of 11; with none, one of the other person's came
+# along.
+RAG_SPACES_DOCUMENT_OPENING_CHARS_DEFAULT = 240
+# The check of a transcribed document (rag_spaces/datasets/control.py): what « holds its
+# document » means, line by line. Measured 2026-12-23 on a real set and on a fictional one
+# whose truth is exact: a transcription these thresholds declare whole showed 246 to 247 of
+# 247 decimal values and 109 of 109 reference remarks in the page built on it.
+# A cell of a line reads as a sentence from this many words, with one number at most. Cell
+# by cell: a row of column headers holds many words and no sentence (one false miss in 285
+# lines when the line was judged whole), and a remark sitting in a row of figures is one.
+RAG_DATASET_SENTENCE_MIN_WORDS: Final = 8
+# A sentence is held when this share of its WORDS lies in the transcribed values: in a run
+# of this many words a value writes too, or in a value the sentence writes whole. A
+# sentence cut short or reworded loses most of them; a line given to several fields keeps
+# them, its labels apart (measured 2026-12-24 on the bench: header lines such as
+# « Client : X - Work Y », given to two fields, read as missing under a rule of runs alone
+# and cost a repair each; held at 71 to 83 % of their words).
+RAG_DATASET_SENTENCE_RUN_WORDS: Final = 6
+RAG_DATASET_SENTENCE_HELD_SHARE: Final = 0.7
+# A transcribed value is the document's own when the document writes it, or writes this
+# share of its runs of words (a line break inside a sentence breaks an exact match).
+RAG_DATASET_VALUE_RUN_WORDS: Final = 4
+RAG_DATASET_VALUE_WRITTEN_SHARE: Final = 0.8
+# The slot that decides a set's record type and transcribes each document into it.
+DOCUMENT_EXTRACTION_LLM_TYPE: Final = "document_extraction"
+# Calls of one set made at once: documents, and the windows of a long one (measured with 4:
+# thirteen documents in 2 min 30; two windows of one document in the time of one).
+RAG_DATASET_CONCURRENCY_DEFAULT: Final = 4
+# Most characters of a document ONE transcription call reads; a longer document is
+# transcribed window by window, at line boundaries (measured 2026-12-24: a statement of
+# 1 000 records read in two windows of 30 000 characters, every record held). The slot's
+# own output budget and call time may hold a window lower: see the two rates below.
+RAG_DATASET_WINDOW_CHARS_DEFAULT: Final = 30_000
+# A transcription writes about as much as it reads, so a window yields to what its slot
+# can write back in ONE call. In output budget: a character of document for a token of
+# the budget (the densest family of the bench, one record per line, writes 0.6 to 0.8
+# token per character read, and what a model thinks counts inside its budget on some
+# families). In time: a hundred characters for a second of the slot's call time (a full
+# window of 30 000 characters took 85 s on the measured slot, about 350 characters a
+# second: a model three times slower still ends inside its call).
+RAG_DATASET_WINDOW_CHARS_PER_OUTPUT_TOKEN: Final = 1.0
+RAG_DATASET_WINDOW_CHARS_PER_CALL_SECOND: Final = 100
+# A document is transcribed when its windows can all be started in the time of the tool's
+# step: this many rounds of calls made at once (a call that takes a third of its slot's
+# time, as a full window was sized to, leaves room for three). A longer document would be
+# left for time at every attempt, with the calls it had started paid for nothing: it is
+# refused before any call, and read whole by windows instead.
+RAG_DATASET_DOCUMENT_ROUNDS: Final = 3
+# The smallest window, whatever the slot's output budget: below it a slot sized too small
+# would send a storm of calls, and an answer cut at its budget is said as a refusal anyway.
+RAG_DATASET_WINDOW_MIN_CHARS: Final = 2000
+# What the step of the tool waits, floor and ceiling (two whole calls of the slot lift it:
+# the record type, then a transcription). The tool reads the same bound to stop starting
+# calls it could not finish, and says which documents it left.
+RAG_DATASET_TOOL_TIMEOUT_SECONDS_DEFAULT: Final = 600.0
+# What the decision of the record type sees: the opening of this many documents at most,
+# spread over the set by size so that every layout is seen.
+RAG_DATASET_TYPE_EXTRACTS_DEFAULT: Final = 12
+RAG_DATASET_TYPE_EXTRACT_CHARS_DEFAULT: Final = 1800
+# A dataset this small (characters of its JSON) is returned whole in the tool's result;
+# larger, the result carries its reference, its counts and a sample (measured: 57 000 to
+# 124 000 characters for thirteen documents, far past what a result should carry).
+RAG_DATASET_INLINE_CHARS_DEFAULT: Final = 12_000
+# How long a dataset is kept for the artefacts of its turn to read by reference.
+RAG_DATASET_TTL_SECONDS_DEFAULT: Final = 3600
+# Where a dataset waits, per account and reference (the ``rag`` family: a per-account
+# cache with a lifetime, kept by a reset and removed with the account).
+RAG_DATASET_KEY_PREFIX: Final = "rag:dataset"
 
 # MIME types (comma-separated) — 15 document formats + text/xml variant
 # What a space indexes: every format LIA extracts, and the pictures OCR reads (2026-11-26).
@@ -7720,23 +7926,6 @@ COMPACTION_IDENTIFIERS_REINSERT_MAX_DEFAULT = 30
 COMPACTION_PERSON_WORDS_MAX_TOKENS_DEFAULT = 2000
 COMPACTION_PERSON_WORDS_KEY = "compaction_person_words"
 
-# === Reasoning streaming (live agent thinking surfaced in the progress UI) ===
-# Sub-type carried in the `execution_step` SSE metadata so the frontend can
-# route reasoning deltas to a dedicated "💭" block, distinct from the generic
-# node/tool step accumulator. See `infrastructure/llm/reasoning_stream.py`.
-REASONING_SSE_STEP_TYPE = "reasoning"
-# Coalescing thresholds: providers emit reasoning at very different granularity
-# (DeepSeek ~336 deltas, qwen ~687 per call) — without coalescing the SSE stream
-# floods the client. A delta batch is flushed when it reaches MIN_CHARS, when the
-# INTERVAL elapses, or on a sentence boundary (whichever comes first).
-REASONING_COALESCE_MIN_CHARS = 48
-REASONING_COALESCE_INTERVAL_MS = 120
-# Safety ceiling on total reasoning characters streamed per node — a defensive
-# anti-flood guard against a pathological/looping thinking budget, NOT a visible
-# truncation: the frontend renders the reasoning in a fixed-height auto-scrolling
-# container (ReasoningScroll), so the full thought is always reachable by scroll.
-# Set high enough that real reasoning is never cut in practice.
-REASONING_MAX_CHARS_PER_NODE = 20000
 # Anthropic manual extended-thinking minimum budget (tokens). Used by
 # build_anthropic_reasoning when a manual-thinking model (opus-4-5 / haiku-4-5)
 # is enabled with no explicit budget. Anthropic's documented minimum is 1024.
@@ -7901,6 +8090,18 @@ BROWSER_SCOPE_MARK_DOMAIN = "lia.invalid"
 BROWSER_ACCOUNT_MARK_COOKIE = "lia_account"
 BROWSER_ACCOUNT_MARK_MAX_CHARS = 3000
 BROWSER_ACCOUNT_MARK_EVERYWHERE = "*"
+# A context lent for a run that reaches nothing (a page LIA wrote, run before it is shown:
+# ADR-370 amendment 2026-12-24) carries a mark of its OWN: the instant its run may last
+# until. The browser service keeps a dead worker's contexts, and a sweep closes marked
+# contexts alone: unmarked, the context of a worker killed mid-run would live until the
+# service restarts; under a session's mark, the next sweep would close it under its run.
+# Whichever worker's maintenance finds this mark past its instant closes the context. The
+# grace is what a run may last beyond its own budget before its worker is held for dead.
+# One such context per worker at a time by default: the workers share ONE Chromium, whose
+# memory (`BROWSER_MEMORY_LIMIT`) bounds the sum of what they all open.
+BROWSER_OFFLINE_MARK_COOKIE = "lia_offline"
+BROWSER_OFFLINE_RUN_GRACE_SECONDS = 30.0
+BROWSER_OFFLINE_MAX_CONCURRENT_RUNS_DEFAULT = 1
 BROWSER_SENT_BODY_READ_BYTES = 262_144
 BROWSER_PHONE_READ_CHARS = 4000
 BROWSER_TYPED_CONTACT_MIN_CHARS = 4
@@ -8130,6 +8331,12 @@ JOURNAL_CONSOLIDATION_HISTORY_MAX_EXCHANGES_DEFAULT = 400
 # the cooldown's rhythm. Measured 2026-12-10: 165 consolidation calls in thirty days of
 # production for one maintenance action in a week's twenty-nine passes.
 JOURNAL_CONSOLIDATION_BACKGROUND_HOURS_DEFAULT = 24
+# The cold review (ADR-079 amendment 2026-12-22): the most observations (L0) one
+# consolidation may write from what was said, each citing the person's lines. Published
+# in the prompt; past it the tail of the proposal is dropped and logged. 0 switches the
+# review off: the consolidation then notes nothing of the exchanges. What a pass leaves
+# out comes back with the next line that shows it again.
+JOURNAL_CONSOLIDATION_OBSERVATIONS_MAX_DEFAULT = 3
 
 # The portrait's budgets (2026-09-16 design, part B). They used to be prose in
 # the prompt (« ~150-220 tokens »): a number a prompt states is a number
@@ -8322,9 +8529,6 @@ PSYCHE_HISTORY_RETENTION_DAYS_DEFAULT: int = 90
 # markers on account deletion. The pseudo-cache that wrote them was removed
 # (F035): its read path always returned None, so it never avoided a DB query.
 REDIS_KEY_PSYCHE_STATE_PREFIX: str = "psyche:state:"
-
-# Scheduler
-SCHEDULER_JOB_PSYCHE_DREAM_CYCLE: str = "psyche_dream_cycle"
 
 # Trait evolution limits
 PSYCHE_TRAIT_EVOLUTION_MAX_DELTA_PER_WEEK: float = 0.02
@@ -8553,6 +8757,37 @@ INTERACTIVE_PAGE_ENABLED_DEFAULT: bool = True
 # with every history page, so it stays small: the order of a skill frame's own
 # ceiling. Pages measured 2026-11-04 weigh 3 KB to 30 KB.
 INTERACTIVE_PAGE_MAX_BYTES_DEFAULT: int = 200 * 1024
+# What a page built on a dataset carries of DATA, beside its code. The page still travels
+# with its message: measured 2026-12-24 on the dev stack, the registry item of a page
+# weighs 1.07 to 1.12 times the page (JSON escapes), so a 200 KB page with 512 KB of data
+# is a 776 KB item, kept under `widget_persist_max_bytes`, and its checkpoint
+# serialisation takes 1 to 2 ms. The set the bound was sized on (13 documents) weighs 57
+# to 124 KB: 512 KB is about what one call's worth of such documents gives. Past it the
+# page is refused with the figures, never built on a part of the data.
+INTERACTIVE_PAGE_DATA_MAX_BYTES_DEFAULT: int = 512 * 1024
+# A written page is RUN before it is shown (ADR-370 amendment 2026-12-24): in the frame
+# the chat shows it in, with no network, its controls pressed, and what its views show
+# held to what the page says it shows of its data. One run is bounded by this budget:
+# measured on the dev stack, 0.45 to 1 s for a page of 13 to 50 documents, the context
+# included.
+INTERACTIVE_PAGE_RUN_CHECK_ENABLED_DEFAULT: bool = True
+INTERACTIVE_PAGE_RUN_CHECK_SECONDS_DEFAULT: float = 20.0
+# The screen a run looks at: a phone's, since a page is written mobile first and the
+# frame takes the width of the conversation.
+INTERACTIVE_PAGE_RUN_VIEWPORT_WIDTH: int = 390
+INTERACTIVE_PAGE_RUN_VIEWPORT_HEIGHT: int = 844
+# How long a run lets a page draw after a press before it reads what the page shows
+# (the measured runs of 2026-12-23 read every view at 8 ms), and what bounds an
+# exploration beside its budget: the presses, the presses of one control that keeps
+# showing something new (a next page, a « more »), and the text it reads in all.
+INTERACTIVE_PAGE_RUN_PRESS_PAUSE_MS: int = 8
+INTERACTIVE_PAGE_RUN_MAX_PRESSES: int = 1500
+INTERACTIVE_PAGE_RUN_MAX_REPEATS: int = 200
+INTERACTIVE_PAGE_RUN_MAX_CHARS: int = 8_000_000
+# The most text ONE view is read for: a page may write anything, and what it writes is
+# brought back to the worker. The largest view measured (50 documents of 60 records, all
+# on one page) is 0.4 MB; a view cut here settles nothing of what the page shows.
+INTERACTIVE_PAGE_RUN_MAX_VIEW_CHARS: int = 2_000_000
 # How far back a revision looks for the page it changes: the messages of a long
 # conversation that started elsewhere stay unread.
 INTERACTIVE_PAGE_SOURCE_LOOKBACK_MESSAGES_DEFAULT: int = 40
@@ -8914,10 +9149,16 @@ REACT_AGENT_MAX_TOOLS_DEFAULT: int = 100
 # names a vendor may reserve (`browser` refused, measured 2026-12-07): every
 # name LIA sends carries this prefix. Namespace names follow function names'
 # rules; the description is what the model reads to decide what to load, kept
-# short (« Avoid overly long descriptions »).
+# short (« Avoid overly long descriptions »): a group's words first, then its
+# tools' names where those words may not say each one. Within the last bound the
+# words give way to the names, a search finding a name, down to the first. All
+# three are LIA's: the vendor publishes none (its API specification, read
+# 2026-12-25), and they leave every name of LIA's own groups whole.
 DEFERRED_TOOLS_NAMESPACE_PREFIX: str = "lia_"
 DEFERRED_TOOLS_NAMESPACE_NAME_MAX_CHARS: int = 64
+DEFERRED_TOOLS_GROUP_DESCRIPTION_MIN_CHARS: int = 200
 DEFERRED_TOOLS_GROUP_DESCRIPTION_MAX_CHARS: int = 400
+DEFERRED_TOOLS_GROUP_ANNOUNCEMENT_MAX_CHARS: int = 1024
 OPENAI_TOOL_SEARCH_TOOL: str = "tool_search"
 # A domain whose tools declare at least this many binding units is grouped per
 # unit: a hosted search loads a group WHOLE, and the settings (203 tools in 44
@@ -8978,6 +9219,10 @@ REPLY_EXCERPT_MAX_CHARS: int = 280
 # instead of a provider refusing the call. The rest covers the answer and a provider's
 # tokenizer counting more than tiktoken does.
 REACT_RUNNER_CONTEXT_CLOSING_FRACTION_DEFAULT: float = 0.7
+# A sub-loop's reply its provider paused (a server-side tool search that ran long,
+# ``is_turn_paused``) goes back to the model as it is, at most this many times in a row:
+# then the loop takes it as it stands, never waiting on a provider that keeps pausing.
+REACT_RUNNER_PAUSE_RESUMES_MAX: int = 2
 # ADR-308, ADR-311: the default exchange rhythm of an account that never chose
 # its own. True = frequent exchanges: every available tool bound in registration
 # order, the turn's context after the question, the history dropped by blocks,
@@ -10463,10 +10708,6 @@ WRITING_STYLE_PROFILE_MAX_CHARS: Final = 1500
 #: Messages read at once where a listing carries previews only (Graph): what one
 #: mailbox bears, the width a move across folders already keeps (``MOVE_CONCURRENCY``).
 WRITING_STYLE_READ_CONCURRENCY: Final = 4
-#: Pages of the Sent folder one learning turns at most. LIA's own SMS command e-mails sit
-#: there too and are never learned from (spec 2026-11-18), so a read pages past them; past
-#: this bound the style is learned from what was found (``WRITING_STYLE_MIN_SENT_MAILS``).
-WRITING_STYLE_SENT_PAGES_MAX: Final = 10
 #: Share of the e-mail slot's output budget a text the agent proposed may fill and still be
 #: written back WHOLE by LIA's writer (ADR-383 amendment 2026-11-16): the rest goes to the
 #: subject, the JSON around them and the thinking that counts inside the cap (ADR-285). A
@@ -10499,3 +10740,89 @@ DEBUG_OBSERVATION_CREATE_PER_ACCOUNT: Final = 2
 DEBUG_OBSERVATION_CREATE_GLOBAL: Final = 8
 DEBUG_OBSERVATION_TOKEN_HEADER: Final = "X-LIA-Debug-Observation"
 DEBUG_OBSERVATION_HISTORY_ROWS: Final = 100
+
+# =============================================================================
+# LIA'S OWN MAILBOX (spec 2026-12-23) — src/core/config/lia_mailbox.py
+# =============================================================================
+# The leader's sweep of every connected mailbox (startup/scheduler_lia_mailbox.py).
+SCHEDULER_JOB_LIA_MAILBOX_SWEEP = "lia_mailbox_sweep"
+# Base session id of a turn an e-mail started, followed by the account's id
+# (infrastructure/scheduler/mailbox_turn_run.py).
+LIA_MAILBOX_SESSION_PREFIX = "lia_mailbox_"
+# How often the leader reads the arrivals of each connected mailbox (seconds).
+LIA_MAILBOX_SWEEP_INTERVAL_SECONDS_DEFAULT = 120
+# Bound of the ONE attempt of a turn an e-mail started (seconds).
+LIA_MAILBOX_RUN_TIMEOUT_SECONDS_DEFAULT = 300
+# Turns one account may start by e-mail per hour; past it, its messages wait.
+LIA_MAILBOX_TURNS_PER_HOUR_DEFAULT = 20
+# E-mails LIA may send one account per day, every kind together.
+LIA_MAILBOX_SENT_PER_DAY_DEFAULT = 100
+# Arrivals judged per mailbox and per sweep; the rest waits for the next one.
+LIA_MAILBOX_MESSAGES_PER_SWEEP_DEFAULT = 25
+# History pages read per mailbox and per sweep.
+LIA_MAILBOX_HISTORY_PAGES_MAX_DEFAULT = 4
+# Past this many messages already in it, a mailbox does not look made for LIA:
+# connecting it asks for an explicit confirmation.
+LIA_MAILBOX_NEW_MAILBOX_MAX_MESSAGES_DEFAULT = 10
+# A notification that has no title of its own is e-mailed under its first words: this
+# many characters at most (the length a mail client shows of a subject, RFC 5322 § 2.1.1).
+LIA_MAILBOX_NOTIFICATION_SUBJECT_MAX_CHARS: Final = 78
+# How long a disconnection waits for the mailbox's provider to remove the label naming
+# this instance (seconds): the person waits on that click, and the unlink is already done.
+LIA_MAILBOX_LABEL_REMOVAL_TIMEOUT_SECONDS: Final = 10
+
+# =============================================================================
+# RESIDENT (spec 2026-12-22) — src/core/config/resident.py
+# =============================================================================
+# An ordinary account an administrator declares lived in by a model: off by default.
+RESIDENT_ENABLED_DEFAULT = False
+# How often the leader looks for the lived-in accounts that are due (seconds).
+RESIDENT_SWEEP_INTERVAL_SECONDS_DEFAULT = 60
+# Sessions that may run at once on the instance, every account together.
+RESIDENT_MAX_CONCURRENT_SESSIONS_DEFAULT = 1
+# Replies one session may ask of its model, each with the gestures it makes. The bench of
+# 2026-12-22 measured ten as too few once cards are involved: answering one takes a reply.
+RESIDENT_MAX_STEPS_PER_SESSION_DEFAULT = 12
+# The shortest and the longest rest between two sessions of one account (seconds). The
+# floor keeps an idle resident under a few wakes an hour; the ceiling is one week.
+RESIDENT_MIN_REST_SECONDS_DEFAULT = 900
+RESIDENT_MAX_REST_SECONDS_DEFAULT = 604_800
+# The notebook's bound, and the length a result handed to the resident is cut at
+# (characters: a model counts them, and the domain owns no token counter).
+RESIDENT_NOTEBOOK_MAX_CHARS_DEFAULT = 6_000
+RESIDENT_RESULT_MAX_CHARS_DEFAULT = 6_000
+# Arrivals a wake shows whole; their exact total stands beside them.
+RESIDENT_ARRIVALS_SHOWN_DEFAULT = 5
+# Bound of the ONE attempt of a turn the resident starts (seconds).
+RESIDENT_TURN_TIMEOUT_SECONDS_DEFAULT = 600
+# The slot of the model that lives in such accounts (domains/llm_config/constants.py):
+# its own calls are filed under it in the usage ledger.
+RESIDENT_MIND_LLM_TYPE: Final = "resident_mind"
+# The longest reason an administrator may give for a pause (characters).
+RESIDENT_PAUSE_NOTE_MAX_CHARS: Final = 500
+# Acts one administrator may make on lived-in accounts per minute.
+RATE_LIMIT_RESIDENT_ADMIN_WRITE_PER_MINUTE: Final = 30
+# Base session id of a turn the account's holder started, followed by the account's id
+# (domains/agents/api/resident_gateway.py).
+RESIDENT_SESSION_PREFIX: Final = "resident_"
+# The run a session's own model calls are billed under: this, then the session's id
+# (domains/resident/repository.py). Its cost is read from the usage ledger by it.
+RESIDENT_RUN_PREFIX: Final = "resident_session_"
+# The sweep of the lived-in accounts (infrastructure/scheduler/resident_sweep.py).
+SCHEDULER_JOB_RESIDENT_SWEEP: Final = "resident_sweep"
+# The most messages of a discussion one reading gesture returns (domains/resident/gestures.py);
+# published to the model by the gesture's own description.
+RESIDENT_READ_DISCUSSION_MAX_MESSAGES: Final = 30
+# How old (seconds) the newest arrival a reading counts must be before the reading leaves
+# its mark on it (domains/resident/wake_packet.py): two archives that overlap may commit
+# out of order, so a younger one is waited for and the arrivals are read again, once.
+# Longer than an archive's transaction lasts.
+RESIDENT_READ_SETTLE_SECONDS: Final = 5
+# How far behind the clock (seconds) the mark of a reading stays when nothing newer was
+# counted: a message written before the reading and committed after it is still ahead of
+# the mark, and the read of an account nothing arrives for stays bounded. Far longer than
+# the server lets a transaction stay open (DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS).
+RESIDENT_READ_TRAIL_SECONDS: Final = 900
+# The longest line a resident leaves itself for its next wake (characters): one sentence.
+# Published by the rest gesture's description; a longer one is cut there, and said.
+RESIDENT_REST_LINE_MAX_CHARS: Final = 500

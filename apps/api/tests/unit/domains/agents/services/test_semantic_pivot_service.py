@@ -7,7 +7,8 @@ string became "the user's intent in English" and, cached, poisoned the routing
 of every identical query for the full TTL.
 
 What must hold:
-- an empty or whitespace translation falls back to the original query;
+- an empty or whitespace translation falls back to the original query, and so does one its
+  provider declined or cut: half a request routes to another one;
 - a real translation is returned unchanged;
 - an exception still falls back (historical behavior preserved);
 - the success log carries query CONTENT at DEBUG, never INFO (PII rule — the
@@ -17,11 +18,15 @@ What must hold:
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage
 
+from src.core.config import settings
 from src.domains.agents.services import semantic_pivot_service as pivot
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +67,28 @@ class TestEmptyTranslationFallback:
             result = await pivot.translate_to_english("mes derniers emails")
 
         assert result == "mes derniers emails"
+
+
+class TestTheTranslationIsAFinishedAnswer:
+    @staticmethod
+    async def _translated(monkeypatch: pytest.MonkeyPatch, reply: AIMessage) -> str:
+        monkeypatch.setattr(settings, "llm_cache_enabled", False)
+        monkeypatch.setattr(
+            "src.infrastructure.llm.get_llm",
+            lambda _slot: SimpleNamespace(ainvoke=AsyncMock(return_value=reply)),
+        )
+        return await pivot.translate_to_english("mes derniers emails de Marie")
+
+    async def test_its_words_are_the_request(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        reply = in_blocks('"Get my latest emails from Marie"')
+
+        assert await self._translated(monkeypatch, reply) == "Get my latest emails from Marie"
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    async def test_an_unfinished_one_leaves_the_persons_own_words(
+        self, monkeypatch: pytest.MonkeyPatch, reply: AIMessage
+    ) -> None:
+        assert await self._translated(monkeypatch, reply) == "mes derniers emails de Marie"
 
 
 class TestLogHygiene:

@@ -104,6 +104,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Offer News? The sources each person chooses (RSS, Atom, JSON Feed or a page listing articles), read in their own language; translations and AI help are billed to each person under a daily allowance they set (yes/no)",
         "fr": "Proposer News ? Les sources que chacun choisit (RSS, Atom, JSON Feed ou une page qui liste des articles), lues dans sa propre langue ; les traductions et l'aide de l'IA sont imputées à chaque personne, sous un budget quotidien qu'elle fixe (yes/no)",
     },
+    "question.lia_mailbox": {
+        "en": "Offer LIA's own mailbox? Each person may connect a Gmail account created for LIA: they write to LIA by e-mail, LIA answers them alone and can send their notifications and confirmations that way; it uses the instance's Google OAuth client, configured after installation like the Google connectors (yes/no)",
+        "fr": "Proposer la boîte e-mail de LIA ? Chaque personne peut connecter un compte Gmail créé pour LIA : elle écrit à LIA par e-mail, LIA ne répond qu'à elle et peut lui envoyer ainsi ses notifications et ses confirmations ; elle passe par le client OAuth Google de l'instance, configuré après l'installation comme les connecteurs Google (yes/no)",
+    },
     "question.composio": {
         "en": "Offer Composio? Each person connects the apps of their own Composio project (more than 2,000: Slack, Jira, HubSpot...) as personal MCP servers, with their OWN Composio key; LIA asks before it acts (yes/no)",
         "fr": "Proposer Composio ? Chaque personne branche les applications de son propre projet Composio (plus de 2 000 : Slack, Jira, HubSpot...) comme serveurs MCP personnels, avec SA PROPRE clé Composio ; LIA demande avant d'agir (yes/no)",

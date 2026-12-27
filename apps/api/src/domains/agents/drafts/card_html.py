@@ -97,6 +97,7 @@ _ROW_ICONS: dict[str, str] = {
     "event": Icons.EVENT,
     "start": Icons.SCHEDULE,
     "end": Icons.SCHEDULE,
+    "calendar": Icons.CALENDAR,
     "location": Icons.LOCATION,
     "attendees": Icons.GROUP,
     "answer": Icons.REPLY,

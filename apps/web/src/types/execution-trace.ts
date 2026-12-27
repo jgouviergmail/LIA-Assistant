@@ -1,13 +1,13 @@
 /**
  * Execution-trace types (Lot 2 P2-V1 — "backstage per message").
  *
- * The per-turn record of the agentic work — execution steps + live reasoning
- * + duration — captured at the progress→answer flip (where the live steps are
- * otherwise wiped) and attached to the assistant message so it survives the
- * response instead of vanishing. Rendered as a collapsed disclosure under the
- * bubble. Since ADR-133 V2 the trace is also persisted to `message_metadata`
- * (i18n keys only, no reasoning) and hydrated on history load via
- * `lib/execution-trace-hydration.ts` — a reloaded trace has no 💭 block.
+ * The per-turn record of the agentic work — execution steps + duration —
+ * captured at the progress→answer flip (where the live steps are otherwise
+ * wiped) and attached to the assistant message so it survives the response
+ * instead of vanishing. Rendered as a collapsed disclosure under the bubble.
+ * Since ADR-133 V2 the trace is also persisted to `message_metadata` (i18n
+ * keys only) and hydrated on history load via
+ * `lib/execution-trace-hydration.ts`.
  */
 
 import type { StepOutcome } from '@/lib/execution-outcome';
@@ -30,8 +30,6 @@ export interface ExecutionTraceStep {
 /** The full backstage record attached to a completed assistant message. */
 export interface ExecutionTrace {
   steps: ExecutionTraceStep[];
-  /** Live reasoning (💭) accumulated during the turn; '' when none. */
-  reasoning: string;
   /** Wall-clock duration from the done metadata, when available. */
   durationMs?: number;
   /**

@@ -1,8 +1,8 @@
 /*
  * display_out - a notice: one short line of text under the eyes (« Écoute activée ») that fades
  * in, stays a moment and fades out. Drawn into the face's coverage, white like the eyes. A
- * line too long for the screen is cut, and ends with an ellipsis. Portable C: it runs unchanged
- * in the host tests.
+ * line too long for the screen (for the disc's chord where it sits, on a round screen) is cut,
+ * and ends with an ellipsis. Portable C: it runs unchanged in the host tests.
  */
 #pragma once
 
@@ -24,7 +24,9 @@ typedef struct {
     float hold_ms;
     float fade_out_ms;
     int baseline_px; /**< From the bottom of the screen up to the line's baseline. */
-    int margin_px;   /**< Left free on each side. */
+    int margin_px;   /**< Left free on each side (of the disc's chord, on a round screen). */
+    bool round;      /**< The screen is the disc inscribed in it: the line fits the chord at its
+                          lowest row. */
 } layer_notice_config_t;
 
 /* --- Private state: the caller allocates it, only layer_notice.c reads or writes it. ------- */
@@ -52,6 +54,9 @@ typedef struct {
 
 /** @brief Fill a configuration with the values of config/constants.h. */
 void layer_notice_config_default(layer_notice_config_t *cfg);
+
+/** @brief The notice on a round screen: higher, where the disc is wide enough for every line. */
+void layer_notice_config_round(layer_notice_config_t *cfg);
 
 /** @brief Start with nothing shown. */
 void layer_notice_init(layer_notice_t *notice, const layer_notice_config_t *cfg,

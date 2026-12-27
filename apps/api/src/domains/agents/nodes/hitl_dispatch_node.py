@@ -42,6 +42,7 @@ from src.core.config import settings
 from src.core.i18n import resolve_language
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.core.i18n_hitl import HitlMessages
+from src.domains.agents.draft_destination import published_entries
 from src.domains.agents.drafts.models import is_persons_own_act
 from src.domains.agents.drafts.own_acts import person_acted
 from src.domains.agents.models import MessagesState
@@ -57,6 +58,7 @@ from src.domains.agents.nodes.draft_sequence import (
     STATE_KEY_PENDING_DRAFTS_QUEUE,
     advance_sequence,
     decision_entry,
+    reviewed_as_a_lot,
     settle,
 )
 from src.domains.agents.nodes.draft_standing import answer_by_standing
@@ -150,6 +152,10 @@ def _build_draft_critique_payload(
         action_request["sequence_total"] = sequence_total
         if sequence_index == 1 and sequence_drafts:
             action_request["sequence_drafts"] = sequence_drafts
+
+    # What the last edit could not do, said above the card it left (ADR-132).
+    if pending_draft.edit_notice:
+        action_request["edit_notice"] = pending_draft.edit_notice
 
     # Clarify follow-up: unknown fields are ignored by older frontends, so
     # this is additive-only for the interrupt consumers.
@@ -478,30 +484,28 @@ async def _handle_draft_critique(
     # A pre-approved lot (FOR_EACH) is shown whole and confirmed whole; any
     # other queue is a SEQUENCE: this draft alone, with its position (ADR-288).
     drafts_queue = state.get(STATE_KEY_PENDING_DRAFTS_QUEUE, [])
-    grouped = bool(state.get(STATE_KEY_PENDING_DRAFTS_GROUPED)) and bool(drafts_queue)
+    grouped = reviewed_as_a_lot(state)
     batch_total = 1 + len(drafts_queue) if grouped else 1
-    batch_drafts = [pending_draft.model_dump()] + drafts_queue if grouped else None
+    listed = published_entries([pending_draft.model_dump(), *drafts_queue])
     banked_count = len(state.get(STATE_KEY_CONFIRMED_DRAFTS) or [])
     sequence_total = 1 if grouped else banked_count + 1 + len(drafts_queue)
     interrupt_payload = _build_draft_critique_payload(
         pending_draft,
         user_language,
         batch_total=batch_total,
-        batch_drafts=batch_drafts,
+        batch_drafts=listed if grouped else None,
         clarification_question=state.get(STATE_KEY_DRAFT_CLARIFICATION_QUESTION),
         sequence_index=banked_count + 1,
         sequence_total=sequence_total,
         # The summary is read once: before the first draft, on its first showing
         # — a re-presentation after an edit or a clarification repeats nothing.
-        sequence_drafts=(
-            [pending_draft.model_dump(), *drafts_queue]
-            if banked_count == 0 and edit_iteration == 0
-            else None
-        ),
+        sequence_drafts=listed if banked_count == 0 and edit_iteration == 0 else None,
     )
     # The one interrupt of this node execution — unless the person already
     # approved this exact draft on their ticket (ADR-276 lot 7).
     decision_data = await decide_draft(pending_draft, interrupt_payload)
+    # Said with the card they just answered: no later one repeats it.
+    pending_draft = pending_draft.model_copy(update={"edit_notice": None})
 
     elapsed_time = time.time() - start_time
     logger.info(

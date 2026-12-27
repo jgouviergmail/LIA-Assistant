@@ -12,6 +12,17 @@ LIA (**L**earning **I**ntelligent **A**ssistant) is your personal intelligent as
 
 LIA understands natural language: talk to it like you would a human assistant!
 
+## Where do I start with LIA?
+With the **User guide**. Once signed in, open **Help**: it is at the top of the page.
+
+• **First steps**: the settings that matter at the beginning, in order
+• **LIA at a glance**: what each page is for
+• **Explore by topic**: one illustrated chapter per subject (email, calendar, documents, voice, scheduled actions…), with examples, the steps to follow and the useful settings
+
+**💡 Tip**: **Try it in the chat** writes the example in the chat without sending it. You can change it first.
+
+**🧭 Guided tour**: the first time you sign in, LIA introduces itself in a few steps that you try for yourself: you choose its tone, its face and your colours. To see it again, open **Help**, then **See the guided tour again**.
+
 ## How do I start a conversation with LIA?
 It's simple in 3 steps:
 

@@ -14,6 +14,7 @@ from src.domains.agents.application.authorization import load_actor
 from src.domains.agents.application.availability import require_application_tools
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
+from src.domains.agents.application.outward_words import outward_words
 from src.domains.agents.application.workboard_create_schemas import (
     WorkboardCreateInput,
     WorkboardCreatePatch,
@@ -26,6 +27,7 @@ from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.peers.models import PeerConnection, canonical_pair
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
+from src.domains.workboard.assignment_notifications import dispatch_committed_ticket_notices
 from src.domains.workboard.creation_fence import lock_creation_scope
 from src.domains.workboard.link_queries import predecessor_ids
 from src.domains.workboard.link_service import order_titles
@@ -48,7 +50,7 @@ async def _assignment_access(
 
 
 async def _creation_selection(
-    db: AsyncSession, actor: User, request: WorkboardCreateInput
+    db: AsyncSession, actor: User, request: WorkboardCreateInput, *, run_id: str | None = None
 ) -> WorkboardCreateSelection:
     service = WorkboardService(db)
     normalized, kind, holder = await service.validate_creation(actor, request)
@@ -103,6 +105,7 @@ async def _creation_selection(
                 "max_children": settings.workboard_max_children_per_ticket,
             }
         ),
+        created_run_id=run_id,
     )
 
 
@@ -112,11 +115,29 @@ async def prepare_workboard_creation(
     request: WorkboardCreateInput,
     *,
     command_id: UUID | None = None,
+    run_id: str | None = None,
 ) -> ApplicationActionDraftContent:
+    """Build the confirmation of one exact creation.
+
+    Args:
+        db: The caller's session.
+        actor_id: Who asks, the owner-to-be.
+        request: What to create.
+        command_id: The command a revised proposal replaces, when it is one.
+        run_id: The chat turn that asked, when one did: the created ticket
+            keeps it (``created_run_id``), out of the card's sight.
+
+    Returns:
+        The draft a person is asked to approve.
+    """
     selected = WorkboardCreateInput.model_validate(request.model_dump())
+    if selected.assignee_user_id not in (None, actor_id):
+        # A peer reads what they are handed.
+        words = outward_words(selected.description, settings.workboard_description_max_chars)
+        selected = selected.model_copy(update={"description": words})
     actor = await creation_access(db, actor_id)
     await _assignment_access(db, actor_id, selected)
-    scope = await _creation_selection(db, actor, selected)
+    scope = await _creation_selection(db, actor, selected, run_id=run_id)
     await creation_access(db, actor_id)
     await _assignment_access(db, actor_id, selected)
     return build_action_content(
@@ -149,6 +170,7 @@ async def _verify_created_ticket(
     if (
         actual.assignee_kind != expected.assignee_kind
         or actual.assignee_user_id != expected.holder_id
+        or actual.created_run_id != expected.created_run_id
     ):
         raise ValueError("Source creation differs from approved configuration")
     for name, value in expected.request.model_dump(
@@ -185,7 +207,8 @@ async def execute_workboard_creation(
     await check()
     await lock_creation_scope(db, actor_id, expected.request)
     actor = await check()
-    current = await _creation_selection(db, actor, expected.request)
+    # The turn's reference is no state to read again: it is carried as approved.
+    current = await _creation_selection(db, actor, expected.request, run_id=expected.created_run_id)
     if current != expected:
         raise ResourceConflictError("workboard_create", detail={"error_code": "STALE_STATE"})
     if (
@@ -193,7 +216,13 @@ async def execute_workboard_creation(
         is not None
     ):
         raise ResourceConflictError("workboard_create", detail={"error_code": "STALE_STATE"})
-    created = await WorkboardService(db).create(actor, expected.request, ticket_id=draft.command_id)
+    service = WorkboardService(db)
+    created = await service.create(
+        actor,
+        expected.request,
+        ticket_id=draft.command_id,
+        created_run_id=expected.created_run_id,
+    )
     if created.id != draft.command_id:
         raise ValueError("Source must persist the approved creation identity")
     await db.flush()
@@ -210,3 +239,6 @@ async def execute_workboard_creation(
         raise CommandRejected("COMPLETION_UNKNOWN") from exc
     receipt.committed = True
     receipt.values = {"workboard_create": public}
+    # A ticket born in a built-in lane is handed to the administration: its
+    # notices leave after the commit, never under the creation fence.
+    await dispatch_committed_ticket_notices(service.ticket_notices)

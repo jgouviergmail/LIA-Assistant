@@ -28,6 +28,10 @@ from tests.helpers.committed_account_session import async_session as async_sessi
 
 pytestmark = pytest.mark.integration
 
+# A renewal is given one cadence to finish, on a connection it opens itself: at a quarter
+# of a second, a busy machine refused owners in good health.
+_CADENCE_SECONDS = 1.0
+
 
 @pytest.mark.parametrize("kind", ["drive", "mail"])
 @pytest.mark.parametrize("authority", ["application", "sync"])
@@ -137,7 +141,7 @@ async def test_source_batch_keeps_only_its_continuous_ownership(
             joined.set()
 
     monkeypatch.setattr(runtime, "get_db_context", context)
-    monkeypatch.setattr(runtime, "_heartbeat_interval", lambda: 0.25)
+    monkeypatch.setattr(runtime, "_heartbeat_interval", lambda: _CADENCE_SECONDS)
     monkeypatch.setattr(RAGJobsRepository, "heartbeat_source", count_renewal)
     with source_worker_scope(scope):
         work = process_queued(

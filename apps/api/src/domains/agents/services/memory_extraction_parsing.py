@@ -73,6 +73,14 @@ def _validation_error_types(exc: Exception) -> list[str]:
     ]
 
 
+def _missing_fields(entry: ExtractedMemory) -> list[str]:
+    """Name what a creation cannot be written without and this one lacks."""
+    if entry.action != "create":
+        return []
+    required = {"content": entry.content, "category": entry.category}
+    return [name for name, value in required.items() if not value]
+
+
 def parse_extraction_result(result_text: str) -> list[ExtractedMemory]:
     """Parse LLM extraction result into ExtractedMemory objects.
 
@@ -91,12 +99,13 @@ def parse_extraction_result(result_text: str) -> list[ExtractedMemory]:
         for item in data:
             try:
                 entry = ExtractedMemory(**item)
-                # Reject create actions missing required content/category
-                if entry.action == "create" and (not entry.content or not entry.category):
-                    logger.debug(
+                if missing := _missing_fields(entry):
+                    # WARNING for the reason stated below: a fact is lost here too.
+                    logger.warning(
                         "memory_item_missing_required_fields",
-                        item=item,
                         action=entry.action,
+                        category=entry.category,
+                        missing=missing,
                     )
                     continue
                 entries.append(entry)

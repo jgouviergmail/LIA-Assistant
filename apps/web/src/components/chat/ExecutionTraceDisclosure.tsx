@@ -4,11 +4,10 @@
  * ExecutionTraceDisclosure — the backstage record under an assistant bubble
  * (Lot 2 P2-V1).
  *
- * Renders the captured execution trace (steps + reasoning + duration) as a
- * collapsed, dependency-free `<details>`-style disclosure so it never pushes
- * the conversation. Steps are grouped by category; the reasoning block shows
- * beneath them. Renders nothing without a trace or when it has no step (a
- * pure-conversation reply).
+ * Renders the captured execution trace (steps + duration) as a collapsed,
+ * dependency-free `<details>`-style disclosure so it never pushes the
+ * conversation. Steps are grouped by category. Renders nothing without a
+ * trace or when it has no step (a pure-conversation reply).
  *
  * Rendered INSIDE the bubble action row (QA feedback 2026-07-23): a fragment
  * whose toggle is pushed right by `ml-auto` in the row's flex-wrap, and whose
@@ -142,17 +141,6 @@ export function ExecutionTraceDisclosure({ trace }: ExecutionTraceDisclosureProp
             <p className="text-px-10 italic text-muted-foreground">
               {t('chat.trace.omitted', { count: omitted })}
             </p>
-          )}
-
-          {trace.reasoning.trim() && (
-            <div>
-              <p className="text-px-10 font-semibold uppercase tracking-wide text-muted-foreground">
-                {t('chat.trace.reasoning_title')}
-              </p>
-              <p className="mt-1 whitespace-pre-line text-xs italic text-muted-foreground">
-                {trace.reasoning.trim()}
-              </p>
-            </div>
           )}
         </div>
       )}

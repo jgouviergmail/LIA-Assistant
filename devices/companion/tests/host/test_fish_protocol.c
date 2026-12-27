@@ -194,6 +194,29 @@ static void a_tool_call_too_long_to_forward_keeps_its_id(void)
     CHECK(strcmp(event.call_id, "call_7f3a") == 0);
 }
 
+/* The door takes a tool's name of LIA_TOOL_NAME_MAX characters, and the other wires hand it one
+ * that long: this wire read one character less, and answered such a call with an error where
+ * the others run it. */
+static void a_name_as_long_as_the_door_takes_is_read_whole(void)
+{
+    static char name[LIA_TOOL_NAME_MAX + 2];
+    static char member_text[LIA_TOOL_NAME_MAX + 32];
+    for (size_t total = LIA_TOOL_NAME_MAX; total <= LIA_TOOL_NAME_MAX + 1; total++) {
+        memset(name, 'n', total);
+        name[total] = '\0';
+        snprintf(member_text, sizeof(member_text), "\"toolName\":\"%s\"", name);
+        const size_t length =
+            variant("agent_event_tool_call", "\"toolName\":\"lookup\"", member_text);
+        const fish_read_t read = fish_read_event(text, length, &event);
+        if (total <= LIA_TOOL_NAME_MAX) {
+            CHECK(read == FISH_READ_OK && strcmp(event.tool_name, name) == 0);
+        } else {
+            /* One more is too long to forward: refused whole, its id kept to answer it. */
+            CHECK(read == FISH_READ_TOO_LONG && strcmp(event.call_id, "call_7f3a") == 0);
+        }
+    }
+}
+
 static void arguments_that_just_fit_are_kept_whole(void)
 {
     /* The arguments object, made exactly one byte shorter than the buffer, then exactly its
@@ -386,6 +409,7 @@ int main(void)
     RUN(a_tool_call_from_an_older_runtime_has_no_deadline);
     RUN(a_tool_call_missing_a_field_is_malformed);
     RUN(a_tool_call_too_long_to_forward_keeps_its_id);
+    RUN(a_name_as_long_as_the_door_takes_is_read_whole);
     RUN(arguments_that_just_fit_are_kept_whole);
     RUN(an_empty_token_field_is_malformed);
     RUN(a_type_longer_than_any_known_is_ignored);

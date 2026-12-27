@@ -41,6 +41,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from src.infrastructure.cache.llm_cache import cache_llm_response
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -68,7 +69,8 @@ async def _cached_translate_llm_call(
         config: RunnableConfig with callbacks for token tracking
 
     Returns:
-        English translation of the query
+        English translation of the query; empty when the model gave no finished
+        answer, which is cached too: the same request would meet the same refusal.
     """
     from src.infrastructure.llm import get_llm
 
@@ -76,7 +78,9 @@ async def _cached_translate_llm_call(
     prompt = f"{system_prompt}\n\nQuery: {query}\nEnglish intent:"
 
     result = await llm.ainvoke(prompt, config=config)
-    english_query = result.text.strip()
+    english_query = answered_text(result).strip()
+    if not english_query:
+        logger.warning("semantic_pivot_unanswered", reason=unanswered_reason(result))
 
     # Clean up any quotes or extra formatting
     return english_query.strip("\"'")

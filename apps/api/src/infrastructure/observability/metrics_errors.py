@@ -55,9 +55,9 @@ llm_api_errors_total = Counter(
     "llm_api_errors_total",
     "Total LLM API errors by provider and error type",
     ["provider", "error_type"],
-    # provider: openai, anthropic, google
-    # error_type: rate_limit, timeout, invalid_request, context_length_exceeded,
-    #             api_error, authentication, content_filter, model_not_found
+    # provider: the provider the call was made on
+    # error_type: a member of error_taxonomy.LLM_FAILURE_KINDS, the one reader's
+    #             vocabulary. A cancelled call is never counted here.
 )
 
 llm_rate_limit_hit_total = Counter(
@@ -85,21 +85,24 @@ llm_content_filter_violations_total = Counter(
 
 llm_structured_output_outcomes_total = Counter(
     "llm_structured_output_outcomes_total",
-    "Native structured-output calls by schema and how the door settled them",
+    "Structured-output answers by schema and how the door settled them",
     ["provider", "schema", "outcome"],
-    # outcome: parsed (the provider's own parse), absent_values_dropped,
+    # outcome: parsed (whole, read as it came), absent_values_dropped,
     #          structures_decoded, invalid_call_repaired, text_rescued (the four
-    #          mechanical rescues of a COMPLETE answer the parser refused,
-    #          ADR-184, ADR-388 — one chain, tool_call_rescue.RepairOutcome),
-    #          truncated (a refusal, ADR-275),
-    #          rejected (an answer came back, nothing usable in it), call_failed
+    #          mechanical rescues of a COMPLETE answer that did not read as it
+    #          came, ADR-184, ADR-388 — one chain, tool_call_rescue.RepairOutcome;
+    #          the last reads an object inside a text: a fence, a sentence),
+    #          truncated (cut by its provider: a refusal, ADR-275),
+    #          rejected (declined, out of the schema it was asked for, or nothing
+    #          usable in it), call_failed
     #          (the call itself raised: a provider or transport failure, never
     #          the model's answer — ADR-100, 2026-10-23), form_rescued / form_refused
     #          (a request SHAPE the provider refused, sent once in its form with no
     #          grammar, answered or not — ADR-306, 2026-11-24, alert
-    #          StructuredOutputFormRefused). Both native doors count:
-    #          the buffered forced tool and the auto-tool call, which a Claude
-    #          refusing a forced tool takes for every call (ADR-100, 2026-10-22).
+    #          StructuredOutputFormRefused). Every door counts, once per answer
+    #          (structured_output_results.settle_answer): the native request, the
+    #          auto-tool call, which a Claude refusing a forced tool takes for every
+    #          call (ADR-100, 2026-10-22), and the prompted JSON (2026-12-22).
     # schema is the Pydantic class name — a closed set declared in code.
     # A rise in `rejected` or in a rescue on one schema names a provider that
     # stopped answering the shape: production lost 15 % of its query analyses

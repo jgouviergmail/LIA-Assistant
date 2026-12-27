@@ -169,6 +169,12 @@ export interface ModelCapabilities {
   reasoning_levels: ReasoningLevel[];
   /** Whether reasoning can be turned off ('none' is offered). */
   reasoning_can_disable: boolean;
+  /** For every level of the ladder, the level this model serves it at: the
+   * runtime's own coercion, published so the page holds no rule of its own. A
+   * slot keeps its level when its model changes, and this says what it then
+   * runs. Absent from an answer older than this page (one open across a
+   * deployment): only the ladder is proven then. */
+  reasoning_applied_levels?: Partial<Record<ReasoningLevel, ReasoningLevel>>;
   /** Whether an explicit token budget is expressible. */
   reasoning_supports_budget: boolean;
   /** Whether exclude_from_output actually reaches this family's provider. */

@@ -24,7 +24,8 @@
 -- 2026-12-18 Jev 1.16 joined, read on its vendor's pages, and GPT-Live-1.2, read
 -- on OpenAI's; on 2026-12-19 six live models that take images were marked as
 -- seeing: the live camera reads ``supports_vision`` since ADR-299's amendment of
--- 2026-12-18)
+-- 2026-12-18; on 2026-12-21 Claude Opus 5.6 and Claude Sonnet 5.6 joined, read on
+-- their vendor's pages)
 --
 -- A model joining this bundle states whether it takes images (``supports_vision``,
 -- read on its vendor's page), and a live one (kind ``realtime``) its camera rate in
@@ -207,9 +208,9 @@ INSERT INTO llm_models (
     -- where the Models API reports 1M). A non-default temperature is refused
     -- from Opus 4.7 on, and top_p never reaches a Claude model (the adapter
     -- drops it).
-    -- Fable 5, 5.1, 5.2 and Opus 5.5 cannot switch thinking off: no `none` on
-    -- their ladder. The Mythos models are Project Glasswing only (absent from
-    -- the Models API of an ordinary organisation), so not offered here.
+    -- Fable 5, 5.1, 5.2, Opus 5.5, Opus 5.6 and Sonnet 5.6 cannot switch thinking
+    -- off: no `none` on their ladder. The Mythos models are Project Glasswing only
+    -- (absent from the Models API of an ordinary organisation), so not offered here.
     -- Fable 5.2 (released 2026-11-09), read 2026-11-11 on its overview page
     -- (platform.claude.com/docs/en/models/fable-5-2/overview) and measured the
     -- same day on the Models API and by validation requests: 1M in / 128K out,
@@ -219,6 +220,14 @@ INSERT INTO llm_models (
     ('anthropic', 'claude-fable-5-2', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_always_on', true),
     ('anthropic', 'claude-fable-5-1', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_always_on', true),
     ('anthropic', 'claude-fable-5', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_always_on', true),
+    -- Opus 5.6 and Sonnet 5.6, read 2026-12-21 on the models overview, their
+    -- migration guides and the thinking and effort references: 1M in
+    -- / 128K out, text and images in, adaptive thinking always on (`between_tools`,
+    -- Sonnet 5.5's lowest setting, is refused by Sonnet 5.6 too), five effort levels
+    -- with `medium` unasked, sampling and a forced tool call refused. Mirrored by
+    -- migration 35eb3a80c073.
+    ('anthropic', 'claude-opus-5-6', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_always_on', true),
+    ('anthropic', 'claude-sonnet-5-6', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_always_on', true),
     ('anthropic', 'claude-opus-5-5', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_always_on', true),
     ('anthropic', 'claude-opus-5', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["none", "low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_5', true),
     ('anthropic', 'claude-sonnet-5', 1000000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["none", "low", "medium", "high", "xhigh", "max"]'::jsonb, 'anthropic_5', true),
@@ -546,6 +555,17 @@ WHERE model_name = 'jev-1.16.0'
   AND model_name IN (SELECT model_name FROM _lia_inserted_models)
   AND capability_provenance = 'declared';
 
+-- Read on their vendor's pages on 2026-12-21 (migration 35eb3a80c073 carries them).
+-- The tool search tool names both, and both found their tool through it on 2026-12-22
+-- (ADR-404), so their tools are declared deferred here: the lists below are held equal to
+-- the migration of 2026-12-07.
+UPDATE llm_models
+SET capability_provenance = 'verified',
+    supports_deferred_tools = true
+WHERE model_name IN ('claude-opus-5-6', 'claude-sonnet-5-6')
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models)
+  AND capability_provenance = 'declared';
+
 -- How many tools each model takes (ADR-404), read on the vendors' pages and
 -- measured with paid calls on 2026-12-07 (migration fe468ff245d8 carries it to
 -- upgraded instances; a guard test holds the two lists equal). Deferred tool
@@ -639,7 +659,7 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('claude-sonnet-4-6', 3.000000, 0.300000, 15.000000, 'per_1m_tokens', '2026-10-19T10:31:42.378712+00:00', true),
     -- Claude, read 2026-09-23 on platform.claude.com/docs/en/about-claude/pricing
     -- (ADR-306). `cached` is « cache hits and refreshes »: 0.1x input, except
-    -- Fable 5.1 and 5.2 (0.025x), Opus 5.5 and Sonnet 5.5 (0.05x). A cache WRITE is billed 1.25x
+    -- Fable 5.1 and 5.2 (0.025x) and the Opus and Sonnet of 5.5 and 5.6 (0.05x). A cache WRITE is billed 1.25x
     -- input on the 5-minute TTL (the only one LIA writes) and 2x on the 1-hour
     -- one: a multiplier of the input price for every Claude model, so it is
     -- applied by the cost computation to the written token count the API
@@ -650,6 +670,11 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('claude-fable-5-2', 8.000000, 0.200000, 40.000000, 'per_1m_tokens', '2026-11-11T00:00:00+00:00', true),
     ('claude-fable-5-1', 10.000000, 0.250000, 50.000000, 'per_1m_tokens', '2026-09-23T00:00:00+00:00', true),
     ('claude-fable-5', 10.000000, 1.000000, 50.000000, 'per_1m_tokens', '2026-09-23T00:00:00+00:00', true),
+    -- Opus 5.6 and Sonnet 5.6, read 2026-12-21 on the same page: the list prices of
+    -- the 5.5 pair (no introductory rate is published), cache reads at 0.05x, the
+    -- whole 1M window at this one rate.
+    ('claude-opus-5-6', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-12-21T00:00:00+00:00', true),
+    ('claude-sonnet-5-6', 2.000000, 0.100000, 10.000000, 'per_1m_tokens', '2026-12-21T00:00:00+00:00', true),
     ('claude-opus-5-5', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-09-23T00:00:00+00:00', true),
     ('claude-opus-5-5', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-09-25T00:29:00.182063+00:00', false),
     ('claude-opus-5', 5.000000, 0.500000, 25.000000, 'per_1m_tokens', '2026-09-23T00:00:00+00:00', true),

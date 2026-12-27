@@ -1,0 +1,394 @@
+[
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (set->period_us == 0u || set->period_us > PERIOD_MAX_US) {",
+    "mutant": "if (set->period_us > PERIOD_MAX_US) {",
+    "test": "test_scan_clock",
+    "proves": "a period of nothing is put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "set->period_tolerance > 0.0f && set->period_tolerance < 1.0f",
+    "mutant": "set->period_tolerance > 0.0f && set->period_tolerance <= 1.0f",
+    "test": "test_scan_clock",
+    "proves": "a tolerance of the whole period is put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "set->blank_max_share > 0.0f && set->blank_max_share <= 0.5f",
+    "mutant": "set->blank_max_share > 0.0f && set->blank_max_share <= 1.0f",
+    "test": "test_scan_clock",
+    "proves": "a short level longer than half a redraw is put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "set->lock_after = set->lock_after < 1 ? 1 : set->lock_after;",
+    "mutant": "set->lock_after = set->lock_after < 0 ? 1 : set->lock_after;",
+    "test": "test_scan_clock",
+    "proves": "a count of redraws to trust that is not positive is put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "set->guard_rows = set->guard_rows < 0             ? 0",
+    "mutant": "set->guard_rows = set->guard_rows < -10           ? 0",
+    "test": "test_scan_clock",
+    "proves": "a guard below nothing is put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "clock->rows = rows < 1 ? 1 : rows;",
+    "mutant": "clock->rows = rows < 0 ? 1 : rows;",
+    "test": "test_scan_clock",
+    "proves": "a panel of no row is put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "(uint32_t)(period_us * (1.0f - set->period_tolerance));",
+    "mutant": "(uint32_t)(period_us * (1.0f - 2.0f * set->period_tolerance));",
+    "test": "test_scan_clock",
+    "proves": "a signal too fast for a panel is not a scan's"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "(uint32_t)(period_us * (1.0f + set->period_tolerance));",
+    "mutant": "(uint32_t)(period_us * (1.0f + 2.0f * set->period_tolerance));",
+    "test": "test_scan_clock",
+    "proves": "a signal too slow for a panel is not a scan's"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return (uint64_t)blank_us * Q16 <= (uint64_t)period_us * clock->blank_max_q16;",
+    "mutant": "return (uint64_t)blank_us * Q16 <= (uint64_t)period_us * clock->blank_max_q16 * 2u;",
+    "test": "test_scan_clock",
+    "proves": "a short level that is not short is not the time between two scans"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "(uint32_t)((scan_q8 * (Q16 / Q8)) / clock->rows)",
+    "mutant": "(uint32_t)((scan_q8 * (Q16 / Q8)) / (clock->rows + 1))",
+    "test": "test_scan_clock",
+    "proves": "a row's time is the scan's shared by the panel's rows"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return (int32_t)clock->blank_us + (int32_t)(((int64_t)row * (int64_t)clock->line_q16) / Q16);",
+    "mutant": "return (int32_t)(((int64_t)row * (int64_t)clock->line_q16) / Q16);",
+    "test": "test_scan_clock",
+    "proves": "the first row comes after the time between two scans"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (!clock->locked && ++clock->on_beat >= clock->cfg.lock_after) {",
+    "mutant": "if (!clock->locked && ++clock->on_beat > clock->cfg.lock_after) {",
+    "test": "test_scan_clock",
+    "proves": "it is trusted after exactly the redraws asked"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (apart_us <= clock->cfg.steady_us) {",
+    "mutant": "if (apart_us <= clock->cfg.steady_us * 100u) {",
+    "test": "test_scan_clock",
+    "proves": "the length given out follows a rhythm that moved"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "} else if (++clock->unsteady >= STEADY_AFTER_REDRAWS) {",
+    "mutant": "} else if (++clock->unsteady >= 1) {",
+    "test": "test_scan_clock",
+    "proves": "a few late instants do not move the length given out"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "const bool blank_high = high_us < low_us;",
+    "mutant": "const bool blank_high = high_us > low_us;",
+    "test": "test_scan_clock",
+    "proves": "the short level is the one between two scans"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (redraws > clock->cfg.lost_after) {",
+    "mutant": "if (redraws > clock->cfg.lost_after * 100) {",
+    "test": "test_scan_clock",
+    "proves": "a rhythm heard too long ago is let go at once"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (redraws < 1 || apart_q8 > late_q8 || apart_q8 < -late_q8) {",
+    "mutant": "if (redraws < 1 || apart_q8 > late_q8) {",
+    "test": "test_scan_clock",
+    "proves": "an instant long before its beat moves nothing"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (redraws < 1 || apart_q8 > late_q8 || apart_q8 < -late_q8) {",
+    "mutant": "if (apart_q8 > late_q8 || apart_q8 < -late_q8) {",
+    "test": "test_scan_clock",
+    "proves": "a pulse during a scan is not a scan's end"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (redraws < 1 || apart_q8 > late_q8 || apart_q8 < -late_q8) {",
+    "mutant": "if (redraws < 1 || apart_q8 > late_q8 * 10 || apart_q8 < -late_q8) {",
+    "test": "test_scan_clock",
+    "proves": "an instant past the beat's width moves nothing"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "clock->end_q8 += redraws * clock->period_q8 + apart_q8 / BEAT_GIVES_WAY;",
+    "mutant": "clock->end_q8 += redraws * clock->period_q8 + apart_q8;",
+    "test": "test_scan_clock",
+    "proves": "an instant served late moves the beat by a share of it only"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "clock->period_q8 += (int32_t)(apart_q8 / (LENGTH_GIVES_WAY * redraws));",
+    "mutant": "clock->period_q8 += 0;",
+    "test": "test_scan_clock",
+    "proves": "the redraw's length follows the panel's"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "    if (period_us < clock->period_min_us || period_us > clock->period_max_us) {\n        forget(clock);\n        return;\n    }\n    clock->scans += (uint32_t)redraws;",
+    "mutant": "    (void)period_us;\n    clock->scans += (uint32_t)redraws;",
+    "test": "test_scan_clock",
+    "proves": "a rhythm that drifts out of a panel's rate is let go"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "clock->scans += (uint32_t)redraws;",
+    "mutant": "clock->scans += 1u;",
+    "test": "test_scan_clock",
+    "proves": "the scans not heard are counted"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "    if (!clock->blank_due) {\n        return; /* its scan's end was not on the beat, or an edge came in between */\n    }",
+    "mutant": "    if (false) {\n        return; /* its scan's end was not on the beat, or an edge came in between */\n    }",
+    "test": "test_scan_clock",
+    "proves": "only the edge that follows a scan's end on the beat says the time between two scans"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "(step_us != 0 ? step_us : least_us));",
+    "mutant": "(step_us != 0 ? step_us : 0 * least_us));",
+    "test": "test_scan_clock",
+    "proves": "the time between two scans gets back to the panel's"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (clock->seen && at_us <= clock->last_at_us) {",
+    "mutant": "if (clock->seen && at_us <= clock->last_at_us - 1000000) {",
+    "test": "test_scan_clock",
+    "proves": "an edge that goes back in time is ignored"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return clock->locked && since_us <= held_us && since_us >= -held_us;",
+    "mutant": "return clock->locked && since_us <= held_us * 2 && since_us >= -held_us;",
+    "test": "test_scan_clock",
+    "proves": "a signal that stops is no longer trusted after the redraws asked"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return clock->locked && since_us <= held_us && since_us >= -held_us;",
+    "mutant": "return clock->locked && since_us <= held_us;",
+    "test": "test_scan_clock",
+    "proves": "the scan is not known long before the last instant heard"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return clock->locked && since_us <= held_us && since_us >= -held_us;",
+    "mutant": "return since_us <= held_us && since_us >= -held_us;",
+    "test": "test_scan_clock",
+    "proves": "a rhythm not yet trusted is not known"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return clock->locked ? clock->steady_period_us : clock->cfg.period_us;",
+    "mutant": "return clock->steady_period_us;",
+    "test": "test_scan_clock",
+    "proves": "before the panel is trusted the redraw's length is the configuration's"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return q8 >= 0 ? q8 / Q8 : -((-q8 + Q8 - 1) / Q8);",
+    "mutant": "return q8 / Q8;",
+    "test": "test_scan_clock",
+    "proves": "the instants of a row are the same from either side"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "const int32_t redraws = -floor_div((int32_t)(first_us - from_us) * Q8, clock->period_q8);",
+    "mutant": "const int32_t redraws = 1 - floor_div((int32_t)(first_us - from_us) * Q8, clock->period_q8);",
+    "test": "test_scan_clock",
+    "proves": "the scan's next leaving is the first one, not the one after"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "floor_div((int32_t)(at_us - first_us + 1) * Q8 - 1, clock->period_q8);",
+    "mutant": "floor_div((int32_t)(at_us - first_us) * Q8, clock->period_q8);",
+    "test": "test_scan_clock",
+    "proves": "the instant the scan left a row is its own last leaving"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "    const int past = clamp_row(clock, row) + 1 + clock->cfg.guard_rows;\n    return next_at_offset(",
+    "mutant": "    const int past = clamp_row(clock, row) + 1;\n    return next_at_offset(",
+    "test": "test_scan_clock",
+    "proves": "a frame waits for the guard past its last row"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "    const int past = clamp_row(clock, row) + 1 + clock->cfg.guard_rows;\n    return last_at_offset(",
+    "mutant": "    const int past = clamp_row(clock, row) + 1;\n    return last_at_offset(",
+    "test": "test_scan_clock",
+    "proves": "the time a frame may go in opens with the guard past its last row"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "    if (first > last) {\n        const int swapped = first;\n        first = last;\n        last = swapped;\n    }",
+    "mutant": "    if (first > last) {\n        first = last;\n    }",
+    "test": "test_scan_clock",
+    "proves": "rows given the wrong way round are put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "const int rows = last - first + 1 + 2 * clock->cfg.guard_rows;",
+    "mutant": "const int rows = last - first + 1 + clock->cfg.guard_rows;",
+    "test": "test_scan_clock",
+    "proves": "the frame is done before the scan is within the guard above its first row"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "const int64_t go_us = now_us + (int64_t)send_us <= back_us ? now_us : leaves_us;",
+    "mutant": "const int64_t go_us = now_us + 0 * (int64_t)send_us <= back_us ? now_us : leaves_us;",
+    "test": "test_scan_clock",
+    "proves": "a frame goes at once only with the time to send it"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (ahead == 0u || ahead > (uint32_t)INT32_MAX) {",
+    "mutant": "if (ahead > (uint32_t)INT32_MAX) {",
+    "test": "test_scan_clock",
+    "proves": "two frames are never sent for the same redraw"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return scan_clock_leaves_us(clock, last, go_us + 1);",
+    "mutant": "return scan_clock_leaves_us(clock, last, go_us);",
+    "test": "test_scan_clock",
+    "proves": "a frame held back waits for the scan's next passage"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "clock->end_q8 / Q8 + row_offset_us(clock, clamp_row(clock, row) + 1);",
+    "mutant": "clock->end_q8 / Q8 + row_offset_us(clock, clamp_row(clock, row));",
+    "test": "test_scan_clock",
+    "proves": "a row is drawn once the scan has done with it"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return (int32_t)(clock->scans + redraws + 1u);",
+    "mutant": "return (int32_t)(redraws + 1u);",
+    "test": "test_scan_clock",
+    "proves": "the count of scans goes on as instants come"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return row < 0 ? 0 : row >= clock->rows ? clock->rows - 1 : row;",
+    "mutant": "return row < 0 ? 0 : row + 0 * clock->rows;",
+    "test": "test_scan_clock",
+    "proves": "rows past the panel's last are put right"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "return row < 0 ? 0 : row >= clock->rows ? clock->rows - 1 : row;",
+    "mutant": "return row >= clock->rows ? clock->rows - 1 : row;",
+    "test": "test_scan_clock",
+    "proves": "rows before the panel's first are put right"
+  },
+  {
+    "file": "components/display_out/src/frame_plan.c",
+    "original": "rects[at - 1].y > rect.y ||",
+    "mutant": "rects[at - 1].y < rect.y ||",
+    "test": "test_frame_plan",
+    "proves": "rectangles go from the top"
+  },
+  {
+    "file": "components/display_out/src/frame_plan.c",
+    "original": "(rects[at - 1].y == rect.y && rects[at - 1].x > rect.x));",
+    "mutant": "(rects[at - 1].y == rect.y && false));",
+    "test": "test_frame_plan",
+    "proves": "on the same row the left one goes first"
+  },
+  {
+    "file": "components/display_out/src/frame_plan.c",
+    "original": "const int last = rect.y + rect.h - 1;",
+    "mutant": "const int last = rect.y + rect.h;",
+    "test": "test_frame_plan",
+    "proves": "the last row spanned is the rectangle's own last"
+  },
+  {
+    "file": "components/display_out/src/frame_plan.c",
+    "original": "span.bottom = (i == 0 || last > span.bottom) ? last : span.bottom;",
+    "mutant": "span.bottom = last;",
+    "test": "test_frame_plan",
+    "proves": "the lowest row is the lowest of any rectangle"
+  },
+  {
+    "file": "components/display_out/src/frame_plan.c",
+    "original": "span.top = (i == 0 || rect.y < span.top) ? rect.y : span.top;",
+    "mutant": "span.top = rect.y;",
+    "test": "test_frame_plan",
+    "proves": "the first row is the highest of any rectangle"
+  },
+  {
+    "file": "components/display_out/src/frame_plan.c",
+    "original": "span.pixels += rect.w * rect.h;",
+    "mutant": "span.pixels = rect.w * rect.h;",
+    "test": "test_frame_plan",
+    "proves": "the pixels are those of all the rectangles"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (redraws > clock->cfg.lost_after) {",
+    "mutant": "if (since_q8 < 0 || redraws > clock->cfg.lost_after) {",
+    "test": "test_scan_clock",
+    "proves": "a bounce behind an early end does not lose a rhythm that was trusted"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "#define LOST_AFTER_MAX 32\n_Static_assert((int64_t)2 * PERIOD_MAX_US * (LOST_AFTER_MAX + 2) * Q8 < INT32_MAX,\n               \"an instant held to the end of the widest settings fits the clock's arithmetic\");",
+    "mutant": "#define LOST_AFTER_MAX 64",
+    "test": "test_scan_clock",
+    "proves": "a hold longer than the clock's arithmetic holds is cut to the longest one"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "                      : set->guard_rows > clock->rows ? clock->rows",
+    "mutant": "                      : set->guard_rows > clock->rows ? set->guard_rows",
+    "test": "test_scan_clock",
+    "proves": "a guard taller than the panel is the panel's height"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "if (ahead == 0u || ahead > (uint32_t)INT32_MAX) {",
+    "mutant": "if (ahead == 0u) {",
+    "test": "test_scan_clock",
+    "proves": "a count behind the last frame's holds the frame as the same count does"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "const uint32_t ahead = (uint32_t)scan_clock_passes(clock, last, go_us) - (uint32_t)after;\n        if (ahead == 0u || ahead > (uint32_t)INT32_MAX) {",
+    "mutant": "const int32_t passes = scan_clock_passes(clock, last, go_us);\n        if (passes <= after) {",
+    "test": "test_scan_clock",
+    "proves": "a count that wrapped is still a redraw later: its frame is not held back"
+  },
+  {
+    "file": "components/display_out/src/scan_clock.c",
+    "original": "    const uint32_t redraws = (uint32_t)phase_of(clock, at_us - drawn_us).redraws;\n    return (int32_t)(clock->scans + redraws + 1u);",
+    "mutant": "    return (int32_t)clock->scans + phase_of(clock, at_us - drawn_us).redraws + 1;",
+    "test": "test_scan_clock",
+    "proves": "the count of scans wraps as a counter does, never beyond what a whole number holds"
+  }
+]

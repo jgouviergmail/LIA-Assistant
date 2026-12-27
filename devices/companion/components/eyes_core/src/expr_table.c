@@ -79,6 +79,17 @@ static const eyes_expr_t k_expressions[] = {
     /* Tired: a lid a third of the way down that droops to the temples, the eyes a little lower:
      * not yet the heavy lids of sleep coming. */
     [EYES_EXPR_WEARY] = BOTH(1.02f, 0.92f, R, 0.32f, -0.08f, 0.02f, 0.00f, 0.05f, 0.00f),
+    /* The gags' faces: far past the sizes of the others, on purpose. The wind-up: flat, wide and
+     * low, a spring pressed down. */
+    [EYES_EXPR_SQUASHED] = BOTH(1.36f, 0.40f, 0.85f, 0.00f, 0.00f, 0.00f, 0.00f, 0.26f, 0.00f),
+    /* The take: nearly twice as tall, lifted. */
+    [EYES_EXPR_TAKE] = BOTH(1.04f, 1.92f, 0.90f, 0.00f, 0.00f, 0.00f, 0.00f, -0.18f, 0.00f),
+    /* Leaping at the viewer: both huge (they part as they grow: eyes_acting_depth). */
+    [EYES_EXPR_BULGING] = BOTH(1.62f, 1.84f, 0.85f, 0.00f, 0.00f, 0.00f, 0.00f, -0.04f, 0.00f),
+    /* Melting: wide, short and sagging in its middle, under a heavy lid, low. */
+    [EYES_EXPR_MELTING] = BOTH(1.24f, 0.56f, 0.95f, 0.34f, 0.00f, 0.00f, 0.00f, 0.44f, 0.26f),
+    /* Melted: two flat pools, as low as the stage lets them go (its edge holds them). */
+    [EYES_EXPR_PUDDLE] = BOTH(1.52f, 0.15f, 1.00f, 0.00f, 0.00f, 0.00f, 0.00f, 3.60f, 0.06f),
 };
 
 _Static_assert(sizeof(k_expressions) / sizeof(k_expressions[0]) == EYES_EXPR_COUNT,

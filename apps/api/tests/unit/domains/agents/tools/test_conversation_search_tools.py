@@ -114,11 +114,13 @@ class _Doors:
         around: DiscussionSurroundings | None = None,
         position: Keyset | None = None,
         history_on: bool = True,
+        never_said: tuple[str, ...] = (),
     ) -> None:
         self.search = AsyncMock(return_value=page or _page())
         self.around = AsyncMock(return_value=around)
         self.position = AsyncMock(return_value=position)
         self.history_on = AsyncMock(return_value=history_on)
+        self.never_said = AsyncMock(return_value=never_said)
 
     @property
     def asked(self) -> dict[str, object]:
@@ -137,6 +139,7 @@ async def _call(
         patch.object(conversation_search_tools, "search_discussions", doors.search),
         patch.object(conversation_search_tools, "read_around", doors.around),
         patch.object(conversation_search_tools, "position_of", doors.position),
+        patch.object(conversation_search_tools, "words_never_said", doors.never_said),
         patch.object(conversation_search_tools, "exchange_history_enabled", doors.history_on),
         patch.object(conversation_search_tools, "get_db_context", _no_session),
     ):
@@ -149,7 +152,9 @@ async def _call(
 
 
 class TestPassages:
-    async def test_the_real_messages_reach_the_model_with_who_said_them_and_when(self) -> None:
+    async def test_the_real_messages_reach_the_model_with_who_said_them_and_when(
+        self,
+    ) -> None:
         annex = _hit(
             "Le devis de la toiture est arrivé",
             role="assistant",
@@ -193,7 +198,9 @@ class TestPassages:
 
         assert output.structured_data["passages"][0]["discussion"] == "deleted discussion"
 
-    async def test_a_routine_s_replayed_instruction_is_marked_and_nothing_else_is(self) -> None:
+    async def test_a_routine_s_replayed_instruction_is_marked_and_nothing_else_is(
+        self,
+    ) -> None:
         replayed = _hit("Devis du matin", automated=True)
         typed = _hit("Devis tapé")
 
@@ -210,20 +217,95 @@ class TestPassages:
 
         assert doors.asked["excluding_run"] == _RUN
 
-    async def test_an_empty_result_is_a_success_that_says_nothing_was_said(self) -> None:
+    async def test_an_empty_result_is_a_success_that_says_nothing_was_said(
+        self,
+    ) -> None:
         output = await _call(_Doors(), query="devis")
 
         assert output.success is True
         assert output.structured_data == {"passages": [], "count": 0, "more": False}
         assert "no" in output.message.lower()
 
-    async def test_more_matches_than_returned_are_said_with_the_way_to_read_them(self) -> None:
+    async def test_an_empty_search_of_several_words_names_the_words_no_message_holds(
+        self,
+    ) -> None:
+        """Every word must be there: an empty result says which one stood in the way."""
+        doors = _Doors(never_said=("piscine",))
+
+        output = await _call(doors, query="devis  piscine", said_by="person")
+
+        assert output.success is True
+        assert output.structured_data == {
+            "passages": [],
+            "count": 0,
+            "more": False,
+            "words_not_found": ["piscine"],
+        }
+        assert "piscine" in output.message
+        # Asked as the search was: its words, its narrowing, and this run left out.
+        assert doors.never_said.await_args is not None
+        _db, _owner, words = doors.never_said.await_args.args
+        assert words == "devis  piscine"
+        assert doors.never_said.await_args.kwargs == {
+            "excluding_run": _RUN,
+            "said_by": ExchangeAuthor.PERSON,
+            "since": None,
+            "until": None,
+        }
+
+    async def test_an_empty_search_whose_words_are_each_said_says_they_never_meet(
+        self,
+    ) -> None:
+        output = await _call(_Doors(), query="devis toiture")
+
+        assert output.structured_data["words_not_found"] == []
+        assert "together" in output.message
+
+    async def test_an_empty_search_none_of_whose_words_was_said_is_not_told_to_drop_them(
+        self,
+    ) -> None:
+        """« Search again without them » would leave no word at all."""
+        output = await _call(_Doors(never_said=("devis", "toiture")), query="devis - toiture")
+
+        assert output.structured_data["words_not_found"] == ["devis", "toiture"]
+        assert "without them" not in output.message
+        assert "more likely written" in output.message
+
+    async def test_an_empty_search_of_one_word_asks_nothing_more(self) -> None:
+        doors = _Doors()
+
+        await _call(doors, query="devis")
+
+        doors.never_said.assert_not_awaited()
+
+    async def test_a_search_that_found_asks_nothing_more(self) -> None:
+        doors = _Doors(_page(_hit("Le devis de la toiture")))
+
+        output = await _call(doors, query="devis toiture")
+
+        doors.never_said.assert_not_awaited()
+        assert "words_not_found" not in output.structured_data
+
+    async def test_an_empty_next_page_asks_nothing_more(self) -> None:
+        """Nothing older: an earlier page already found the words together."""
+        doors = _Doors(position=Keyset(at=_SAID_AT, id=uuid4()))
+
+        output = await _call(doors, query="devis toiture", older_than=str(uuid4()))
+
+        doors.never_said.assert_not_awaited()
+        assert "words_not_found" not in output.structured_data
+
+    async def test_more_matches_than_returned_are_said_with_the_way_to_read_them(
+        self,
+    ) -> None:
         output = await _call(_Doors(_page(_hit("devis"), more=True)), query="devis")
 
         assert output.structured_data["more"] is True
         assert "more" in output.message.lower() and "older_than" in output.message
 
-    async def test_a_history_switched_off_is_said_never_read_as_nothing_said(self) -> None:
+    async def test_a_history_switched_off_is_said_never_read_as_nothing_said(
+        self,
+    ) -> None:
         output = await _call(_Doors(history_on=False), query="devis")
 
         assert output.success is True
@@ -238,7 +320,10 @@ class TestPassages:
 class TestWhatIsAsked:
     @pytest.mark.parametrize(
         "query",
-        ["d" * (CONVERSATION_SEARCH_MIN_LENGTH - 1), "d" * (CONVERSATION_SEARCH_MAX_LENGTH + 1)],
+        [
+            "d" * (CONVERSATION_SEARCH_MIN_LENGTH - 1),
+            "d" * (CONVERSATION_SEARCH_MAX_LENGTH + 1),
+        ],
     )
     async def test_words_out_of_the_published_bounds_are_refused(self, query: str) -> None:
         doors = _Doors()
@@ -260,7 +345,11 @@ class TestWhatIsAsked:
 
     @pytest.mark.parametrize(
         ("said_by", "author"),
-        [("person", ExchangeAuthor.PERSON), ("assistant", ExchangeAuthor.LIA), (None, None)],
+        [
+            ("person", ExchangeAuthor.PERSON),
+            ("assistant", ExchangeAuthor.LIA),
+            (None, None),
+        ],
     )
     async def test_the_author_asked_for_reaches_the_door(
         self, said_by: str | None, author: ExchangeAuthor | None
@@ -285,7 +374,12 @@ class TestWhatIsAsked:
         """A day is the person's day: in New York, 3 November starts at 05:00 UTC."""
         doors = _Doors()
 
-        await _call(doors, zone="America/New_York", start_date="2026-11-03", end_date="2026-11-04")
+        await _call(
+            doors,
+            zone="America/New_York",
+            start_date="2026-11-03",
+            end_date="2026-11-04",
+        )
 
         assert doors.asked["since"] == datetime(2026, 11, 3, 5, 0, tzinfo=UTC)
         assert doors.asked["until"] == datetime(2026, 11, 5, 5, 0, tzinfo=UTC)
@@ -364,7 +458,10 @@ class TestReadingAround:
         asked = _hit("Le voici, signé.", role="assistant")
         after = _hit("Merci", created_at=datetime(2026, 10, 3, 12, 20, tzinfo=UTC))
         around = DiscussionSurroundings(
-            hits=[before, asked, after], anchor=asked.message_id, earlier=True, later=False
+            hits=[before, asked, after],
+            anchor=asked.message_id,
+            earlier=True,
+            later=False,
         )
         doors = _Doors(around=around)
 
@@ -379,8 +476,16 @@ class TestReadingAround:
             "Le voici, signé.",
             "Merci",
         ]
-        assert [passage.get("asked", False) for passage in passages] == [False, True, False]
-        assert [passage["said_by"] for passage in passages] == ["person", "assistant", "person"]
+        assert [passage.get("asked", False) for passage in passages] == [
+            False,
+            True,
+            False,
+        ]
+        assert [passage["said_by"] for passage in passages] == [
+            "person",
+            "assistant",
+            "person",
+        ]
         assert output.structured_data["count"] == 3
         assert (output.structured_data["earlier"], output.structured_data["later"]) == (
             True,
@@ -389,7 +494,9 @@ class TestReadingAround:
         assert "more" not in output.structured_data
         doors.search.assert_not_awaited()
 
-    async def test_a_message_read_around_keeps_more_than_an_excerpt_and_says_its_cut(self) -> None:
+    async def test_a_message_read_around_keeps_more_than_an_excerpt_and_says_its_cut(
+        self,
+    ) -> None:
         long = "mot " * 1000
         asked = _hit(long)
         around = DiscussionSurroundings(
@@ -465,7 +572,9 @@ class TestReadingAround:
             "until": None,
         }
 
-    async def test_blank_filters_do_not_stand_in_the_way_of_reading_around(self) -> None:
+    async def test_blank_filters_do_not_stand_in_the_way_of_reading_around(
+        self,
+    ) -> None:
         asked = uuid4()
         doors = _Doors(
             around=DiscussionSurroundings(
@@ -502,11 +611,16 @@ class TestBounds:
             "min_length": CONVERSATION_SEARCH_MIN_LENGTH,
             "max_length": CONVERSATION_SEARCH_MAX_LENGTH,
         }
-        assert ceiling == {"minimum": 1, "maximum": settings.conversation_search_tool_max_results}
+        assert ceiling == {
+            "minimum": 1,
+            "maximum": settings.conversation_search_tool_max_results,
+        }
         assert speakers == {"enum": list(CONVERSATION_SPEAKERS)}
         assert not any(parameter.required for parameter in params.values())
 
-    def test_the_manifest_and_the_schema_name_the_same_parameters_in_the_same_words(self) -> None:
+    def test_the_manifest_and_the_schema_name_the_same_parameters_in_the_same_words(
+        self,
+    ) -> None:
         """The loop binds the schema, the planner reads the manifest: one wording for both."""
         fields = conversation_search_tools.search_conversations_tool.args_schema.model_fields
         described = {name: field.description for name, field in fields.items()}
@@ -517,6 +631,13 @@ class TestBounds:
 
         assert published == {name: described[name] for name in published}
         assert set(described) - set(published) <= {"runtime"}
+
+    def test_the_query_s_wording_says_how_its_words_are_read(self) -> None:
+        """A wording states what the code enforces (ADR-284): every word, in any order."""
+        params = {p.name: p for p in search_conversations_catalogue_manifest.parameters}
+        wording = params["query"].description.lower()
+
+        assert "every word" in wording and "any order" in wording
 
     def test_the_span_read_around_a_passage_is_published(self) -> None:
         params = {p.name: p for p in search_conversations_catalogue_manifest.parameters}
@@ -537,6 +658,32 @@ class TestExcerpt:
         excerpt = passage_excerpt(text, "reunion", width=60)
 
         assert "RÉUNION" in excerpt
+        assert excerpt.startswith("…") and excerpt.endswith("…")
+        assert len(excerpt) <= 62
+
+    @pytest.mark.parametrize("needle", ["Réunion", "RÉUNION", "l’équipe réunion"])
+    def test_the_words_searched_are_read_without_their_case_and_accents_too(
+        self, needle: str
+    ) -> None:
+        """The fold runs on BOTH sides: what was typed with an accent finds what was not."""
+        text = "début " * 80 + "la reunion de l'equipe" + " fin" * 80
+
+        excerpt = passage_excerpt(text, needle, width=60)
+
+        assert "reunion" in excerpt
+        assert excerpt.startswith("…") and excerpt.endswith("…")
+
+    def test_a_long_message_is_cut_around_the_first_word_found_whichever_it_is(
+        self,
+    ) -> None:
+        """The words searched stand far apart: the excerpt shows the first the message holds."""
+        text = (
+            "début " * 80 + "le DEVIS signé" + " milieu" * 80 + " la toiture refaite" + " fin" * 80
+        )
+
+        excerpt = passage_excerpt(text, "toiture, devis", width=60)
+
+        assert "DEVIS" in excerpt and "toiture" not in excerpt
         assert excerpt.startswith("…") and excerpt.endswith("…")
         assert len(excerpt) <= 62
 

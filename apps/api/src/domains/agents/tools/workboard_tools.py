@@ -30,6 +30,11 @@ Four consequences of that choice, each visible in the code:
   under one, always by the NAME the person uses. Creating, renaming, reordering
   and deleting a category happen on the board (owner arbitration, 2026-11-11):
   no tool here does it, and the manifests say so.
+- **a built-in lane is a WORD, never a name.** « Ideas » and « Bugs » are on
+  every board and are named by translation, so a tool takes and says the
+  board's own value (``lane``: ``ideas`` | ``bugs``) and the answer words it in
+  the person's language. A ticket filed there is held by the administration;
+  who holds it then, and who may take it out, are the service's rules.
 """
 
 from __future__ import annotations
@@ -73,11 +78,17 @@ from src.domains.agents.workboard.category_manifest import categories_managed_fr
 from src.domains.agents.workboard.context import ticket_registry_items
 from src.domains.users.models import User
 from src.domains.workboard.board_queries import AssigneeFilter, BoardFilters, search_words
-from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER, ticket_columns_line
+from src.domains.workboard.constants import (
+    CLOSED_STATUSES,
+    STATUS_ORDER,
+    FeedbackLane,
+    ticket_columns_line,
+)
 from src.domains.workboard.contract import ContractVerdict
+from src.domains.workboard.lane_authors import lane_authors
 from src.domains.workboard.link_queries import open_predecessor_counts
 from src.domains.workboard.link_service import read_ticket_links
-from src.domains.workboard.schemas import TicketLinks
+from src.domains.workboard.schemas import FeedbackLaneRef, TicketLinks
 from src.domains.workboard.service import WorkboardService
 from src.infrastructure.database.session import get_db_context
 
@@ -121,6 +132,9 @@ def _ticket_summary(ticket: Any, names: dict[UUID, str]) -> dict[str, Any]:
         to a model or a person — or None for a ticket filed under no category
         of the reader's board: nothing at all, or, for the step of a ticket
         held for somebody else, a lane of its owner's the reader does not see.
+        ``lane`` is the built-in lane it is filed in, by the board's own value,
+        or None: such a ticket has no category and ``assignee_kind`` says the
+        administration holds it.
     """
     return {
         "id": str(ticket.id),
@@ -129,34 +143,50 @@ def _ticket_summary(ticket: Any, names: dict[UUID, str]) -> dict[str, Any]:
         "priority": ticket.priority,
         "assignee_kind": ticket.assignee_kind,
         "category": names.get(ticket.category_id) if ticket.category_id else None,
+        "lane": ticket.feedback_lane,
         "start_at": ticket.start_at.isoformat() if ticket.start_at else None,
         "due_at": ticket.due_at.isoformat() if ticket.due_at else None,
     }
 
 
 def _listed_page(
-    rows: Sequence[Any], names: dict[UUID, str], waits: dict[UUID, int]
+    rows: Sequence[Any],
+    names: dict[UUID, str],
+    waits: dict[UUID, int],
+    authors: dict[UUID, str],
 ) -> tuple[list[dict[str, Any]], dict[str, RegistryItem]]:
     """A page of the board as the tool hands it back and as its cards show it.
 
     ``waits_on`` is a fact of the MOMENT: it is told to the model and shown on
     the card, and left out of the registry payload — what a later turn re-reads
-    of the ticket would otherwise carry a count that went stale.
+    of the ticket would otherwise carry a count that went stale. ``filed_by``
+    is left out for another reason: a name is read from the accounts each time,
+    for the reader the read was made for, and is copied nowhere.
 
     Args:
         rows: The page's tickets.
         names: Name of each category the page's tickets are filed under.
         waits: Open tickets each ticket comes after; absent means none.
+        authors: Name of each account an administrator reads a ticket of.
 
     Returns:
-        The tickets with their exact wait, and the registry items of the page.
+        The tickets with their exact wait and whose they are, and the
+        registry items of the page.
     """
     summaries = [_ticket_summary(row, names) for row in rows]
     tickets = [
-        {**summary, "waits_on": waits.get(row.id, 0)}
+        {
+            **summary,
+            "waits_on": waits.get(row.id, 0),
+            "filed_by": authors.get(row.owner_user_id),
+        }
         for summary, row in zip(summaries, rows, strict=True)
     ]
-    shown = {str(row.id): {"waits_on": waits[row.id]} for row in rows if waits.get(row.id)}
+    shown: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        facts = {"waits_on": waits.get(row.id), "filed_by": authors.get(row.owner_user_id)}
+        # Only what there is to show: a ticket waiting on nothing shows no wait.
+        shown[str(row.id)] = {key: value for key, value in facts.items() if value}
     return tickets, ticket_registry_items(
         summaries, tool_name="list_tickets_tool", display_by_id=shown
     )
@@ -230,6 +260,29 @@ def _board_side(assignee: str | None) -> AssigneeFilter:
     return "all"
 
 
+#: The built-in lanes, in board order: the values a tool takes and says.
+_LANES: Final[tuple[str, ...]] = tuple(lane.value for lane in FeedbackLane)
+
+
+def _unknown_lane(lane: str) -> UnifiedToolOutput:
+    """Refuse a lane that is none of the board's, saying which ones are.
+
+    Refused rather than read as « every lane »: an empty page, or the whole
+    board, would answer another question than the one asked.
+
+    Args:
+        lane: What the model wrote.
+
+    Returns:
+        The typed failure, naming the closed list.
+    """
+    return UnifiedToolOutput.failure(
+        message=f"lane must be one of: {', '.join(_LANES)}.",
+        error_code="INVALID_INPUT",
+        metadata={"lanes": list(_LANES)},
+    )
+
+
 #: The board's own « open » set, in board order: every column but the closed ones.
 _OPEN_COLUMNS: Final[tuple[str, ...]] = tuple(
     status for status in STATUS_ORDER if status not in CLOSED_STATUSES
@@ -255,6 +308,46 @@ def _columns(status: str | None, open_only: bool | None) -> tuple[str, ...] | No
     if open_only:
         return _OPEN_COLUMNS
     return None
+
+
+def _asked_filters(
+    *,
+    status: str | None,
+    open_only: bool | None,
+    assignee: str | None,
+    priority: str | None,
+    overdue: bool | None,
+    query: str | None,
+    categories: tuple[UUID, ...] | None,
+    uncategorized: bool | None,
+    lane: str | None,
+) -> BoardFilters:
+    """What a listing narrows the board to, from the words of the call.
+
+    Args:
+        status: One column the model named, or None.
+        open_only: Whether only the tickets still open are asked for.
+        assignee: The side asked for, as the model wrote it.
+        priority: One priority, or None.
+        overdue: Only what is late.
+        query: Words a ticket must all mention.
+        categories: The lanes a category NAME resolved to, or None.
+        uncategorized: Also what is filed nowhere.
+        lane: A built-in lane, already held to the board's list, or None.
+
+    Returns:
+        The board's own filter: the three lane filters widen each other.
+    """
+    return BoardFilters(
+        statuses=_columns(status, open_only),
+        assignee=_board_side(assignee),
+        priorities=(priority,) if priority else None,
+        overdue=bool(overdue),
+        words=search_words(query) if query else None,
+        categories=categories,
+        uncategorized=bool(uncategorized),
+        feedback_lanes=(lane,) if lane else None,
+    )
 
 
 @write_tool(name="create_ticket", agent_name=AGENT_TICKET)
@@ -283,6 +376,12 @@ async def create_ticket_tool(
     category: Annotated[
         str | None, "File it under this category: the exact NAME of one of the user's own"
     ] = None,
+    lane: Annotated[
+        FeedbackLaneRef | None,
+        "File it in a built-in lane instead of a category, for the people who run this LIA "
+        "to read: 'ideas' (a suggestion about LIA) or 'bugs' (something of LIA that went "
+        "wrong). Not for a personal idea or note: that is the 'idea' column",
+    ] = None,
     done_when: Annotated[
         str | None, "What must be TRUE for it to be done: one checkable point per line"
     ] = None,
@@ -310,6 +409,7 @@ async def create_ticket_tool(
         parent_ticket: The ticket this one is a step of.
         follow: Whether to be told about it in the chat.
         category: The name of the user's own category to file it under.
+        lane: The built-in lane to file it in, held by the administration.
         done_when: The contract « Terminé quand… », one point per line.
         close_when_met: Whether a kept contract closes the ticket by itself.
         after: The tickets it comes after, each by id or exact title.
@@ -333,6 +433,7 @@ async def create_ticket_tool(
             "parent_ticket": parent_ticket,
             "follow": follow,
             "category": category,
+            "lane": lane,
             "done_when": done_when,
             "close_when_met": close_when_met,
             "after": after,
@@ -359,6 +460,11 @@ async def update_ticket_tool(
     ] = None,
     clear_category: Annotated[
         StrictBool | None, "Take it out of its category (owner only); never with category"
+    ] = None,
+    lane: Annotated[
+        FeedbackLaneRef | None,
+        "Move it to a built-in lane (owner only): 'ideas' or 'bugs'; the administration "
+        "then holds it. Never with category or clear_category, which take it out of one",
     ] = None,
     done_when: Annotated[
         str | None,
@@ -389,6 +495,7 @@ async def update_ticket_tool(
         run_now: Ask LIA to run it at the next sweep.
         category: The name of the user's own category to file it under.
         clear_category: Take it out of its category.
+        lane: The built-in lane to move it to, held by the administration.
         done_when: The contract « Terminé quand… », rewritten; empty removes it.
         close_when_met: Whether a kept contract closes the ticket by itself.
         after: The whole list of tickets it comes after; empty clears it.
@@ -414,6 +521,7 @@ async def update_ticket_tool(
             "run_now": run_now,
             "category": category,
             "clear_category": clear_category,
+            "lane": lane,
             "done_when": done_when,
             "close_when_met": close_when_met,
             "after": after,
@@ -459,6 +567,9 @@ async def list_tickets_tool(
     ] = None,
     category: Annotated[str | None, "Only tickets filed under the category of this NAME"] = None,
     uncategorized: Annotated[bool | None, "Only tickets filed under no category"] = None,
+    lane: Annotated[
+        FeedbackLaneRef | None, "Only tickets filed in this built-in lane: 'ideas' or 'bugs'"
+    ] = None,
     limit: Annotated[int | None, "How many to return (the EXACT total comes too)"] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -477,6 +588,7 @@ async def list_tickets_tool(
         category: Narrow to the lanes of this name on the user's board.
         uncategorized: Narrow to what is filed under nothing; with ``category``
             the two widen each other, as on the board.
+        lane: Narrow to a built-in lane; it widens the two above the same way.
         limit: Page size.
         runtime: LangChain tool runtime (injected).
 
@@ -486,6 +598,8 @@ async def list_tickets_tool(
     validated = validate_runtime_config(runtime, "list_tickets_tool")
     if isinstance(validated, UnifiedToolOutput):
         return validated
+    if lane is not None and lane not in _LANES:
+        return _unknown_lane(lane)
     user_id = UUID(str(validated.user_id))
     page = max(1, min(int(limit or 20), 100))
 
@@ -498,14 +612,16 @@ async def list_tickets_tool(
             # A name not on the board is REFUSED, before anything is read: an
             # empty page would say « no ticket in it », which is another fact.
             lanes = await service.categories.visible_named(user_id, category) if category else None
-            filters = BoardFilters(
-                statuses=_columns(status, open_only),
-                assignee=_board_side(assignee),
-                priorities=(priority,) if priority else None,
-                overdue=bool(overdue),
-                words=search_words(query) if query else None,
+            filters = _asked_filters(
+                status=status,
+                open_only=open_only,
+                assignee=assignee,
+                priority=priority,
+                overdue=overdue,
+                query=query,
                 categories=lanes,
-                uncategorized=bool(uncategorized),
+                uncategorized=uncategorized,
+                lane=lane,
             )
             rows, total, counts = await service.board(actor, filters, limit=page, offset=0)
             if await service.repo.count_visible([row.id for row in rows], user_id) != len(rows):
@@ -515,11 +631,13 @@ async def list_tickets_tool(
             return _refusal(refused)
         # How many OPEN tickets each one comes after: exact, read for the page.
         waits = await open_predecessor_counts(db, [row.id for row in rows])
+        # Whose ticket each is, for an administrator reading a built-in lane.
+        authors = await lane_authors(db, user_id, rows)
         checked = await _actor(db, user_id)
         if isinstance(checked, UnifiedToolOutput):
             return checked
 
-    tickets, items = _listed_page(rows, names, waits)
+    tickets, items = _listed_page(rows, names, waits, authors)
     return UnifiedToolOutput.data_success(
         message=f"{total} ticket(s) match; showing {len(tickets)}.",
         registry_updates=items,
@@ -567,6 +685,8 @@ async def get_ticket_tool(
             "close_when_met": bundle.ticket.close_when_met,
         }
         summary = _ticket_summary(bundle.ticket, names)
+        authors = await lane_authors(db, user_id, [bundle.ticket])
+        filed_by = authors.get(bundle.ticket.owner_user_id)
         last_run: dict[str, str | float | None] = {
             "outcome": bundle.ticket.last_run_outcome,
             "at": (bundle.ticket.last_run_at.isoformat() if bundle.ticket.last_run_at else None),
@@ -578,7 +698,12 @@ async def get_ticket_tool(
             ),
         }
         payload: dict[str, Any] = {
-            "ticket": {**summary, "description": bundle.ticket.description, **terms},
+            "ticket": {
+                **summary,
+                "description": bundle.ticket.description,
+                **terms,
+                "filed_by": filed_by,
+            },
             "children": [_ticket_summary(child, names) for child in bundle.children],
             "comments": [
                 {"author": comment.author_kind, "body": comment.body} for comment in bundle.comments
@@ -603,6 +728,7 @@ async def get_ticket_tool(
                 str(bundle.ticket.id): {
                     "description": payload["ticket"]["description"],
                     **terms,
+                    "filed_by": filed_by,
                     "contract": contract,
                     "order": order,
                     "children": payload["children"],
@@ -631,9 +757,8 @@ async def list_ticket_categories_tool(
     the user creates, renames, reorders and deletes them on the board.
 
     Every count is an aggregate over the WHOLE visible board (ADR-185), the
-    one the board's own lanes show. A board with no category answers an empty
-    list and NO count of unfiled tickets: with no lane there is no aggregate,
-    and « 0 » would be a figure nobody counted.
+    one the board's own lanes show. « Unfiled » is what is filed NOWHERE: a
+    ticket of a built-in lane (ideas, bugs) has no category and is not unfiled.
 
     The result also says WHERE the user administers categories, the page and
     the button named in the turn's language as the person's screen shows them.
@@ -645,8 +770,8 @@ async def list_ticket_categories_tool(
 
     Returns:
         Each category with whether it is the user's own and how many tickets
-        it holds, how many tickets are filed under none, and where the user
-        administers categories.
+        it holds, how many tickets are filed under none, how many each
+        built-in lane holds, and where the user administers categories.
     """
     validated = validate_runtime_config(runtime, "list_ticket_categories_tool")
     if isinstance(validated, UnifiedToolOutput):
@@ -678,11 +803,20 @@ async def list_ticket_categories_tool(
         # The turn's own language: the one the answer is written in, so the two
         # labels it quotes are the ones the person's screen shows.
         "managed_from": categories_managed_from(runtime.context.language),
+        # The lane of what is filed nowhere: no category, no built-in lane.
+        "unfiled_tickets": sum(
+            sum(lane.counts_by_status.values())
+            for lane in lanes
+            if lane.category_id is None and lane.feedback_lane is None
+        ),
+        # The two lanes every board has, by the board's own values: on it
+        # whatever they hold, so each is said even when it holds nothing.
+        "built_in_lanes": [
+            {"lane": lane.feedback_lane, "tickets": sum(lane.counts_by_status.values())}
+            for lane in lanes
+            if lane.feedback_lane is not None
+        ],
     }
-    if lanes:
-        data["unfiled_tickets"] = sum(
-            sum(lane.counts_by_status.values()) for lane in lanes if lane.category_id is None
-        )
     return UnifiedToolOutput.data_success(
         message=f"{len(categories)} categor{'y' if len(categories) == 1 else 'ies'} on the board.",
         structured_data=data,

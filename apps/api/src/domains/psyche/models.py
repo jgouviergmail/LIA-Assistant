@@ -23,7 +23,6 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -173,14 +172,6 @@ class PsycheState(BaseModel):
         JSONB,
         nullable=True,
         comment="Last parsed psyche_eval appraisal result.",
-    )
-    # Generated WEEKLY (Sunday 03:00 UTC scheduler job), despite the stale DB
-    # column comment saying "monthly" — reconcile the SQL comment in the next
-    # periodic comment-reconciliation migration (pattern: 2026_07_13_1710).
-    narrative_identity: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
-        comment="AI's self-narrative text (generated monthly, Iteration 5).",
     )
     psyche_version: Mapped[int] = mapped_column(
         Integer,

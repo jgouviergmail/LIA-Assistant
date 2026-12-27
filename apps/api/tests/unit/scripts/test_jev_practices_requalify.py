@@ -9,11 +9,12 @@ nothing can hold an answer standing on the wrong side of its gate.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
 from scripts.jev_practices import requalify
+from scripts.jev_practices.experiments.rerank import search_trial
 from scripts.jev_practices.requalify import (
     hidden_answers,
     parse_at,
@@ -23,7 +24,14 @@ from scripts.jev_practices.requalify import (
     sweep,
     unaccounted_usages,
 )
-from scripts.jev_practices.requalify_readings import PROPERTIES, Bench, Source, benches
+from scripts.jev_practices.requalify_readings import (
+    PROPERTIES,
+    Bench,
+    Source,
+    benches,
+    rerank_of,
+)
+from scripts.rag_bench.common import DOCUMENT_RANK_BASE, LEXICAL_RANK_BASE
 from src.domains.llm_config.jev_gates import gate
 from src.domains.llm_config.jev_registry import JevUsage
 
@@ -259,7 +267,9 @@ class TestThePassOfAVersion:
         assert len(asked) == len(set(asked))
         # Derived from the report's own sources: a bench cannot be read and not asked.
         assert read <= set(asked)
-        assert {("psyche", "current"), ("observers", "current")} <= set(asked)
+        assert ("psyche", "current") in asked
+        # A retired usage is asked no more: its experiment stays, its bench left.
+        assert "observers" not in {experiment for experiment, _variant in asked}
         assert all(f"--draws 5 --model {NEW}" in command for command in commands)
         # An experiment keeps the candidates it once compared: the shipped one is named.
         assert ("consultation", "shipped") in asked
@@ -287,35 +297,14 @@ class TestEveryUsageIsAccountedFor:
 
         assert unaccounted_usages() == [JevUsage.MEETING_TEMPLATE.value]
 
-    def test_a_usage_that_decides_or_holds_a_gate_is_never_declared_unread(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        kept = [
-            bench for bench in benches() if bench.name not in ("radio_verification", "story_repeat")
-        ]
-        monkeypatch.setattr(f"{self._MODULE}.benches", lambda: kept)
-        monkeypatch.setattr(
-            f"{self._MODULE}._UNREAD",
-            {
-                **requalify._UNREAD,
-                # It decides.
-                JevUsage.RADIO_VERIFICATION: "no corpus",
-                # It only observes, but a level of its own is declared.
-                JevUsage.STORY_REPEAT: "no corpus",
-            },
-        )
-
-        assert unaccounted_usages() == sorted(
-            [JevUsage.RADIO_VERIFICATION.value, JevUsage.STORY_REPEAT.value]
-        )
-
     def test_a_reading_declared_elsewhere_names_a_bench_or_an_observation(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        elsewhere = {**requalify._READ_WITHOUT_A_SWEEP, JevUsage.OBSERVE_MEMORY: "nowhere"}
+        # A usage its own bench sweeps, now also declared read by a reader that does not exist.
+        elsewhere = {**requalify._READ_WITHOUT_A_SWEEP, JevUsage.MEMORY_PIN: "nowhere"}
         monkeypatch.setattr(f"{self._MODULE}._READ_WITHOUT_A_SWEEP", elsewhere)
 
-        assert unaccounted_usages() == [JevUsage.OBSERVE_MEMORY.value]
+        assert unaccounted_usages() == [JevUsage.MEMORY_PIN.value]
 
     def test_a_pass_is_refused_while_a_usage_has_no_reading(
         self, monkeypatch: pytest.MonkeyPatch
@@ -326,18 +315,6 @@ class TestEveryUsageIsAccountedFor:
 
         with pytest.raises(SystemExit, match=JevUsage.MEMORY_PIN.value):
             requalify.main()
-
-    def test_what_nothing_reads_is_said_before_the_paid_commands(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        monkeypatch.setattr("sys.argv", ["requalify", "--models", NEW, "--plan"])
-
-        requalify.main()
-
-        said = capsys.readouterr().out
-        for usage in requalify._UNREAD:
-            assert f"not read: {usage.value}" in said
-        assert said.index("not read:") < said.index("python -m scripts.jev_practices.run")
 
 
 class TestWhatAReadingTakesFromItsSource:
@@ -429,3 +406,337 @@ class TestAReadingIsItsConsumersVerdict:
         assert bench.read(fact(level, True), {})["kept"].right == 1
         assert bench.read(fact(round(level - 0.01, 2), True), {})["kept"].wrong == 1
         assert bench.read(fact(level, False), {})["pinned"].wrong == 1
+
+
+def _question(
+    useful: dict[str, float],
+    gold: dict[str, bool],
+    *,
+    qid: str = "q",
+    kind: str = "content",
+    ranks: dict[str, int] | None = None,
+    draw: int = 0,
+) -> dict[str, Any]:
+    """One question of the ``rerank`` experiment asked in one request (a batch row)."""
+    keys = sorted(useful)
+    answers: dict[str, Any] = {}
+    for key in keys:
+        answers[f"answers_{key}"] = {"type": "noul", "noul": useful[key]}
+        answers[f"useful_{key}"] = {"type": "noul", "noul": useful[key]}
+    meta = {
+        "qid": qid,
+        "kind": kind,
+        "lang": "en",
+        "pids": {key: f"{qid}.md#{key}" for key in keys},
+        "ranks": ranks or {key: rank for rank, key in enumerate(keys, start=1)},
+    }
+    return _row(
+        NEW, "batch25", "holdout", f"{qid}|batch25", draw, gold=gold, answers=answers, meta=meta
+    )
+
+
+class TestThePassageRerankingIsReadThroughItsReader:
+    """Both reranking usages read a kept batch row through ``jev_rerank.read_rerank``."""
+
+    @pytest.mark.parametrize("name", ["passage_rerank", "passage_rerank_observation"])
+    def test_the_first_passage_served_is_counted_right_or_wrong(self, name: str) -> None:
+        bench = _bench(name)
+        right = _question({"p01": 0.2, "p02": 0.9}, {"p01": False, "p02": True})
+        wrong = _question({"p01": 0.9, "p02": 0.4}, {"p01": False, "p02": True})
+        assert bench.read(right, {})["first"].right == 1
+        assert bench.read(wrong, {})["first"].wrong == 1
+        assert bench.read(wrong, {})["five"].right == 1
+
+    def test_a_passage_served_for_an_off_topic_message_is_a_wrong_decision(self) -> None:
+        bench = _bench("passage_rerank")
+        served = _question({"p01": 0.6}, {"p01": False})
+        floored = _question({"p01": 0.1}, {"p01": False})
+        assert bench.read(served, {})["five"].wrong == 1
+        tally = bench.read(floored, {})["five"]
+        assert (tally.wrong, tally.right, tally.open) == (0, 0, 0)
+
+    def test_the_floor_read_is_the_level_given_for_the_usage(self) -> None:
+        bench = _bench("passage_rerank")
+        below = _question({"p01": 0.25}, {"p01": True})
+        lowered = {JevUsage.PASSAGE_RERANK.value: {"useful": Decimal("0.20")}}
+        assert bench.read(below, {})["five"].right == 0
+        assert bench.read(below, lowered)["five"].right == 1
+
+    def test_a_row_asked_in_another_order_than_the_product_s_places_is_refused(self) -> None:
+        # The product gives its keys in the order of its places: read as it is, this row's
+        # answer for p01 would land on the passage ranked first, p02.
+        shuffled = _question(
+            {"p01": 0.9, "p02": 0.1}, {"p01": True, "p02": False}, ranks={"p01": 2, "p02": 1}
+        )
+        with pytest.raises(ValueError, match="places"):
+            _bench("passage_rerank").read(shuffled, {})
+
+    def test_a_row_says_each_passage_s_road_by_its_rank(self) -> None:
+        """The bench's files say the road by the rank: past a base a lexical candidate,
+        past the next a document one. Neither was admitted: read as a search asked for,
+        the floor still leaves them out, where the admitted passage under it is kept."""
+
+        row = _question(
+            {"p01": 0.1, "p02": 0.2, "p03": 0.15, "p04": 0.9},
+            {"p01": False, "p02": False, "p03": False, "p04": True},
+            ranks={
+                "p01": 1,
+                "p02": LEXICAL_RANK_BASE + 1,
+                "p03": DOCUMENT_RANK_BASE + 1,
+                "p04": DOCUMENT_RANK_BASE + 2,
+            },
+        )
+        reading, right = rerank_of(row, {}, JevUsage.PASSAGE_RERANK, unasked=False)
+        assert reading is not None
+        assert len(reading.order) == 2 and reading.order[0] in right  # the document one, kept
+        assert len(reading.floored) == 2  # the lexical candidate and the other document one
+        unasked, _ = rerank_of(row, {}, JevUsage.PASSAGE_RERANK)
+        assert unasked is not None and len(unasked.order) == 1 and len(unasked.floored) == 3
+
+    def test_a_row_whose_lexical_candidates_precede_a_late_admitted_passage_is_read(self) -> None:
+        """A pool past the nearest fifteen: the product places the lexical candidates
+        before the sixteenth admitted passage, and the experiment keys them so."""
+        from src.core.constants import JEV_PASSAGE_RERANK_NEAREST
+
+        nearest = JEV_PASSAGE_RERANK_NEAREST
+        ranks = {f"p{number:02d}": number for number in range(1, nearest + 1)}
+        ranks[f"p{nearest + 1:02d}"] = LEXICAL_RANK_BASE + 1
+        ranks[f"p{nearest + 2:02d}"] = nearest + 1
+        useful = dict.fromkeys(ranks, 0.5)
+        row = _question(useful, dict.fromkeys(ranks, False), ranks=ranks)
+        reading, _ = rerank_of(row, {}, JevUsage.PASSAGE_RERANK)
+        assert reading is not None and len(reading.order) == nearest + 2
+
+
+class TestASearchIsAskedAndReadBackAsTheApplicationDoes:
+    """The ``search5`` and ``search10`` variants: the product's own request, whole circle."""
+
+    SEARCH: ClassVar[dict[str, Any]] = {
+        "qid": "q",
+        "kind": "anchored",
+        "lang": "en",
+        "split": "holdout",
+        "question": "Q?",
+        "limit": 10,
+        "offered": [
+            {"pid": "a#0", "rank": 1, "cos": 0.9, "gold": False, "text": "opening"},
+            {"pid": "a#1", "rank": 2, "cos": 0.8, "gold": False, "text": "said twice"},
+            {"pid": "b#0", "rank": 101, "cos": 0.4, "gold": False, "text": "said twice"},
+            {"pid": "a#7", "rank": 201, "cos": 0.3, "gold": True, "text": "the answer"},
+            {"pid": "a#8", "rank": 202, "cos": 0.2, "gold": False, "text": "beside it"},
+        ],
+    }
+
+    def _row(self, useful: dict[str, float]) -> dict[str, Any]:
+        trial = search_trial(self.SEARCH, "holdout")
+        assert trial is not None
+        assert set(trial.specs) == {f"{c}_{k}" for k in useful for c in ("answers", "useful")}
+        answers = {
+            f"{condition}_{key}": {"type": "noul", "noul": value}
+            for key, value in useful.items()
+            for condition in ("answers", "useful")
+        }
+        return _row(
+            NEW, trial.variant, trial.split, trial.case, 0,
+            gold=trial.gold, answers=answers, meta=trial.meta,
+        )  # fmt: skip
+
+    def test_the_state_is_the_one_the_application_sends(self) -> None:
+        trial = search_trial(self.SEARCH, "holdout")
+        assert trial is not None and trial.variant == "search10"
+        assert trial.state == {
+            "question": "Q?",
+            "passages": {
+                "p01": "opening",
+                "p02": "said twice",
+                "p03": "the answer",
+                "p04": "beside it",
+            },
+        }
+        assert trial.gold == {"p01": False, "p02": False, "p03": True, "p04": False}
+
+    def test_every_passage_is_served_by_the_rule_of_its_road(self) -> None:
+        """Under the floor, a search asked for keeps the two passages it admitted and
+        neither the lexical twin nor the document candidate; the answer comes first."""
+        row = self._row({"p01": 0.2, "p02": 0.1, "p03": 0.9, "p04": 0.05})
+        asked, right = rerank_of(row, {}, JevUsage.PASSAGE_RERANK, unasked=False)
+        unasked, _ = rerank_of(row, {}, JevUsage.PASSAGE_RERANK)
+        assert asked is not None and unasked is not None
+        assert len(asked.order) == 3 and {asked.order[0]} == right == set(unasked.order)
+        assert len(asked.floored) == 2 and len(unasked.floored) == 4
+
+    def test_a_text_held_twice_is_served_for_each_of_its_passages(self) -> None:
+        row = self._row({"p01": 0.2, "p02": 0.8, "p03": 0.9, "p04": 0.05})
+        reading, _ = rerank_of(row, {}, JevUsage.PASSAGE_RERANK)
+        assert reading is not None and len(reading.order) == 3  # the answer, then both twins
+
+    def test_a_text_held_twice_is_right_when_either_passage_is(self) -> None:
+        """The words are the same: whichever of the two the gold names, the text answers."""
+        offered = [
+            {**passage, "gold": passage["pid"] == "b#0"} for passage in self.SEARCH["offered"]
+        ]
+        trial = search_trial({**self.SEARCH, "offered": offered}, "holdout")
+        assert trial is not None
+        assert trial.gold == {"p01": False, "p02": True, "p03": False, "p04": False}
+
+    def test_a_search_that_offers_nothing_asks_nothing(self) -> None:
+        assert search_trial({**self.SEARCH, "offered": []}, "holdout") is None
+
+
+class TestTheRerankingFloorIsReadOnBothSides:
+    """A version change re-reads what the floor removes and what it is for."""
+
+    ROWS = (
+        _question({"p01": 0.25, "p02": 0.9}, {"p01": True, "p02": False}, qid="a"),
+        _question({"p01": 0.35, "p02": 0.9}, {"p01": True, "p02": False}, qid="a", draw=1),
+        _question(
+            {"p01": 0.6, "p02": 0.35}, {"p01": False, "p02": False}, qid="b", kind="offtopic"
+        ),
+    )
+
+    def test_each_level_counts_the_good_passages_removed_and_the_off_topic_ones_served(
+        self,
+    ) -> None:
+        levels = requalify.floor_levels(self.ROWS, JevUsage.PASSAGE_RERANK)
+        assert levels["0.20"] == {"good_removed": 0, "offtopic_served": 2.0}
+        assert levels["0.30"] == {"good_removed": 1, "offtopic_served": 2.0}
+        assert levels["0.40"] == {"good_removed": 2, "offtopic_served": 1.0}
+        assert levels["0.60"] == {"good_removed": 2, "offtopic_served": 1.0}
+
+    def test_the_sides_are_the_good_passages_and_those_of_an_off_topic_message(self) -> None:
+        bench = _bench("passage_rerank_observation")
+        sides = requalify.two_sided(bench, self.ROWS)
+        assert sides is not None
+        holdout = sides["holdout"]
+        # The non-answering passages of an answered question belong to neither side.
+        assert (holdout["lowest_positive"], holdout["highest_negative"]) == (0.25, 0.6)
+        assert (holdout["mean_move"], holdout["max_move"], holdout["draws"]) == (0.1, 0.1, 4)
+
+
+def _message(
+    answered: dict[str, float],
+    *,
+    needed: list[str],
+    related: list[str] | None = None,
+    case: str = "m",
+    split: str = "calibration",
+    draw: int = 0,
+) -> dict[str, Any]:
+    """One message of the ``memory_selection`` experiment: a Noul a fact of the person."""
+    return _row(
+        NEW,
+        "in_mind",
+        split,
+        case,
+        draw,
+        gold={"needed": needed, "related": related or []},
+        answers={f"q_{key}": {"type": "noul", "noul": value} for key, value in answered.items()},
+        meta={"facts": {key: f"fact-{key}" for key in answered}},
+    )
+
+
+class TestTheMemorySelectionIsReadThroughItsReader:
+    """A kept row is read through ``memory_selection.read_selection``."""
+
+    def test_a_needed_fact_is_kept_or_left_aside(self) -> None:
+        bench = _bench("memory_selection")
+        level = float(gate(JevUsage.MEMORY_SELECTION, "in_mind").default)
+        row = _message(
+            {"m01": level, "m02": round(level - 0.01, 2), "m03": 0.9}, needed=["m01", "m02"]
+        )
+
+        read = bench.read(row, {})
+
+        assert (read["needed"].right, read["needed"].wrong, read["needed"].open) == (1, 1, 2)
+        assert read["added"].wrong == 1  # the third fact is unrelated, and kept
+
+    def test_a_fact_of_the_subject_the_answer_can_do_without_is_neither(self) -> None:
+        row = _message({"m01": 0.9, "m02": 0.9}, needed=["m01"], related=["m02"])
+
+        read = _bench("memory_selection").read(row, {})
+
+        assert (read["added"].wrong, read["added"].right) == (0, 1)
+
+    def test_the_level_read_is_the_one_given_for_the_usage(self) -> None:
+        bench = _bench("memory_selection")
+        row = _message({"m01": 0.45}, needed=["m01"])
+        lowered = {JevUsage.MEMORY_SELECTION.value: {"in_mind": Decimal("0.40")}}
+
+        assert bench.read(row, {})["needed"].wrong == 1
+        assert bench.read(row, lowered)["needed"].right == 1
+
+    def test_a_row_keyed_otherwise_than_the_product_keys_is_refused(self) -> None:
+        # Read as it is, each answer would land on another fact than the one it judged.
+        row = _message({"a1": 0.9, "a2": 0.1}, needed=["a1"])
+
+        with pytest.raises(ValueError, match="keys"):
+            _bench("memory_selection").read(row, {})
+
+    def test_a_larger_memory_is_read_in_the_order_of_its_keys(self) -> None:
+        """Past ninety-nine facts a key grows a digit: read by number, never as text."""
+        answered = {f"m{number:02d}": (0.9 if number == 100 else 0.1) for number in range(1, 101)}
+        row = _message(answered, needed=["m100"])
+
+        read = _bench("memory_selection").read(row, {})
+
+        assert (read["needed"].right, read["added"].wrong) == (1, 0)
+
+    def test_an_answer_the_transport_would_refuse_concludes_nothing(self) -> None:
+        row = _message({"m01": 0.9}, needed=["m01"])
+        row["answers"]["q_m01"] = {"type": "noul", "noul": 1.7}
+
+        assert _bench("memory_selection").read(row, {}) == {}
+
+    def test_only_the_corpora_the_level_was_set_on_are_asked_again(self) -> None:
+        """The experiment also holds the names corpora and earlier candidates: a pass on
+        another version pays for the shipped question on the level's own corpora."""
+        (source,) = _bench("memory_selection").sources
+        assert (source.exp, source.variant) == ("memory_selection", "in_mind")
+        assert source.splits == frozenset({"calibration", "holdout", "fresh"})
+
+        lines = [line for line in plan(NEW, 5) if "--exp memory_selection " in line]
+        assert len(lines) == 1
+        assert "--variants in_mind" in lines[0]
+        assert "--split calibration,holdout,fresh" in lines[0]
+
+
+class TestTheSelectionLevelIsReadOnBothSides:
+    """A version change re-reads what a level misses and what it adds."""
+
+    ROWS = (
+        _message({"m01": 0.55, "m02": 0.35, "m03": 0.10}, needed=["m01"], case="a"),
+        _message({"m01": 0.65, "m02": 0.35, "m03": 0.10}, needed=["m01"], case="a", draw=1),
+        _message({"m01": 0.62, "m02": 0.20}, needed=[], related=["m02"], case="b"),
+    )
+
+    def test_each_level_counts_the_needed_facts_left_aside_and_the_unrelated_ones_added(
+        self,
+    ) -> None:
+        levels = requalify.selection_levels(self.ROWS, JevUsage.MEMORY_SELECTION)
+
+        assert levels["0.30"] == {
+            "needed_left_aside": 0,
+            "unrelated_added": 3,
+            "unrelated_a_message": 1.0,
+        }
+        assert levels["0.40"] == {
+            "needed_left_aside": 0,
+            "unrelated_added": 1,
+            "unrelated_a_message": 0.33,
+        }
+        assert levels["0.60"]["needed_left_aside"] == 1 and levels["0.60"]["unrelated_added"] == 1
+        assert levels["0.65"] == {
+            "needed_left_aside": 1,
+            "unrelated_added": 0,
+            "unrelated_a_message": 0.0,
+        }
+        assert levels["0.70"]["needed_left_aside"] == 2
+
+    def test_the_sides_are_the_needed_facts_and_the_unrelated_ones(self) -> None:
+        sides = requalify.two_sided(_bench("memory_selection"), self.ROWS)
+
+        assert sides is not None
+        read = sides["calibration"]
+        # A fact of the message's subject the answer can do without belongs to neither.
+        assert (read["lowest_positive"], read["highest_negative"]) == (0.55, 0.62)
+        assert (read["mean_move"], read["max_move"], read["draws"]) == (0.0333, 0.1, 7)

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -13,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time_utils import now_utc
 from src.domains.chat.models import TokenUsageLog
+from src.domains.llm_config import jev_statistics_read
 from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.llm_config.jev_statistics_read import read_jev_statistics
 from src.domains.llm_config.jev_statistics_repository import (
@@ -25,8 +28,8 @@ pytestmark = pytest.mark.integration
 
 ENDPOINT = "/api/v1/admin/llm-config/jev/statistics"
 EMAIL = JevUsage.EMAIL_CLASSIFICATION
-OBSERVER = JevUsage.OBSERVE_MEMORY
 PRESENCE = JevUsage.MEMORY_REFERENCE_PRESENCE
+SELECTION = JevUsage.MEMORY_SELECTION
 
 
 def _usage(response: Any, usage: JevUsage) -> Any:
@@ -46,7 +49,6 @@ async def test_the_window_sums_exactly_what_was_counted_in_it(async_session: Asy
     batch.outcomes[(today, EMAIL.value, "classified")] += 4
     batch.outcomes[(today, EMAIL.value, "uncertain")] += 2
     batch.outcomes[(old, EMAIL.value, "classified")] += 100
-    batch.agreement[(today, OBSERVER.value, "empty", 90, False)] += 5
     batch.fallback[(today, PRESENCE.value, "absence", 93, True)] += 6
     batch.fallback[(today, PRESENCE.value, "absence", 93, False)] += 1
     batch.fallback[(today - timedelta(days=6), PRESENCE.value, "absence", 93, True)] += 2
@@ -90,13 +92,6 @@ async def test_the_window_sums_exactly_what_was_counted_in_it(async_session: Asy
     assert round(email.cost_eur - email_before.cost_eur, 6) == 0.003
     if email_before.calls == 0:
         assert email.latency_p50_ms == 200
-    observer = _usage(after, OBSERVER)
-    rows = {(r.verdict, r.bucket, r.proposed): r.count for r in observer.agreement or []}
-    rows_before = {
-        (r.verdict, r.bucket, r.proposed): r.count for r in _usage(before, OBSERVER).agreement or []
-    }
-    assert rows.get(("empty", 90, False), 0) - rows_before.get(("empty", 90, False), 0) == 5
-    assert _usage(after, JevUsage.MEETING_TEMPLATE).agreement is None
     # A compared gate reads what the existing processing decided, inside the window only.
     absence = _usage(after, PRESENCE).gates[0].agreement
     absence_before = _usage(before, PRESENCE).gates[0].agreement
@@ -105,6 +100,83 @@ async def test_the_window_sums_exactly_what_was_counted_in_it(async_session: Asy
     assert absence.disagreed[93] - absence_before.disagreed[93] == 1
     # A gate nothing decides in place of reads no agreement at all.
     assert all(gate.agreement is None for gate in email.gates)
+
+
+async def test_two_usages_sharing_a_slot_each_read_their_own_calls(
+    async_session: AsyncSession,
+) -> None:
+    """Two usages decide on one slot. Each call is filed under its usage's own name by
+    the decision door: the screen never hands one's bill to the other. Measured on the
+    development instance on 2026-12-22: an observation's calls, cost and latency all read
+    under its application, which was switched off.
+
+    The pair is declared here rather than read from the shipped registry: which usages
+    share a slot there changes with the features, the statement that tells their calls
+    apart does not."""
+    session = async_session
+    first, second = JevUsage.STORY_REPEAT, JevUsage.MEETING_TEMPLATE
+    slot = f"jev_shared_{uuid4().hex[:12]}"
+    registry = {
+        **JEV_USAGES,
+        first: replace(JEV_USAGES[first], llm_type=slot),
+        second: replace(JEV_USAGES[second], llm_type=slot),
+    }
+    inside = datetime.combine(now_utc().date(), time(12), tzinfo=UTC)
+    for usage, latency, cost in (
+        (first, 100, "0.001"),
+        (first, 200, "0.002"),
+        (first, 300, "0.003"),
+        (second, 900, "0.010"),
+    ):
+        session.add(
+            TokenUsageLog(
+                user_id=uuid4(),
+                run_id=f"stats-{uuid4().hex}",
+                node_name=f"jev_{usage.value}",
+                model_name="jev-1.16.0",
+                cost_eur=Decimal(cost),
+                latency_ms=latency,
+                llm_type=slot,
+                created_at=inside,
+            )
+        )
+    await session.flush()
+
+    with patch.object(jev_statistics_read, "JEV_USAGES", registry):
+        read = await read_jev_statistics(session, days=7)
+
+    # The slot is this test's own: nothing else was ever filed on it.
+    seen, acted = _usage(read, first), _usage(read, second)
+    assert (seen.calls, round(seen.cost_eur, 6), seen.latency_p50_ms) == (3, 0.006, 200)
+    assert (acted.calls, round(acted.cost_eur, 6), acted.latency_p50_ms) == (1, 0.010, 900)
+
+
+async def test_a_usage_reads_what_it_counted_of_its_own_work_in_the_window(
+    async_session: AsyncSession,
+) -> None:
+    """The sums of the window's days, the day just outside left out; a name counted on
+    several days is one figure, and a name nothing counted reads zero."""
+    session = async_session
+    before = _usage(await read_jev_statistics(session, days=7), SELECTION).tallies
+    today = now_utc().date()
+    old = today - timedelta(days=7)
+
+    batch = JevStatisticsBatch()
+    batch.tallies[(today, SELECTION.value, "added_facts")] += 5
+    batch.tallies[(today - timedelta(days=6), SELECTION.value, "added_facts")] += 2
+    batch.tallies[(old, SELECTION.value, "added_facts")] += 100
+    batch.tallies[(today, SELECTION.value, "safety_alerts")] += 1
+    await JevStatisticsRepository(session).upsert(batch)
+
+    after = _usage(await read_jev_statistics(session, days=7), SELECTION).tallies
+
+    assert list(after) == list(JEV_USAGES[SELECTION].tallies)
+    assert {name: after[name] - before[name] for name in after} == {
+        "added_facts": 7,
+        "passing_facts_recalled": 0,
+        "safety_alerts": 1,
+    }
+    assert _usage(await read_jev_statistics(session, days=7), EMAIL).tallies == {}
 
 
 async def test_only_an_administrator_reads_the_statistics(

@@ -21,6 +21,8 @@ pytestmark = pytest.mark.unit
 KEYS = {
     "connector_missing",
     "session_in_progress",
+    # The last session still closes its books: nothing to end, come back shortly.
+    "session_closing",
     "phone_call_in_progress",
     "opening_unsettled",
     "instance_busy",

@@ -195,3 +195,35 @@ async def test_lost_retag_acknowledgement_cannot_orphan_an_unused_owned_admissio
         assert await ConversationExecutionRepository(db).close_owned(admission, end=RunEnd.NORMAL)
         await db.commit()
     assert isinstance(await admit(async_engine, targets[1]), RunAdmission)
+
+
+async def test_a_run_began_at_its_first_admission_whatever_it_resumed(
+    async_engine: AsyncEngine, targets: tuple[ConversationRef, ConversationRef, ConversationRef]
+) -> None:
+    """A question answered keeps its run: what the turn filed before asking is still its own."""
+    first, second, foreign = targets
+    asked = await admit(async_engine, first)
+    assert isinstance(asked, RunAdmission)
+    async with AsyncSession(async_engine) as db:
+        repo = ConversationExecutionRepository(db)
+        began = await repo.run_began_at(first.owner_id, first.id, asked.run_id)
+        assert await repo.close_owned(asked, end=RunEnd.NORMAL)
+        await db.commit()
+    resumed = await admit(async_engine, first)
+    assert isinstance(resumed, RunAdmission) and began is not None
+    async with AsyncSession(async_engine) as db:
+        repo = ConversationExecutionRepository(db)
+        await repo.retag_run(resumed, asked.run_id)
+        await db.commit()
+        admitted = await db.scalars(
+            select(ConversationExecution.created_at).where(
+                ConversationExecution.run_id == asked.run_id
+            )
+        )
+        earliest, latest = sorted(admitted.all())
+        assert earliest == began < latest
+
+        assert await repo.run_began_at(first.owner_id, first.id, asked.run_id) == began
+        assert await repo.run_began_at(first.owner_id, first.id, str(uuid4())) is None
+        assert await repo.run_began_at(first.owner_id, second.id, asked.run_id) is None
+        assert await repo.run_began_at(foreign.owner_id, first.id, asked.run_id) is None

@@ -35,7 +35,10 @@ import type { TextTranslator } from '@/i18n/types';
  *
  * Philosophy A — raw truth: every option shown here is one the API accepts for
  * this exact model, because the payload driving it comes from the same
- * function the API validates with.
+ * function the API validates with. The list holds the model's levels and no
+ * entry of its own: « Default (model) » stood there until 2026-12-22 and
+ * stored nothing, which the server reads as the SLOT's default level, one the
+ * model may not offer. The dialog hands this control the level the slot runs.
  *
  * Identity comes from `useFieldA11y` (`useId`), never from a literal id: this
  * widget is rendered inside a dialog that can be mounted more than once, and
@@ -54,11 +57,6 @@ interface ReasoningWidgetProps {
   t: TextTranslator;
 }
 
-/** Sentinel for "no override" in the level Select — Radix forbids an empty
- * string as an item value, and `provider_default` is a real level the API
- * accepts, so the two must stay distinguishable. */
-const NO_OVERRIDE = '__none__';
-
 /** Shared by every sub-control: they all edit the same intent. */
 interface FieldProps {
   value: ReasoningEffortValue;
@@ -67,7 +65,7 @@ interface FieldProps {
   t: TextTranslator;
 }
 
-/** Depth: the ladder the model published, plus "no override". */
+/** Depth: the ladder the model published, and nothing else. */
 function LevelField({
   levels,
   value,
@@ -75,14 +73,15 @@ function LevelField({
   disabled,
   t,
 }: FieldProps & { levels: ReasoningLevel[] }) {
-  const handle = (next: string) =>
-    onChange(
-      next === NO_OVERRIDE ? null : withLevel(value ?? EMPTY_INTENT, next as ReasoningLevel)
-    );
+  const handle = (next: string) => {
+    // Radix hands back the value of the item pressed: one of `levels`.
+    const level = levels.find(candidate => candidate === next);
+    if (level) onChange(withLevel(value ?? EMPTY_INTENT, level));
+  };
 
   return (
     <>
-      <Select value={value ? value.level : NO_OVERRIDE} onValueChange={handle} disabled={disabled}>
+      <Select value={value?.level ?? ''} onValueChange={handle} disabled={disabled}>
         <SelectTrigger
           className="h-8 text-xs"
           aria-label={t('settings.admin.llmConfig.fields.reasoningEffort')}
@@ -90,9 +89,6 @@ function LevelField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={NO_OVERRIDE} className="text-xs">
-            {t('settings.admin.llmConfig.fields.reasoningDefault')}
-          </SelectItem>
           {levels.map(level => (
             <SelectItem key={level} value={level} className="text-xs">
               {t(`settings.admin.llmConfig.reasoningLevels.${level}`)}

@@ -5,8 +5,9 @@ owner call and Live direct read them as a context section, the interest and hear
 notifications to open from where the conversation stands (through
 ``shared/conversation_opening``, which files that read and renders it for a model). Read
 through the repository — visible rows only: a run's hidden rows are LIA's brief, not the
-person's exchange — in the discussion the person is in (their Main, from its cache)
-unless the caller names one it checked.
+person's exchange, and neither is what the instance tells its administrators
+(``message_reads.without_administration_notices``) — in the discussion the person is in
+(their Main, from its cache) unless the caller names one it checked.
 
 An assistant answer is often an HTML card or Markdown: what is kept is its WORDS,
 flattened by the caller's own flattener (a voice reads prose, a model reads
@@ -52,7 +53,7 @@ async def read_recent_exchanges(
         user_id: The person.
         flatten: Turns a stored message (an HTML card, Markdown) into the words its
             reader reads.
-        limit: The most rows read.
+        limit: The most rows read, notices of the administration not counted.
         max_chars: The most characters an exchange keeps.
         conversation_id: A discussion the caller already checked is the person's;
             their Main when omitted.
@@ -72,7 +73,10 @@ async def read_recent_exchanges(
         return []
     async with get_db_context() as db:
         rows = await ConversationRepository(db).get_messages_for_conversation(
-            UUID(str(conversation_id)), limit=limit, order_desc=True
+            UUID(str(conversation_id)),
+            limit=limit,
+            order_desc=True,
+            administration_notices=False,
         )
     exchanges: list[Exchange] = []
     for row in reversed(list(rows)):

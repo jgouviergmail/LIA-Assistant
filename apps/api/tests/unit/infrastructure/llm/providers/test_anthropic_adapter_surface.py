@@ -39,6 +39,8 @@ _NO_SAMPLING = (
     "claude-fable-5-2",
     "claude-opus-5-5",
     "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
 )
 _DROP = {"prefix_mismatch_behavior": "drop_block"}
 
@@ -94,7 +96,15 @@ def test_thinking_set_through_provider_config_also_omits_the_temperature() -> No
 
 
 @pytest.mark.parametrize(
-    "model", ("claude-fable-5-1", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5")
+    "model",
+    (
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+    ),
 )
 def test_a_binding_generation_asks_the_api_to_drop_rather_than_refuse(model: str) -> None:
     unasked = _init_kwargs(model)
@@ -120,6 +130,20 @@ def test_sonnet_5_5_turned_off_goes_without_the_binding_control() -> None:
     assert "betas" not in kwargs
     assert "output_config" not in kwargs
     assert kwargs["temperature"] is None
+
+
+@pytest.mark.parametrize("model", ("claude-opus-5-6", "claude-sonnet-5-6"))
+def test_an_off_switch_stored_for_a_5_6_model_is_its_cheapest_depth(model: str) -> None:
+    """Neither ``disabled`` nor ``between_tools`` is accepted there: a slot moved
+    from a model that had an off switch keeps answering, at ``low``."""
+    kwargs = _init_kwargs(model, reasoning_effort=ReasoningIntent(level="none"))
+    assert kwargs["thinking"] == {
+        "type": "adaptive",
+        "display": "summarized",
+        "block_binding": _DROP,
+    }
+    assert kwargs["output_config"] == {"effort": "low"}
+    assert kwargs["betas"] == [ANTHROPIC_THINKING_BINDING_BETA]
 
 
 def test_the_binding_control_follows_the_thinking_an_operator_set() -> None:

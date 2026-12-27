@@ -30,6 +30,7 @@ from src.domains.agents.registry.catalogue import (
 )
 from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.registry.value_dispositions import EXACT_COUNT, RESULT_COLLECTION
+from src.domains.agents.workboard.lane_manifest import BUILT_IN_LANES, built_in_lane_outputs
 
 #: Said wherever a model could be tempted to create a category by naming one.
 MANAGED_ON_THE_BOARD = (
@@ -125,8 +126,9 @@ list_ticket_categories_catalogue_manifest = ToolManifest(
     agent="ticket_agent",
     description=(
         "Lists the categories the user's workboard is split into — the lanes of "
-        "the board — each with the EXACT number of tickets filed under it, and "
-        "how many tickets are filed under no category. Use for 'what categories "
+        "the board — each with the EXACT number of tickets filed under it, how "
+        "many tickets are filed nowhere, and how many each of the two built-in "
+        f"lanes holds. {BUILT_IN_LANES}. Use for 'what categories "
         "do I have' and 'how many tickets in each category'. ALSO the tool to "
         "call when the user asks to create, rename, reorder or delete a "
         f"category. {MANAGED_ON_THE_BOARD}: this result says where, beside the "
@@ -176,13 +178,13 @@ list_ticket_categories_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="unfiled_tickets",
             type="integer",
-            nullable=True,
             description=(
-                "EXACT number of tickets filed under no category; absent when the "
-                "board has no category at all"
+                "EXACT number of tickets filed nowhere: under no category and in "
+                "no built-in lane"
             ),
             semantic_disposition=EXACT_COUNT,
         ),
+        *built_in_lane_outputs(),
     ],
     cost=CostProfile(est_tokens_in=20, est_tokens_out=120, est_cost_usd=0.0001, est_latency_ms=100),
     permissions=PermissionProfile(

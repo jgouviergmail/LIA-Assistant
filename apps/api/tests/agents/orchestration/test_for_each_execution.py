@@ -117,7 +117,7 @@ class TestForEachParallelExecution:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=expanded_steps,
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -131,7 +131,6 @@ class TestForEachParallelExecution:
         # All 3 steps should complete
         assert len(results) == 3
         assert all(r.success for r in results)
-        assert len(errors) == 0
 
         # Execution times should be very close (parallel)
         # The difference between first and last should be < 0.05s
@@ -165,7 +164,7 @@ class TestForEachSequentialExecution:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=expanded_steps,
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -179,7 +178,6 @@ class TestForEachSequentialExecution:
         # All 3 steps should complete
         assert len(results) == 3
         assert all(r.success for r in results)
-        assert len(errors) == 0
 
         # Execution times should be at least 100ms apart (sequential with delay)
         # With 3 items and 100ms delay, total time should be ~200ms+ (2 delays)
@@ -223,7 +221,7 @@ class TestForEachErrorHandling:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=expanded_steps,
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -243,9 +241,8 @@ class TestForEachErrorHandling:
         assert results[1].success is False
         assert results[2].success is True
 
-        # 1 error should be collected
-        assert len(errors) == 1
-        assert errors[0]["step_id"] == "send_emails_item_1"
+        # The failure is that item's
+        assert [r.step_id for r in results if not r.success] == ["send_emails_item_1"]
 
     @pytest.mark.asyncio
     async def test_on_item_error_stop(self, original_for_each_step, expanded_steps, mock_config):
@@ -269,7 +266,7 @@ class TestForEachErrorHandling:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=expanded_steps,
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -288,9 +285,8 @@ class TestForEachErrorHandling:
         assert results[0].success is True
         assert results[1].success is False
 
-        # 1 error should be collected
-        assert len(errors) == 1
-        assert errors[0]["step_id"] == "send_emails_item_1"
+        # The failure is that item's
+        assert [r.step_id for r in results if not r.success] == ["send_emails_item_1"]
 
     @pytest.mark.asyncio
     async def test_on_item_error_collect_errors(
@@ -316,7 +312,7 @@ class TestForEachErrorHandling:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=expanded_steps,
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -336,10 +332,11 @@ class TestForEachErrorHandling:
         assert results[1].success is False
         assert results[2].success is True
 
-        # 2 errors should be collected
-        assert len(errors) == 2
-        assert errors[0]["step_id"] == "send_emails_item_0"
-        assert errors[1]["step_id"] == "send_emails_item_1"
+        # Each failure is its own item's
+        assert [r.step_id for r in results if not r.success] == [
+            "send_emails_item_0",
+            "send_emails_item_1",
+        ]
 
 
 # ============================================================================
@@ -353,7 +350,7 @@ class TestForEachEdgeCases:
     @pytest.mark.asyncio
     async def test_empty_expanded_steps(self, original_for_each_step, mock_config):
         """Handle empty expanded_steps list gracefully."""
-        results, errors = await _execute_for_each_wave(
+        results = await _execute_for_each_wave(
             expanded_steps=[],  # Empty list
             original_step=original_for_each_step,
             completed_steps={},
@@ -364,8 +361,7 @@ class TestForEachEdgeCases:
             run_id="test_run",
         )
 
-        assert len(results) == 0
-        assert len(errors) == 0
+        assert results == []
 
     @pytest.mark.asyncio
     async def test_single_expanded_step(self, original_for_each_step, mock_config):
@@ -387,7 +383,7 @@ class TestForEachEdgeCases:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=[single_step],
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -400,7 +396,6 @@ class TestForEachEdgeCases:
 
         assert len(results) == 1
         assert results[0].success is True
-        assert len(errors) == 0
 
     @pytest.mark.asyncio
     async def test_all_steps_fail_with_collect_errors(
@@ -418,7 +413,7 @@ class TestForEachEdgeCases:
             "src.domains.agents.orchestration.parallel_executor._execute_single_step_async",
             side_effect=mock_execute_step,
         ):
-            results, errors = await _execute_for_each_wave(
+            results = await _execute_for_each_wave(
                 expanded_steps=expanded_steps,
                 original_step=original_for_each_step,
                 completed_steps={},
@@ -431,7 +426,6 @@ class TestForEachEdgeCases:
 
         assert len(results) == 3
         assert all(not r.success for r in results)
-        assert len(errors) == 3
 
 
 # ============================================================================

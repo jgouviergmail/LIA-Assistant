@@ -84,5 +84,6 @@ briefing_llm_invocations_total = Counter(
     "Briefing LLM invocations (greeting / synthesis).",
     ["kind", "outcome"],
     # kind: greeting | synthesis
-    # outcome: success | skipped | error
+    # outcome: success | skipped | error (the call failed, or its answer was
+    #          declined, cut or empty)
 )

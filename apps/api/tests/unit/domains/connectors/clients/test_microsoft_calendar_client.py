@@ -127,3 +127,24 @@ async def test_a_whole_calendar_listing_says_no_cut(client):
         listed = await client.list_calendars()
 
     assert listed == {"items": [], "truncated": False}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("description", "kind"),
+    [
+        ("Ordre du jour : a < b", "text"),
+        ('<html><body><div class="me-email-text">Rejoindre</div></body></html>', "html"),
+    ],
+)
+async def test_a_description_goes_back_as_what_it_is(client, description, kind):
+    """Graph serves an event's body as a page: sent back as text, its markup was what the
+    guests read, and an online meeting lost the block that opens it (2026-12-25)."""
+    answer = {"id": "e1", "body": {"contentType": kind, "content": description}}
+    with patch.object(client, "_make_request", AsyncMock(return_value=answer)) as make_request:
+        changed = await client.update_event("e1", description=description)
+
+    assert make_request.await_args.kwargs["json_data"] == {
+        "body": {"contentType": kind, "content": description}
+    }
+    assert changed["description"] == description, "what is read is what may be written back"

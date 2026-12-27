@@ -75,7 +75,6 @@ langfuse_subgraph_invocations = Counter(
     #   subgraph_name: browser_agent
     #   status: success, error
     # Cardinality: ~5 agents × 2 statuses = 10 series
-    # Note: Complements langgraph_subgraph_invocations_total (framework-level)
     # This is Langfuse-specific with hierarchical trace linking
 )
 

@@ -76,7 +76,7 @@ the code's, so this page names settings and never restates their numbers.
 Every source a run opens is filed in the consultation register under the run's id;
 a rebuild's reads are the person's request (authored `user`), an opening's are LIA's.
 The opening itself is an **action** of LIA's own (`proactive_discussion`, shown under
-« Actions menées d'elle-même »): claimed before its message is posted, settled from the
+« Actions menées de sa propre initiative »): claimed before its message is posted, settled from the
 commit that posts it, whatever a push does afterwards (ADR-263). Every model call and
 every paid read is billed to the account under the run's id — its `token_usage_logs`,
 its `message_token_summary` row and the account's `user_statistics`, like a chat turn.
@@ -198,7 +198,8 @@ opening's words was not observed.
 Every phase — context, decision, wording — is told the person's identity after its
 instructions (`prepare_call`; read once with the run's setup, counted in the envelope).
 Gmail's window search covers the Sent folder, so a mail the person sent is evidence that says
-so: `"mail_authorship":"sent_by_owner"` ahead of the body and the nuance `email_sent_nuance`;
+so: `"mail_authorship":"sent_by_owner"` (or `"sent_to_self"`, a note the person also received)
+ahead of the body and the nuance `email_sent_nuance`;
 a draft is words never sent and never evidence; a received mail keeps its version. An event
 keeps its organizer, and its nuance says when the person organises it or is invited to it,
 whichever form the calendar says it in: the attendee marked `self` (Google, iCloud) or the

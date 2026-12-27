@@ -165,6 +165,33 @@ door_read_t door_read_contract(const char *body, size_t len, int *contract);
 
 /* --- Rules ------------------------------------------------------------------------------ */
 
+/** What a call to the door came to. */
+typedef enum {
+    LIA_CALL_DONE = 0,    /**< Answered, and read. */
+    LIA_CALL_REFUSED,     /**< LIA refused: the HTTP status and its code say why. */
+    LIA_CALL_UNREACHABLE, /**< No answer: the network, the address, the deadline. */
+    LIA_CALL_UNREADABLE,  /**< Not the door's answer, or longer than the device keeps. */
+} lia_status_t;
+
+/** How a call's exchange went, as the connection tells it. */
+typedef enum {
+    DOOR_EXCHANGE_ANSWERED = 0, /**< It went through: the answer it read is whole. */
+    DOOR_EXCHANGE_TOO_LONG,     /**< Something was longer than the device keeps. */
+    DOOR_EXCHANGE_FAILED,       /**< Nothing came: not sent, not answered, or cut. */
+} door_exchange_t;
+
+/**
+ * @brief What a call came to: how its exchange went, the HTTP status it read, and whether the
+ *        answer carried LIA's own mark (the `X-LIA-Status` header).
+ *
+ * An answer is someone's only with an HTTP status. An exchange that read none reached nobody,
+ * whatever the connection says of it (a connection that died before its answer, a deadline, a
+ * request that could not be written): it is LIA_CALL_UNREACHABLE, never a refusal. An end read
+ * as refused counts as answered, and the session it was to end is then forgotten while LIA still
+ * holds it (door_orphan.h).
+ */
+lia_status_t door_call_status(door_exchange_t exchange, int http_status, bool lia_signed);
+
 /** How long a lookup waits for LIA: before the agent gives up (LIA_TOOL_DEADLINE_MARGIN_MS). */
 uint32_t door_tool_deadline_ms(uint32_t agent_wait_s);
 

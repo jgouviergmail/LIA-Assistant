@@ -37,9 +37,9 @@ from langchain_core.messages import AIMessage, BaseMessage, RemoveMessage
 
 from src.domains.agents.utils.message_filters import (
     empty_answer_removals,
+    record_history_repair,
     sanitize_stale_dangling_tool_calls,
 )
-from src.infrastructure.observability.metrics_langgraph import langgraph_history_repairs_total
 
 logger = structlog.get_logger(__name__)
 
@@ -188,8 +188,10 @@ def turn_start_history_repairs(
     operations = [*dangling, *empty_answer_removals(repaired, handled=mended)]
     handled = {operation.id for operation in operations}
     for repair in repairs.values():
-        action = "removal" if isinstance(repair, RemoveMessage) else "replacement"
-        langgraph_history_repairs_total.labels(shape="reasoning_scratchpad", action=action).inc()
+        record_history_repair(
+            "reasoning_scratchpad",
+            "removal" if isinstance(repair, RemoveMessage) else "replacement",
+        )
     if repairs:
         logger.info("reasoning_scratchpad_repaired", messages=len(repairs))
     return [*operations, *(op for message_id, op in repairs.items() if message_id not in handled)]

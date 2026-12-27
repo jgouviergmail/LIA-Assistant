@@ -74,7 +74,7 @@ APPLICATION_DRAFT_COPY: dict[Language, ApplicationDraftCopy] = {
 
 APPLICATION_INTERACTION_WAIT: dict[Language, dict[str, str]] = {
     "fr": {
-        "secure": "L’action attend votre réauthentification dans l’interface sécurisée.",
+        "secure": "L’action attend ta réauthentification dans l’interface sécurisée.",
         "device": "L’action attend une confirmation d’exécution du navigateur concerné.",
     },
     "en": {
@@ -82,7 +82,7 @@ APPLICATION_INTERACTION_WAIT: dict[Language, dict[str, str]] = {
         "device": "The action awaits an execution acknowledgement from the addressed browser.",
     },
     "de": {
-        "secure": "Die Aktion wartet auf Ihre erneute Anmeldung in der sicheren Oberfläche.",
+        "secure": "Die Aktion wartet auf deine erneute Anmeldung in der sicheren Oberfläche.",
         "device": "Die Aktion wartet auf eine Ausführungsbestätigung vom betreffenden Browser.",
     },
     "es": {
@@ -94,7 +94,7 @@ APPLICATION_INTERACTION_WAIT: dict[Language, dict[str, str]] = {
         "device": "L’azione attende una conferma di esecuzione dal browser interessato.",
     },
     "zh-CN": {
-        "secure": "此操作正在等待您在安全界面中重新验证身份。",
+        "secure": "此操作正在等待你在安全界面中重新验证身份。",
         "device": "此操作正在等待指定浏览器确认执行结果。",
     },
 }

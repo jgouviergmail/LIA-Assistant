@@ -8,11 +8,13 @@
  * (present.h), so what the page shows is what the panel shows, frame for frame. The face and its
  * notices are drawn as coverage, turned into the panel's pixels by the device's palette (its ink),
  * then what has a colour of its own (the hearts' red, the highlights) and the listening dot are
- * drawn over them.
+ * drawn over them. The screen is a board's, chosen by the page: the 1.8's rectangle or the
+ * 1.75C's disc, laid out as the device lays it (screen_layout.h).
  */
 #include <stddef.h>
 #include <string.h>
 
+#include "board/board_models.h"
 #include "constants.h"
 #include "display_out/brightness.h"
 #include "display_out/frame_plan.h"
@@ -22,20 +24,26 @@
 #include "display_out/layer_colour.h"
 #include "display_out/layer_notice.h"
 #include "display_out/present.h"
+#include "display_out/screen_layout.h"
 #include "eyes/eyes.h"
 #include "texts/texts.h"
 #include "user_config.example.h" /* the template only: never the person's user_config.h */
 
-#define SCREEN_W 368
-#define SCREEN_H 448
 #define EXPORT(name) __attribute__((export_name(#name)))
 
+/* The boards whose screen the page can show; its choice (sim_board) is an index in this list. */
+static const board_model_t k_boards[] = {BOARD_MODEL_AMOLED_1_8_V2, BOARD_MODEL_AMOLED_1_75C};
+#define SIM_BOARD_COUNT ((int)(sizeof(k_boards) / sizeof(k_boards[0])))
+/* Room for the largest of their screens: a board's is refused past it. */
+#define SIM_PIXELS_MAX (466 * 466)
+
+static const board_model_facts_t *s_screen; /* the board shown: the first, until the page chooses */
 static eyes_sprites_t s_sprites;
 static bool s_sprites_baked;
 static eyes_t s_eyes;
 static eyes_inputs_t s_inputs;
-static uint8_t s_frame[SCREEN_W * SCREEN_H];   /* coverage, as the face renders it */
-static uint16_t s_panel[SCREEN_W * SCREEN_H];  /* the panel's pixels, RGB565 high byte first */
+static uint8_t s_frame[SIM_PIXELS_MAX];   /* coverage, as the face renders it */
+static uint16_t s_panel[SIM_PIXELS_MAX];  /* the panel's pixels, RGB565 high byte first */
 static uint16_t s_palette[FRAME_PLAN_PALETTE_SIZE];
 static layer_colour_t s_colour;
 /* Room for the face's rectangles and two for each layer: card, notice, clock, dot. */
@@ -61,8 +69,35 @@ static brightness_config_t s_brightness_config;
 static int s_brightness; /* percent, as the panel is set */
 static int s_volume = COMPANION_VOLUME_PERCENT; /* the template's: the page never reads the
                                                     person's settings */
+static int s_mic = COMPANION_MIC_GAIN_PERCENT;
+static int s_light = -1; /* the panel's light as the person has it; none kept until the card
+                            sets one: the template's, under the template's ceiling */
+
+/* The status card's bars, in their order on the device. */
+enum {
+    SIM_BAR_VOLUME = 0,
+    SIM_BAR_MIC,
+    SIM_BAR_LIGHT,
+    SIM_BAR_COUNT,
+};
 static bool s_listening;
 static texts_language_t s_language = TEXTS_FR;
+static float s_hour = -1.0f; /* the local hour the page gave, 0 to 24; anything else: unknown */
+static int s_month;          /* the day the page gave: 1 to 12, and 1 to 31; 0: none */
+static int s_day;
+
+/* The hour and the date beside the dot, as the device shows them once it knows the time: none
+ * while it does not. */
+static void show_wall(void)
+{
+    char hour[LAYER_CLOCK_TEXT_BYTES];
+    char date[LAYER_CLOCK_DATE_BYTES];
+    const bool known = s_hour >= 0.0f && s_hour <= 24.0f;
+    layer_clock_format_hour(known ? (int)(s_hour * 60.0f + 0.5f) % (24 * 60) : -1, hour,
+                            sizeof(hour));
+    texts_date(s_language, s_month, s_day, date, sizeof(date));
+    layer_clock_set_wall(&s_clock, hour, date);
+}
 
 /* The names the page shows; it translates the ones it knows and prints the others as they are. */
 static const char *const k_states[] = {
@@ -106,66 +141,7 @@ static const char *const k_events[] = {
     [EYES_EV_HELLO] = "hello",
     [EYES_EV_REUNION] = "reunion",
     [EYES_EV_SURPRISE] = "surprise",
-};
-
-static const char *const k_scenes[] = {
-    [EYES_SCENE_LOOK_AROUND] = "look_around",
-    [EYES_SCENE_CURIOUS_PEEK] = "curious_peek",
-    [EYES_SCENE_SUSPICIOUS_SWEEP] = "suspicious_sweep",
-    [EYES_SCENE_YAWN] = "yawn",
-    [EYES_SCENE_STRETCH] = "stretch",
-    [EYES_SCENE_EYE_ROLL] = "eye_roll",
-    [EYES_SCENE_DOUBLE_TAKE] = "double_take",
-    [EYES_SCENE_HAPPY_BOUNCE] = "happy_bounce",
-    [EYES_SCENE_DAYDREAM] = "daydream",
-    [EYES_SCENE_FOLLOW_FLY] = "follow_fly",
-    [EYES_SCENE_CYCLOPS] = "cyclops",
-    [EYES_SCENE_HIDE_AND_SEEK] = "hide_and_seek",
-    [EYES_SCENE_WALK_AROUND] = "walk_around",
-    [EYES_SCENE_FAR_AWAY] = "far_away",
-    [EYES_SCENE_CHECK_LIGHT] = "check_light",
-    [EYES_SCENE_SNEEZE] = "sneeze",
-    [EYES_SCENE_SIGH] = "sigh",
-    [EYES_SCENE_NOD_OFF] = "nod_off",
-    [EYES_SCENE_HUM] = "hum",
-    [EYES_SCENE_SULK] = "sulk",
-    [EYES_SCENE_SHOW_OFF] = "show_off",
-    [EYES_SCENE_FOND] = "fond",
-    [EYES_SCENE_WINK_LEFT] = "wink_left",
-    [EYES_SCENE_WINK_RIGHT] = "wink_right",
-    [EYES_SCENE_GLANCE] = "glance",
-    [EYES_SCENE_ANNOYED] = "annoyed",
-    [EYES_SCENE_ANGRY] = "angry",
-    [EYES_SCENE_SURPRISED] = "surprised",
-    [EYES_SCENE_LAUGH] = "laugh",
-    [EYES_SCENE_LOVE] = "love",
-    [EYES_SCENE_PLEASED] = "pleased",
-    [EYES_SCENE_DIZZY] = "dizzy",
-    [EYES_SCENE_PANIC] = "panic",
-    [EYES_SCENE_STARTLED] = "startled",
-    [EYES_SCENE_WAKE_UP] = "wake_up",
-    [EYES_SCENE_WAKE_GRUMPY] = "wake_grumpy",
-    [EYES_SCENE_WAKE_START] = "wake_start",
-    [EYES_SCENE_ACKNOWLEDGE] = "acknowledge",
-    [EYES_SCENE_GOODBYE] = "goodbye",
-    [EYES_SCENE_REFUSE] = "refuse",
-    [EYES_SCENE_LISTEN_NOD] = "listen_nod",
-    [EYES_SCENE_YIELD] = "yield",
-    [EYES_SCENE_SIDE_EYE] = "side_eye",
-    [EYES_SCENE_HAND_OVER] = "hand_over",
-    [EYES_SCENE_LOOKUP_DONE] = "lookup_done",
-    [EYES_SCENE_LOOKUP_READY] = "lookup_ready",
-    [EYES_SCENE_LOOKUP_FAILED] = "lookup_failed",
-    [EYES_SCENE_BLINK] = "blink",
-    [EYES_SCENE_LISTEN_TILT] = "listen_tilt",
-    [EYES_SCENE_FLICKED] = "flicked",
-    [EYES_SCENE_CUDDLE] = "cuddle",
-    [EYES_SCENE_PHEW] = "phew",
-    [EYES_SCENE_PLAY_DEAD] = "play_dead",
-    [EYES_SCENE_HELLO] = "hello",
-    [EYES_SCENE_REUNION] = "reunion",
-    [EYES_SCENE_HUFF] = "huff",
-    [EYES_SCENE_GOOD_NIGHT] = "good_night",
+    [EYES_EV_BATTERY_LOW] = "battery_low",
 };
 
 static const char *const k_expressions[] = {
@@ -191,11 +167,15 @@ static const char *const k_expressions[] = {
     [EYES_EXPR_CONTENT] = "content",
     [EYES_EXPR_SULKY] = "sulky",
     [EYES_EXPR_WEARY] = "weary",
+    [EYES_EXPR_SQUASHED] = "squashed",
+    [EYES_EXPR_TAKE] = "take",
+    [EYES_EXPR_BULGING] = "bulging",
+    [EYES_EXPR_MELTING] = "melting",
+    [EYES_EXPR_PUDDLE] = "puddle",
 };
 
 _Static_assert(sizeof(k_states) / sizeof(k_states[0]) == EYES_STATE_COUNT, "a name per state");
 _Static_assert(sizeof(k_events) / sizeof(k_events[0]) == EYES_EV_KIND_COUNT, "a name per event");
-_Static_assert(sizeof(k_scenes) / sizeof(k_scenes[0]) == EYES_SCENE_COUNT, "a name per scene");
 _Static_assert(sizeof(k_expressions) / sizeof(k_expressions[0]) == EYES_EXPR_COUNT,
                "a name per expression");
 
@@ -237,7 +217,7 @@ EXPORT(sim_name) const char *sim_name(int table, int index)
     case SIM_EVENTS:
         return k_events[index];
     case SIM_SCENES:
-        return k_scenes[index];
+        return eyes_scene_name(index);
     case SIM_EXPRESSIONS:
         return k_expressions[index];
     default:
@@ -245,14 +225,49 @@ EXPORT(sim_name) const char *sim_name(int table, int index)
     }
 }
 
+static const board_model_facts_t *screen(void)
+{
+    if (s_screen == NULL) {
+        s_screen = board_model_facts(k_boards[0]);
+    }
+    return s_screen;
+}
+
+/* Show the screen of the board at `board` in the list; the face starts again (sim_init) once the
+ * page has fitted its canvas. Returns 1, or 0 for a board there is none of or no room for. */
+EXPORT(sim_board) int sim_board(int board)
+{
+    if (board < 0 || board >= SIM_BOARD_COUNT) {
+        return 0;
+    }
+    const board_model_facts_t *facts = board_model_facts(k_boards[board]);
+    if (facts == NULL || (int)facts->width * (int)facts->height > SIM_PIXELS_MAX) {
+        return 0;
+    }
+    s_screen = facts;
+    return 1;
+}
+
 EXPORT(sim_width) int sim_width(void)
 {
-    return SCREEN_W;
+    return screen()->width;
 }
 
 EXPORT(sim_height) int sim_height(void)
 {
-    return SCREEN_H;
+    return screen()->height;
+}
+
+/* Whether the screen is round: 1, its disc inscribed in the width and height; or 0. */
+EXPORT(sim_round) int sim_round(void)
+{
+    return screen()->round ? 1 : 0;
+}
+
+/* The panel's pixels for one of the 1.8's: the gestures' distances are read in them. */
+EXPORT(sim_touch_scale) float sim_touch_scale(void)
+{
+    return screen()->touch_scale;
 }
 
 /* The frame as the panel holds it: RGB565, the high byte of each pixel first. */
@@ -304,8 +319,17 @@ EXPORT(sim_init) void sim_init(uint32_t seed, int nap_soon, int scenes_often)
         eyes_sprites_bake(&s_sprites, EYES_EDGE_SOFTNESS_PX);
         s_sprites_baked = true;
     }
+    const int w = screen()->width;
+    const int h = screen()->height;
     eyes_config_t cfg;
-    eyes_config_default(&cfg, SCREEN_W, SCREEN_H);
+    eyes_config_default(&cfg, w, h);
+    layer_dot_config_t dot_config;
+    layer_dot_config_default(&dot_config);
+    layer_notice_config_t notice_config;
+    layer_notice_config_default(&notice_config);
+    layer_card_config_t card_config;
+    layer_card_config_default(&card_config);
+    screen_layout_for(screen()->round, &cfg, &dot_config, &notice_config, &card_config);
     cfg.sprites = &s_sprites;
     if (nap_soon) {
         cfg.sleep_after_ms = 20000.0f;
@@ -325,21 +349,20 @@ EXPORT(sim_init) void sim_init(uint32_t seed, int nap_soon, int scenes_often)
     layer_colour_init(&s_colour, &colour_config, DISPLAY_GAMMA);
     s_inputs = (eyes_inputs_t){.gravity_y = 1.0f}; /* standing upright */
     eyes_feed(&s_eyes, &s_inputs);
-    layer_dot_config_t dot_config;
-    layer_dot_config_default(&dot_config);
-    layer_dot_init(&s_dot, &dot_config, SCREEN_W, SCREEN_H, DISPLAY_GAMMA);
+    layer_dot_init(&s_dot, &dot_config, w, h, DISPLAY_GAMMA);
     layer_clock_config_t clock_config;
     layer_clock_config_default(&clock_config);
-    layer_clock_init(&s_clock, &clock_config, &text_font_small, SCREEN_W, SCREEN_H);
+    layer_clock_init(&s_clock, &clock_config, &text_font_small, w, h);
+    show_wall();
     s_listening = false;
     layer_dot_set(&s_dot, true, false);
-    layer_notice_config_t notice_config;
-    layer_notice_config_default(&notice_config);
-    layer_notice_init(&s_notice, &notice_config, &text_font, SCREEN_W, SCREEN_H);
-    layer_card_config_t card_config;
-    layer_card_config_default(&card_config);
-    layer_card_init(&s_card, &card_config, &text_font_small, SCREEN_W, SCREEN_H);
+    layer_notice_init(&s_notice, &notice_config, &text_font, w, h);
+    layer_card_init(&s_card, &card_config, &text_font_small, w, h);
+    /* As the device starts: the person's ceiling, then the level it kept. */
     brightness_config_default(&s_brightness_config);
+    s_brightness_config.ceiling_percent = COMPANION_BRIGHTNESS_CEILING_PERCENT;
+    s_light = brightness_level_of(s_light, COMPANION_BRIGHTNESS_CEILING_PERCENT);
+    brightness_config_set_level(&s_brightness_config, s_light);
     s_brightness = 0;
     s_rect_count = 0;
     start_presenting();
@@ -350,13 +373,15 @@ EXPORT(sim_init) void sim_init(uint32_t seed, int nap_soon, int scenes_often)
  * Returns the bytes the device would send. */
 EXPORT(sim_frame) uint32_t sim_frame(uint32_t dt_us)
 {
+    const int w = screen()->width;
+    const int h = screen()->height;
     eyes_update(&s_eyes, dt_us);
     layer_dot_update(&s_dot, (float)dt_us / 1000.0f);
     layer_clock_update(&s_clock, (float)dt_us / 1000.0f, layer_dot_look(&s_dot));
     layer_notice_update(&s_notice, (float)dt_us / 1000.0f);
     layer_card_update(&s_card, (float)dt_us / 1000.0f, s_brightness == 0);
     /* What else is on the screen: the face keeps out of it, as on the device. */
-    const present_occupied_t occupied = present_occupied(&s_dot, &s_clock, &s_notice, SCREEN_H);
+    const present_occupied_t occupied = present_occupied(&s_dot, &s_clock, &s_notice, h);
     eyes_set_occupied(&s_eyes, occupied.top_px, occupied.bottom_px);
     const bool hide_face = layer_card_hides_face(&s_card);
     /* As the drawing task plans its frame (display_out.c): the layers' rectangles, then the one
@@ -364,7 +389,7 @@ EXPORT(sim_frame) uint32_t sim_frame(uint32_t dt_us)
     eyes_rect_t layers[2 + 2 + 2 + 2];
     int layer_rects = 0;
     if (layer_card_redraw_all(&s_card)) {
-        layers[layer_rects++] = (eyes_rect_t){0, 0, SCREEN_W, SCREEN_H};
+        layers[layer_rects++] = (eyes_rect_t){0, 0, (int16_t)w, (int16_t)h};
     } else {
         layer_rects += layer_card_dirty(&s_card, layers + layer_rects);
         layer_rects += layer_notice_dirty(&s_notice, layers + layer_rects);
@@ -379,30 +404,29 @@ EXPORT(sim_frame) uint32_t sim_frame(uint32_t dt_us)
     uint32_t bytes = 0;
     for (int i = 0; i < s_rect_count; i++) {
         const eyes_rect_t *rect = &s_rects[i];
-        uint8_t *coverage = s_frame + rect->y * SCREEN_W + rect->x;
-        uint16_t *pixels = s_panel + rect->y * SCREEN_W + rect->x;
+        uint8_t *coverage = s_frame + rect->y * w + rect->x;
+        uint16_t *pixels = s_panel + rect->y * w + rect->x;
         if (hide_face) {
             for (int row = 0; row < rect->h; row++) {
-                memset(coverage + row * SCREEN_W, 0, (size_t)rect->w);
+                memset(coverage + row * w, 0, (size_t)rect->w);
             }
-            layer_card_draw(&s_card, rect, coverage, SCREEN_W);
+            layer_card_draw(&s_card, rect, coverage, w);
         } else {
-            eyes_render_band(&s_eyes, rect, coverage, SCREEN_W);
+            eyes_render_band(&s_eyes, rect, coverage, w);
         }
-        layer_notice_draw(&s_notice, rect, coverage, SCREEN_W);
+        layer_notice_draw(&s_notice, rect, coverage, w);
         if (!hide_face) {
-            layer_clock_draw(&s_clock, rect, coverage, SCREEN_W); /* the card has its rows */
+            layer_clock_draw(&s_clock, rect, coverage, w); /* the card has its rows */
         }
         for (int row = 0; row < rect->h; row++) {
-            frame_plan_convert(coverage + row * SCREEN_W, pixels + row * SCREEN_W, rect->w,
-                               s_palette);
+            frame_plan_convert(coverage + row * w, pixels + row * w, rect->w, s_palette);
         }
         if (!hide_face) {
             layer_colour_hearts(&s_colour, eyes_shapes(&s_eyes), EYES_MAX_SPRITES, &s_sprites, rect,
-                                coverage, pixels, SCREEN_W);
-            layer_colour_eyes(&s_colour, eyes_pose(&s_eyes), rect, coverage, pixels, SCREEN_W);
+                                coverage, pixels, w);
+            layer_colour_eyes(&s_colour, eyes_pose(&s_eyes), rect, coverage, pixels, w);
         }
-        layer_dot_draw(&s_dot, rect, pixels, SCREEN_W);
+        layer_dot_draw(&s_dot, rect, pixels, w);
         bytes += (uint32_t)(rect->w * rect->h * 2); /* two bytes a pixel on the panel */
     }
     layer_card_presented(&s_card);
@@ -414,7 +438,7 @@ EXPORT(sim_frame) uint32_t sim_frame(uint32_t dt_us)
     eyes_mood_t felt;
     eyes_get_mood(&s_eyes, &felt);
     brightness_moment_t moment = {.lit = true, .want_dark = layer_card_wants_dark(&s_card),
-                                  .listening = s_listening, .asleep = face.asleep};
+                                  .listening = s_listening};
     brightness_face(&moment, &face, &felt, hide_face);
     s_brightness = brightness_step(&s_brightness_config, s_brightness,
                                    brightness_wanted(&s_brightness_config, &moment),
@@ -436,6 +460,7 @@ EXPORT(sim_language_code) const char *sim_language_code(int language)
 EXPORT(sim_language) void sim_language(int language)
 {
     s_language = (texts_language_t)language;
+    show_wall(); /* the date is written the language's way */
 }
 
 /* The texts the device shows: how many, and each in the language chosen. */
@@ -449,9 +474,12 @@ EXPORT(sim_text) const char *sim_text(int id)
     return texts_get((text_id_t)id, s_language);
 }
 
+/* A line on the screen; the one that says the network is too weak comes with the red dot that
+ * blinks, until another line: the device's lasts as long as the network is so. */
 EXPORT(sim_notice) void sim_notice(int id)
 {
     layer_notice_show(&s_notice, texts_get((text_id_t)id, s_language));
+    layer_dot_blink(&s_dot, id == TEXT_NOTICE_WIFI_WEAK);
 }
 
 /* A bounded copy (the page gives the engine no C library input or output, which printf
@@ -469,6 +497,12 @@ static void copy_text(char *out, size_t size, const char *text)
 /* The status card, as this stage of the firmware fills it on mains power. */
 EXPORT(sim_card) void sim_card(void)
 {
+    /* As PWR on the device: the card, on its rows; while it is there, on to its bars, then away
+     * with it. */
+    if (layer_card_hides_face(&s_card)) {
+        layer_card_next(&s_card);
+        return;
+    }
     static const text_id_t labels[] = {TEXT_CARD_WIFI, TEXT_CARD_LIA, TEXT_CARD_SESSION,
                                        TEXT_CARD_POWER, TEXT_CARD_VERSION};
     layer_card_row_t rows[5];
@@ -477,26 +511,49 @@ EXPORT(sim_card) void sim_card(void)
         copy_text(rows[r].value, sizeof(rows[r].value), texts_get(TEXT_NOT_YET, s_language));
     }
     copy_text(rows[3].value, sizeof(rows[3].value), texts_get(TEXT_POWER_MAINS, s_language));
-    copy_text(rows[4].value, sizeof(rows[4].value), "0.1.0");
-    layer_card_volume_t volume = {.value = s_volume};
-    copy_text(volume.label, sizeof(volume.label), texts_get(TEXT_CARD_VOLUME, s_language));
-    copy_text(volume.pattern, sizeof(volume.pattern), texts_get(TEXT_VOLUME_VALUE, s_language));
-    layer_card_show(&s_card, rows, 5, &volume);
-}
-
-/* The volume set on the card, once its finger lifted; -1 when none. */
-EXPORT(sim_take_volume) int sim_take_volume(void)
-{
-    int volume = -1;
-    if (layer_card_take_volume(&s_card, &volume)) {
-        s_volume = volume;
-        return volume;
+    copy_text(rows[4].value, sizeof(rows[4].value), "0.2.0");
+    /* As on the device, on the page after the rows: the loudspeaker's volume, the microphone's
+     * level, and the panel's light from the least a person may choose to their ceiling. */
+    static const text_id_t bar_labels[SIM_BAR_COUNT] = {
+        [SIM_BAR_VOLUME] = TEXT_CARD_VOLUME,
+        [SIM_BAR_MIC] = TEXT_CARD_MIC,
+        [SIM_BAR_LIGHT] = TEXT_CARD_LIGHT,
+    };
+    layer_card_bar_t bars[SIM_BAR_COUNT] = {
+        [SIM_BAR_VOLUME] = {.value = s_volume},
+        [SIM_BAR_MIC] = {.value = s_mic},
+        [SIM_BAR_LIGHT] = {.value = s_light,
+                           .lowest = DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT,
+                           .highest = COMPANION_BRIGHTNESS_CEILING_PERCENT},
+    };
+    for (int b = 0; b < SIM_BAR_COUNT; b++) {
+        copy_text(bars[b].label, sizeof(bars[b].label), texts_get(bar_labels[b], s_language));
+        copy_text(bars[b].pattern, sizeof(bars[b].pattern),
+                  texts_get(TEXT_VOLUME_VALUE, s_language));
     }
-    return -1;
+    layer_card_show(&s_card, rows, 5, bars, SIM_BAR_COUNT);
 }
 
-/* How bright the panel is, in thousandths of its brightness while the companion listens: the
- * page dims the screen by as much (dimmer at rest and asleep, through dark for the card). */
+/* What the card's bars set, once the finger that set one lifted: kept as the device keeps it. */
+EXPORT(sim_take_bars) void sim_take_bars(void)
+{
+    int *const kept[SIM_BAR_COUNT] = {
+        [SIM_BAR_VOLUME] = &s_volume,
+        [SIM_BAR_MIC] = &s_mic,
+        [SIM_BAR_LIGHT] = &s_light,
+    };
+    for (int b = 0; b < SIM_BAR_COUNT; b++) {
+        int value = 0;
+        if (layer_card_take_bar(&s_card, b, &value)) {
+            *kept[b] = value;
+        }
+    }
+}
+
+/* How bright the panel is, in thousandths of its brightness while the companion listens at the
+ * template's level: the page dims the screen by as much (dimmer at rest and asleep, through dark
+ * for the card, with the card's light bar). A page has no light above its own: a level the bar
+ * raised above the template's reads as more than a thousand, which the page shows as its full. */
 EXPORT(sim_light) int sim_light(void)
 {
     return s_brightness * 1000 / DISPLAY_BRIGHTNESS_ACTIVE_PERCENT;
@@ -587,9 +644,8 @@ EXPORT(sim_gravity) void sim_gravity(float x, float y)
 }
 
 /* How the device turns, degrees a second, as the gyroscope tells it (eyes_inputs_t). */
-EXPORT(sim_turning) void sim_turning(float tip_dps, float turn_dps, float spin_dps)
+EXPORT(sim_turning) void sim_turning(float turn_dps, float spin_dps)
 {
-    s_inputs.tip_dps = tip_dps;
     s_inputs.turn_dps = turn_dps;
     s_inputs.spin_dps = spin_dps;
     eyes_feed(&s_eyes, &s_inputs);
@@ -597,8 +653,13 @@ EXPORT(sim_turning) void sim_turning(float tip_dps, float turn_dps, float spin_d
 
 EXPORT(sim_finger) void sim_finger(int down, float x, float y)
 {
-    /* As on the device: while the status card is in place of the face, the finger is its. */
+    /* As on the device: while the status card is in place of the face, the finger is its, and
+     * the panel follows its light bar at once while the finger moves it. */
     const bool card = layer_card_finger(&s_card, down != 0, x, y);
+    int level = 0;
+    if (layer_card_bar_moving(&s_card, SIM_BAR_LIGHT, &level)) {
+        brightness_config_set_level(&s_brightness_config, level);
+    }
     s_inputs.finger_down = down != 0 && !card;
     s_inputs.finger_x = x;
     s_inputs.finger_y = y;
@@ -665,6 +726,16 @@ EXPORT(sim_set_mood) void sim_set_mood(int axis, float value)
 EXPORT(sim_hour) void sim_hour(float hour)
 {
     eyes_set_hour(&s_eyes, hour);
+    s_hour = hour;
+    show_wall();
+}
+
+/* The day, for the date beside the hour: a month, 1 to 12, and its day, 1 to 31. */
+EXPORT(sim_date) void sim_date(int month, int day)
+{
+    s_month = month;
+    s_day = day;
+    show_wall();
 }
 
 /* How warm the face is to the person, -1 to 1 (on the device: sys/bond.h, from the days they

@@ -83,9 +83,10 @@ describe('IntegrationsSection', () => {
     }
   });
 
-  it('loads every mark lazily, so React preloads none of them at the top of the landing', async () => {
+  it('loads every mark lazily, so React preloads none of them at the top of the presentation', async () => {
     // React's server renderer hints every eager <img> as a preload in the page's head: the
-    // section lies far below the fold, and the landing preloads no image (blog-illustration-loading).
+    // section lies far below the fold of the full presentation, which preloads no image
+    // (blog-illustration-loading).
     render(await IntegrationsSection({ lng: 'en' }));
     const images = Array.from(document.querySelectorAll('img'));
     expect(images.length).toBeGreaterThan(2);

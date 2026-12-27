@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -3431,12 +3431,1147 @@
       "type": "timeseries"
     },
     {
-      "collapsed": true,
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 166
+      },
+      "id": 100,
+      "panels": [],
+      "title": "LIA's own mailbox (2026-12-23)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each connected mailbox a sweep served, by what came of it: read (an arrival recorded or moved to the trash), idle (nothing new), unavailable (no active connector, or its token refused: the connector waits for its reconnection), unverified (the account has no verified address, so nobody is answered), no_position (the connector holds no readable position: reconnect it), failed (the provider refused the read, or a defect: read the sweep's logs, lia_mailbox_sweep_failed and lia_mailbox_read_refused).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 167
+      },
+      "id": 101,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(lia_mailbox_sweeps_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Mailboxes served by the sweep of LIA's own mailbox (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each e-mail recorded, by whose it is and why it runs no turn: person (it waits for its turn), other_sender, automatic (the person's own responder), unproven (it names the person's address and the proof fails). A rise of no_google_block or unknown_block_header means the provider changed the block its verdict is read in: the person's own e-mails are then set aside unanswered.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 167
+      },
+      "id": 102,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (verdict, reason) (increase(lia_mailbox_arrivals_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{verdict}} / {{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "E-mails recorded from LIA's own mailbox, by whose they are (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each read of one arrival: read, gone (deleted since it was listed) or failed (left for the next sweep; the mailbox's position waits for it).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 175
+      },
+      "id": 103,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(lia_mailbox_reads_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Reads of an arrival of LIA's own mailbox (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each e-mail set aside that a sweep went to move: moved, gone (deleted for good meanwhile) or failed (tried again at the next sweep).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 175
+      },
+      "id": 104,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(lia_mailbox_trash_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "E-mails moved to the trash of LIA's own mailbox (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each tick of the sweep, by how it ended: completed (it ran to its end, whatever it found), off (the capability is switched off by its operator: nobody was served, or no one after the switch), failed (it broke on a defect: the scheduler logged the exception). No completed and no off tick, and no mailbox served, is the stalled sweep LiaMailboxSweepStalled tells.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 183
+      },
+      "id": 105,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(lia_mailbox_sweep_passes_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Ticks of the sweep of LIA's own mailbox, by how they ended (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each e-mail of the person's the answering step closed, by its row's status — answered, asked (LIA's question left, answered by replying to it), refused, failed, discarded (judged again and no longer the person's) — and why: none for a reply that left, a refusal's reason (quota, too_long, nothing_said, question_waiting, files_*), a failure's (turn_failed for any code of the turn's engine, kept on the row; stopped, gone, no_answer, answer_unsent, defect, interrupted).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 183
+      },
+      "id": 106,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status, reason) (increase(lia_mailbox_settled_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{status}} / {{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "E-mails of the person's closed by LIA's own mailbox, by status and reason (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long an e-mail of the person's waited, from its arrival in LIA's mailbox to LIA's reply leaving (an answer or a question): the median and the 95th percentile over the replies of the last 24 hours, read from the histogram's buckets, and their mean (the sum of the waits over their count). The five-minute target is this measure: one sweep interval, then the turn. Empty while no reply left.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "decimals": 0,
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 191
+      },
+      "id": 107,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(lia_mailbox_answer_delay_seconds_bucket[24h])))",
+          "instant": false,
+          "legendFormat": "median",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(lia_mailbox_answer_delay_seconds_bucket[24h])))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(lia_mailbox_answer_delay_seconds_sum[24h])) / sum(increase(lia_mailbox_answer_delay_seconds_count[24h]))",
+          "instant": false,
+          "legendFormat": "mean",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "From an e-mail's arrival to LIA's reply (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each send the one door decided, by why LIA wrote (answer, question, notification, tool, notice) and what came of it: sent, or the door's refusal — switched_off, not_connected, owner_address_unverified, same_address, daily_cap (the account's ceiling of the day), provider (the provider refused: nothing left), unknown (its answer was lost: the e-mail may have left and is never sent again).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 191
+      },
+      "id": 108,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, result) (increase(lia_mailbox_sent_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{kind}} / {{result}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "E-mails LIA's own mailbox set out to send, by kind and result (24h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 199
+      },
+      "id": 110,
+      "panels": [],
+      "title": "Accounts lived in by a model (ADR-430)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each session run to its end: rested (it asked for its rest, the ordinary end), step_cap (its bound of steps), no_gesture (the model answered in words), quota_blocked (a ceiling refused the next call), refused or truncated (its provider), failed (a call or a defect), stopped (paused or switched off meanwhile), abandoned (the worker went away). The exact journal of each account is in the administration.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 200
+      },
+      "id": 111,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (end) (increase(resident_sessions_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{end}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Sessions of the lived-in accounts, by how they ended (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "birth (the first wake of an account), clock (the rest it asked for is over), arrival (a message reached one of its discussions), mail (an e-mail reached its mailbox, where the instance receives the push), manual (an administrator asked).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 200
+      },
+      "id": 112,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (trigger) (increase(resident_sessions_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{trigger}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Sessions of the lived-in accounts, by why they woke (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The worst count among the accounts that may run, read from their rows at each tick of the sweep. Each failure doubles the account's rest, up to a week: this count stands for as long as the account fails, whatever window is read, and ResidentSessionsFailing alerts on it.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 200
+      },
+      "id": 113,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(resident_failures_in_a_row)",
+          "instant": false,
+          "legendFormat": "failed in a row",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Most sessions failed in a row by one lived-in account",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each gesture their model made: say (a message to LIA), answer_card (a decision LIA waited for), read_discussion, write_note, rewrite_note, drop_note (its notebook), rest (the end of a session).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 208
+      },
+      "id": 114,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (gesture) (increase(resident_gestures_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{gesture}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "What the lived-in accounts did, by gesture (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The line that answered each gesture, by its key: answered and asked_card are LIA's answer and its card; busy, question_waits_card and stale are the account's own state; no_such_discussion, card_not_listed or edit_needs_instructions, a gesture the model misread; gesture_failed, a defect of LIA's.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 208
+      },
+      "id": 115,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(resident_gestures_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "What answered those gestures, by line (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Counted once per tick of the sweep for each account due that a ceiling keeps asleep: its own limits (blocked_limit), an administrator's block (blocked_manual), its access (blocked_account), the instance's day (blocked_instance_budget). The account stays due and wakes at the first tick after the ceiling lifts, at no cost meanwhile.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 208
+      },
+      "id": 116,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (increase(resident_sessions_skipped_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Wakes held back by a ceiling, by which (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "From its start to its end, over the sessions of the last 24 hours: the median and the 95th percentile read from the histogram's buckets, and their mean (the sum of the durations over their count). Most of it is LIA's own turns. Empty while no session ended.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "decimals": 0,
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 216
+      },
+      "id": 117,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(resident_session_duration_seconds_bucket[24h])))",
+          "instant": false,
+          "legendFormat": "median",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(resident_session_duration_seconds_bucket[24h])))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(resident_session_duration_seconds_sum[24h])) / sum(increase(resident_session_duration_seconds_count[24h]))",
+          "instant": false,
+          "legendFormat": "mean",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "How long a session of a lived-in account lasts (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "One sweep interval in the ordinary case; the wait for a free place, or for a ceiling to lift, otherwise: the median and the 95th percentile over the sessions started in the last 24 hours, and their mean. Empty while no session started.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "decimals": 0,
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 216
+      },
+      "id": 118,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(resident_wake_latency_seconds_bucket[24h])))",
+          "instant": false,
+          "legendFormat": "median",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(resident_wake_latency_seconds_bucket[24h])))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(resident_wake_latency_seconds_sum[24h])) / sum(increase(resident_wake_latency_seconds_count[24h]))",
+          "instant": false,
+          "legendFormat": "mean",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "From the instant a wake was due to its session (24h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 224
       },
       "id": 83,
       "panels": [
@@ -3481,7 +4616,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 167
+            "y": 225
           },
           "id": 84,
           "options": {
@@ -3534,7 +4669,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 167
+            "y": 225
           },
           "id": 85,
           "options": {
@@ -3617,7 +4752,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 167
+            "y": 225
           },
           "id": 86,
           "options": {
@@ -3672,7 +4807,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 175
+            "y": 233
           },
           "id": 87,
           "options": {
@@ -3744,7 +4879,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 175
+            "y": 233
           },
           "id": 88,
           "options": {
@@ -3799,7 +4934,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 175
+            "y": 233
           },
           "id": 89,
           "options": {
@@ -3871,7 +5006,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 183
+            "y": 241
           },
           "id": 90,
           "options": {
@@ -3943,7 +5078,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 183
+            "y": 241
           },
           "id": 91,
           "options": {
@@ -4015,7 +5150,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 183
+            "y": 241
           },
           "id": 92,
           "options": {
@@ -4068,7 +5203,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 191
+            "y": 249
           },
           "id": 93,
           "options": {
@@ -4134,7 +5269,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 191
+            "y": 249
           },
           "id": 94,
           "options": {
@@ -4217,7 +5352,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 191
+            "y": 249
           },
           "id": 99,
           "options": {
@@ -4247,6 +5382,150 @@
           ],
           "title": "Interest notifications prepared, by outcome",
           "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "How each call writing the follow-up chips beside the answer ended, per interval: rendered, empty, late (dropped once the answer had ended), failed, discarded (the turn ended otherwise).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 257
+          },
+          "id": 119,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(initiative_followup_calls_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Initiative follow-up calls, by outcome",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Suggestions the initiative withheld because the act they offered needs a provider category the turn does not serve, per interval (« shall I add it to your agenda? » with no calendar connected; ADR-062 amendment 2026-12-26 (b)).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 257
+          },
+          "id": 999,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (category) (increase(initiative_suggestions_withheld_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{category}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Initiative suggestions withheld, by provider category",
+          "type": "timeseries"
         }
       ],
       "title": "Interests, initiative and adaptive thresholds",
@@ -4258,7 +5537,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 199
+        "y": 265
       },
       "id": 95,
       "panels": [
@@ -4292,7 +5571,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 200
+            "y": 266
           },
           "id": 96,
           "options": {
@@ -4353,7 +5632,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 200
+            "y": 266
           },
           "id": 97,
           "options": {

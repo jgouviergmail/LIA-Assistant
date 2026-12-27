@@ -4,9 +4,10 @@ The person's guideline names four memories: the facts, the rules and directives,
 said, and LIA's journal. The memory screen shows the first in two parts by lifetime and the
 rules beside them (ADR-415), the exchange history under them (ADR-416), and the journal has
 a section of its own. One search reads them all, with the ONE reading every search over the
-person's records uses (``core.sql_search.containing``: case- and accent-insensitive,
-wildcards literal), and answers for each part a page of its matches, the newest first, beside
-the exact count of them all (ADR-185). A part is paged further on its own.
+person's records uses (``core.sql_search.containing_every_word``: every word, in any order,
+case- and accent-insensitive, wildcards literal), and answers for each part a page of its
+matches, the newest first, beside the exact count of them all (ADR-185). A part is paged
+further on its own.
 
 What is read is the live set the screen shows: a forgotten fact is in the trail, not among
 the memories; the history is its owner's to read whatever its switch says (ADR-416); an
@@ -92,8 +93,8 @@ async def search_exchanges(
 ) -> Found[ListedExchange]:
     """A page of the exchanges that contain the words, and their count.
 
-    A long exchange is listed by the piece around the words, the cut said, as the
-    history's own list shows it.
+    A long exchange is listed by the piece around the first word found, the cut said,
+    as the history's own list shows it.
 
     Args:
         db: A read session.

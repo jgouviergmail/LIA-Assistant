@@ -153,8 +153,8 @@ get_route_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=(
-                "Departure time in ISO 8601 format for traffic prediction. "
-                "Example: '2025-01-15T08:00:00Z'. Mutually exclusive with arrival_time."
+                "Departure time for traffic prediction, in the user's LOCAL time "
+                "(YYYY-MM-DDTHH:MM:SS). Mutually exclusive with arrival_time."
             ),
             semantic_type="datetime",
         ),

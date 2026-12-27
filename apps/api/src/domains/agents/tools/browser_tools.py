@@ -33,7 +33,11 @@ from langchain_core.tools import InjectedToolArg, tool
 
 from src.core.config import settings
 from src.core.i18n import get_language_name, resolve_language
-from src.core.llm_config_helper import get_effective_context_window_for_slot
+from src.core.llm_config_helper import (
+    get_effective_context_window_for_slot,
+    get_llm_config_for_agent,
+    may_write_its_reasoning,
+)
 from src.core.run_config import run_id_of
 from src.domains.agents.browser.address_provenance import private_addresses
 from src.domains.agents.browser.catalogue_manifests import (
@@ -49,15 +53,20 @@ from src.domains.agents.context.runtime_context import (
 )
 from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.orchestration.step_results import PENDING_DRAFTS_KEY
+from src.domains.agents.prompts.scratchpad import render_scratchpad
 from src.domains.agents.tools.browser_commitments import drafts_for
 from src.domains.agents.tools.browser_handover import drafts_for_handover
+from src.domains.agents.tools.browser_handover_policy import (
+    handover_prompt_vars,
+    handover_refusal,
+)
 from src.domains.agents.tools.browser_journey import (
     cut_short,
     journey_end,
     restated,
     task_told,
 )
-from src.domains.agents.tools.browser_page_tools import BROWSER_PAGE_TOOLS
+from src.domains.agents.tools.browser_page_tools import page_tools_for
 from src.domains.agents.tools.browser_sign_in import drafts_for_sign_in, standing_stamps
 from src.domains.agents.tools.browser_tool_support import (
     browser_failure,
@@ -86,14 +95,31 @@ if TYPE_CHECKING:
 
 
 def _browser_prompt_vars(
-    runtime: ToolRuntime[LiaRuntimeContext, Any] | None, current_url: str
+    runtime: ToolRuntime[LiaRuntimeContext, Any] | None,
+    current_url: str,
+    *,
+    handover_offered: bool,
 ) -> dict[str, str]:
     """What the browser agent's prompt reads: its budget, the person's language, the open page.
 
     The budget is the loop's own (``tool_rounds_for``), never a number written in the prompt
     (ADR-284); the open page is its address alone, as external data: a title is the site's words.
+    Written reasoning is asked for only where the slot's model may be asked (ADR-310, amended).
+    A handover is named only where the task binds its tool (``browser_handover_policy``).
+
+    Args:
+        runtime: The tool runtime; None outside a run.
+        current_url: The address of the open page, empty when none is open.
+        handover_offered: Whether ``browser_request_takeover_tool`` is bound in this run.
+
+    Returns:
+        One value per placeholder of ``browser_agent_prompt`` but the clock's.
     """
     rounds = tool_rounds_for(settings.browser_react_max_iterations)
+    scratchpad = render_scratchpad(
+        "browser_agent_prompt",
+        written=may_write_its_reasoning(get_llm_config_for_agent(settings, AGENT_BROWSER)),
+    )
     context = tool_runtime_context(runtime)
     return {
         "context_instructions": "",
@@ -107,6 +133,10 @@ def _browser_prompt_vars(
             if current_url
             else "none (no page is open yet)"
         ),
+        "scratchpad_rule": scratchpad.rule,
+        "scratchpad_example": scratchpad.example,
+        "scratchpad_output": scratchpad.output,
+        **handover_prompt_vars(offered=handover_offered),
     }
 
 
@@ -366,14 +396,19 @@ async def browser_task_tool(
                 private_addresses=private,
             )
             current_url, _ = await session.where()
+            # ONE decision for what the loop is offered and what it reads: a page is handed
+            # over only where a person can take it from a card (ADR-403, ADR-284).
+            handover_offered = handover_refusal(tool_runtime_context(runtime)) is None
             try:
                 # The lease keeps the session from yielding to another request while the
                 # task runs; lost, every later action refuses (ADR-059 amendment (e)).
                 async with pool.leased(session):
                     react_result = await runner.run(
                         task=task_told(journey, task),
-                        tools=list(BROWSER_PAGE_TOOLS),
-                        prompt_vars=_browser_prompt_vars(runtime, current_url),
+                        tools=page_tools_for(handover_offered=handover_offered),
+                        prompt_vars=_browser_prompt_vars(
+                            runtime, current_url, handover_offered=handover_offered
+                        ),
                         parent_runtime=runtime,
                         thread_prefix="browser",
                         recursion_limit=settings.browser_react_max_iterations,

@@ -148,7 +148,7 @@ class TestCurrentDatetimeContext:
 
     def test_returns_string(self):
         """Test that function returns a string."""
-        context = get_current_datetime_context()
+        context = get_current_datetime_context("Europe/Paris")
         assert isinstance(context, str)
 
     # NOTE: This test commented out - temporal context injection removed from prompts
@@ -167,30 +167,30 @@ class TestCurrentDatetimeContext:
 
     def test_contains_valid_period(self):
         """Test that context contains a valid period."""
-        context = get_current_datetime_context()
+        context = get_current_datetime_context("Europe/Paris")
         valid_periods = ["Matin", "Midi", "Après-midi", "Soirée", "Nuit"]
         assert any(period in context for period in valid_periods)
 
     def test_contains_valid_season(self):
         """Test that context contains a valid season."""
-        context = get_current_datetime_context()
+        context = get_current_datetime_context("Europe/Paris")
         valid_seasons = ["Hiver", "Printemps", "Été", "Automne"]
         assert any(season in context for season in valid_seasons)
 
     def test_contains_valid_day_type(self):
         """Test that context contains valid day type."""
-        context = get_current_datetime_context()
+        context = get_current_datetime_context("Europe/Paris")
         assert "Semaine" in context or "Week-end" in context
 
     def test_contains_year(self):
         """Test that context contains current year."""
-        context = get_current_datetime_context()
+        context = get_current_datetime_context("Europe/Paris")
         current_year = datetime.now(PARIS_TZ).year
         assert str(current_year) in context
 
     def test_contains_french_day_name(self):
         """Test that context contains French day name."""
-        context = get_current_datetime_context()
+        context = get_current_datetime_context("Europe/Paris")
         french_days = [
             "Lundi",
             "Mardi",
@@ -307,6 +307,19 @@ class TestBuildForEachDirective:
         assert "~7" in result
         # Directive format is prose-style (for_each_max=N), not JSON-style
         assert "for_each_max=7" in result
+
+    def test_promises_nothing_the_executor_does_not_do(self):
+        """A loop goes through its first items and stops: nothing fetches a second page."""
+        from src.domains.agents.prompts import _build_for_each_directive
+
+        result = _build_for_each_directive(
+            for_each_detected=True,
+            for_each_collection_key="emails",
+            cardinality_magnitude=None,
+        )
+
+        assert "pagination" not in result
+        assert "told to the person" in result
 
     def test_contains_example_structure(self):
         """Test that directive contains the mandatory 2-step structure."""

@@ -300,6 +300,33 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
         row: ConversationExecution | None = await self.db.scalar(statement)
         return row
 
+    async def run_began_at(
+        self, owner_id: UUID, conversation_id: UUID, run_id: str
+    ) -> datetime | None:
+        """When a run first took a discussion: what it made there dates from then on.
+
+        A question answered keeps its run (``retag_run``), so the first admission is where
+        the turn began, whatever it asked or was told since. Rides
+        ``ix_conversation_executions_user_run``.
+
+        Args:
+            owner_id: The account.
+            conversation_id: The discussion.
+            run_id: The run.
+
+        Returns:
+            The instant, or None when the run was never admitted there.
+        """
+        execution = ConversationExecution
+        began: datetime | None = await self.db.scalar(
+            select(func.min(execution.created_at)).where(
+                execution.user_id == owner_id,
+                execution.conversation_id == conversation_id,
+                execution.run_id == run_id,
+            )
+        )
+        return began
+
     async def _left_by_a_dead_boot(self, row: ConversationExecution) -> bool:
         """Whether ``row`` was attested by another boot whose liveness session is gone."""
         return row.liveness_attested and row.worker_id in await dead_boots(

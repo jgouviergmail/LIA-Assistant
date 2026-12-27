@@ -119,7 +119,7 @@ export interface Message {
   ttsCharacters?: number | null;
   ttsCostEur?: number | null;
   // Execution trace (Lot 2 P2-V1): the backstage record of the agentic work
-  // (steps + reasoning + duration) captured at the progress→answer flip and
+  // (steps + duration) captured at the progress→answer flip and
   // attached here so it survives the response. Rendered as a collapsed
   // disclosure under the assistant bubble. Session-only in V1.
   executionTrace?: ExecutionTrace;
@@ -178,8 +178,6 @@ export interface ChatStreamChunk {
     | RegistryUpdateMetadata
     | Record<string, unknown>
     | null;
-  error?: string;
-  error_code?: string;
 }
 
 export interface DoneMetadata {

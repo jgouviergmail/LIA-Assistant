@@ -9,8 +9,10 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
 
 from scripts.semantic_simulation.corpus import Scenario
+from src.core.config import settings
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.context import request_tool_manifests_ctx
+from src.core.llm_config_helper import get_llm_config_for_agent, may_write_its_reasoning
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence, UserGoal
 from src.domains.agents.models import create_initial_state
 from src.domains.agents.nodes.react_observed_gaps import requested_outcome_block
@@ -149,7 +151,13 @@ def react_messages(
         manifests if manifests is not None else manifests_for_case(registry_for_probe(), scenario)
     )
     with _bound_contracts(selected):
-        prompt = build_system_prompt(state, tool_names=[manifest.name for manifest in selected])
+        prompt = build_system_prompt(
+            state,
+            tool_names=[manifest.name for manifest in selected],
+            written_reasoning=may_write_its_reasoning(
+                get_llm_config_for_agent(settings, "react_agent")
+            ),
+        )
         coverage = requested_outcome_block(state)
         if coverage:
             prompt += "\n\n" + coverage

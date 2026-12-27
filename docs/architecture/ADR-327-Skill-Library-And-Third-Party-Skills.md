@@ -563,3 +563,174 @@ may carry a key the person typed FOR it, bound to one host.
   (ADR-350).
 - Nothing announces that a replacement forgot the keys: the sheet of the replaced skill shows
   none, and a command that needed one no longer has its host permitted.
+
+## Amendment 2026-12-24: a proposed skill is installed where its card's button is not there
+
+Decided with the resident-account programme
+([spec](../superpowers/specs/2026-12-22-resident-account-design.md), § « A proposed skill
+installed from the chat »; [plan](../superpowers/plans/2026-12-22-skill-proposal-install-plan.md)).
+The card's button was the one way in, and a person who talks to LIA where no card is drawn — a
+messaging channel, a device linked by a key, an e-mail to LIA's own mailbox — could not take
+it: there the import tool proposed nothing at all.
+
+**The button stays the person's act, and gains an equal.** Where the button does not exist,
+the same install — `skills/proposal_service.install`, one door — runs on a confirmed
+application action bound to the fingerprint of the package its confirmation described.
+Nothing else moves: the tool still only proposes, a model still installs nothing, and writing
+a skill in the chat is what it was.
+
+- **What waits can be read.** `ProposalStore.pending` lists the account's pending proposals
+  through its index, newest first — by the records' own dates: the index's scores are
+  expiries. `skill_proposal.read` (`get_lia_skill_proposals_tool`) pages them with their exact
+  total: name, description, dates, each file by path and size, whether it replaces one of the
+  person's skills. Never a file's text. A cache that does not answer is said, never read as
+  « nothing waits ».
+- **Installing is an application action** (`skill_proposal.install`,
+  `install_lia_skill_proposal_tool`, `agents/application/skill_proposal_install.py`). Its card
+  states what the proposal's own card states — the skill, its description, its files with
+  their sizes, what a replacement adds, changes and removes — and says where the files are
+  read: on the proposal's card, in the application's chat. The sealed intent carries
+  `package_fingerprint` of the proposal's files, kept out of what the person and the editor
+  are shown.
+- **The door is handed the approval** (`proposal_service.CommandApproval`): the package it
+  described, checked under the proposal's claim (another package is `skill_proposal_stale`);
+  how long it holds, checked again before the files are swapped in and before the commit; and
+  the hook that says « committed ». The three travel together because they are one fact — an
+  install that files no row of its own is always one a confirmed command claims, and such a
+  command always names its package.
+- **One executed install is one row of the register.** The effect gate claims every confirmed
+  application action, so the door files its own row (`skill_proposal_install`) for the card's
+  click alone; an install asked in the chat is the command's row, labelled as the act
+  (`effects.labels.app.install_lia_skill_proposal`).
+- **Twice is once.** The button in the application and a confirmation elsewhere meet under
+  the proposal's claim: the second finds it installed and answers a success that ran nothing,
+  said on its result card (`View.returned`). An install in flight, or one whose outcome was
+  never learnt, is refused `skill_proposal_completion_unknown` and never replayed, as at the
+  button.
+- **A proposal's status has one reader** for whoever is about to install it
+  (`proposal_service.recorded_as_installed`): the door and the command's preparation.
+- **The door never calls the cache inside a transaction**
+  ([ADR-304](ADR-304-No-Transaction-Across-A-Network-Call.md)), whichever way it ends. It
+  already committed the caller's session before it read or claimed; an import whose commit
+  was not acknowledged — a last check that refuses, the approval run out among them, the
+  import's own checks, or an acknowledgement that was lost — left its transaction open, and
+  the door then settled the attempt or released its claim inside it. Measured on PostgreSQL
+  the same evening: refused after the account's row was locked, both calls waited on Redis
+  with that row still locked. The door now ends the transaction first
+  (`proposal_attempt.end_transaction`), and still gives the proposal and the claim back when
+  that rollback fails or is cancelled. The card's click shares the door, so it gains the
+  same.
+- **The tool proposes wherever a conversation shows the proposal.** A run with no
+  conversation, or whose rows stay out of the chat (a ticket), is still refused; a messaging
+  channel no longer is — this replaces « a run that draws no card is refused » above. On a
+  surface that draws no card the tool's message names neither a card nor a button: nothing is
+  installed until the person asks, which takes their confirmation. Its result carries the
+  proposal's id in its data, declared in the catalogue; the skill-generator's instructions
+  tell the model to say the way the result names.
+
+What holds it: `tests/unit/domains/skills/test_proposal_listing.py` and
+`test_import_user_skill_surface.py`; `tests/unit/domains/agents/application/test_skill_proposal_read.py`
+and `test_skill_proposal_install.py`; and, on real PostgreSQL, Redis and files, through the
+real tools and the effect gate,
+`tests/integration/domains/skills/test_proposal_install_from_chat.py` — an install asked in
+the chat leaves one row; the button then the chat install once; an expired proposal, a
+replaced skill that changed, an unknown completion and a switched-off capability each install
+nothing and say so; and on every way out of the door (installed, refused before the swap,
+before the commit, by the import's checks, a commit never acknowledged) no call to the cache
+finds the session in a transaction nor the account's row locked.
+
+### Stated limits
+
+- The confirmation describes the package and shows no file's text: whoever wants to read the
+  files opens the proposal's card in the application.
+- The confirmation is prepared without reading the installed skill again: a replaced skill
+  that changed since the proposal is refused at the install, under the claim, not at the card.
+- A run nobody reads in a conversation still proposes nothing.
+- An install asked in the chat is the command's row in the register: a reader counting rows of
+  capability `skill_proposal_install` alone counts the card's clicks.
+
+## Amendment 2026-12-25: the settings say they manage skills, and one version waits per discussion
+
+Two defects the real turns of the day before showed, corrected on the owner's word.
+
+### Managing a skill is the settings'
+
+The query analyzer decides on two texts, a domain's description and each skill's own
+([ADR-160](ADR-160-Skill-Detection-Hygiene-And-Native-Plan-Cumulation.md)). The `setting` domain
+named fonts, theme, language, timezone, personality and preferences: nothing said an installed
+skill is managed there, and the one text that spoke of installing was the generator's (« who
+installs it in one click »). « Install the skill you just proposed » was therefore the
+generator's: in the pipeline no operation of the settings was offered, and in ReAct the response
+node wrote the skill again once it was installed. A named install, an install from the library and
+a deletion reached no domain at all: the operations of the day before and their older siblings
+shared one blind spot.
+
+- **`setting` says which skills are installed and active are its own**
+  (`agents/registry/program_domain_configs.py`): installing one that is ready, enabling,
+  disabling, deleting, listing. It says where that stops too: such a request leaves `skill_name`
+  null even when it names a skill, and writing one is not for the settings.
+- **The generator says it touches no functional domain**, in the analyzer prompt's own words, and
+  promises no click, in the six languages of the gallery too. The settings' sentence alone was not
+  enough: it brought them beside the generator on 11 of 12 requests to change a skill.
+
+Measured on one analyzer configuration, the wordings of a comparison played in turn within the same
+minutes. « Unbounded » is the settings' sentence without its two limits; « shipped » adds up the
+sentence with both (28 calls) and with the first alone (55), which read alike:
+
+| Request | Before | Unbounded | Shipped |
+|---|---|---|---|
+| Install the skill just proposed (two phrasings) | the generator, 12 of 12 | the settings and no skill, 12 of 12 | the same, 8 of 8 |
+| Install one by its name or from the library, delete one | no domain, 18 of 18 | the settings, 18 of 18 | the settings, 11 of 11 |
+| Switch off `briefing-quotidien` | the settings, that skill named beside them 2 of 16 | that skill named 19 of 40 | the settings and no skill, 19 of 19 |
+| Write a skill, change one, add to one | the generator alone, 18 of 18 | the generator alone, 22 of 22 | the generator alone, 20 of 22 |
+| Use a skill | that skill, 18 of 18 | that skill, 26 of 26 | that skill, 12 of 12 |
+
+The third row is why the sentence has limits: a skill that carries its own plan is run when it is
+named (`planner/strategies/skill_bypass.py`), so the unbounded sentence would have played the
+briefing about one time in two instead of switching it off. « Leave skill_name null » is what three
+shipped skills already say in their own description. What the limits leave: now and then (2 of 22)
+the settings still come beside the generator on a request to change a skill, and the pipeline's
+planner then looks at them before the generator runs.
+
+The thirteen requests are part of the detection measure
+(`task skills:detection:measure -- --only setting`), which now judges the domain beside the skill.
+
+### One version of a skill waits per discussion
+
+A skill asked for in ReAct was proposed twice, 23 requests of 23: the loop proposes it without
+activating the generator, then the response node runs the generator the analyzer detected, which
+proposes its own version (« Measured in use » above had closed the case where the loop activates
+it). Two versions of one name then waited, under two cards, and « install it » had to choose
+between them.
+
+- **A newer version takes the place of the one still waiting** (`skills/proposals.py`): same
+  account, same skill name, same discussion (the proposal's runtime), inside the save script, so
+  no reader ever finds both. Only a PENDING one gives way: an install under way, one whose outcome
+  was never learnt and one already installed stay as they are. Its place is free before the
+  account's cap is applied, and a refusal for lack of room still precedes every removal.
+- **An answer that proposed a skill twice shows its last card alone**, streamed and archived
+  alike.
+- **What was displaced is logged apart** (`Displaced`): the versions superseded, the account's
+  oldest evicted.
+
+A card left by an earlier answer reads « no longer available », as it did for an evicted one, and
+a confirmation prepared on the replaced version installs nothing (`NOT_FOUND_OR_UNAUTHORIZED`).
+
+What holds it: `tests/unit/domains/skills/test_skill_management_routing.py` (what the two texts
+say, and that an operation serves each thing said); on a real Redis,
+`tests/integration/domains/skills/test_proposal_store_redis.py`; through the real tools and the
+effect gate, `test_proposal_install_from_chat.py`; the cards,
+`tests/unit/domains/agents/api/test_card_delivery.py`.
+
+### Stated limits
+
+- An older version still waiting can no longer be installed once a newer one of that name was
+  proposed in the same discussion. Another discussion's stays.
+- In ReAct the skill is still written twice, about four model calls and ten seconds more: which of
+  the loop and the response node runs a detected skill is a study of its own.
+- « Active la compétence pomodoro-timer » is read as « run it », before and after.
+- One analyzer configuration was measured: an instance on another one plays the measure before it
+  relies on these figures.
+- The gallery of an instance that already holds a skill's translated descriptions keeps them
+  (`preference_service._seed_description`): the generator's former sentence stays there until an
+  administrator translates it again. The analyzer reads the file.

@@ -45,6 +45,7 @@ from src.core.conversation_target import ConversationRef
 from src.core.exchange_rhythm import ExchangeRhythm, effective_exchange_rhythm
 from src.core.i18n import resolve_language
 from src.core.tool_context_scope import ToolContextScope, tool_context_scope
+from src.domains.agents.context.memory_judgement import TurnMemoryJudgement
 from src.infrastructure.owner_identity import OwnerIdentity
 
 # ``BaseStore`` and ``asyncio`` are imported at RUNTIME, not under TYPE_CHECKING:
@@ -192,6 +193,11 @@ class LiaRuntimeContext:
             turn may build its memory profile more than once (router-entry
             prefetch, ReAct setup, the response's completion); the count shown
             beside a memory moves once per turn. Shared, never copied.
+        memory_judgement: What the turn keeps of its memory judge (plan 2026-12-22):
+            the usage's switch as the turn first read it, the facts the judge
+            kept for the message, whether it was already asked. The profile is
+            built up to three times a turn and the judge asked once. Shared, never
+            copied.
     """
 
     user_id: uuid.UUID
@@ -227,6 +233,9 @@ class LiaRuntimeContext:
     application_origin: ApplicationOrigin | None = field(default=None, repr=False)
     compaction_forced: bool = False
     counted_memory_ids: set[uuid.UUID] = field(default_factory=set, compare=False, repr=False)
+    memory_judgement: TurnMemoryJudgement = field(
+        default_factory=TurnMemoryJudgement, compare=False, repr=False
+    )
 
     @property
     def delivery_runtime_id(self) -> str | None:

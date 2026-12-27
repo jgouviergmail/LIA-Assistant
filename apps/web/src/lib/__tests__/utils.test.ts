@@ -8,10 +8,14 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   cn,
   findNormalizedMatches,
+  findWordMatches,
+  foldedSearchWords,
   generateUUID,
   normalizeSearchText,
   proxyGoogleImageUrl,
+  searchWords,
 } from '../utils';
+import searchWordCases from './search-words.cases.json';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -32,6 +36,17 @@ describe('cn', () => {
     expect(cn('text-px-10', 'text-px-9')).toBe('text-px-9');
     expect(cn('text-sm', 'text-px-11')).toBe('text-px-11');
     expect(cn('text-px-11', 'text-xs')).toBe('text-xs');
+  });
+
+  it('keeps the ground under a gradient written by its former name', () => {
+    // Read as a colour, `bg-gradient-to-*` merged the ground away: the help page's contact
+    // card and the weather page's banner showed the page behind their wash.
+    expect(cn('bg-card', 'bg-gradient-to-br from-primary/5')).toBe(
+      'bg-card bg-gradient-to-br from-primary/5'
+    );
+    expect(cn('bg-gradient-to-r', 'bg-gradient-to-br')).toBe('bg-gradient-to-br');
+    expect(cn('bg-gradient-to-r', 'bg-linear-to-br')).toBe('bg-linear-to-br');
+    expect(cn('bg-gradient-to-r', 'bg-none')).toBe('bg-none');
   });
 });
 
@@ -187,5 +202,53 @@ describe('normalizeSearchText', () => {
     }
     // The corpus exercises the mapping, not only its absence.
     expect(matches).toBeGreaterThan(50);
+  });
+});
+
+describe('searchWords', () => {
+  it('cuts a search into the words the server reads', () => {
+    // ONE table of cases, read by this splitter and by the server's
+    // (`apps/api/src/core/sql_search.py`): what the server finds is what the page marks.
+    const { cases } = searchWordCases;
+    expect(cases.length).toBeGreaterThan(20);
+
+    const read = Object.fromEntries(cases.map(({ search }) => [search, searchWords(search)]));
+
+    expect(read).toEqual(Object.fromEntries(cases.map(({ search, words }) => [search, words])));
+  });
+
+  it('folds the words once for a caller that reads many texts', () => {
+    expect(foldedSearchWords('Dévis devis, « TOITURE »')).toEqual(['devis', 'toiture']);
+    expect(foldedSearchWords('   ')).toEqual([]);
+  });
+});
+
+describe('findWordMatches', () => {
+  const marked = (text: string, query: string): string[] =>
+    findWordMatches(text, foldedSearchWords(query)).map(({ start, end }) => text.slice(start, end));
+
+  it('marks every word of a search on the original characters, in the order of the text', () => {
+    expect(marked('La RÉUNION de lundi : apporter le devis', 'devis, reunion')).toEqual([
+      'RÉUNION',
+      'devis',
+    ]);
+  });
+
+  it('marks every occurrence of every word', () => {
+    expect(marked('devis, toiture, puis devis', 'toiture devis')).toEqual([
+      'devis',
+      'toiture',
+      'devis',
+    ]);
+  });
+
+  it('gives one mark where two words overlap or touch', () => {
+    expect(marked('un rendez-vous', 'rendez rendez-vous vous')).toEqual(['rendez-vous']);
+    expect(marked('abcd', 'ab cd')).toEqual(['abcd']);
+  });
+
+  it('marks nothing for a blank search or a word the text does not hold', () => {
+    expect(marked('le devis', '  ')).toEqual([]);
+    expect(marked('le devis', 'toiture')).toEqual([]);
   });
 });

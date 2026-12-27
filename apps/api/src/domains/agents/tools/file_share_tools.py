@@ -143,7 +143,9 @@ async def execute_file_share_draft(
             draft_content, client, resolved_type, item_id=draft_content.get("file_id")
         )
         file_id = source.item_id
-        await client.share_with(file_id, str(draft_content["email"]), role)
+        await client.share_with(
+            file_id, str(draft_content["email"]), role, message=draft_content.get("message")
+        )
     logger.info("file_share_draft_executed", user_id=str(user_id))
     return {"success": True, "file_id": file_id}
 

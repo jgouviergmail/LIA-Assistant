@@ -70,19 +70,21 @@ _MISSING_ROW = sa.text(
 
 
 def _referenced_models(bind: sa.engine.Connection) -> frozenset[str]:
-    """Every model name something in this deployment points at."""
-    from src.core.constants import FALLBACK_MODELS_DEFAULT
-    from src.domains.llm_config.constants import LLM_DEFAULTS
+    """Every model name something in this deployment points at.
+
+    The overrides are read here; the slots' code defaults, the failover chain and
+    the models an environment pins come from the one door every correction asks.
+    Until 2026-12-24 this function read the failover chain's CODE default by
+    itself: an instance naming another chain in its environment was not heard
+    (the summarizer's own model constant had left the same list on 2026-11-11,
+    when it took the ``compaction`` slot).
+    """
+    from src.infrastructure.llm.catalogue.references import models_an_instance_references
 
     rows = bind.execute(
         sa.text("SELECT DISTINCT model FROM llm_config_overrides WHERE model IS NOT NULL")
     ).fetchall()
-    names = {row[0] for row in rows}
-    names.update(config.model for config in LLM_DEFAULTS.values() if config.model)
-    # The summarizer's own model constant was added here until 2026-11-11: it
-    # now writes with the ``compaction`` slot, which the two sources above cover.
-    names.update(part.strip() for part in FALLBACK_MODELS_DEFAULT.split(",") if part.strip())
-    return frozenset(names)
+    return models_an_instance_references(row[0] for row in rows)
 
 
 def upgrade() -> None:

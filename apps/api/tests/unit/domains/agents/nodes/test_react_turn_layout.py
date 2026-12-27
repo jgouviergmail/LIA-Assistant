@@ -24,7 +24,6 @@ from __future__ import annotations
 from typing import Any, get_args
 
 import pytest
-from langchain_anthropic.chat_models import _format_messages
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_google_genai.chat_models import _parse_chat_history
 
@@ -44,6 +43,7 @@ from src.infrastructure.llm.providers.adapter import ProviderType
 from src.infrastructure.llm.providers.anthropic_payload import shape_claude_payload
 from src.infrastructure.llm.providers.openai_payload import mark_static_system_prefix
 from src.infrastructure.llm.providers.responses_adapter import compute_prompt_cache_key
+from tests.helpers.claude_wire import claude_request
 
 pytestmark = pytest.mark.unit
 
@@ -255,14 +255,14 @@ class TestQuestionTail:
         assert payload[_position(payload, "q")].content.startswith(MARKER_LINE)
 
     def test_anthropic_formats_it_with_the_static_prompt_alone_in_the_system(self) -> None:
-        system, formatted = _format_messages(_compose("anthropic"))
+        system, formatted = claude_request(_compose("anthropic"))
         system_text = system if isinstance(system, str) else "".join(b["text"] for b in system)
         assert "Date:" not in system_text and system_text.rstrip().endswith(MARKER_LINE)
         assert "Date: 2026-09-23 18:00" in str(formatted)
 
     def test_a_system_message_after_the_question_is_what_anthropic_refuses(self) -> None:
         with pytest.raises(ValueError):
-            _format_messages(_compose("deepseek"))
+            claude_request(_compose("deepseek"))
 
     def test_gemini_keeps_the_context_after_the_question(self) -> None:
         system, contents = _parse_chat_history(_compose("gemini"))
@@ -326,7 +326,7 @@ class TestPrefixStability:
         assert breakpoints == [(0, STATIC)]
 
     def test_the_claude_shaper_marks_the_static_prompt(self) -> None:
-        system, messages = _format_messages(_compose("anthropic"))
+        system, messages = claude_request(_compose("anthropic"))
         tools = [{"name": "a", "input_schema": {}}, {"name": "b", "input_schema": {}}]
         shaped = shape_claude_payload({"system": system, "messages": messages, "tools": tools})
         marked = [block for block in shaped["system"] if "cache_control" in block]
@@ -355,7 +355,7 @@ class TestEdges:
         summary = SystemMessage(content=f"{COMPACTION_SUMMARY_MARKER} The user plans a trip.")
         payload = _compose("anthropic", windowed=[summary, *_windowed()])
         assert payload[1] is summary
-        system, _ = _format_messages(payload)
+        system, _ = claude_request(payload)
         assert system is not None
 
 

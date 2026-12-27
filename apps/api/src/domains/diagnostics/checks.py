@@ -111,7 +111,7 @@ PROM_CHECKS: tuple[PromCheck, ...] = (
         crit_setting="diagnostics_check_api_latency_p95_crit",
         # Deliberately uncorrelated: no core alert watches HTTP latency (the p99
         # rule that claimed to lived in a file Prometheus never loaded, removed
-        # on 2026-12-04), and SSELatencyP95High measures a turn's time to first
+        # on 2026-12-04), and ChatFirstAnswerSlow measures a turn's time to first
         # token — folding them into one incident would claim an identity the
         # measures do not have.
         alertname=None,

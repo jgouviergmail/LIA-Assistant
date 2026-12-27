@@ -3,8 +3,13 @@
 export const TURN = Math.PI * 2;
 export const DEGREES = Math.PI / 180;
 
-export const unit = (value: number) =>
-  Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0;
+export const finite = (value: number) => (Number.isFinite(value) ? value : 0);
+/** Between two limits; what is no number counts for nothing. */
+export const clamp = (value: number, low: number, high: number) =>
+  Math.min(Math.max(finite(value), low), high);
+/** No further than this, one way or the other. */
+export const within = (value: number, most: number) => clamp(value, -most, most);
+export const unit = (value: number) => clamp(value, 0, 1);
 export const smooth = (value: number) => {
   const x = unit(value);
   return x * x * (3 - 2 * x);

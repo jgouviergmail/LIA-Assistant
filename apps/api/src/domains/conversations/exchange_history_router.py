@@ -26,6 +26,7 @@ from src.core.constants import (
 from src.core.dependencies import get_db
 from src.core.exceptions import raise_not_found_or_unauthorized
 from src.core.session_dependencies import get_current_active_session
+from src.core.sql_search import SEARCH_WORDS_DESCRIPTION
 from src.domains.conversations.exchange_history import (
     erase_exchanges,
     exchange_history_state,
@@ -107,8 +108,9 @@ async def update_exchange_history_settings(
     description=(
         "What the person's history holds, the newest first: who said it, when, and the "
         "words — a piece of them when they are long, the cut said on each side. `q` keeps "
-        "the exchanges that contain the words (case- and accent-insensitive; wildcards "
-        "are literals). The history is listed to its owner whatever its switch says."
+        "the exchanges that contain every word of it, in any order, a long one listed by "
+        "the piece around the first word found. The history is listed to its owner "
+        "whatever its switch says."
     ),
 )
 async def list_exchange_history(
@@ -118,7 +120,7 @@ async def list_exchange_history(
             min_length=CONVERSATION_SEARCH_MIN_LENGTH,
             max_length=CONVERSATION_SEARCH_MAX_LENGTH,
             pattern=NOT_BLANK_PATTERN,
-            description="Words to find; omitted, every exchange is listed",
+            description=f"{SEARCH_WORDS_DESCRIPTION}. Omitted, every exchange is listed",
         ),
     ] = None,
     limit: Annotated[

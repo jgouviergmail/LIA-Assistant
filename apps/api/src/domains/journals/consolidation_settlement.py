@@ -17,6 +17,7 @@ from src.domains.journals.consolidation_output import (
     grounded_portraits,
 )
 from src.domains.journals.maintenance_actions import (
+    NOTHING_CERTIFIED,
     PreparedEmbeddings,
     apply_action,
     prepare_action,
@@ -45,13 +46,16 @@ async def settle_maintenance(
     personality_code: str | None,
     max_entry_chars: int,
     cited: Mapping[str, CitedExchange] = NOTHING_CITED,
+    certified: Mapping[str, int] = NOTHING_CERTIFIED,
 ) -> tuple[int, str]:
     """Any failed action rolls back this result, including its derived portrait.
 
     ``cited`` is the references the pass's history block showed: a recurrence is
-    checked against them again, then recorded through them (J7).
+    checked against them again, then recorded through them (J7). ``certified`` is the
+    confirmations the snapshot's entries held when the pass read them: a promotion of an
+    observation is checked against them again.
     """
-    validate_maintenance(output, entries, max_entry_chars, cited=cited)
+    validate_maintenance(output, entries, max_entry_chars, cited=cited, certified=certified)
     by_id = {str(entry.id): entry for entry in entries}
     prepared: list[PreparedEmbeddings] = []
     # All provider work precedes the consent/owner lock. Preparation can be
@@ -72,7 +76,7 @@ async def settle_maintenance(
             previous_provenance = user.journal_portrait_sources
             previous_is_current = _previous_is_current(previous_provenance, snapshot)
             service = JournalService(db)
-            applied_count, changed = await _apply_actions(
+            applied_count, changed, noted = await _apply_actions(
                 service,
                 output,
                 prepared,
@@ -97,6 +101,7 @@ async def settle_maintenance(
                 previous_provenance,
                 applied_count,
                 changed,
+                noted,
             )
             user.journal_consolidated_revision = revision
             # Source deltas during settlement remain after this READ timestamp.
@@ -122,14 +127,16 @@ async def _apply_actions(
     personality_code: str | None,
     max_entry_chars: int,
     cited: Mapping[str, CitedExchange],
-) -> tuple[int, set[str]]:
-    """Apply every action; return how many applied and which entries CHANGED.
+) -> tuple[int, set[str], int]:
+    """Apply every action; return how many applied, which entries CHANGED, how many NOTED.
 
     Only an action that changed its entry bars the claims citing it: a zero-effect
     update is no change (review 2026-10-12 b). A recorded recurrence is a change: the
-    confidence the claims may lean on moved.
+    confidence the claims may lean on moved. An observation written from what was said
+    is counted apart: it is an applied action, and no matter for the portrait.
     """
     applied_count = 0
+    noted = 0
     changed: set[str] = set()
     revisions = {str(entry.id): entry.revision for entry in entries}
     for action, embeddings in zip(output.actions, prepared, strict=True):
@@ -145,11 +152,12 @@ async def _apply_actions(
             cited=cited,
         )
         applied_count += applied
+        noted += applied if action.observed_in else 0
         if applied:
             if action.entry_id:
                 changed.add(action.entry_id)
             changed.update(str(identifier) for identifier in action.merge_source_ids)
-    return applied_count, changed
+    return applied_count, changed, noted
 
 
 def _previous_is_current(provenance: Any, snapshot: ConsolidationSnapshot) -> bool:
@@ -185,8 +193,14 @@ async def _publish_portrait(
     previous_provenance: Any,
     applied_count: int,
     changed: set[str] | None = None,
+    noted: int = 0,
 ) -> bool:
     """Publish the compiled portrait, or keep the previous words; say which.
+
+    ``noted`` is how many of the applied actions wrote an observation from what was
+    said: no matter for a portrait (an L0 is never one of its supports), so a portrait
+    this pass compiled owes them no second pass. A pass that compiled nothing keeps the
+    rule of any change: the journal moved, the words read as stale until a pass comes.
 
     Returns:
         True when the words were REPLACED (a publication or an explicit empty
@@ -229,7 +243,10 @@ async def _publish_portrait(
         # stable pass rather than grounding prose on this call's own inventions.
         provenance = dict(previous_provenance) if isinstance(previous_provenance, dict) else {}
     provenance["portrait_pending"] = _portrait_pending(
-        compiled, previous_is_current, previous_provenance, applied_count
+        compiled,
+        previous_is_current,
+        previous_provenance,
+        applied_count - noted if compiled else applied_count,
     )
     user.journal_portrait_sources = provenance
     return compiled

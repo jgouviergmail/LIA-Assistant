@@ -33,6 +33,7 @@ import {
   ImageIcon,
   Library,
   Mail,
+  MailCheck,
   Map,
   MessageSquare,
   Mic,
@@ -104,6 +105,7 @@ export const FAQ_SECTION_ICONS: Record<string, LucideIcon> = {
   feed: Rows3,
   weather: CloudSun,
   telegram: Send,
+  lia_mailbox: MailCheck,
   external_access: Smartphone,
   computed: Calculator,
   habits: Repeat,
@@ -131,6 +133,7 @@ export const FAQ_SECTIONS = [
   'workbench',
   'telephony',
   'telegram',
+  'lia_mailbox',
   'external_access',
   'peers',
   'relations',
@@ -169,6 +172,18 @@ export const FAQ_SECTIONS = [
   'self_hosting',
   'other',
 ] as const;
+
+export type FaqSection = (typeof FAQ_SECTIONS)[number];
+
+/**
+ * The anchor of a section, on the public FAQ and in the application's help alike.
+ *
+ * @param section - A `faq.sections.*` key.
+ * @returns The `id` its card carries.
+ */
+export function faqSectionAnchor(section: FaqSection): string {
+  return `faq-${section}`;
+}
 
 /**
  * FAQ sections shown to signed-out visitors on /faq, in display order.

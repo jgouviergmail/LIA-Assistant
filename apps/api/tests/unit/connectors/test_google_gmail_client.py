@@ -598,7 +598,10 @@ async def test_get_message_success(gmail_client):
             assert result["id"] == "msg123"
             assert result["from_cache"] is False
             mock_request.assert_called_once_with(
-                "GET", "/users/me/messages/msg123", params={"format": GMAIL_FORMAT_FULL}
+                "GET",
+                "/users/me/messages/msg123",
+                params={"format": GMAIL_FORMAT_FULL},
+                expected_refusals=frozenset(),
             )
 
 

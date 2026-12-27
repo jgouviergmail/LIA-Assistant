@@ -12,6 +12,10 @@ from src.domains.agents.application.skill_file_upload_schemas import (
     SkillFileUploadPatch,
 )
 from src.domains.agents.application.skill_library_import_schemas import LibraryImportPatch
+from src.domains.agents.application.skill_proposal_install_schemas import (
+    SkillProposalInstallInput,
+    SkillProposalInstallPatch,
+)
 from src.domains.agents.application.skill_restore_schemas import (
     SkillRestoreInput,
     SkillRestorePatch,
@@ -25,6 +29,7 @@ from src.domains.agents.application.skill_url_import_schemas import (
 SKILL_EDITOR_MODELS: tuple[type[BaseModel], ...] = (
     SkillDeletePatch,
     SkillRestorePatch,
+    SkillProposalInstallPatch,
     SkillFileUploadPatch,
     SkillDownloadPatch,
     SkillUpdatePatch,
@@ -51,6 +56,9 @@ def skill_editor_request(
     if model is SkillRestorePatch:
         restore = SkillRestorePatch.model_validate(intent).skill_to_restore
         return SkillRestoreInput, restore.request.model_dump(mode="json")
+    if model is SkillProposalInstallPatch:
+        install = SkillProposalInstallPatch.model_validate(intent).skill_proposal_install
+        return SkillProposalInstallInput, install.request.model_dump(mode="json")
     if model is SkillDownloadPatch:
         download = SkillDownloadPatch.model_validate(intent).skill_to_download
         return SkillDownloadInput, download.request.model_dump(mode="json")

@@ -333,23 +333,25 @@ describe('closing it', () => {
 });
 
 describe('the category it is filed under', () => {
-  const category = () => screen.queryByRole('combobox', { name: 'workboard.form.category' });
+  const category = () => screen.queryByRole('combobox', { name: 'workboard.form.lane' });
 
-  it('asks nothing of a reader who has no category', async () => {
+  it('asks the lane of a reader who has no category, and files nowhere unless told', async () => {
     const { user } = render();
-    expect(category()).toBeNull();
+    // The two built-in lanes are on every board: there is always a choice.
+    expect(category()).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('workboard.form.title'), 'Sans couloir');
     await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
 
     expect(onCreate.mock.calls[0][0]).not.toHaveProperty('category_id');
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty('feedback_lane');
   });
 
   it('files the ticket under the category chosen', async () => {
     const { user } = render(true, { categories: CATEGORIES });
 
     await user.type(screen.getByLabelText('workboard.form.title'), 'Repeindre');
-    await user.click(screen.getByRole('combobox', { name: 'workboard.form.category' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.form.lane' }));
     await user.click(await screen.findByRole('option', { name: 'Travail' }));
     await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
 
@@ -357,7 +359,7 @@ describe('the category it is filed under', () => {
   });
 
   it('starts in the lane the form was opened from', async () => {
-    const { user } = render(true, { categories: CATEGORIES, initialCategoryId: 'home' });
+    const { user } = render(true, { categories: CATEGORIES, initialLane: 'home' });
 
     expect(category()).toHaveTextContent('Maison');
     await user.type(screen.getByLabelText('workboard.form.title'), 'Repeindre');
@@ -369,7 +371,7 @@ describe('the category it is filed under', () => {
   it('sends no category for a ticket left unfiled', async () => {
     const { user } = render(true, { categories: CATEGORIES });
 
-    expect(category()).toHaveTextContent('workboard.categories.none');
+    expect(category()).toHaveTextContent('workboard.lanes.unfiled');
     await user.type(screen.getByLabelText('workboard.form.title'), 'Plus tard');
     await user.click(screen.getByRole('button', { name: 'workboard.actions.create' }));
 

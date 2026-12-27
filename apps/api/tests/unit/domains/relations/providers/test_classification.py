@@ -138,6 +138,7 @@ async def test_mail_deduplicates_before_native_call_and_reuses_display_excerpt(
     now = datetime.now(UTC)
     client = SimpleNamespace(
         credentials=SimpleNamespace(account_binding="grant"),
+        SEARCH_HITS_ARE_WHOLE=True,
         search_emails=AsyncMock(
             return_value={
                 "messages": [

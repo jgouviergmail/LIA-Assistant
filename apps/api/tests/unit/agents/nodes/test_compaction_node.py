@@ -18,7 +18,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage
 
+from src.core.constants import (
+    COMPACTION_UI_ESTIMATE_CHARS_PER_TOKEN,
+    COMPACTION_UI_ESTIMATE_TOKENS_PER_CHUNK,
+)
 from src.domains.agents.nodes.compaction_node import (
+    _estimate_compaction_seconds,
     _is_resume_command,
     compaction_node,
 )
@@ -26,6 +31,7 @@ from src.domains.agents.services.compaction_service import (
     CompactionResult,
     SafetyCheckResult,
 )
+from tests.helpers.model_answers import SIGNATURE
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +75,25 @@ class TestIsResumeCommand:
 
     def test_ai_message_not_resume(self):
         assert _is_resume_command([AIMessage(content="/resume")]) is False
+
+
+# ============================================================================
+# The duration hinted to the person
+# ============================================================================
+
+
+def test_the_hint_weighs_what_was_said_never_the_blocks_around_it() -> None:
+    chunk = COMPACTION_UI_ESTIMATE_CHARS_PER_TOKEN * COMPACTION_UI_ESTIMATE_TOKENS_PER_CHUNK
+    signature = SIGNATURE * (4 * chunk // len(SIGNATURE))
+    words = "The dentist is on Tuesday."
+    blocks = [
+        {"type": "thinking", "thinking": "", "signature": signature},
+        {"type": "text", "text": words},
+    ]
+
+    assert _estimate_compaction_seconds([AIMessage(blocks)]) == _estimate_compaction_seconds(
+        [AIMessage(words)]
+    )
 
 
 # ============================================================================

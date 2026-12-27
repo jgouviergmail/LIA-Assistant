@@ -266,6 +266,8 @@ const PUBLIC_ROUTE_SEGMENTS = [
   'maps',
   'more',
   'demo',
+  // Everything the long home page carried (owner's direction of 2026-12-19).
+  'presentation',
   'privacy',
   'terms',
   // PWA share-target receiver (UXR Lot 9, A6): a transient redirect page —

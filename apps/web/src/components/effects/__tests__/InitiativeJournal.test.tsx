@@ -103,7 +103,7 @@ describe('InitiativeJournal', () => {
 
   it('gives each list ONE heading rather than two stacked titles', () => {
     // Reported from the dev instance, 2026-09-07: every list carried two
-    // titles — « Actions menées d'elle-même » above « Journal des actions » —
+    // titles — « Actions menées de sa propre initiative » above « Journal des actions » —
     // because the wording was stacked on top of a journal that names itself.
     // Handing it DOWN is what makes one heading structural rather than watched.
     render(<InitiativeJournal lng="en" />);

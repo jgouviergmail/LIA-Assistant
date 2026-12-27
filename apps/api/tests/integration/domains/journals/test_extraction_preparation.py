@@ -4,7 +4,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -72,7 +72,6 @@ async def test_embedding_preparation_leaves_owner_available_and_refuses_stale_wo
         extraction, "get_llm_config_for_agent", lambda *_: SimpleNamespace(model="offline")
     )
     monkeypatch.setattr(extraction, "get_llm", lambda *_: SimpleNamespace(model_name="offline"))
-    monkeypatch.setattr(extraction, "start_extraction_observation", MagicMock())
     for name in ("_persist_journal_tokens", "_update_user_last_cost"):
         monkeypatch.setattr(extraction, name, AsyncMock())
     for name in ("_maybe_build_health_context", "_maybe_build_inner_state_section"):
@@ -90,7 +89,7 @@ async def test_embedding_preparation_leaves_owner_available_and_refuses_stale_wo
         ),
     )
     task = asyncio.create_task(
-        extraction.extract_journal_entry_background.__wrapped__(
+        extraction.extract_journal_entry_background(
             str(owner_id),
             [HumanMessage(content="Keep the condition.", id="source-message")],
             session_id,

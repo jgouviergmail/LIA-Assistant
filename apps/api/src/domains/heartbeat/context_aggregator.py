@@ -442,9 +442,11 @@ class ContextAggregator:
         """Upcoming events, read where the departure question reads them too.
 
         Returns:
-            List of event dicts or None if unavailable (``calendar_context``).
+            List of event dicts or None if unavailable (``calendar_context``); while the
+            work is on, the days ahead follow in the same read, marked.
         """
-        return await read_calendar_events(user_id, user, settings, self._wake)
+        ahead = settings.heartbeat_work_ahead_days if settings.heartbeat_work_enabled else 0
+        return await read_calendar_events(user_id, user, settings, self._wake, ahead_days=ahead)
 
     # ------------------------------------------------------------------
     # Weather source + change detection

@@ -1,0 +1,254 @@
+[
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    return dbfs < SOUND_FLOOR_DBFS ? SOUND_FLOOR_DBFS : dbfs;",
+    "mutant": "    return dbfs;",
+    "proves": "no level is reported under the floor"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "        level->clipped += magnitude >= AT_AN_END ? 1u : 0u;",
+    "mutant": "        level->clipped += magnitude > AT_AN_END ? 1u : 0u;",
+    "proves": "a sample at either end of the sixteen bits is counted"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "        const int32_t sample = samples[(ptrdiff_t)i * stride];",
+    "mutant": "        const int32_t sample = samples[(ptrdiff_t)i + 0 * stride];",
+    "proves": "one channel of interleaved frames is read by its stride"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "        level->peak = magnitude > level->peak ? magnitude : level->peak;",
+    "mutant": "        level->peak = magnitude;",
+    "proves": "the peak is the largest sample met, not the last"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    if (count > 0) {\n        level->samples += (uint32_t)count;\n    }",
+    "mutant": "    level->samples += (uint32_t)count;",
+    "proves": "nothing to add adds nothing"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    return dbfs_of(sqrtf((float)level->squares / (float)level->samples));",
+    "mutant": "    return dbfs_of((float)level->squares / (float)level->samples);",
+    "proves": "a level is a root mean square"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    return dbfs > SOUND_FLOOR_DBFS ? (int)lroundf(-dbfs) : SOUND_SPREAD_LEVELS - 1;",
+    "mutant": "    return dbfs > SOUND_FLOOR_DBFS ? (int)(-dbfs) : SOUND_SPREAD_LEVELS - 1;",
+    "proves": "a frame's level is kept to the nearest decibel"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    needed = needed < 1u ? 1u : needed;",
+    "mutant": "",
+    "proves": "the quietest frame is a frame, not the floor of the scale"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    uint32_t needed = (uint32_t)lroundf(within * (float)spread->frames);",
+    "mutant": "    uint32_t needed = (uint32_t)(within * (float)spread->frames) + 1u;",
+    "proves": "a share of the frames is that share, to the nearest frame"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    const int from = one < other ? one : other;",
+    "mutant": "    const int from = one;",
+    "proves": "two levels given either way round are the same range"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    for (int under = from; under <= to; under++) {\n        frames += spread->count[under];",
+    "mutant": "    for (int under = from; under < to; under++) {\n        frames += spread->count[under];",
+    "proves": "both levels of a range are counted in"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    return floorf((room < most_db ? room : most_db) / step_db) * step_db;",
+    "mutant": "    return floorf(room / step_db) * step_db;",
+    "proves": "a gain never passes the most the input has"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    return floorf((room < most_db ? room : most_db) / step_db) * step_db;",
+    "mutant": "    return roundf((room < most_db ? room : most_db) / step_db) * step_db;",
+    "proves": "a gain never brings the peak past its ceiling"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    if (!(room > 0.0f)) {\n        return 0.0f;\n    }",
+    "mutant": "",
+    "proves": "a peak already over its ceiling takes no gain, never a negative one"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    const int whole = count - (SOUND_ALIKE_LAGS - 1);",
+    "mutant": "    const int whole = count - SOUND_ALIKE_LAGS;",
+    "proves": "every sample the longest lag can read is read"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "            second_squares += (uint64_t)(met * met) - (uint64_t)(left * left);",
+    "mutant": "            (void)met;\n            (void)left;",
+    "proves": "each lag is held against the very samples it read"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "            fabsf((float)alike->together[i]) /",
+    "mutant": "            ((float)alike->together[i]) /",
+    "proves": "a sound turned over is the same sound"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "                        (int32_t)second[(ptrdiff_t)(i + lag) * stride];",
+    "mutant": "                        (int32_t)second[(ptrdiff_t)i * stride];",
+    "proves": "a sound heard later is found at its lag"
+  },
+  {
+    "file": "components/livekit_trial/portable/sound_meter.c",
+    "test": "test_sound_meter",
+    "original": "    if (!voiced) {\n        runs->run = 0;\n        return;\n    }",
+    "mutant": "    if (!voiced) {\n        return;\n    }",
+    "proves": "a run of voiced frames ends at a frame that is not"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "    const bool its_own = most != FRAME_NO_PLACE && most_db >= least_db && next_db < 0.5f * most_db;",
+    "mutant": "    const bool its_own = most != FRAME_NO_PLACE && most_db > least_db && next_db < 0.5f * most_db;",
+    "proves": "a place that rose by just the least is its input's"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "    const bool its_own = most != FRAME_NO_PLACE && most_db >= least_db && next_db < 0.5f * most_db;",
+    "mutant": "    const bool its_own = most != FRAME_NO_PLACE && most_db >= least_db && next_db <= 0.5f * most_db;",
+    "proves": "another place that rose by half as much leaves the input without one"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "    const bool its_own = most != FRAME_NO_PLACE && most_db >= least_db && next_db < 0.5f * most_db;",
+    "mutant": "    const bool its_own = most != FRAME_NO_PLACE && most_db >= least_db;",
+    "proves": "one input, one place"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "        if (isnan(rise)) {\n            continue; /* a level that is no number is no rise */\n        }",
+    "mutant": "",
+    "proves": "a place that reads no number is left out, and the others still told"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "            alone = other == input || claimed[other] != claimed[input];",
+    "mutant": "            alone = true;",
+    "proves": "two inputs never share a place"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "    if (!(least_db > 0.0f)) {\n        return false;\n    }",
+    "mutant": "",
+    "proves": "a least of nothing finds nothing"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "    return place >= 0 && place < FRAME_PLACES ? (place ^ 1) : FRAME_NO_PLACE;",
+    "mutant": "    return place ^ 1;",
+    "proves": "what is no place has no pair"
+  },
+  {
+    "file": "components/livekit_trial/portable/frame_places.c",
+    "test": "test_frame_places",
+    "original": "    *rise_db = most_db;",
+    "mutant": "    *rise_db = 0.0f;",
+    "proves": "the most any place rose is said, found or not"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "    const float scale = largest > 0.0f ? (float)(peak < 1 ? 1 : peak) / largest : 0.0f;",
+    "mutant": "    const float scale = largest > 0.0f ? (float)peak / largest : 0.0f;",
+    "proves": "a peak off the positive half is brought back into it"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "    if (uniform(voice) < HISS_CHANCE) {",
+    "mutant": "    if (uniform(voice) < 0.0f * HISS_CHANCE) {",
+    "proves": "it has hisses"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "    if (voice->syllables > 0) {\n        voice->syllables--;",
+    "mutant": "    if (voice->syllables > -9999) {\n        voice->syllables--;",
+    "proves": "a pause closes a run of syllables"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "        voice->pitch += voice->pitch_step;",
+    "mutant": "",
+    "proves": "a vowel's pitch glides"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "    const float from_hz = between(voice, PITCH_HZ_MIN, PITCH_HZ_MAX);",
+    "mutant": "    const float from_hz = PITCH_HZ_MIN;",
+    "proves": "the pitch moves from a syllable to the next"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "        sample *= voice->loud * opened(voice, VOWEL_ATTACK, VOWEL_RELEASE);",
+    "mutant": "        sample *= voice->loud;",
+    "proves": "a vowel fades in from a silence and out into one: no click at its edges"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "    *voice = (voice_t){.random = seed * 2654435761u + 0x2026C0DEu};",
+    "mutant": "    (void)seed;\n    *voice = (voice_t){.random = 0x2026C0DEu};",
+    "proves": "another seed is another sound"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "        sample = HISS_LEVEL * (noise - voice->hiss_last) * opened(voice, HISS_ATTACK, HISS_RELEASE);",
+    "mutant": "        sample = HISS_LEVEL * (noise - voice->hiss_last);",
+    "proves": "... nor a hiss"
+  },
+  {
+    "file": "components/livekit_trial/portable/voice_like.c",
+    "test": "test_voice_like",
+    "original": "    const float to_hz = from_hz * between(voice, GLIDE_MIN, GLIDE_MAX);",
+    "mutant": "    const float to_hz = from_hz * GLIDE_MAX;",
+    "proves": "a glide is each vowel's own, up or down"
+  }
+]

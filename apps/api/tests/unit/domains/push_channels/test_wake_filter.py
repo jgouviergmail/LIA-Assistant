@@ -42,6 +42,14 @@ def _mail(labels: list[str], headers: dict[str, str] | None = None) -> dict:
         (_mail(["INBOX", "IMPORTANT", "UNREAD"]), True, "important"),
         # Opened since it arrived: nothing left to announce, however important.
         (_mail(["INBOX", "IMPORTANT"]), False, "already_read"),
+        # Put away since it arrived, unopened or not: nothing left to announce either.
+        (_mail(["IMPORTANT", "UNREAD"]), False, "not_in_inbox"),
+        (_mail(["IMPORTANT", "UNREAD", "Label_7"]), False, "not_in_inbox"),
+        (_mail(["IMPORTANT", "UNREAD", "TRASH"]), False, "not_in_inbox"),
+        (_mail(["IMPORTANT", "UNREAD", "SPAM"]), False, "not_in_inbox"),
+        (_mail(["IMPORTANT"]), False, "not_in_inbox"),
+        # A tab of the inbox is the inbox, when no rule excludes it.
+        (_mail(["INBOX", "IMPORTANT", "UNREAD", "CATEGORY_UPDATES"]), True, "important"),
         (_mail(["INBOX", "UNREAD"]), False, "no_required_label"),
         (
             _mail(["INBOX", "IMPORTANT", "UNREAD", "CATEGORY_PROMOTIONS"]),
@@ -63,11 +71,14 @@ def test_mail_verdicts(message: dict, passes: bool, reason: str) -> None:
 
 
 def test_mail_batch_passes_when_any_message_does() -> None:
-    assert any_mail_passes([_mail(["INBOX"]), _mail(["IMPORTANT", "UNREAD"])], RULES).passes is True
+    waiting = _mail(["INBOX", "IMPORTANT", "UNREAD"])
+    assert any_mail_passes([_mail(["INBOX"]), waiting], RULES).passes is True
     assert any_mail_passes([], RULES).reason == "no_message"
     assert any_mail_passes([_mail(["INBOX"])], RULES).reason == "no_required_label"
     # Every important message of the batch was opened already: no wake.
-    assert any_mail_passes([_mail(["IMPORTANT"])], RULES).reason == "already_read"
+    assert any_mail_passes([_mail(["INBOX", "IMPORTANT"])], RULES).reason == "already_read"
+    # Every one of them left the inbox: no wake.
+    assert any_mail_passes([_mail(["IMPORTANT", "UNREAD"])], RULES).reason == "not_in_inbox"
 
 
 def test_list_mail_rule_can_be_switched_off_and_labels_are_settings() -> None:
@@ -78,10 +89,10 @@ def test_list_mail_rule_can_be_switched_off_and_labels_are_settings() -> None:
             push_wake_mail_exclude_list_mail=False,
         )
     )
-    assert (
-        mail_passes(_mail(["STARRED", "UNREAD"], {"List-Unsubscribe": "x"}), rules).passes is True
-    )
-    assert mail_passes(_mail(["IMPORTANT", "UNREAD"]), rules).reason == "no_required_label"
+    starred = _mail(["INBOX", "STARRED", "UNREAD"], {"List-Unsubscribe": "x"})
+    assert mail_passes(starred, rules).passes is True
+    important = _mail(["INBOX", "IMPORTANT", "UNREAD"])
+    assert mail_passes(important, rules).reason == "no_required_label"
 
 
 def _event(**overrides: object) -> dict:

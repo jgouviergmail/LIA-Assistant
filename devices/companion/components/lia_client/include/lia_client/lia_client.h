@@ -22,13 +22,7 @@
 extern "C" {
 #endif
 
-typedef enum {
-    LIA_CALL_DONE = 0,    /**< Answered, and read. */
-    LIA_CALL_REFUSED,     /**< LIA refused: the HTTP status and its code say why. */
-    LIA_CALL_UNREACHABLE, /**< No answer: the network, the address, the deadline. */
-    LIA_CALL_UNREADABLE,  /**< Not the door's answer, or longer than the device keeps. */
-} lia_status_t;
-
+/** A call's outcome (lia_status_t: door.h, with the rule that reads it) and what LIA said. */
 typedef struct {
     lia_status_t status;
     int http_status;
@@ -73,9 +67,13 @@ esp_err_t lia_client_init(const lia_client_callbacks_t *callbacks, const char *c
 /**
  * @brief Open a session on the account's Live choice, over one of the wires declared at init (a
  *        server of the first contract: on the settings' provider), in the settings' discussion;
- *        false when one is open. A session the last start left open is ended first.
+ *        false when one is open. A session left open, by the last start or by an end LIA never
+ *        answered, is ended first (door_orphan.h): it may still hold the account's one voice slot.
  */
 bool lia_client_open(void);
+
+/** @brief The wire of the last session opened before this start, "" if none was. From any task. */
+const char *lia_client_last_wire(void);
 
 /**
  * @brief End the session the last start left open (its id kept in flash while it lived), if

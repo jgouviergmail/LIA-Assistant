@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { wasSeen } from '@/lib/in-view';
 
 interface AnimatedCounterProps {
   target: number;
@@ -38,8 +39,8 @@ export function AnimatedCounter({
     }
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
+      entries => {
+        if (wasSeen(entries)) {
           setHasAnimated(true);
           observer.unobserve(el);
 

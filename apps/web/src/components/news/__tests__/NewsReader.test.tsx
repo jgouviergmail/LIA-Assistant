@@ -80,6 +80,50 @@ describe('News reader', () => {
     renderWithProviders(<NewsReader reference={article.ref} lng="fr" />);
     expect(await screen.findByText(`news.article.language_${treatment}`)).toBeVisible();
   });
+  it('says a doubt under the headline it concerns, when the article’s own title is shown', async () => {
+    const original = 'A measured discovery of 1,200 stars';
+    const body = article.body
+      ? {
+          ...article.body,
+          marks: [{ kind: 'figures' as const, block_id: 'news_title', original }],
+        }
+      : null;
+    // A title refused on its own: the server gives the article's view for the headline too.
+    const marked = { ...article, metadata: body, body };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(marked))
+    );
+    const { container } = renderWithProviders(<NewsReader reference={article.ref} lng="fr" />);
+    await screen.findByRole('heading', { name: 'Une découverte mesurée', level: 1 });
+
+    const header = container.querySelector('header');
+    expect(header).not.toBeNull();
+    const note = within(header as HTMLElement).getByRole('note');
+    expect(note).toHaveTextContent('news.reader.marks.figures');
+    expect(within(note).getByText(original)).toHaveAttribute('lang', 'en');
+    expect(screen.getByRole('heading', { level: 1 }).nextElementSibling).toBe(note);
+  });
+  it('says nothing under a headline prepared on its own, whatever the article’s translation holds', async () => {
+    const marked = {
+      ...article,
+      body: article.body
+        ? {
+            ...article.body,
+            marks: [{ kind: 'figures' as const, block_id: 'news_title', original: 'A title' }],
+          }
+        : null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(marked))
+    );
+    renderWithProviders(<NewsReader reference={article.ref} lng="fr" />);
+    await screen.findByRole('heading', { name: 'Une découverte mesurée', level: 1 });
+
+    // The headline shown is the prepared title's: a doubt on other words is not its own.
+    expect(screen.queryByRole('note')).toBeNull();
+  });
   it('opens on a bar of icon acts, the source and hour, the headline and its by-line', async () => {
     const dated = { ...article, published_at: '2026-12-01T13:32:00Z' };
     vi.stubGlobal(

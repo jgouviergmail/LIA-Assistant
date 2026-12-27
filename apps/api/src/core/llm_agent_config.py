@@ -10,11 +10,35 @@ ADR: Architecture Decision Record
 - Migration: Gradual, backward-compatible via property accessors
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field, field_validator
 
 from src.core.reasoning_intent import ReasoningIntent, intent_from_legacy, is_intent_shape
+
+
+class LLMConfig(TypedDict, total=False):
+    """A partial override of a slot's configuration, as a plain mapping.
+
+    What ``get_llm(..., config_override=...)`` accepts beside an ``LLMAgentConfig``:
+    only the keys given replace the slot's own values (the HITL classifier builds
+    one from the arguments it was constructed with).
+
+    Attributes:
+        model: Model identifier.
+        temperature: Sampling temperature (0.0-2.0).
+        max_tokens: Maximum tokens for output.
+        top_p: Nucleus sampling parameter (0.0-1.0).
+        frequency_penalty: Frequency penalty (-2.0 to 2.0).
+        presence_penalty: Presence penalty (-2.0 to 2.0).
+    """
+
+    model: str
+    temperature: float
+    max_tokens: int
+    top_p: float
+    frequency_penalty: float
+    presence_penalty: float
 
 
 class LLMAgentConfig(BaseModel):

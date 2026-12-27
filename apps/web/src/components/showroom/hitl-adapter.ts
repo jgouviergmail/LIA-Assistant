@@ -127,11 +127,7 @@ const TRACE_SLOTS = [
   { emoji: '✍️', category: 'tool' },
 ] as const;
 
-/**
- * Build the four-slot public ExecutionTrace. Labels arrive already
- * translated; reasoning is ALWAYS the empty string (the disclosure then
- * renders no reasoning block — the honesty contract of the program).
- */
+/** Build the four-slot public ExecutionTrace. Labels arrive already translated. */
 export function buildShowroomTrace(
   stepLabels: readonly string[],
   durationMs: number
@@ -145,7 +141,6 @@ export function buildShowroomTrace(
       label: stepLabels[i],
       category: slot.category,
     })),
-    reasoning: '',
     durationMs,
   };
 }

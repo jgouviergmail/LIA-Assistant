@@ -109,8 +109,6 @@ def test_the_measured_decision_validates_once_its_parameters_are_read() -> None:
                 }
             ],
             "suggestion": None,
-            "followup_suggestions": [],
-            "motivation": None,
         }
     )
     assert parameters_to_dict(decision.actions[0].parameters) == {

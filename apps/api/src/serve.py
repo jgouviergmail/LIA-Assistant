@@ -21,6 +21,12 @@ The module imports NOTHING from ``src`` at module level, by construction and
 under an AST guard (``tests/unit/test_serve_launcher.py``): the whole point is
 that the supervisor never pays the application's import.
 
+Its server is uvicorn's with one addition, ``DrainingServer``: the moment uvicorn
+decides to stop a worker — a signal, or ``--limit-max-requests``, which sends none —
+the hooks the application registered through :func:`on_shutdown` run, BEFORE uvicorn
+waits for the open connections. The dependency points from the application to this
+module, never back (``startup/draining``).
+
 Usage (the production image's ``CMD``)::
 
     python -m src.serve src.main:app --host 0.0.0.0 --port 8000 \\
@@ -37,17 +43,73 @@ import is the reloader's job.
 from __future__ import annotations
 
 import argparse
+import socket
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
+import structlog
 from uvicorn import Config, Server
 from uvicorn.config import WS_PROTOCOLS
 from uvicorn.main import STARTUP_FAILURE
 from uvicorn.supervisors import Multiprocess
 
-__all__ = ["STARTUP_FAILURE", "build_config", "main"]
+__all__ = ["STARTUP_FAILURE", "DrainingServer", "build_config", "main", "on_shutdown"]
 
 DEFAULT_APP = "src.main:app"
+
+logger = structlog.get_logger(__name__)
+
+#: What runs, in a worker, the moment uvicorn decides to stop it — before it waits for the
+#: open connections. Filled by the application in the worker (``startup/draining``); this
+#: module never imports it, the application registers itself here.
+_SHUTDOWN_HOOKS: list[Callable[[], None]] = []
+
+# ``python -m src.serve`` runs this file as ``__main__``, and uvicorn SPAWNS its workers, which
+# load it again as ``__mp_main__`` to unpickle the server: the application's
+# ``from src.serve import on_shutdown`` would then import a second copy, whose hooks this
+# server never reads (measured 2026-12-26 in a real spawn: a hook registered in the worker,
+# none run). Under its canonical name too, in ``sys.modules`` and on its package (or
+# ``import src.serve`` then ``src.serve.x`` would not find it), this module is the one copy
+# both sides reach. Nothing is imported here: the package is the one runpy already loaded.
+if __name__ in ("__main__", "__mp_main__"):
+    _canonical = sys.modules.setdefault("src.serve", sys.modules[__name__])
+    if (_package := sys.modules.get("src")) is not None:
+        vars(_package).setdefault("serve", _canonical)
+
+
+def on_shutdown(hook: Callable[[], None]) -> None:
+    """Have ``hook`` run when this worker starts to stop, whatever stops it.
+
+    A stop signal reaches the application through its own handler; a worker recycled by
+    ``--limit-max-requests`` receives none, and only the server knows: this is where it
+    says so. Registering the same hook twice registers it once.
+
+    Args:
+        hook: A synchronous function; its failure is logged, never raised.
+    """
+    if hook not in _SHUTDOWN_HOOKS:
+        _SHUTDOWN_HOOKS.append(hook)
+
+
+class DrainingServer(Server):
+    """uvicorn's server, saying the stop began before waiting for the open connections."""
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        """Run the stop hooks, then uvicorn's own shutdown, unchanged.
+
+        Args:
+            sockets: The listening sockets, as uvicorn passes them.
+        """
+        for hook in tuple(_SHUTDOWN_HOOKS):
+            try:
+                hook()
+            except Exception as error:
+                logger.warning(
+                    "server_shutdown_hook_failed",
+                    hook=getattr(hook, "__qualname__", type(hook).__name__),
+                    error_type=type(error).__name__,
+                )
+        await super().shutdown(sockets=sockets)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -120,7 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         single in-process server never reached the started state.
     """
     config = build_config(argv)
-    server = Server(config=config)
+    server = DrainingServer(config=config)
     try:
         if config.workers > 1:
             sock = config.bind_socket()

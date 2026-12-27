@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
 
 import anthropic
 import httpx
@@ -16,68 +17,23 @@ import pytest
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import JsonValue, SecretStr
+from structlog.testing import capture_logs
 
 from src.domains.agents.services.open_loop_extractor import OpenLoopExtraction
+from src.infrastructure.llm import structured_output
 from src.infrastructure.llm.providers.anthropic_hooks import install_claude_hooks
-from src.infrastructure.llm.structured_output import _get_native_structured_output
+from src.infrastructure.llm.structured_output import (
+    _get_native_structured_output,
+    get_structured_output_with_retry,
+)
 from src.infrastructure.llm.structured_output_errors import (
     StructuredOutputError,
+    StructuredOutputRefusedError,
     StructuredOutputTruncatedError,
 )
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 
 pytestmark = pytest.mark.unit
-
-
-def _stream(text: str, model: str, stop_reason: str) -> httpx.Response:
-    """A provider stream with a thinking block and the final JSON text."""
-    events: list[dict[str, JsonValue]] = [
-        {
-            "type": "message_start",
-            "message": {
-                "id": "msg_extraction",
-                "type": "message",
-                "role": "assistant",
-                "model": model,
-                "content": [],
-                "stop_reason": None,
-                "stop_sequence": None,
-                "usage": {"input_tokens": 30, "output_tokens": 0},
-            },
-        },
-        {
-            "type": "content_block_start",
-            "index": 0,
-            "content_block": {"type": "thinking", "thinking": "", "signature": ""},
-        },
-        {
-            "type": "content_block_delta",
-            "index": 0,
-            "delta": {"type": "thinking_delta", "thinking": "Checking commitments."},
-        },
-        {
-            "type": "content_block_delta",
-            "index": 0,
-            "delta": {"type": "signature_delta", "signature": "test_signature"},
-        },
-        {"type": "content_block_stop", "index": 0},
-        {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}},
-        {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": text}},
-        {"type": "content_block_stop", "index": 1},
-        {
-            "type": "message_delta",
-            "delta": {"stop_reason": stop_reason, "stop_sequence": None},
-            "usage": {"input_tokens": 30, "output_tokens": 6},
-        },
-        {"type": "message_stop"},
-    ]
-    return httpx.Response(
-        200,
-        headers={"content-type": "text/event-stream"},
-        content="".join(
-            f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
-        ),
-    )
 
 
 @asynccontextmanager
@@ -86,19 +42,24 @@ async def _claude(
     *,
     stop_reason: str = "end_turn",
     model: str = "claude-haiku-5-5",
+    first: tuple[str, str] | None = None,
 ) -> AsyncIterator[tuple[ChatAnthropic, list[dict[str, JsonValue]]]]:
-    """Keep SDK serialization, parsing and resource ownership real."""
+    """Keep SDK serialization, parsing and resource ownership real.
+
+    ``first`` is the text and stop reason of the first answer, when it differs
+    from every later one.
+    """
     requests: list[dict[str, JsonValue]] = []
+    every_other = (text, stop_reason)
 
     def answer(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         requests.append(payload)
+        text, stop_reason = first if first is not None and len(requests) == 1 else every_other
         # Reproduce the production miss on the optional-tool request. Only a
         # request carrying the schema gets the JSON answer in this fixture.
         constrained = "format" in payload.get("output_config", {})
         content = [{"type": "text", "text": text}] if constrained and text else []
-        if payload.get("stream"):
-            return _stream(text if constrained else "", model, stop_reason)
         return httpx.Response(
             200,
             json={
@@ -128,8 +89,16 @@ async def _claude(
             yield llm, requests
 
 
-@pytest.mark.parametrize("model", ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-fable-5-2"])
-@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize(
+    "model",
+    [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-2",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+    ],
+)
 @pytest.mark.parametrize(
     "payload",
     [
@@ -149,24 +118,21 @@ async def _claude(
     ],
 )
 async def test_extraction_requires_json_and_preserves_the_configured_thinking(
-    model: str, payload: dict[str, JsonValue], streaming: bool
+    model: str, payload: dict[str, JsonValue]
 ) -> None:
     """An optional tool would lose the empty answer; forced use would skip thinking."""
     async with _claude(json.dumps(payload), model=model) as (llm, requests):
-        reasoning: list[str] = []
         tokens = TokenCaptureHandler(model)
         result = await _get_native_structured_output(
             llm,
             [SystemMessage(content="Report through the structured tool."), HumanMessage("Extract")],
             OpenLoopExtraction,
             "anthropic",
-            reasoning_emit=reasoning.append if streaming else None,
             config={"callbacks": [tokens]},
         )
     assert result == OpenLoopExtraction.model_validate(payload)
     assert len(requests) == 1
     assert tokens.tokens_in == 30 and tokens.tokens_out == 6
-    assert "".join(reasoning) == ("Checking commitments." if streaming else "")
     request = requests[0]
     assert "tools" not in request and "tool_choice" not in request
     assert request["thinking"] == {"type": "adaptive", "display": "omitted"}
@@ -186,39 +152,82 @@ async def test_extraction_requires_json_and_preserves_the_configured_thinking(
     [
         ("", "end_turn", StructuredOutputError),
         ('{"items":[', "max_tokens", StructuredOutputTruncatedError),
+        ('{"items":[', "model_context_window_exceeded", StructuredOutputTruncatedError),
         ("Request refused", "refusal", StructuredOutputError),
         ('{"items":[]}', "refusal", StructuredOutputError),
         ('{"items":[{"action":"invent"}]}', "end_turn", StructuredOutputError),
     ],
 )
-@pytest.mark.parametrize("streaming", [False, True])
 async def test_missing_refused_or_cut_output_never_becomes_an_empty_extraction(
-    text: str, stop_reason: str, error_type: type[StructuredOutputError], streaming: bool
+    text: str, stop_reason: str, error_type: type[StructuredOutputError]
 ) -> None:
     """A missing result is a failure, never evidence that no commitments exist."""
     async with _claude(text, stop_reason=stop_reason) as (llm, requests):
-        reasoning: list[str] = []
         with pytest.raises(error_type):
             await _get_native_structured_output(
                 llm,
                 [HumanMessage("Extract")],
                 OpenLoopExtraction,
                 "anthropic",
-                reasoning_emit=reasoning.append if streaming else None,
             )
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("streaming", [False, True])
-async def test_complete_json_at_the_token_boundary_is_kept(streaming: bool) -> None:
-    async with _claude('{"items":[]}', stop_reason="max_tokens") as (llm, requests):
-        reasoning: list[str] = []
+@pytest.mark.parametrize("text", ["", '{"items":[', '{"items":[]}'])
+async def test_output_the_provider_could_not_match_is_discarded_never_repaired(text: str) -> None:
+    """The models after Claude 5.5 may stop on ``schema_enforcement_failed`` (HTTP 200).
+
+    The vendor says to discard what came back, whatever it looks like: closing the
+    cut one's brackets would file « no commitment » for an answer never written.
+    """
+    async with _claude(text, stop_reason="schema_enforcement_failed", model="claude-opus-5-6") as (
+        llm,
+        requests,
+    ):
+        with capture_logs() as logs, pytest.raises(StructuredOutputError) as failure:
+            await _get_native_structured_output(
+                llm,
+                [HumanMessage("Extract")],
+                OpenLoopExtraction,
+                "anthropic",
+            )
+    # Neither class the retry wrapper gives up on: the same request may match next time.
+    assert not isinstance(
+        failure.value, StructuredOutputTruncatedError | StructuredOutputRefusedError
+    )
+    assert len(requests) == 1
+    rejected = [log for log in logs if log["event"] == "structured_output_tool_call_rejected"]
+    assert [log["reason"] for log in rejected] == ["provider could not match the schema"]
+
+
+async def test_the_retry_wrapper_asks_again_for_output_the_provider_could_not_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """« Retry a limited number of times » (migration guide, 2026-12-21): the wrapper's bound."""
+    monkeypatch.setattr(structured_output, "enforce_usage_limit", AsyncMock())
+    async with _claude(
+        '{"items":[]}',
+        first=('{"items":[', "schema_enforcement_failed"),
+        model="claude-sonnet-5-6",
+    ) as (llm, requests):
+        result = await get_structured_output_with_retry(
+            llm=llm,
+            messages=[HumanMessage("Extract")],
+            schema=OpenLoopExtraction,
+            provider="anthropic",
+        )
+    assert result.items == []
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "model_context_window_exceeded"])
+async def test_complete_json_at_the_token_boundary_is_kept(stop_reason: str) -> None:
+    async with _claude('{"items":[]}', stop_reason=stop_reason) as (llm, requests):
         result = await _get_native_structured_output(
             llm,
             [HumanMessage("Extract")],
             OpenLoopExtraction,
             "anthropic",
-            reasoning_emit=reasoning.append if streaming else None,
         )
     assert result.items == []
     assert len(requests) == 1

@@ -33,6 +33,11 @@ class ConnectorType(str, enum.Enum):
     GOOGLE_DRIVE = "google_drive"
     GOOGLE_CONTACTS = "google_contacts"
     GOOGLE_TASKS = "google_tasks"
+    # LIA's own mailbox: a Gmail account that is NOT the person's, connected by
+    # them for LIA to be written to and to write from. In no functional category
+    # (activating it switches off no mailbox of theirs) and out of the grouped
+    # consent (it is another Google account).
+    GOOGLE_LIA_MAILBOX = "google_lia_mailbox"
 
     # Apple iCloud services (App-Specific Password)
     APPLE_EMAIL = "apple_email"
@@ -178,6 +183,25 @@ class ConnectorType(str, enum.Enum):
         """
         return self in _KEYLESS_USER_CONNECTOR_TYPES
 
+    @property
+    def is_assistant_owned(self) -> bool:
+        """
+        Check if this connector type is LIA's own account rather than the person's.
+
+        Such a connector describes none of the person's services: its scopes
+        never count as theirs, no category tool is served by it, and nothing
+        that reads « the person's mailbox » may resolve it.
+
+        Returns:
+            True when the account behind the connector is the assistant's.
+        """
+        return self in _ASSISTANT_OWNED_CONNECTOR_TYPES
+
+    @classmethod
+    def get_assistant_owned_types(cls) -> frozenset[ConnectorType]:
+        """Get the connector types whose account is the assistant's own."""
+        return _ASSISTANT_OWNED_CONNECTOR_TYPES
+
     @classmethod
     def get_keyless_types(cls) -> frozenset[ConnectorType]:
         """Get the connector types the instance provides to every account (ADR-307)."""
@@ -227,7 +251,14 @@ _GOOGLE_CONNECTOR_TYPES: frozenset[ConnectorType] = frozenset(
         ConnectorType.GOOGLE_DRIVE,
         ConnectorType.GOOGLE_CONTACTS,
         ConnectorType.GOOGLE_TASKS,
+        ConnectorType.GOOGLE_LIA_MAILBOX,
     }
+)
+
+# Connector types whose account is LIA's own, not the person's: a Google account
+# apart, so everything that reads « the person's services » leaves them out.
+_ASSISTANT_OWNED_CONNECTOR_TYPES: frozenset[ConnectorType] = frozenset(
+    {ConnectorType.GOOGLE_LIA_MAILBOX}
 )
 
 # Microsoft 365 OAuth connector types
@@ -414,6 +445,7 @@ CONNECTOR_DISPLAY_NAMES: dict[ConnectorType, str] = {
     ConnectorType.GOOGLE_DRIVE: "Google Drive",
     ConnectorType.GOOGLE_CONTACTS: "Google Contacts",
     ConnectorType.GOOGLE_TASKS: "Google Tasks",
+    ConnectorType.GOOGLE_LIA_MAILBOX: "Gmail for LIA",
     ConnectorType.GOOGLE_PLACES: "Google Places",
     ConnectorType.GOOGLE_ROUTES: "Google Routes",
     ConnectorType.APPLE_EMAIL: "Apple Mail",
@@ -468,6 +500,8 @@ CONNECTOR_AUTHORIZE_PATHS: dict[ConnectorType, str] = {
     ConnectorType.GOOGLE_DRIVE: "/google-drive/authorize",
     ConnectorType.GOOGLE_CONTACTS: "/google-contacts/authorize",
     ConnectorType.GOOGLE_TASKS: "/google-tasks/authorize",
+    # LIA's own mailbox: a journey of its own, on the Google account created for it.
+    ConnectorType.GOOGLE_LIA_MAILBOX: "/lia-mailbox/authorize",
     ConnectorType.GMAIL: "/gmail/authorize",  # Legacy type (uses same route)
     ConnectorType.MICROSOFT_OUTLOOK: "/microsoft-outlook/authorize",
     ConnectorType.MICROSOFT_CALENDAR: "/microsoft-calendar/authorize",

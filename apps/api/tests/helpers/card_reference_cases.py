@@ -133,7 +133,6 @@ def research_detail_domains() -> dict[str, dict[str, object]]:
         "sources_used": ["brave", "wikipedia", "perplexity"],
         "synthesis": "Combined fact [9].",
         "citations": citations,
-        "related_questions": [f"Related question {i}" for i in range(7)],
         "results": [
             {
                 "title": f"Result {i}",

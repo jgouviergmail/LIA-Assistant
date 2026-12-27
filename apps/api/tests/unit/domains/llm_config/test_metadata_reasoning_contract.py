@@ -189,3 +189,65 @@ def test_a_discovered_model_with_no_catalogue_row_publishes_an_empty_ladder() ->
     payload = LLMConfigService._reasoning_metadata("ollama", None)
     assert payload["reasoning_levels"] == []
     assert payload["reasoning_doc_i18n_key"] is None
+
+
+def _resolved(provider: str, model: str, declared: list[str] | None = None) -> Any:
+    """The profile the runtime translator resolves for this model."""
+    from src.infrastructure.llm.reasoning.profiles import resolve_reasoning_profile
+
+    return resolve_reasoning_profile(
+        provider, model, model_levels=tuple(declared) if declared else None
+    )
+
+
+@pytest.mark.parametrize(("provider", "model"), _catalogue_pairs())
+def test_what_a_level_becomes_is_published_by_the_rule_that_serves_it(
+    provider: str, model: str
+) -> None:
+    """A slot keeps its own level when its model changes, and the model serves it.
+
+    The page shows the level a slot RUNS at, so it is told by the function the
+    runtime translator applies: a second rule on the page would be a second
+    authority, which is what this payload exists to remove.
+    """
+    from src.infrastructure.llm.reasoning.coerce import coerce
+
+    payload = LLMConfigService._reasoning_metadata(provider, _profile(model))
+    profile = _resolved(provider, model)
+    assert payload["reasoning_applied_levels"] == {
+        level: coerce(level, profile)[0] for level in LEVELS
+    }
+
+
+@pytest.mark.parametrize(("provider", "model"), _catalogue_pairs())
+def test_a_level_is_served_at_one_the_page_offers(provider: str, model: str) -> None:
+    """Published means enforced: no level becomes one the dropdown does not draw."""
+    payload = LLMConfigService._reasoning_metadata(provider, _profile(model))
+    offered = set(payload["reasoning_levels"])
+    applied = payload["reasoning_applied_levels"]
+    assert set(applied) == set(LEVELS)
+    assert applied["provider_default"] == "provider_default", "asking nothing stays nothing"
+    for asked, served in applied.items():
+        if asked == "provider_default":
+            continue
+        if offered:
+            assert served in offered, f"{asked} is served at {served}, which is not offered"
+        else:
+            assert served == "provider_default", "a model that does not reason is asked nothing"
+
+
+def test_a_model_that_cannot_stop_reasoning_serves_off_at_its_cheapest_depth() -> None:
+    """The shape the admin screen met: a slot asking for no thinking, moved to such a model."""
+    payload = LLMConfigService._reasoning_metadata("anthropic", _profile("claude-sonnet-5-6"))
+    assert "none" not in payload["reasoning_levels"]
+    assert payload["reasoning_applied_levels"]["none"] == payload["reasoning_levels"][0]
+
+
+def test_a_narrowed_ladder_still_serves_off_as_off() -> None:
+    """``can_disable`` governs the switch: a narrowed ladder never turns thinking on."""
+    declared = ["low", "medium", "high", "max"]
+    payload = LLMConfigService._reasoning_metadata(
+        "anthropic", _profile("claude-opus-4-6", declared=declared)
+    )
+    assert payload["reasoning_applied_levels"]["none"] == "none"
+    assert payload["reasoning_applied_levels"]["minimal"] == "low"

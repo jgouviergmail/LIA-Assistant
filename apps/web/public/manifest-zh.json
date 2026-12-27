@@ -1,7 +1,7 @@
 {
   "name": "LIA — 智能个人 AI 助手",
   "short_name": "LIA",
-  "description": "您的个人 AI 伙伴：邮件、日历、联系人、简报与主动帮助。",
+  "description": "你的个人 AI 伙伴：邮件、日历、联系人、简报与主动帮助。",
   "lang": "zh",
   "dir": "ltr",
   "start_url": "/zh/dashboard",

@@ -43,6 +43,26 @@ describe('PeerDiscoveryBlock', () => {
     expect(screen.getByText('m…@g….com')).toBeInTheDocument();
   });
 
+  it('says which account found is run by an AI, before a request leaves', async () => {
+    setup({
+      search: vi.fn().mockResolvedValue([
+        { ...MATCH, lived_in_by_a_model: false },
+        { ...MATCH, peer_id: 'p2', email_hint: 'n…@g….com', lived_in_by_a_model: true },
+      ]),
+    });
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'settings.peers.discovery.search_label' }),
+      'Marie Dupont'
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'settings.peers.discovery.search_button' })
+    );
+    const said = await screen.findByText('settings.peers.lived_in_by_a_model');
+    const [person, model] = screen.getAllByRole('listitem');
+    expect(person).not.toContainElement(said);
+    expect(model).toContainElement(said);
+  });
+
   it('retains submit focus and refuses duplicate searches while the first response is pending', async () => {
     let resolve: (matches: (typeof MATCH)[]) => void = () => {};
     const props = setup({

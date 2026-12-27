@@ -59,10 +59,16 @@ export interface UseWorkboardResult {
   tickets: TicketRow[];
   countsByStatus: Record<string, number>;
   /**
-   * The board's lanes — one per category in sight, with exact counts per
-   * column. Empty for a reader with no category: the board is then flat.
+   * The board's lanes — the unfiled one, one per category in sight, the two
+   * built-in ones — with exact counts per column. Empty only when the page
+   * carried none: the board is then flat.
    */
   lanes: LaneRow[];
+  /**
+   * Name of each account whose ticket the reader sees as an administrator, by
+   * account id; empty for every other reader.
+   */
+  authors: Record<string, string>;
   /**
    * How many OPEN tickets each card comes after, by ticket id — the page's own
    * exact aggregate; a card absent from it waits on nothing.
@@ -84,15 +90,10 @@ export interface UseWorkboardResult {
   isUnavailable: boolean;
   refetch: () => Promise<void>;
   /**
-   * Move a card. `lane` files it under a category (`null`: under none) in the
-   * SAME write; left out, the card stays filed where it was.
+   * Move a card. `lane` — a lane's key — files it there in the SAME write;
+   * left out, the card stays filed where it was.
    */
-  move: (
-    id: string,
-    status: string,
-    position: number,
-    lane?: string | null
-  ) => Promise<WriteOutcome>;
+  move: (id: string, status: string, position: number, lane?: string) => Promise<WriteOutcome>;
   patch: (id: string, body: TicketUpdateBody) => Promise<WriteOutcome>;
   create: (body: TicketCreateBody) => Promise<WriteOutcome>;
   comment: (id: string, body: string) => Promise<WriteOutcome>;
@@ -344,12 +345,7 @@ export function useWorkboard(
   );
 
   const move = useCallback(
-    async (
-      id: string,
-      status: string,
-      position: number,
-      lane?: string | null
-    ): Promise<WriteOutcome> => {
+    async (id: string, status: string, position: number, lane?: string): Promise<WriteOutcome> => {
       if (!isCurrent()) return { ok: false, errorCode: null };
       // The snapshot is the rollback: restoring it puts every card back at the
       // index it held — and every lane's figures with it — which re-deriving
@@ -441,6 +437,7 @@ export function useWorkboard(
       tickets: visibleState.tickets,
       countsByStatus: visibleState.countsByStatus,
       lanes: visibleState.lanes,
+      authors: visibleState.authors,
       waitingOn: visibleState.waitingOn,
       contractLimits: visibleState.contractLimits,
       maxAfter: visibleState.maxAfter,

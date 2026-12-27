@@ -2,8 +2,9 @@
  * net - the Wi-Fi task and the clock (ESP-IDF side). See net.h.
  *
  * The task scans, asks the policy which network to join, joins it, and then watches it: lost,
- * it starts again; on a network that is not the preferred one, it looks for the preferred one
- * now and then, at rest. It is watched: every wait is cut in slices that feed the watchdog.
+ * it starts again; at rest it asks it now and then what it carries and, when the settings name
+ * another network, looks around for a clearly stronger one. It is watched: every wait is cut in
+ * slices that feed the watchdog.
  */
 #include "net/net.h"
 
@@ -26,17 +27,27 @@
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "link_echo.h"
 #include "net/daytime.h"
 #include "net/wifi_policy.h"
 #include "nvs_flash.h"
+#include "sdkconfig.h"
 #include "user_settings.h"
 
 static const char *TAG = "net";
+
+/* What the waits set against the stack's resendings are counted in (constants.h). */
+_Static_assert(NET_TCP_TICK_MS == 2 * CONFIG_LWIP_TCP_TMR_INTERVAL,
+               "the stack counts its waits in ticks of twice its timer's interval");
+_Static_assert(CONFIG_LWIP_TCP_RTO_TIME >= NET_TCP_FIRST_WAIT_MIN_TICKS * NET_TCP_TICK_MS &&
+                   CONFIG_LWIP_TCP_RTO_TIME <= NET_TCP_FIRST_WAIT_MAX_TICKS * NET_TCP_TICK_MS,
+               "the wait of a connection that has measured nothing yet is one of those looked at");
 
 #define SCAN_DONE_BIT BIT0
 #define GOT_IP_BIT BIT1
 #define DISCONNECTED_BIT BIT2
 #define TIME_SET_BIT BIT3
+#define ASK_LINK_BIT BIT4
 
 /** A scan that has not ended after this long is abandoned. */
 #define SCAN_TIMEOUT_MS 10000
@@ -57,8 +68,11 @@ static const char *const k_passwords[WIFI_POLICY_NETWORKS] = {
     COMPANION_WIFI_1_PASSWORD, COMPANION_WIFI_2_PASSWORD, COMPANION_WIFI_3_PASSWORD};
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
-static net_status_t s_status = {.phase = NET_UNCONFIGURED, .network = -1};
+static net_status_t s_status = {
+    .phase = NET_UNCONFIGURED, .network = -1, .carries = LINK_UNKNOWN};
+static int64_t s_unjoined_since_ms; /* since when no network is joined; read when none is */
 static atomic_bool s_idle = true;
+static atomic_bool s_asking; /* a burst of echoes is under way: the radio does not sleep */
 static atomic_int s_last_reason;
 static EventGroupHandle_t s_events;
 static TaskHandle_t s_task;
@@ -82,8 +96,8 @@ static void set_radio_sleep(void)
     taskENTER_CRITICAL(&s_lock);
     const bool joined = s_status.phase == NET_CONNECTED;
     taskEXIT_CRITICAL(&s_lock);
-    const esp_err_t err =
-        esp_wifi_set_ps(k_modes[wifi_policy_sleep(atomic_load(&s_idle), joined)]);
+    const bool at_rest = atomic_load(&s_idle) && !atomic_load(&s_asking);
+    const esp_err_t err = esp_wifi_set_ps(k_modes[wifi_policy_sleep(at_rest, joined)]);
     xSemaphoreGive(s_sleep_lock);
     if (err != ESP_OK && err != ESP_ERR_WIFI_NOT_INIT) {
         ESP_LOGW(TAG, "radio power saving not changed: %s", esp_err_to_name(err));
@@ -97,9 +111,14 @@ static int64_t now_ms(void)
 
 static void set_phase(net_phase_t phase, int network)
 {
+    const int64_t now = now_ms();
     taskENTER_CRITICAL(&s_lock);
+    if (s_status.phase == NET_CONNECTED && phase != NET_CONNECTED) {
+        s_unjoined_since_ms = now;
+    }
     s_status.phase = phase;
     s_status.network = network;
+    s_status.carries = LINK_UNKNOWN; /* it has not been asked yet */
     if (network >= 0 && network < WIFI_POLICY_NETWORKS) {
         strlcpy(s_status.ssid, k_ssids[network], sizeof(s_status.ssid));
     } else {
@@ -113,6 +132,14 @@ static void set_rssi(int8_t rssi)
 {
     taskENTER_CRITICAL(&s_lock);
     s_status.rssi = rssi;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+static void set_carries(int32_t carries)
+{
+    taskENTER_CRITICAL(&s_lock);
+    s_status.carries = carries;
+    s_status.answers++;
     taskEXIT_CRITICAL(&s_lock);
 }
 
@@ -203,10 +230,36 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
+/* The radio on, with the 802.11b rates or without (wifi_policy_old_rates): the driver takes them
+ * only while it is off. Nothing is done when it is so already; one that did not start is started
+ * by the next call. Before the task runs, then the task's alone. */
+static esp_err_t radio_on(bool old_rates)
+{
+    static bool s_on;
+    static bool s_old_rates;
+    if (s_on && s_old_rates == old_rates) {
+        return ESP_OK;
+    }
+    if (s_on) {
+        esp_wifi_stop();
+    }
+    const esp_err_t rates = esp_wifi_config_11b_rate(WIFI_IF_STA, !old_rates);
+    const esp_err_t start = esp_wifi_start();
+    s_on = start == ESP_OK;
+    s_old_rates = old_rates;
+    if (rates == ESP_OK && start == ESP_OK) {
+        ESP_LOGI(TAG, "wifi: radio on, %s the 802.11b rates", old_rates ? "with" : "without");
+    } else {
+        ESP_LOGW(TAG, "wifi: radio %s the 802.11b rates: rates %s, start %s",
+                 old_rates ? "with" : "without", esp_err_to_name(rates), esp_err_to_name(start));
+    }
+    return start;
+}
+
 /* Which configured networks are in reach, and how strong. */
 static bool scan(wifi_view_t *view)
 {
-    *view = (wifi_view_t){0};
+    *view = (wifi_view_t){.began_ms = now_ms()};
     for (int n = 0; n < WIFI_POLICY_NETWORKS; n++) {
         view->configured[n] = k_ssids[n][0] != '\0';
     }
@@ -237,8 +290,18 @@ static bool scan(wifi_view_t *view)
     return true;
 }
 
-static bool join(int network)
+/* The signal of the network in use, in dBm; 0 when it cannot be read. */
+static int8_t signal_in_use(void)
 {
+    wifi_ap_record_t ap;
+    return esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+}
+
+static bool join(int network, bool old_rates)
+{
+    if (radio_on(old_rates) != ESP_OK) {
+        return false;
+    }
     set_phase(NET_JOINING, network);
     set_radio_sleep();
     wifi_config_t config = {0};
@@ -267,8 +330,7 @@ static bool join(int network)
         wait_bits(DISCONNECTED_BIT, 2000);
         return false;
     }
-    wifi_ap_record_t ap;
-    const int8_t rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+    const int8_t rssi = signal_in_use();
     set_phase(NET_CONNECTED, network);
     set_radio_sleep();
     set_rssi(rssi);
@@ -280,16 +342,95 @@ static bool join(int network)
     return true;
 }
 
-/* Connected: watch the network until it is lost, or left for the preferred one. */
-static void stay(int network, const wifi_policy_config_t *policy, wifi_backoff_t *backoff)
+static bool another_is_configured(int network)
 {
+    for (int n = 0; n < WIFI_POLICY_NETWORKS; n++) {
+        if (n != network && k_ssids[n][0] != '\0') {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A look around: the network to leave the one in use for, or -1 to stay. */
+static int look_around(int network, const wifi_policy_config_t *policy,
+                       const wifi_backoff_t *backoff)
+{
+    wifi_view_t around;
+    if (!scan(&around)) {
+        return -1;
+    }
+    const int8_t rssi = signal_in_use();
+    ESP_LOGI(TAG, "wifi: on network %d, %d dBm; around: %d, %d, %d dBm (0: not in reach), %d ms",
+             network + 1, rssi, around.rssi[0], around.rssi[1], around.rssi[2],
+             (int)(now_ms() - around.began_ms));
+    return wifi_policy_move_to(policy, &around, backoff, network, rssi, atomic_load(&s_idle),
+                               now_ms());
+}
+
+/* A burst of echoes goes on as long as no conversation begins: it would take its air. */
+static bool still_at_rest(void)
+{
+    esp_task_wdt_reset();
+    return atomic_load(&s_idle);
+}
+
+/* One burst of echoes, the radio kept awake for it alone (asleep, it would hear the first answers
+ * late). */
+static bool ask_link(link_burst_t *burst)
+{
+    atomic_store(&s_asking, true);
+    set_radio_sleep();
+    const bool whole = link_echo_burst(burst, still_at_rest);
+    atomic_store(&s_asking, false);
+    set_radio_sleep();
+    return whole;
+}
+
+/* What the network in use carries, asked when it is time to (link_watch.h). */
+static void follow_link(link_watch_t *watch, int8_t rssi)
+{
+    const bool idle = atomic_load(&s_idle);
+    if (idle && !link_watch_due(watch, rssi, now_ms())) {
+        return;
+    }
+    link_burst_t burst;
+    if (!idle || !ask_link(&burst)) {
+        link_watch_busy(watch, now_ms());
+        return;
+    }
+    const int64_t now = now_ms();
+    const int32_t carried = link_burst_carried(&burst, now);
+    const int8_t signal = signal_in_use();
+    int32_t carries = LINK_UNKNOWN;
+    const bool settled = link_watch_heard(watch, carried, signal, now, &carries);
+    if (settled) {
+        set_carries(carries);
+    }
+    ESP_LOGI(TAG, "wifi: network %d, %d dBm: %d echoes back, %d lost, %d ms: %d KB/s%s",
+             watch->network + 1, signal, burst.answered, burst.lost, (int)(now - burst.began_ms),
+             (int)(carried / 1000),
+             !settled ? ", asked once more" : carries == LINK_UNKNOWN ? ", its own pace" : "");
+}
+
+/* Connected: watch the network until it is lost, or left for a clearly stronger one. */
+static void stay(int network, const wifi_policy_config_t *policy, wifi_backoff_t *backoff,
+                 link_watch_t *watch)
+{
+    const bool may_move = another_is_configured(network);
     const int64_t joined_at = now_ms();
     int64_t next_rssi = joined_at + RSSI_PERIOD_MS;
-    int64_t next_look = joined_at + NET_WIFI_PREFERRED_CHECK_MS;
+    int64_t next_look = joined_at + NET_WIFI_LOOK_EVERY_MS;
+    int8_t signal = signal_in_use();
+    link_watch_joined(watch, network, joined_at);
     for (;;) {
-        const EventBits_t seen = wait_bits(DISCONNECTED_BIT | TIME_SET_BIT, SLICE_MS);
+        const EventBits_t seen = wait_bits(DISCONNECTED_BIT | TIME_SET_BIT | ASK_LINK_BIT,
+                                           watch->again ? NET_LINK_AGAIN_MS : SLICE_MS);
         if ((seen & TIME_SET_BIT) != 0) {
             clock_to_board();
+        }
+        if ((seen & ASK_LINK_BIT) != 0) {
+            link_watch_ask(watch, now_ms());
         }
         if ((seen & DISCONNECTED_BIT) != 0) {
             ESP_LOGW(TAG, "wifi: network %d lost (reason %d)", network + 1,
@@ -300,21 +441,23 @@ static void stay(int network, const wifi_policy_config_t *policy, wifi_backoff_t
             return;
         }
         if (now_ms() >= next_rssi) {
-            wifi_ap_record_t ap;
-            if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
-                set_rssi(ap.rssi);
+            signal = signal_in_use();
+            if (signal != 0) {
+                set_rssi(signal);
             }
             next_rssi = now_ms() + RSSI_PERIOD_MS;
         }
-        if (network > 0 && atomic_load(&s_idle) && now_ms() >= next_look) {
-            next_look = now_ms() + NET_WIFI_PREFERRED_CHECK_MS;
-            wifi_view_t around;
-            int better = -1;
-            if (scan(&around) && wifi_policy_should_move(policy, &around, backoff, network,
-                                                         atomic_load(&s_idle), now_ms(),
-                                                         &better)) {
-                ESP_LOGI(TAG, "wifi: network %d back in reach, leaving network %d", better + 1,
-                         network + 1);
+        follow_link(watch, signal);
+        if (!atomic_load(&s_idle)) {
+            /* Counted from the rest: the seconds after a conversation are its last words' to
+             * LIA, and the next press's. */
+            next_look = now_ms() + NET_WIFI_LOOK_EVERY_MS;
+        } else if (may_move && now_ms() >= next_look) {
+            next_look = now_ms() + NET_WIFI_LOOK_EVERY_MS;
+            const int stronger = look_around(network, policy, backoff);
+            if (stronger >= 0) {
+                ESP_LOGI(TAG, "wifi: network %d is clearly stronger, leaving network %d",
+                         stronger + 1, network + 1);
                 xEventGroupClearBits(s_events, DISCONNECTED_BIT);
                 esp_wifi_disconnect();
                 wait_bits(DISCONNECTED_BIT, 3000);
@@ -332,12 +475,14 @@ static void net_task(void *arg)
     wifi_policy_config_default(&policy);
     wifi_backoff_t backoff;
     wifi_backoff_reset(&backoff);
+    link_watch_t watch;
+    link_watch_init(&watch);
     int64_t scan_wait = NET_WIFI_SCAN_WAIT_MIN_MS;
     bool time_service_started = false;
     for (;;) {
         set_phase(NET_SEARCHING, -1);
         wifi_view_t view;
-        const bool scanned = scan(&view);
+        const bool scanned = radio_on(false) == ESP_OK && scan(&view);
         const int network = scanned ? wifi_policy_choose(&view, &backoff, now_ms()) : -1;
         if (network < 0) {
             /* Nothing to try now: wait for the first wait to end, or scan again later. */
@@ -353,7 +498,7 @@ static void net_task(void *arg)
             continue;
         }
         scan_wait = NET_WIFI_SCAN_WAIT_MIN_MS;
-        if (!join(network)) {
+        if (!join(network, wifi_policy_old_rates(&backoff, network))) {
             wifi_backoff_failed(&policy, &backoff, network, now_ms());
             continue;
         }
@@ -361,7 +506,7 @@ static void net_task(void *arg)
         if (!time_service_started) {
             time_service_started = esp_netif_sntp_start() == ESP_OK;
         }
-        stay(network, &policy, &backoff);
+        stay(network, &policy, &backoff, &watch);
     }
 }
 
@@ -404,7 +549,7 @@ static esp_err_t start_wifi(void)
         err = esp_wifi_set_mode(WIFI_MODE_STA);
     }
     if (err == ESP_OK) {
-        err = esp_wifi_start();
+        err = radio_on(false);
     }
     if (err == ESP_OK) {
         esp_sntp_config_t time_config = ESP_NETIF_SNTP_DEFAULT_CONFIG(NET_NTP_SERVER);
@@ -462,4 +607,25 @@ void net_set_idle(bool idle)
 {
     atomic_store(&s_idle, idle);
     set_radio_sleep();
+}
+
+bool net_too_weak(uint32_t need)
+{
+    const int64_t now = now_ms();
+    taskENTER_CRITICAL(&s_lock);
+    const net_phase_t phase = s_status.phase;
+    const int32_t carries = s_status.carries;
+    const int64_t unjoined_ms = now - s_unjoined_since_ms;
+    taskEXIT_CRITICAL(&s_lock);
+    if (phase == NET_UNCONFIGURED || phase == NET_BROKEN) {
+        return false;
+    }
+    return link_too_weak(phase == NET_CONNECTED, carries, unjoined_ms, need);
+}
+
+void net_ask_link(void)
+{
+    if (s_events != NULL) {
+        xEventGroupSetBits(s_events, ASK_LINK_BIT);
+    }
 }

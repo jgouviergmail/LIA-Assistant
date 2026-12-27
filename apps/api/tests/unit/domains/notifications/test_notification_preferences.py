@@ -51,6 +51,11 @@ def test_a_value_lia_did_not_write_never_silences(stored: dict[str, object]) -> 
 
 
 def test_a_choice_answers_for_each_channel() -> None:
-    choice = ChannelChoice(push=False, toast=True, banner=False)
+    choice = ChannelChoice(push=False, toast=True, banner=False, email=True)
 
-    assert [choice.allows(channel) for channel in NotificationChannel] == [False, True, False]
+    assert {channel: choice.allows(channel) for channel in NotificationChannel} == {
+        NotificationChannel.PUSH: False,
+        NotificationChannel.TOAST: True,
+        NotificationChannel.BANNER: False,
+        NotificationChannel.EMAIL: True,
+    }

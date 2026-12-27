@@ -62,7 +62,9 @@ async def test_same_owner_concurrent_radio_and_dashboard_do_not_share_promotiona
     )
 
     class Client:
-        async def search_emails(self, **kwargs):
+        SEARCH_HITS_ARE_WHOLE = True
+
+        async def search_emails(self, query, **kwargs):
             nonlocal count
             count += 1
             scans.append(kwargs["max_results"])

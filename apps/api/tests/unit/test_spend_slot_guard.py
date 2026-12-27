@@ -37,7 +37,6 @@ EXEMPT: dict[str, str] = {
 
 #: Recorders that still file their spend with no slot: module → calls owed. Shrink-only.
 OWED: dict[str, int] = {
-    "domains/agents/graphs/base_agent_builder.py": 1,
     "domains/briefing/llm.py": 1,
     "domains/heartbeat/billing.py": 1,
     "domains/interests/telling.py": 1,

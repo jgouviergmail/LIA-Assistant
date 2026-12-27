@@ -21,6 +21,7 @@ from src.core.exceptions import UsageLimitExceededError
 from src.domains.document_ocr import transcription
 from src.domains.document_ocr.pages import PageImage
 from src.domains.document_ocr.transcription import OcrOutcome, transcribe_pages
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
 
@@ -60,10 +61,6 @@ def blocked() -> Iterator[MagicMock]:
         yield spend
 
 
-def _cut(text: str) -> AIMessage:
-    return AIMessage(content=text, response_metadata={"stop_reason": "max_tokens"})
-
-
 async def _read(model: _Model, **kwargs: Any) -> OcrOutcome:
     with patch.object(transcription, "invoke_with_instrumentation", model):
         return await transcribe_pages(
@@ -87,15 +84,22 @@ async def test_every_page_is_read_and_kept_in_page_order(blocked: MagicMock) -> 
 async def test_a_failed_call_is_told_from_a_refused_answer(blocked: MagicMock) -> None:
     """A provider that raised may answer later; an answer cut at its budget would be cut again."""
     model = _Model(
-        {b"png-1": AIMessage("one"), b"png-2": RuntimeError("provider down"), b"png-3": _cut("thr")}
+        {b"png-1": AIMessage("one"), b"png-2": RuntimeError("provider down"), b"png-3": cut("thr")}
     )
-    with patch.object(
-        transcription, "is_output_truncated", side_effect=lambda r: r.content == "thr"
-    ):
-        outcome = await _read(model)
+    outcome = await _read(model)
     assert outcome.texts == {1: "one"}
     assert outcome.failed == (2,)
     assert outcome.refused == (3,)
+
+
+async def test_a_page_the_provider_declined_is_refused_with_the_words_it_had(
+    blocked: MagicMock,
+) -> None:
+    """Indexed, or read back in a turn, those words would pass for the whole page."""
+    model = _Model({b"png-1": in_blocks("one"), b"png-2": declined(), b"png-3": wordless()})
+    outcome = await _read(model)
+    assert outcome.texts == {1: "one"}
+    assert (outcome.failed, outcome.refused) == ((), (2, 3))
 
 
 async def test_an_empty_answer_is_refused(blocked: MagicMock) -> None:

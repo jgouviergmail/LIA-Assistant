@@ -41,7 +41,7 @@ cat /var/lib/node_exporter/textfile_collector/lia_tunnel.prom
 | `source="journal"` | journalctl failed, or printed a cursor of a shape the script does not know | `journalctl -u lia-tunnel-metrics`; to start again at the journal's end, delete `/var/lib/lia-tunnel-metrics/tunnel-exporter.json` (the outage count restarts at 0, which the hourly rule reads as a reset) |
 | a file older than the threshold | the timer stopped, or a run hangs (`TimeoutStartSec`) | `sudo systemctl enable --now lia-tunnel-metrics.timer` |
 | the file vanished (it was read in the last day) | the timer was removed or its directory emptied | redeploy (step 4/7 installs it where cloudflared runs) |
-| `node_textfile_scrape_error` | the collector cannot read the directory or a file in it | `docker logs lia-node-exporter-prod` |
+| `node_textfile_scrape_error` | the collector cannot read a directory or a file in it. The flag is one for all its directories: `lia_backup.prom` (the backup's own record, [BackupStale](BackupStale.md)) can raise it too | `docker logs lia-node-exporter-prod` names the file |
 
 ### Post-Recovery Verification
 - `lia_tunnel_source_up` is 1 for both sources and the file's mtime moves every minute; the alert resolves.

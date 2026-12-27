@@ -199,3 +199,22 @@ suppression**).
   une création sans preuve citée) est un lot ultérieur, mesurable.
 - **Baisser la température** : mesuré inerte — les modèles de raisonnement
   utilisés déclarent `supports_temperature = false`.
+
+## Amendement 2026-12-21 — la mémoire retient aussi ce qui passe ([ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md))
+
+La doctrine de la mémoire refusait ce qui ne survivrait pas à sa date, parce que tout souvenir
+durait. Depuis l'ADR-415 un souvenir dure ou passe : ce refus n'a plus de raison d'être, et il
+fermait la porte à une fête, un voyage ou un examen.
+
+- **Pour la mémoire**, ce que la personne vit, prépare ou traverse est retenu comme fait ponctuel,
+  daté. Restent dehors le simple créneau ou la course, l'humeur du moment, le sujet de l'échange,
+  les mots d'un autre (sauf ce qu'elle demande de retenir), les faits propres à un tiers, ce
+  qui est vrai de presque tout le monde, l'état du monde et un secret, même demandé.
+- **Pour les intérêts**, rien ne change : demander reste une tâche, pas un goût.
+- **Le harnais** se lance comme un module, `python -m scripts.measure_extraction_selectivity`, et
+  lit trois jeux (`--set tuned`, `holdout`, `fresh`) : le troisième s'écrit une fois la formulation
+  figée. C'est lui qui a trouvé la régression que les deux autres ne voyaient pas. Les corpus sont
+  dans `apps/api/scripts/interests/selectivity_corpus.py` et
+  `apps/api/scripts/memories/admission_corpus.py` ; une panne d'appel n'est plus comptée comme
+  « rien à retenir ».
+

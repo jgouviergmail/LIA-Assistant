@@ -8,6 +8,8 @@
   paragraph, saying how many parts there are;
 - the page token travels to the client and the next one comes back with the
   provider's estimate, never a count invented from the page size (ADR-185);
+- a page a provider thinned is filled from the pages after it, and a search that
+  stops before the number asked says so (RC3.1, ``connectors/readable_mail``);
 - an unknown level is repaired to the default rather than failing the step.
 """
 
@@ -20,12 +22,19 @@ from uuid import uuid4
 
 import pytest
 
-from src.core.field_names import FIELD_SET_ASIDE_ON_PAGE, FIELD_SKIPPED_HITS
+from src.core.config import settings
+from src.core.field_names import (
+    FIELD_SEARCH_TRUNCATED,
+    FIELD_SET_ASIDE_ON_PAGE,
+    FIELD_SKIPPED_HITS,
+)
 from src.domains.agents.emails.detail_levels import EmailDetail
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.emails_tools import GetEmailsTool
 from src.domains.connectors.clients.mail_folders import (
     EXCLUDES_ITS_FOLDER,
+    PAGE_TOKEN_REFUSED,
+    SEARCH_CHARACTERS_REFUSED,
     MailFolderAmbiguousError,
     MailFolderNotFoundError,
 )
@@ -292,7 +301,7 @@ class TestOneReadingForEveryLevel:
 
         fetch.assert_not_awaited()
         whole_client.get_message.assert_not_awaited()
-        assert "headers_only" not in whole_client.search_emails.await_args.kwargs
+        assert not whole_client.search_emails.await_args.kwargs["headers_only"]
         first = result["emails"][0]
         assert [a["filename"] for a in first["attachments"]] == ["quote-1.pdf"]
         assert first["labelIds"] == ["INBOX", "Clients"]
@@ -316,24 +325,30 @@ class TestOneReadingForEveryLevel:
         assert result["next_page_token"] == "tok-2"
 
 
-class TestAThinPageSaysSo:
+class TestAThinPageIsFilledOrSaysSo:
     """A provider whose search cannot carry a date or a read state checks them
-    on the page and says how many it set aside (RC3.1): the model must never
-    read a thin page — or an empty one — as the whole answer."""
+    on the page (RC3.1): the reading goes on to the pages after it, and one that
+    stops before the number asked says so — the model must never read a thin
+    page, or an empty one, as the whole answer."""
 
-    async def test_the_count_set_aside_reaches_the_model(
+    async def test_a_thin_page_is_filled_from_the_pages_after_it(
         self, tool: GetEmailsTool, client: AsyncMock
     ) -> None:
-        client.search_emails.return_value = {
-            **client.search_emails.return_value,
-            FIELD_SET_ASIDE_ON_PAGE: 3,
-        }
-        with patch.object(tool, "_fetch_full_details", AsyncMock(return_value=[])):
+        client.search_emails.side_effect = [
+            {"messages": [], FIELD_SET_ASIDE_ON_PAGE: 10, "next_page_token": "tok-2"},
+            {"messages": [_listing_message(1), _listing_message(2)], "next_page_token": None},
+        ]
+        fetched = AsyncMock(return_value=[_full_message(1), _full_message(2)])
+        with patch.object(tool, "_fetch_full_details", fetched):
             result = await tool.execute_api_call(client, uuid4(), query="report is:unread")
 
-        assert tool.format_registry_response(result).structured_data[FIELD_SET_ASIDE_ON_PAGE] == 3
+        output = tool.format_registry_response(result)
+        assert len(output.registry_updates) == 2
+        # What did not match the search was never left out of it.
+        assert FIELD_SET_ASIDE_ON_PAGE not in output.structured_data
+        assert FIELD_SEARCH_TRUNCATED not in output.structured_data
 
-    async def test_an_empty_page_still_says_what_it_set_aside(
+    async def test_a_search_that_stopped_says_so_even_empty_handed(
         self, tool: GetEmailsTool, client: AsyncMock
     ) -> None:
         client.search_emails.return_value = {
@@ -344,17 +359,22 @@ class TestAThinPageSaysSo:
 
         result = await tool.execute_api_call(client, uuid4(), query="report is:unread")
 
-        data = tool.format_registry_response(result).structured_data
-        assert data[FIELD_SET_ASIDE_ON_PAGE] == 10
-        assert data["next_page_token"] == "tok-2"
+        output = tool.format_registry_response(result)
+        assert output.structured_data[FIELD_SEARCH_TRUNCATED] is True
+        assert output.structured_data["next_page_token"] == "tok-2"
+        assert "more matching e-mails may exist" in output.message
 
-    async def test_a_page_the_provider_filtered_says_nothing(
+    async def test_the_end_of_the_mailbox_says_nothing(
         self, tool: GetEmailsTool, client: AsyncMock
     ) -> None:
-        with patch.object(tool, "_fetch_full_details", AsyncMock(return_value=[])):
+        client.search_emails.return_value = {"messages": [_listing_message(1)]}
+        with patch.object(tool, "_fetch_full_details", AsyncMock(return_value=[_full_message(1)])):
             result = await tool.execute_api_call(client, uuid4(), query="in:inbox")
 
-        assert FIELD_SET_ASIDE_ON_PAGE not in tool.format_registry_response(result).structured_data
+        output = tool.format_registry_response(result)
+        assert FIELD_SET_ASIDE_ON_PAGE not in output.structured_data
+        assert FIELD_SEARCH_TRUNCATED not in output.structured_data
+        assert "\n" not in output.message
 
 
 class TestFull:
@@ -442,21 +462,31 @@ class TestPaging:
             await tool.execute_api_call(
                 client, uuid4(), query="in:inbox", detail="metadata", page_token="tok-1"
             )
-        assert client.search_emails.await_args.kwargs["page_token"] == "tok-1"
+        assert client.search_emails.await_args_list[0].kwargs["page_token"] == "tok-1"
 
     async def test_the_default_page_size_is_the_published_default(
-        self, tool: GetEmailsTool, client: AsyncMock
+        self, tool: GetEmailsTool, whole_client: AsyncMock
     ) -> None:
         """The manifest publishes ``emails_tool_default_limit`` as the default;
         the tool used to apply the MAXIMUM instead (ADR-184: one contract)."""
-        from src.core.config import settings
-
-        with patch.object(tool, "_fetch_full_details", AsyncMock(return_value=[])):
-            await tool.execute_api_call(client, uuid4(), query="in:inbox", detail="metadata")
+        await tool.execute_api_call(whole_client, uuid4(), query="in:inbox", detail="metadata")
         assert (
-            client.search_emails.await_args.kwargs["max_results"]
+            whole_client.search_emails.await_args.kwargs["max_results"]
             == settings.emails_tool_default_limit
         )
+
+    async def test_a_listing_of_previews_reads_whole_no_more_than_the_number_asked(
+        self, tool: GetEmailsTool, client: AsyncMock
+    ) -> None:
+        """Graph lists previews in one request whatever its size: the listing is asked
+        full, and only the messages handed cost a read each."""
+        listed = [_listing_message(index) for index in range(settings.api_max_items_per_request)]
+        client.search_emails.return_value = {"messages": listed}
+        with patch.object(tool, "_fetch_full_details", AsyncMock(return_value=[])) as fetch:
+            await tool.execute_api_call(client, uuid4(), query="in:inbox", max_results=3)
+
+        client.search_emails.assert_awaited_once()
+        assert fetch.await_args.args[2] == ["m0", "m1", "m2"]
 
 
 class TestAFolderTheMailboxCannotResolveIsSaid:
@@ -512,12 +542,16 @@ class TestAFolderTheMailboxCannotResolveIsSaid:
 
         assert output.error_code == ToolErrorCode.NOT_FOUND.value
 
+    @pytest.mark.parametrize(
+        "refused", [EXCLUDES_ITS_FOLDER, PAGE_TOKEN_REFUSED, SEARCH_CHARACTERS_REFUSED]
+    )
     async def test_a_query_the_mailbox_refuses_is_an_invalid_parameter_it_names(
-        self, tool: GetEmailsTool, client: AsyncMock
+        self, tool: GetEmailsTool, client: AsyncMock, refused: str
     ) -> None:
-        """A date it cannot read, a folder it excludes and reads: the client's
-        refusal of its input reaches the model, never « internal error »."""
-        output = await self._refusal(tool, client, ValueError(EXCLUDES_ITS_FOLDER))
+        """A date it cannot read, a folder it excludes and reads, a token copied in part, words
+        its server refuses: the client's refusal of its input reaches the model, never
+        « internal error »."""
+        output = await self._refusal(tool, client, ValueError(refused))
 
         assert output.error_code == ToolErrorCode.INVALID_PARAM_VALUE.value
-        assert "excludes the folder it reads" in output.message
+        assert refused in output.message

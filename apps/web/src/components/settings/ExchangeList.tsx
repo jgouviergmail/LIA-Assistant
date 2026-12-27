@@ -86,11 +86,12 @@ function ExchangeRow({ lng, exchange, search, whole, reading, onToggle }: Exchan
                 after: exchange.cut_after,
               })}
               query={search}
+              everyWord
             />
             {exchange.cut_after && ` ${ELLIPSIS}`}
           </>
         ) : (
-          <MarkedText text={plainTextLines(whole)} query={search} />
+          <MarkedText text={plainTextLines(whole)} query={search} everyWord />
         )}
       </p>
       {isCut(exchange) && (

@@ -102,3 +102,54 @@ offered to the voice, for the search of what was SAID in past exchanges
 (`LiveToolSpec.stands_for`), so the voice rule never derives the catalogue's search beside it.
 The person's switch for this domain reads « Past exchanges » on « Mon téléphone », next to the
 switch of the native lookup.
+
+## Amendment 2026-12-22 — a turn's answer also reads the facts a judge keeps
+
+**Context.** The profile a turn's answer reads was ranked by similarity alone: the facts
+close to the message, above a floor, then those of the people the turn designates
+(amendment 2026-12-07). Measured on real turns of one account on 2026-12-22 (read-only,
+112 messages, labels by two judges), that search serves a fact the message needs for 8 of
+the 26 messages that need one by a strict reading, 10 of 53 by a broad one (31 % and
+19 %): a fact about what the message talks about is often not close to its words.
+
+**Decision** (owner decisions of 2026-12-22).
+
+- The profile of a turn's answer is what the searches serve PLUS the facts a memory judge
+  keeps among the person's facts nearest to the message: one request to the decision
+  provider, one condition a fact
+  ([ADR-325](ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md)
+  amendment 2026-12-22; one usage, off as shipped; [qualification record](../superpowers/qualification/jev-memory-selection-2026-12/README.md)).
+  The judge adds and never removes: every fact a search serves stays served.
+- `build_psychological_profile(..., judged=True)` is asked by the two callers of a turn
+  alone — `fetch_memory_profile` (the pipeline's profile and the response's completion) and
+  `build_memory_profile_block` (the ReAct setup): both engines, one builder. A lookup
+  (`build_profile_for_lookup`), the search tool, the voice and the delivery between
+  connected people keep the searches' profile.
+- The judge's candidates go through this ADR's door: `nearest_facts` reads the facts the
+  message's vector ranks — facts alone, a directive being read whole through its own door
+  ([ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md)); no
+  similarity floor, since the judge and not a floor says which ones matter; a short
+  session of its own, closed before the request leaves (ADR-304); the vector the turn
+  already computed for its message. A message with no vector is not judged.
+- The judge is called once the profile's own session is closed and the designated people
+  looked up, BEFORE the builder's early return: the searches serving nothing is the most
+  frequent case, and the one where the judge brings the most.
+- A turn builds its profile up to three times (router-entry prefetch, ReAct setup, the
+  response's completion): the switches are read once and the judge asked once, both kept
+  on `LiaRuntimeContext.memory_judgement`, a live holder like `counted_memory_ids`.
+  Builds reaching the judge together wait for one request; a judgement that failed is not
+  asked again in the turn.
+- Search and judge together stay within the search's own maximum (`MEMORY_MAX_RESULTS`),
+  the memories of the designated people included.
+- Whatever fails — the provider, the spend ceiling, an incomplete answer, an error in the
+  judge's own code — the profile is the one the searches built. The builder turns any
+  exception into an empty profile, so nothing of the judge's may raise through it.
+
+**Consequences.** A judged turn pays one short read of the switches, and, while a usage is
+on, one read of the nearest facts and one request to the decision provider, on the turn's
+accounting; with both usages off it pays the read of the switches alone. An added fact is
+recalled (ADR-415 amendment 2026-12-22) and weighs on the emotional state like any served
+fact. The debug panel says where each fact of the profile comes from. Known and stated: the
+judge reads each fact alone, so a message about a namesake of someone the memory knows
+keeps that person's facts. Pinned by `test_memory_selection_profile.py`,
+`test_memory_selection.py`, `test_memory_search.py` and `test_react_memory_parity.py`.

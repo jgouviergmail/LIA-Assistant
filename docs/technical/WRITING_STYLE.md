@@ -44,10 +44,11 @@ draft. A profile is kept until the person learns it again or forgets it; it neve
   learned again meanwhile is the person's later act: it stands — checked before anything is
   read, and again in the statement that keeps the result (`WritingStyleRepository.save(...,
   replaces=)`).
-- **From what**: the latest `WRITING_STYLE_SENT_MAILS` sent e-mails (`in:sent`, page after page,
-  `WRITING_STYLE_SENT_PAGES_MAX` pages at most); LIA's own SMS command e-mails sit in the Sent
-  folder too and teach no voice, so the read sets them aside by shape
-  (`shared/sms_command_mail.without_sms_commands`, ADR-394) and pages past them. Each body as
+- **From what**: the latest `WRITING_STYLE_SENT_MAILS` sent e-mails (`in:sent`). LIA's own traffic
+  sits in the Sent folder too and teaches no voice — its SMS command e-mails (ADR-394) and what the
+  person wrote to LIA's mailbox alone (ADR-427) —, so the read asks
+  `connectors/readable_mail.search_readable_mail` for that number, which pages past them within its
+  own bounds. Each body as
   the client boundary hands it (quoted history and signature block removed,
   ADR-287), read by its first `WRITING_STYLE_MAIL_HEAD_CHARS` and last
   `WRITING_STYLE_MAIL_TAIL_CHARS` characters. Graph lists previews only, so it reads each hit

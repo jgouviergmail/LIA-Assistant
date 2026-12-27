@@ -15,7 +15,10 @@
  *
  * The text is drawn only in the reader's language: what is not prepared yet says so, with
  * the state and the cost of its preparation; a publisher's words are never shown in place of
- * a missing translation, nor a model's as a publisher's.
+ * a missing translation, nor a model's as a publisher's. Where a check could not vouch for a
+ * block (a figure in doubt, words left in another language), the translation stays shown and
+ * what was found is said right after it, the publisher's words named as such
+ * (`NewsBlockNotes`, ADR-402 amendment (t)).
  */
 
 import Link from 'next/link';
@@ -46,9 +49,16 @@ import {
 import { newsErrorKey } from '@/lib/news/errors';
 import { sameLanguage } from '@/lib/language-match';
 import { cn } from '@/lib/utils';
-import type { NewsArticleView, NewsContentRef, NewsLocaleView } from '@/types/news';
+import {
+  NEWS_PREVIEW_BLOCK,
+  NEWS_TITLE_BLOCK,
+  type NewsArticleView,
+  type NewsContentRef,
+  type NewsLocaleView,
+} from '@/types/news';
 import { ArticleCategories, ArticleMeta } from './NewsArticleMeta';
 import { NewsArticleAssist } from './NewsArticleAssist';
+import { leftIn, marksOf, NewsBlockNotes } from './NewsBlockNotes';
 import { NewsBlocks } from './NewsBlocks';
 import { NewsIllustration } from './NewsIllustration';
 import { NewsKeepAction } from './NewsKeepAction';
@@ -339,7 +349,7 @@ function ReaderText({
       )}
       {body ? (
         <div ref={bodyRef}>
-          <NewsBlocks view={body} lng={lng} />
+          <NewsBlocks view={body} lng={lng} sourceLanguage={article.source_language} />
         </div>
       ) : (
         <NewsPreparation
@@ -409,6 +419,9 @@ function ReaderHeading({
   title: string;
 }) {
   const { t } = useTranslation();
+  // The marks of the view whose words are shown here: a doubt on other words is not its own.
+  const titleMarks = marksOf(view?.marks, NEWS_TITLE_BLOCK);
+  const previewMarks = marksOf(view?.marks, NEWS_PREVIEW_BLOCK);
   return (
     <header className="space-y-3">
       {/* What it is filed under, then who published it and when (owner, 2026-12-05). */}
@@ -419,9 +432,13 @@ function ReaderHeading({
         lng={lng}
         className="text-sm"
       />
-      <h1 className="break-words text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+      <h1
+        lang={leftIn(titleMarks)}
+        className="break-words text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl"
+      >
         {title}
       </h1>
+      <NewsBlockNotes marks={titleMarks} lng={lng} sourceLanguage={article.source_language} />
       {article.authors.length > 0 ? (
         <p className="break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {t('news.reader.by', { authors: article.authors.join(', ') })}
@@ -429,13 +446,17 @@ function ReaderHeading({
       ) : null}
       <ReaderMarks article={article} view={view} />
       {view?.preview ? (
-        <p className="break-words text-lg leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+        <p
+          lang={leftIn(previewMarks)}
+          className="break-words text-lg leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
+        >
           {view.preview}
           {view.preview_truncated ? (
             <span className="sr-only"> {t('news.reader.preview_cut')}</span>
           ) : null}
         </p>
       ) : null}
+      <NewsBlockNotes marks={previewMarks} lng={lng} sourceLanguage={article.source_language} />
     </header>
   );
 }

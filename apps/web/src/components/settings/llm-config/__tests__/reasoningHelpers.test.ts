@@ -16,9 +16,9 @@ import { describe, expect, it } from 'vitest';
 import type { ModelCapabilities, ReasoningEffortValue } from '@/types/llm-config';
 import {
   EMPTY_INTENT,
-  coerceReasoningEffortForModel,
   formatReasoningValue,
   modelReasons,
+  reasoningEffortAsServed,
   reasoningEffortMatchesModel,
   reasoningIsActive,
   withBudget,
@@ -120,26 +120,121 @@ describe('reasoningEffortMatchesModel', () => {
   });
 });
 
-describe('coerceReasoningEffortForModel', () => {
-  it('keeps a value the new model accepts', () => {
-    const v: ReasoningEffortValue = withBudget(withLevel(EMPTY_INTENT, 'high'), 4096);
-    expect(coerceReasoningEffortForModel(v, BUDGETED)).toEqual(v);
+// The three profiles below are what `GET /llm-config/metadata` publishes for
+// real models (read 2026-12-22): `reasoning_applied_levels` is the runtime's
+// own coercion, so no case here states a rule the page would have to hold.
+
+/** `claude-sonnet-5-6`: thinking cannot be switched off. */
+const ALWAYS_ON = caps({
+  reasoning_family: 'anthropic_adaptive_display',
+  reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  reasoning_can_disable: false,
+  reasoning_supports_exclude: true,
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'low',
+    minimal: 'low',
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'xhigh',
+    max: 'max',
+  },
+});
+
+/** `deepseek-v4-flash`: a ladder with gaps. */
+const GAPPED = caps({
+  reasoning_family: 'deepseek_toggle',
+  reasoning_levels: ['none', 'low', 'high', 'max'],
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'none',
+    minimal: 'low',
+    low: 'low',
+    medium: 'high',
+    high: 'high',
+    xhigh: 'max',
+    max: 'max',
+  },
+});
+
+/** `qwen3.8-max`: levels and a token budget. */
+const WITH_BUDGET = caps({
+  reasoning_family: 'qwen_toggle_budget',
+  reasoning_levels: ['none', 'minimal', 'low', 'medium', 'high'],
+  reasoning_supports_budget: true,
+  reasoning_budget_range: { min: 0, max: 32768 },
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'none',
+    minimal: 'minimal',
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'high',
+    max: 'high',
+  },
+});
+
+describe('reasoningEffortAsServed', () => {
+  it('keeps an intent the model serves as asked', () => {
+    const asked: ReasoningEffortValue = withLevel(EMPTY_INTENT, 'high');
+    expect(reasoningEffortAsServed(asked, ALWAYS_ON)).toEqual(asked);
   });
 
-  it('drops a level the new model does not offer (the production regression)', () => {
-    expect(coerceReasoningEffortForModel(withLevel(EMPTY_INTENT, 'xhigh'), BUDGETED)).toBeNull();
+  it('gives a slot asking for no thinking the cheapest depth of a model that cannot stop', () => {
+    // The admin screen, 2026-12-22: a slot moved to such a model kept « none »,
+    // which the dropdown could not show and the model never ran.
+    expect(reasoningEffortAsServed(withLevel(EMPTY_INTENT, 'none'), ALWAYS_ON)).toEqual(
+      withLevel(EMPTY_INTENT, 'low')
+    );
   });
 
-  it('drops a budget the new family cannot express', () => {
-    expect(coerceReasoningEffortForModel(withBudget(EMPTY_INTENT, 4096), LADDER)).toBeNull();
+  it('reads a level the ladder lacks as the server does', () => {
+    expect(reasoningEffortAsServed(withLevel(EMPTY_INTENT, 'medium'), GAPPED)?.level).toBe('high');
+    expect(reasoningEffortAsServed(withLevel(EMPTY_INTENT, 'xhigh'), WITH_BUDGET)?.level).toBe(
+      'high'
+    );
   });
 
-  it('drops to null when the new model does not reason at all', () => {
-    expect(coerceReasoningEffortForModel(withLevel(EMPTY_INTENT, 'low'), caps({}))).toBeNull();
+  it('keeps a budget where the family expresses one, and drops it elsewhere', () => {
+    const asked = withBudget(withLevel(EMPTY_INTENT, 'xhigh'), 8192);
+    expect(reasoningEffortAsServed(asked, WITH_BUDGET)).toEqual({
+      level: 'high',
+      budget_tokens: 8192,
+      exclude_from_output: false,
+    });
+    expect(reasoningEffortAsServed(asked, ALWAYS_ON)).toEqual(withLevel(EMPTY_INTENT, 'xhigh'));
   });
 
-  it('drops to null when the new model is unknown', () => {
-    expect(coerceReasoningEffortForModel(withLevel(EMPTY_INTENT, 'low'), undefined)).toBeNull();
+  it('keeps a budget outside the range: the widget shows it with its bounds', () => {
+    const asked = withBudget(withLevel(EMPTY_INTENT, 'high'), 999_999);
+    expect(reasoningEffortAsServed(asked, WITH_BUDGET)).toEqual(asked);
+  });
+
+  it('keeps the flag only where it reaches the provider', () => {
+    const asked = withExclude(withLevel(EMPTY_INTENT, 'high'), true);
+    expect(reasoningEffortAsServed(asked, ALWAYS_ON)).toEqual(asked);
+    expect(reasoningEffortAsServed(asked, GAPPED)).toEqual(withLevel(EMPTY_INTENT, 'high'));
+  });
+
+  it('asks nothing of a model that does not reason, and proves nothing for an unknown one', () => {
+    expect(reasoningEffortAsServed(withLevel(EMPTY_INTENT, 'low'), caps({}))).toBeNull();
+    expect(reasoningEffortAsServed(withLevel(EMPTY_INTENT, 'low'), undefined)).toBeNull();
+  });
+
+  it('leaves « nothing asked » as it is', () => {
+    expect(reasoningEffortAsServed(null, ALWAYS_ON)).toBeNull();
+  });
+
+  it('keeps only what the ladder proves when the answer carries no map', () => {
+    // A page open across a deployment may read an answer older than itself.
+    const offered = withLevel(EMPTY_INTENT, 'high');
+    expect(reasoningEffortAsServed(offered, LADDER)).toEqual(offered);
+    expect(reasoningEffortAsServed(withLevel(EMPTY_INTENT, 'max'), LADDER)).toBeNull();
+    expect(reasoningEffortAsServed(withBudget(EMPTY_INTENT, 4096), BUDGETED)).toEqual(
+      withBudget(EMPTY_INTENT, 4096)
+    );
   });
 });
 

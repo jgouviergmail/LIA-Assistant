@@ -13,6 +13,7 @@ from src.core.exceptions import ResourceConflictError, raise_not_found_or_unauth
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
+from src.domains.agents.application.outward_words import outward_words
 from src.domains.agents.application.workboard_comment_schemas import (
     WorkboardCommentInput,
     WorkboardCommentPatch,
@@ -26,8 +27,9 @@ from src.domains.agents.effects.digest import payload_digest
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from src.domains.workboard.answers import Answer
-from src.domains.workboard.assignment_notifications import dispatch_committed_assignment_notices
+from src.domains.workboard.assignment_notifications import dispatch_committed_ticket_notices
 from src.domains.workboard.comment_fence import lock_comment_ticket
+from src.domains.workboard.feedback_lanes import signed_as
 from src.domains.workboard.models import WorkboardComment, WorkboardTicket
 from src.domains.workboard.schemas import CommentCreate
 from src.domains.workboard.service import WorkboardService
@@ -45,6 +47,14 @@ def _pending_preview(pending: dict[str, object], *, language: str, timezone: str
         draft = Draft(type=DraftType(item.get("draft_type")), content=item["draft_content"])
         previews.append(render_detailed_preview(draft, language, timezone))
     return previews
+
+
+def _a_peer_reads(ticket: WorkboardTicket, actor_id: UUID) -> bool:
+    """Whether somebody else owns or holds the ticket."""
+    return any(
+        identity not in (None, actor_id)
+        for identity in (ticket.owner_user_id, ticket.assignee_user_id)
+    )
 
 
 async def _comment_selection(
@@ -65,6 +75,9 @@ async def _comment_selection(
         raise ValueError("Ticket exceeds the complete native confirmation bound")
     pending = ticket.pending_action or {}
     answer = service.comment_answer(ticket, actor, body)
+    if answer is None and _a_peer_reads(ticket, actor_id):
+        # An answer is read for the word it is: signed, « yes » would approve nothing.
+        body = outward_words(body, settings.workboard_comment_max_chars)
     previews = (
         _pending_preview(pending, language=actor.language, timezone=actor.timezone)
         if answer is not None
@@ -153,7 +166,7 @@ async def execute_workboard_comment(
     }
     # An answer hands the ticket back: its notices leave after the commit,
     # never under the comment fence.
-    await dispatch_committed_assignment_notices(service.assignment_notices)
+    await dispatch_committed_ticket_notices(service.ticket_notices)
 
 
 async def _raw_ticket(db: AsyncSession, identity: UUID) -> dict[str, object]:
@@ -185,7 +198,9 @@ async def _verify_comment(
         "ticket_id": expected.request.ticket_id,
         "body": expected.request.body,
         "author_user_id": actor_id,
-        "author_kind": "user" if expected.owner_id == actor_id else "peer",
+        # The service's own rule, never a second spelling of it: an
+        # administrator comments under the administration's kind.
+        "author_kind": signed_as(expected.owner_id, expected.assignee_kind, actor_id),
     }
     if any(getattr(actual, key) != value for key, value in wanted.items()):
         raise ValueError("Source must persist the exact approved comment")

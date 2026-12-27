@@ -15,28 +15,38 @@ from a broken one. ``notified=0`` now always has a companion line naming the
 reason, and a counter that separates "suppressed by cooldown" from "user gone".
 """
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
-from src.domains.connectors.models import ConnectorStatus
-from src.infrastructure.scheduler.oauth_health import _maybe_notify
+from src.domains.connectors.models import Connector, ConnectorStatus, ConnectorType
+from src.infrastructure.scheduler.oauth_health import (
+    _maybe_notify,
+    _Reconnection,
+    _reconnections,
+)
 
 
-def _connector() -> MagicMock:
-    connector = MagicMock()
-    connector.id = uuid4()
-    connector.user_id = uuid4()
-    connector.status = ConnectorStatus.ERROR
-    connector.connector_type = MagicMock()
-    connector.connector_type.value = "google_calendar"
-    return connector
+def _reconnection() -> _Reconnection:
+    """One service in error, as the job gathers it."""
+    connector = Connector(
+        id=uuid4(),
+        user_id=uuid4(),
+        connector_type=ConnectorType.GOOGLE_CALENDAR,
+        status=ConnectorStatus.ERROR,
+    )
+    [reconnection] = _reconnections([connector])
+    return reconnection
 
 
-def _redis(*, cooldown_active: bool, ttl: int = 40000) -> AsyncMock:
+def _redis(told: _Reconnection | None = None, *, ttl: int = 40000) -> AsyncMock:
+    """A Redis holding the cooldown of the reminder ``told``, or none."""
+    named = json.dumps([str(row.id) for row in told.connectors]) if told else None
     redis = AsyncMock()
-    redis.exists = AsyncMock(side_effect=lambda key: 1 if cooldown_active else 0)
+    redis.get = AsyncMock(return_value=named)
+    redis.exists = AsyncMock(return_value=0)
     redis.ttl = AsyncMock(return_value=ttl)
     redis.publish = AsyncMock()
     redis.set = AsyncMock()
@@ -48,10 +58,9 @@ async def test_cooldown_skip_is_logged_with_its_remaining_time(caplog):
     """The exact silence that cost an hour of forensics."""
     import logging
 
+    told = _reconnection()
     with caplog.at_level(logging.INFO):
-        sent = await _maybe_notify(
-            connector=_connector(), redis=_redis(cooldown_active=True), db=AsyncMock()
-        )
+        sent = await _maybe_notify(told, redis=_redis(told), db=AsyncMock())
 
     assert sent is False
     emitted = " ".join(record.getMessage() for record in caplog.records)
@@ -62,10 +71,11 @@ async def test_cooldown_skip_is_logged_with_its_remaining_time(caplog):
 @pytest.mark.asyncio
 async def test_cooldown_skip_reports_the_seconds_left():
     """Remaining TTL is what dates the last notification — log it, don't infer it."""
-    redis = _redis(cooldown_active=True, ttl=1234)
+    told = _reconnection()
+    redis = _redis(told, ttl=1234)
 
     with patch("src.infrastructure.scheduler.oauth_health.logger") as mock_logger:
-        await _maybe_notify(connector=_connector(), redis=redis, db=AsyncMock())
+        await _maybe_notify(told, redis=redis, db=AsyncMock())
 
     kwargs = mock_logger.info.call_args.kwargs
     assert kwargs["reason"] == "cooldown"
@@ -82,9 +92,7 @@ async def test_unknown_user_skip_is_logged_with_its_own_reason():
         patch("src.domains.users.repository.UserRepository", return_value=user_repo),
         patch("src.infrastructure.scheduler.oauth_health.logger") as mock_logger,
     ):
-        sent = await _maybe_notify(
-            connector=_connector(), redis=_redis(cooldown_active=False), db=AsyncMock()
-        )
+        sent = await _maybe_notify(_reconnection(), redis=_redis(), db=AsyncMock())
 
     assert sent is False
     assert mock_logger.info.call_args.kwargs["reason"] == "user_unavailable"
@@ -93,12 +101,11 @@ async def test_unknown_user_skip_is_logged_with_its_own_reason():
 @pytest.mark.asyncio
 async def test_skips_are_counted_separately_by_reason():
     """A dashboard must distinguish "quiet on purpose" from "quiet by failure"."""
+    told = _reconnection()
     with patch(
         "src.infrastructure.observability.metrics_registry.oauth_health_notification_skipped_total"
     ) as counter:
-        await _maybe_notify(
-            connector=_connector(), redis=_redis(cooldown_active=True), db=AsyncMock()
-        )
+        await _maybe_notify(told, redis=_redis(told), db=AsyncMock())
 
     counter.labels.assert_called_once_with(reason="cooldown")
     counter.labels.return_value.inc.assert_called_once()

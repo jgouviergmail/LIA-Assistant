@@ -1,0 +1,3 @@
+<SuggestionCategory>
+Give in "suggestion_category" the provider category the suggested act needs, one of {categories}, or null when it needs none of them.
+</SuggestionCategory>

@@ -75,6 +75,22 @@ after 7 days regardless of the requested TTL — the sync job re-issues them.
 The heartbeat's `history.list` delta (lot G) stays the actual reader; push
 only makes the caches fresh sooner.
 
+### Replacing the push token
+
+The token is a shared secret in the subscription's URL, so whoever writes that URL writes the
+token. It opens no mailbox: it lets a caller have a notification accepted, which can wake LIA for
+nothing or, with an inflated `historyId`, have the real ones read as stale. Replace it whenever it was
+seen in clear:
+
+1. Write a new value (`openssl rand -hex 32`) under `GMAIL_PUBSUB_PUSH_TOKEN` in `.env.prod`, then
+   deploy: the API reads it at startup, and the recreated containers leave with their Docker logs.
+2. In Google Cloud (Pub/Sub → Subscriptions → the Gmail subscription → Edit), set the same value
+   after `?token=` in the endpoint URL.
+
+Between the two, deliveries carry the old value: they are answered 200 and ignored
+(`gmail_push_bad_token`). No mail is missed: polling still reads it, and the next accepted
+delivery carries a newer `historyId`.
+
 ## OneDrive — a Graph subscription (ADR-369, lot 11)
 
 OneDrive rides the same switch (`PUSH_CHANNELS_ENABLED`), the same sweep and the same drain: one
@@ -116,8 +132,10 @@ A processed notification has three consumers, in this order:
    `history.list` previewed from the heartbeat's own anchor — never consumed
    unless the wake is served), the deterministic pre-filter
    (`wake_filter.py`, rules published as `PUSH_WAKE_*`; a message the person
-   already opened is refused as `already_read`, by definition and not by a
-   setting — ADR-261 amendment 2026-11-11), then the heartbeat
+   already opened is refused as `already_read`, one that left the inbox as
+   `not_in_inbox`, by definition and not by a setting — ADR-261 amendments
+   2026-11-11 and 2026-12-27 (b); the mail watches are served before it and
+   see both), then the heartbeat
    task for that user only. The audit row carries `trigger = push`.
 3. **Drive targeted reindex** (`rag_spaces/drive_ingest.py`) — the sweep
    drains `changes.list` from the channel's `page_token`, keeps the files

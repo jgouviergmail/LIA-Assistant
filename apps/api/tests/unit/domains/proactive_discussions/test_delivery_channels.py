@@ -61,7 +61,13 @@ def delivery(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     monkeypatch.setattr(discussion_delivery, "_may_send", AsyncMock(return_value=True))
     monkeypatch.setattr(discussion_delivery, "publish_to_user", published)
     monkeypatch.setattr(discussion_delivery, "_send_outside", outside)
-    return {"owner": owner, "published": published, "outside": outside, "envelope": envelope}
+    return {
+        "owner": owner,
+        "published": published,
+        "outside": outside,
+        "envelope": envelope,
+        "repository": repository,
+    }
 
 
 def _choose(monkeypatch: pytest.MonkeyPatch, choice: ChannelChoice) -> None:
@@ -93,3 +99,79 @@ async def test_the_live_event_and_the_push_carry_the_same_toast_choice(
     payload = delivery["published"].await_args.args[1]
     assert payload["toast"] is toast
     assert delivery["outside"].await_args.kwargs == {"toast": toast}
+
+
+# --- the e-mail from LIA's own mailbox (spec 2026-12-23) ---------------------------------
+
+_BY_EMAIL = ChannelChoice(push=False, toast=True, banner=True, email=True)
+
+
+@pytest.fixture
+def mailbox(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """LIA's own mailbox, as the chain asks it: it answers that the e-mail left."""
+    door = AsyncMock(return_value=True)
+    monkeypatch.setattr(discussion_delivery, "deliver_notification_email", door)
+    return door
+
+
+async def test_an_opening_switched_to_email_leaves_by_email_under_its_first_words(
+    delivery: dict[str, Any], mailbox: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _choose(monkeypatch, _BY_EMAIL)
+    envelope = delivery["envelope"]
+
+    await discussion_delivery.dispatch_discussion(delivery["owner"], uuid4())
+
+    # The opening has no title of its own: its first words are the subject.
+    mailbox.assert_awaited_once_with(
+        delivery["owner"],
+        title="Shall we talk about your trip?",
+        body=envelope.text,
+        run_id=str(envelope.run_id),
+        language="en",
+    )
+    # Switched on its own: the push stayed off.
+    delivery["outside"].assert_not_awaited()
+
+
+async def test_an_opening_not_switched_to_email_asks_nothing_of_the_mailbox(
+    delivery: dict[str, Any], mailbox: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _choose(monkeypatch, ChannelChoice(push=True, toast=True, banner=True))
+
+    await discussion_delivery.dispatch_discussion(delivery["owner"], uuid4())
+
+    mailbox.assert_not_awaited()
+
+
+async def test_a_private_opening_never_leaves_the_app_by_email(
+    delivery: dict[str, Any], mailbox: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _choose(monkeypatch, _BY_EMAIL)
+    private = delivery["envelope"].model_copy(update={"sensitive": True})
+    delivery["repository"].claim_delivery.return_value = private
+
+    await discussion_delivery.dispatch_discussion(delivery["owner"], uuid4())
+
+    mailbox.assert_not_awaited()
+
+
+async def test_an_opening_that_may_no_longer_go_out_is_not_emailed(
+    delivery: dict[str, Any], mailbox: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _choose(monkeypatch, _BY_EMAIL)
+    # Allowed when the delivery starts, withdrawn before the e-mail would leave.
+    monkeypatch.setattr(discussion_delivery, "_may_send", AsyncMock(side_effect=[True, False]))
+
+    await discussion_delivery.dispatch_discussion(delivery["owner"], uuid4())
+
+    mailbox.assert_not_awaited()
+
+
+async def test_an_email_that_left_is_a_transport_that_accepted_the_opening(
+    delivery: dict[str, Any], mailbox: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _choose(monkeypatch, _BY_EMAIL)
+    delivery["published"].return_value = False
+
+    assert await discussion_delivery.dispatch_discussion(delivery["owner"], uuid4()) is True

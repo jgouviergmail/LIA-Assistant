@@ -562,8 +562,9 @@ async def _measure_consolidation(
         size_management_instruction="You are well within the size limit.",
         health_signals_section="",
         personality_code=None,
-        # The four portrait sources (2026-09-16, part B) are absent from the
-        # theme battery on purpose: it measures the entries' classification.
+        # The portrait's sources are absent from the theme battery on purpose: it
+        # measures the entries' classification.
+        portrait_sources={},
         portrait_full_tokens=settings.journal_portrait_full_max_tokens,
         portrait_brief_tokens=settings.journal_portrait_brief_max_tokens,
     )
@@ -646,8 +647,10 @@ async def _amain(args: argparse.Namespace) -> int:
         print(f"  {report['consolidation']}")
 
     if args.json_out:
-        Path(args.json_out).write_text(
-            json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+        await asyncio.to_thread(
+            Path(args.json_out).write_text,
+            json.dumps(report, indent=2, ensure_ascii=False),
+            encoding="utf-8",
         )
         print(f"\nJSON report written to {args.json_out}")
     return 0

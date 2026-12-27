@@ -111,7 +111,6 @@ from src.domains.agents.utils.react_budget import (
 from src.domains.agents.utils.react_budget import (
     uncharged_wall_seconds as _uncharged_wall_seconds,
 )
-from src.infrastructure.llm.client_retries import may_send_in_another_form
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.llm.message_text import coerce_content_to_text
@@ -364,8 +363,8 @@ async def react_call_model_node(
 ) -> dict[str, Any]:
     """Call the ReAct LLM with bound tools.
 
-    Recreates LLM and tool bindings each iteration (~1-2ms).
-    Streaming is handled automatically by astream_events() at service layer.
+    Recreates LLM and tool bindings each iteration (~1-2ms). The reply comes in one
+    piece: the loop shows its steps, never the model's words as they are written.
 
     Args:
         state: Current graph state with messages and tool metadata.
@@ -447,55 +446,16 @@ async def react_call_model_node(
 
     _observe_delivered_context(messages)
 
-    # Stream the model's reasoning live (thinking models) to the progress UI via
-    # the custom channel, while returning the SAME aggregated AIMessage as
-    # ``ainvoke`` (tool_calls/content identical — proven by prod POC). An empty
-    # result or a failure that generated nothing falls back to ``ainvoke``; a
-    # provider failure that may have generated is raised (Q3 (a)).
-    from src.infrastructure.llm.reasoning_stream import (
-        make_reasoning_emit,
-        stream_reasoning_events,
-    )
-
     # The per-node metrics handler every node hands its model call: without it the
     # loop's tokens, cost and cache writes reached the ledger and no Prometheus
     # metric (measured on dev, 2026-10-22). The ledger's callback is kept.
     config = enrich_config_with_node_metadata(config, "react_call_model")
 
-    # ADR-362: the call's cross-turn read points live the provider's extended
-    # lifetime when the next turn is minutes away (frequent, a person waiting).
-    response: AIMessage | None = None
+    # ONE request, whose failure is the turn's: nothing asks the model a second time
+    # (ADR-221). ADR-362: the call's cross-turn read points live the provider's
+    # extended lifetime when the next turn is minutes away (frequent, a person waiting).
     with extended_prompt_cache_horizon(extended_cache_horizon(state)):
-        try:
-            response = await stream_reasoning_events(
-                llm_with_tools,
-                messages,
-                emit=make_reasoning_emit("react_call_model"),
-                config=config,
-            )
-        except Exception as exc:  # a capture defect falls back; a provider failure does not
-            # Q3 (a): the buffered call is a second generation — never after an
-            # unknown outcome, never past the relaunch budget the client spent.
-            if not may_send_in_another_form(llm_with_tools, exc):
-                raise
-            logger.warning(
-                "react_reasoning_stream_failed",
-                iteration=iteration + 1,
-                error=str(exc),
-                error_type=type(exc).__name__,
-            )
-        if response is None:
-            # Silent-double-call guard: the stream completed without a terminal
-            # output, so this ainvoke is a SECOND full LLM call. This path is
-            # healthy today (raw tool-bound LLM, proven capture) — if this warning
-            # ever fires, a provider/model/langchain change broke the capture.
-            logger.warning(
-                "react_reasoning_stream_no_output_double_call",
-                iteration=iteration + 1,
-                msg="Reasoning stream yielded no terminal output — falling back to "
-                "a second full LLM call (double cost/latency for this iteration)",
-            )
-            response = await llm_with_tools.ainvoke(messages, config)
+        response = await llm_with_tools.ainvoke(messages, config)
 
     tool_call_count = len(response.tool_calls) if response.tool_calls else 0
     logger.info(

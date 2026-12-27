@@ -883,13 +883,14 @@ def route_from_initiative(state: MessagesState) -> Literal["initiative", "respon
 def route_from_react_call_model(
     state: MessagesState,
 ) -> Literal["react_call_model", "react_execute_tools", "react_finalize", "react_recovery"]:
-    """Route after ReAct LLM call: continue loop if tool_calls, else finalize.
+    """Route after ReAct LLM call: continue the loop on its calls, else finalize.
 
     Finalizes on every stop condition of the one predicate (``react_exit_reason``):
     1. Max iterations — prevents infinite loops
     2. The compute and tool budgets — prevent slow calls from accumulating
-    3. A model output the provider cut at its budget — never an answer nor a
-       plan, and never written to the thread (ADR-275, amended)
+    3. A model output the provider cut at its budget (ADR-275, amended) or
+       declined to give (ADR-310, amended) — never an answer nor a plan, and
+       never written to the thread
 
     Otherwise a reply the provider PAUSED goes back to the model as is: the turn
     is unfinished, and sending it back continues it (ADR-404 amendment).
@@ -912,12 +913,9 @@ def route_from_react_call_model(
         Next node name.
     """
 
-    from langchain_core.messages import AIMessage
-
     from src.core.config import settings
     from src.domains.agents.constants import (
         NODE_REACT_CALL_MODEL,
-        NODE_REACT_EXECUTE_TOOLS,
         NODE_REACT_FINALIZE,
         NODE_REACT_RECOVERY,
     )
@@ -929,6 +927,7 @@ def route_from_react_call_model(
     # is per-turn (domain-span adaptive) with the configured max as ceiling;
     # None = the historical fixed cap.
     from src.domains.agents.utils.react_budget import (
+        MODEL_OUTPUT_STOPS,
         react_exit_reason,
         react_iteration_budget,
     )
@@ -968,7 +967,8 @@ def route_from_react_call_model(
         return NODE_REACT_FINALIZE
 
     # Safety limit 2: the TIME budgets (see docstring — never wall clock), and a
-    # model output the provider cut at its budget (ADR-275, amended).
+    # model output the provider cut at its budget (ADR-275, amended) or declined
+    # (ADR-310, amended).
     # Nothing charged yet means no model call has completed in this turn, so
     # there is no budget to enforce — same short-circuit the wall-clock version
     # had when react_start_time was unset.
@@ -980,9 +980,9 @@ def route_from_react_call_model(
     compute_elapsed = float(state.get("react_elapsed_seconds") or 0.0)
     tool_elapsed = float(state.get("react_tool_seconds") or 0.0)
     if exit_reason is not None:
-        # A cut output was logged, with its facts, where it was refused: logging
-        # it here as a time budget would name the wrong cause.
-        if exit_reason != "output_truncated":
+        # A cut or declined output was logged, with its facts, where it was refused:
+        # logging it here as a time budget would name the wrong cause.
+        if exit_reason not in MODEL_OUTPUT_STOPS:
             # wall − charged: dominated by the HITL approval wait when the turn
             # was interrupted, graph overhead otherwise. It used to be charged to
             # the loop budget; surfacing it turns the old defect into a signal.
@@ -1010,13 +1010,16 @@ def route_from_react_call_model(
         ).inc()
         return NODE_REACT_FINALIZE
 
-    # Continue loop if LLM produced tool_calls
-    if isinstance(last_message, AIMessage) and last_message.tool_calls:
+    # Continue the loop on the calls of the reply: run them, or have them written again.
+    from src.domains.agents.nodes.react_execution import step_for_calls
+
+    calls_step = step_for_calls(state)
+    if calls_step is not None:
         langgraph_conditional_edges_total.labels(
             edge_name="route_from_react_call_model",
-            decision=NODE_REACT_EXECUTE_TOOLS,
+            decision=calls_step,
         ).inc()
-        return NODE_REACT_EXECUTE_TOOLS
+        return calls_step
 
     # ADR-404 amendment: a turn the provider paused (a long server-side tool run)
     # is unfinished; sent back as is, it goes on. The budgets above still bound it,

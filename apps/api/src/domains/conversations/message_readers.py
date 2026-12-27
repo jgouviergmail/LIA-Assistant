@@ -143,6 +143,14 @@ MESSAGE_READERS: Final[dict[str, MessageReader]] = {
         "the banner previews the message an unread notice points at, in Main or an annex "
         "(ADR-406) — only what the chat shows, from the account's own conversations",
     ),
+    "src.domains.agents.api.resident_reading": MessageReader(
+        ReadScope.VISIBLE_ONLY,
+        frozenset({ConversationReadScope.ACCOUNT, ConversationReadScope.TARGET}),
+        "reads for the holder of a lived-in account what LIA wrote since its last reading, "
+        "across the account's active discussions, and the last messages of the discussion "
+        "it names (spec 2026-12-22) — only what the chat shows: a run's hidden row was "
+        "never written to the account",
+    ),
     "src.domains.radio.readers.reminders": MessageReader(
         ReadScope.VISIBLE_ONLY,
         frozenset({ConversationReadScope.MAIN}),

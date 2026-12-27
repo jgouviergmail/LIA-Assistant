@@ -1,23 +1,30 @@
 # AgentsTTFTViolation - Runbook
 
-> **The core alert that links here is `SSELatencyP95High`** (ADR-119,
-> `infrastructure/observability/prometheus/alerts-core.yml.template`). The
-> definition below is the legacy `AgentsTTFTViolation` rule, which Prometheus no
-> longer loads; the diagnosis steps apply to both. What `SSELatencyP95High`
-> reads, and does not:
+> **The core alert that links here is `ChatFirstAnswerSlow`** (ADR-119,
+> `infrastructure/observability/prometheus/alerts-core.yml.template`; it replaced
+> `SSELatencyP95High` on 2026-12-26). The definition below is the legacy
+> `AgentsTTFTViolation` rule, which Prometheus no longer loads; the diagnosis steps
+> apply to both. What `ChatFirstAnswerSlow` reads, and does not:
 >
-> - **Only turns a person waits for** feed `sse_time_to_first_token_seconds`:
->   a chat turn, a live phone delegation. A routine, a ticket and the relay of a
->   finished call are not observed (`apps/api/src/domains/agents/services/streaming/latency_sli.py`).
->   Before 2026-10-18 they were, and three morning routines made the alert fire
->   every day for a month.
-> - **It evaluates only over a minimum number of turns**
->   (`ALERT_CORE_SSE_TTFT_MIN_OBSERVATIONS` in `thresholds/<env>.env`): below
->   `1 / (1 - 0.95)` observations the quantile's rank `0.95 × N` exceeds `N − 1`,
->   so the « p95 » of a histogram IS its slowest observation — one slow answer,
->   not a degradation. On a low-traffic instance the alert therefore stays
->   silent by construction; a slow answer there is visible on the TTFT panels,
->   not as a page.
+> - **It counts slow answers, one by one**: over one hour, at least
+>   `ALERT_CORE_CHAT_SLOW_ANSWERS_1H` turns whose first word took more than
+>   `ALERT_CORE_CHAT_FIRST_ANSWER_SECONDS`, when they are also more than
+>   `ALERT_CORE_CHAT_SLOW_ANSWER_PERCENT` % of that hour's answered turns
+>   (`thresholds/<env>.env`). The rule before it read a p95, which means nothing
+>   under 20 observations and therefore never spoke on a quiet instance.
+> - **The wait starts at the request** (`chat_journey_first_token_seconds`): what
+>   happens before the graph, MCP servers included, is in it.
+>   `sum by (phase) (rate(chat_pre_graph_phase_seconds_sum[1h]))` says which phase
+>   takes the time; dashboard 01 shows it.
+> - **Only turns a person waits for** are observed: a chat turn, a live phone
+>   delegation. A routine, a ticket and the relay of a finished call are not
+>   (`apps/api/src/domains/agents/services/streaming/latency_sli.py`).
+> - **A turn that never answered is not counted here**: it is `ChatTurnsFailing`'s.
+> - **Its values were read back on production** (seven days before 2026-12-26): 46
+>   answered turns, 13 past 60 s, two episodes the rule would have reported. The
+>   wait was in the turns that act (first token after 110 s on average from the
+>   graph's start, against 9 s for a plain conversation), not before the graph
+>   (2.2 s of MCP preparation, the other phases under 0.2 s).
 
 **Severity**: Warning
 **Component**: Agents (LangGraph)

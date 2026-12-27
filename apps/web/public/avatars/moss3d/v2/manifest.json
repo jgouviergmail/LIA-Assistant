@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "moss3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 793544,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "4b908921d69a75923410dee8a7a3abc03ba4e8e0848d5442fc20b497dd29f1b0"
+    },
+    "female.bin": {
+      "bytes": 285298,
+      "sha256": "df9cb04df155ccf3c573455a23437de847b43936fcaaf1d2b2b46a29d3db59cf"
+    },
+    "female.webp": {
+      "bytes": 16146,
+      "sha256": "99e6ff1ab04f32d87cfe9e3aa7f1211ba7b60f2cb93b0819fbe481c853eb05ea"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "db339cb9a91f8c44891039457506856c0071879d0086313e98f16f66e2dd66ce"
+    },
+    "male.bin": {
+      "bytes": 293862,
+      "sha256": "b56281cf203352111a67244abc6ef4c8c6c9e2518e0049ea5aad85f4586c3332"
+    },
+    "male.webp": {
+      "bytes": 16342,
+      "sha256": "8402b12e68c30ee734d7b223c7a142bfe446d069b9872b9c76ff1bce3a417ab0"
+    }
+  }
+}

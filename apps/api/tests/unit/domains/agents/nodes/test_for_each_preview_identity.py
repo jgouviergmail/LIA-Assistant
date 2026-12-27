@@ -15,6 +15,7 @@ from src.domains.agents.data_registry.models import RegistryItemType
 from src.domains.agents.nodes.for_each_hitl_prep import ForEachPreExecution
 from src.domains.agents.nodes.for_each_preview_identity import (
     apply_filtered_source_items,
+    prepare_preview_context,
     replace_filtered_source_items,
     resolve_item_preview_indices,
 )
@@ -396,3 +397,33 @@ async def test_multiple_source_edited_checkpoint_cannot_be_approved() -> None:
     pending = await graph.ainvoke(Command(resume={"decision": "APPROVE"}), config)
     assert _interrupt_payload(pending)
     assert pending[STATE_KEY_FOR_EACH_HITL_CTX]["approved"] is False
+
+
+async def test_a_loop_over_references_keeps_those_the_person_kept() -> None:
+    """What the question shows by its name is kept or left out by its reference."""
+    steps = [{"step_id": "read", "for_each_source": "$steps.listed.document_ids"}]
+    completed: dict[str, dict[str, Any]] = {
+        "listed": {
+            "documents": [
+                {"document_id": f"d{n}", "filename": f"{n}.pdf", "space": "Comptes"}
+                for n in range(1, 4)
+            ],
+            "document_ids": ["d1", "unknown", "d2", "d3"],
+        }
+    }
+    ctx = {
+        "steps": steps,
+        "pre_executed_steps": deepcopy(completed),
+        "pre_exec_registry": {},
+        **prepare_preview_context({}, steps, completed),
+    }
+    assert [shown["filename"] for shown in ctx["item_previews"]] == ["1.pdf", "2.pdf", "3.pdf"]
+    assert ctx["item_preview_indices"] == [0, 2, 3]
+
+    kept = {**ctx, "item_previews": ctx["item_previews"][1:]}
+    kept |= {"item_preview_indices": [2, 3], "filtered_indices": [2, 3]}
+    indices = resolve_item_preview_indices(kept)
+    assert indices == [2, 3]
+    apply_filtered_source_items(completed, {}, steps, indices, "synthetic-run")
+
+    assert completed["listed"]["document_ids"] == ["d2", "d3"]

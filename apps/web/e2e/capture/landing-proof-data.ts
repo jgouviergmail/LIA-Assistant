@@ -188,6 +188,8 @@ export function proofUsers(): AdminUserUsageLimitResponse[] {
     total_tokens: user.cycle_tokens * 3,
     total_messages: user.cycle_messages * 3,
     total_cost: user.cycle_cost * 3,
+    own_model_cycle_tokens: null,
+    own_model_cycle_cost: null,
     created_at: PROOF_TIME,
   }));
 }

@@ -279,6 +279,15 @@ function lerp(from: number, to: number, t: number): number {
  */
 export const EYE_SQUASH_FLOOR = 0.1;
 
+/** What the page is doing with this face, for whoever plays scenes of its own on it. */
+export interface RigSituation {
+  /** The expression the page asks for, whatever the face now wears. */
+  readonly expression: EyeExpression;
+  /** Real work, an answer just given, or a text being followed: the face is not its own. */
+  readonly taken: boolean;
+  readonly context: Readonly<ActingContext>;
+}
+
 interface ActiveTape {
   readonly tape: Tape;
   elapsedMs: number;
@@ -287,6 +296,14 @@ interface ActiveTape {
 export interface EyeRig {
   /** Land a new expression (or restyle the current one). */
   setPose(pose: RigPose): void;
+  /**
+   * Wear another expression than the page's, for a scene played over the face; `null` gives
+   * it back the page's own, the latest one included. Meanwhile the rig draws no scene and
+   * no mimic: one thing acts on a face at a time.
+   */
+  lendFace(expression: EyeExpression | null): void;
+  /** What the page is doing with this face. */
+  situation(): RigSituation;
   setContext(context: ActingContext): void;
   /** Aim the gaze, or hand it back to centre with `null`. The optional
    * spring carries the host's travel intent: a saccade JUMPS, a return
@@ -375,6 +392,8 @@ export interface RigOptions {
    * keeps a private one.
    */
   readonly sketchClock?: SketchClock;
+  /** Asked when a sketch is due: true when someone else plays that turn (`RigWriter`). */
+  readonly takeTurn?: () => boolean;
   /** How loud the voice LIA speaks with is, from 0 to 1, read off the sound
    * (`lib/audio/voice-envelope.ts`, which answers nothing else), or null when
    * none is heard. While the face speaks, its mouth opens on it; the made-up
@@ -412,6 +431,9 @@ export function createEyeRig(options: RigOptions = {}): EyeRig {
   let acting = resolveActingProfile(characterId, pose.styleId);
   let arrivalPace = 1;
   let responseWeight = pose.responseWeight ?? 1;
+  /** What the page asks for, and the face a scene wears over it (`lendFace`). */
+  let hosted: RigPose = pose;
+  let lent: EyeExpression | null = null;
 
   /** The pose an expression lands on, exaggerated by the mood family AND
    * by how emphatically the answer that caused it was written. */
@@ -564,7 +586,7 @@ export function createEyeRig(options: RigOptions = {}): EyeRig {
       mouthLifeAtMs = clockMs + drawMouthLifeSilenceMs(lifeRandom);
       return;
     }
-    if (paused || isTaken() || clockMs < sketchUntilMs) return;
+    if (paused || lent !== null || isTaken() || clockMs < sketchUntilMs) return;
     mouthLifeAtMs = clockMs + drawMouthLifeDelayMs(lifeRandom);
     if (!MOUTH_LIFE_EXPRESSIONS.has(expression)) return;
     const draw = drawMouthMimic(lifeRandom, lastMimic, context);
@@ -599,13 +621,18 @@ export function createEyeRig(options: RigOptions = {}): EyeRig {
    * for nothing, so a scene is never lost to one: it waits.
    */
   function tickSketchLife(dtMs: number): void {
-    if (!lifeRandom || reducedMotion) return;
+    if (!lifeRandom || reducedMotion || lent !== null) return;
     if (lifePaused || clockMs < lifePausedUntilMs) return;
     if (isTaken() || !SKETCH_EXPRESSIONS.has(expression) || sketch.length > 0) return;
     // A greeting is this frame's scene: nothing drawn may replace it.
     if (lookAtTheSky(lifeRandom, dtMs)) return;
     sketchClock.restedMs += dtMs;
     if (sketchClock.restedMs < sketchClock.dueMs) return;
+    if (options.takeTurn?.()) {
+      sketchClock.played += 1;
+      armSketchClock(sketchClock, lifeRandom);
+      return;
+    }
     const conditions = weatherConditions(context.weather, context.weatherFlags);
     const name = pickActingSketch(
       acting,
@@ -1187,6 +1214,36 @@ export function createEyeRig(options: RigOptions = {}): EyeRig {
     }
   }
 
+  /** Land the page's pose on the face, or the expression a scene wears over it. */
+  function wear(asked: RigPose): void {
+    const next: RigPose =
+      lent === null ? asked : { ...asked, expression: lent, emphasis: 1, responseWeight: 1 };
+    const nextEmphasis = next.emphasis ?? 1;
+    const changedExpression = next.expression !== expression;
+    const unchanged =
+      !changedExpression &&
+      next.styleId === styleId &&
+      next.family === family &&
+      nextEmphasis === emphasis &&
+      (next.responseWeight ?? 1) === responseWeight;
+    if (unchanged) return;
+
+    emphasis = nextEmphasis;
+    responseWeight = next.responseWeight ?? 1;
+    lastSettling = true;
+    const nextTargets = computeTargets(next.expression, next.styleId, next.family, emphasis);
+    if (changedExpression) beginArrival(next, nextTargets);
+    styleId = next.styleId;
+    const nextActing = resolveActingProfile(characterId, styleId);
+    if (!changedExpression && nextActing.identity !== acting.identity) interruptPerformance();
+    acting = nextActing;
+    family = next.family;
+    poseTargets = nextTargets;
+    activeDynamics = scaleDynamics(DYNAMICS_FOR_EXPRESSION[expression], family);
+    loops = motionLoops(expression, family);
+    loopsByChannel = indexLoops(loops);
+  }
+
   return {
     setContext(next: ActingContext) {
       if (
@@ -1214,31 +1271,17 @@ export function createEyeRig(options: RigOptions = {}): EyeRig {
       lastSettling = true;
     },
     setPose(next: RigPose) {
-      const nextEmphasis = next.emphasis ?? 1;
-      const changedExpression = next.expression !== expression;
-      const unchanged =
-        !changedExpression &&
-        next.styleId === styleId &&
-        next.family === family &&
-        nextEmphasis === emphasis &&
-        (next.responseWeight ?? 1) === responseWeight;
-      if (unchanged) return;
-
-      emphasis = nextEmphasis;
-      responseWeight = next.responseWeight ?? 1;
-      lastSettling = true;
-      const nextTargets = computeTargets(next.expression, next.styleId, next.family, emphasis);
-      if (changedExpression) beginArrival(next, nextTargets);
-      styleId = next.styleId;
-      const nextActing = resolveActingProfile(characterId, styleId);
-      if (!changedExpression && nextActing.identity !== acting.identity) interruptPerformance();
-      acting = nextActing;
-      family = next.family;
-      poseTargets = nextTargets;
-      activeDynamics = scaleDynamics(DYNAMICS_FOR_EXPRESSION[expression], family);
-      loops = motionLoops(expression, family);
-      loopsByChannel = indexLoops(loops);
+      hosted = next;
+      wear(next);
     },
+
+    lendFace(next: EyeExpression | null) {
+      if (next === lent) return;
+      lent = next;
+      wear(hosted);
+    },
+
+    situation: () => ({ expression: hosted.expression, taken: isTaken(), context }),
 
     setGaze(next: Gaze | null, spring?: SpringConfig) {
       gaze = next ? { x: clampGazeAxis(next.x), y: clampGazeAxis(next.y) } : null;

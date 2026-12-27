@@ -20,19 +20,20 @@ new message read in the repository that names neither.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import TypedDict, TypeVar
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, tuple_
+from sqlalchemy import and_, false, func, or_, select, tuple_
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Exists
 
 from src.core.constants import LIVE_TURN_MESSAGE_TYPE, UNICODE_WHITESPACE
 from src.core.conversation_target import ConversationKind
-from src.core.field_names import FIELD_RUN_ID
-from src.core.sql_search import containing
+from src.core.field_names import FIELD_ADMINISTRATION_NOTICE, FIELD_RUN_ID
+from src.core.sql_search import containing_every_word, search_words
 from src.domains.chat.models import MessageTokenSummary
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.infrastructure.database.keyset import Keyset
@@ -55,6 +56,42 @@ def visible_only(stmt: _SelectT, *, include_hidden: bool) -> _SelectT:
     if include_hidden:
         return stmt
     return stmt.where(ConversationMessage.hidden.is_(False))
+
+
+def declares_administration_notice(metadata: Mapping[str, object] | None) -> bool:
+    """Whether ONE message declares that it speaks to the instance's administration.
+
+    A notification's event says who is usually spoken to
+    (``notification_events.is_administration_notice``), and some speak to both: a
+    ticket of the Workboard is somebody's own, or a report the administrators hold.
+    The producer then declares the notice in its metadata, and whoever archives it
+    or reads it back treats it as such a notice.
+
+    Args:
+        metadata: The notification's metadata, or the archived message's.
+
+    Returns:
+        True only for the declaration itself, a boolean the producer wrote.
+    """
+    return metadata is not None and metadata.get(FIELD_ADMINISTRATION_NOTICE) is True
+
+
+def without_administration_notices(stmt: _SelectT) -> _SelectT:
+    """Leave out the rows that declare themselves a notice of the administration.
+
+    For a reader that speaks to the person or describes them: such a row is the
+    instance speaking to its administrators — another account's report, shown to
+    them — and not something said in their day. The statement's twin of
+    :func:`declares_administration_notice`.
+
+    Args:
+        stmt: The statement to narrow.
+
+    Returns:
+        The statement; a row with no metadata declares nothing, and is kept.
+    """
+    declared = ConversationMessage.message_metadata.contains({FIELD_ADMINISTRATION_NOTICE: True})
+    return stmt.where(func.coalesce(declared, false()).is_(False))
 
 
 def out_of_graph_rows(stmt: _SelectT) -> _SelectT:
@@ -81,18 +118,22 @@ def out_of_graph_rows(stmt: _SelectT) -> _SelectT:
 
 
 def matching_content(stmt: _SelectT, search: str | None) -> _SelectT:
-    """Narrow to messages whose content contains ``search`` (``core.sql_search.containing``).
+    """Narrow to messages whose content holds every word of ``search``, in any order.
+
+    The reading of every search over what was said
+    (``core.sql_search.containing_every_word``, ADR-417 amendment 2026-12-24).
 
     Args:
         stmt: The statement to narrow.
-        search: What the reader typed, or None to keep everything.
+        search: What the reader typed, or None to keep everything; a search with no
+            word in it (blanks alone) narrows nothing either.
 
     Returns:
-        The statement, narrowed when a term was given.
+        The statement, narrowed when words were given.
     """
-    if not search:
+    if not search or not search_words(search):
         return stmt
-    return stmt.where(containing(ConversationMessage.content, search))
+    return stmt.where(containing_every_word(search, ConversationMessage.content))
 
 
 def shown_history_only(stmt: _SelectT) -> _SelectT:

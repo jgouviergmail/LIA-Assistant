@@ -21,11 +21,10 @@ from src.domains.diagnostics import evidence_recipes as recipes_module
 from src.domains.diagnostics.checks import IN_PROCESS_CHECKS, PROM_CHECKS
 from src.domains.diagnostics.evidence_recipes import (
     EVIDENCE_RECIPES,
-    EvidenceRecipe,
-    LogRecipe,
     assert_evidence_recipes_completeness,
     recipe_for,
 )
+from src.domains.diagnostics.evidence_types import EvidenceRecipe, LogRecipe
 from src.domains.diagnostics.logql import DiagService
 from src.domains.diagnostics.query_catalogue import QUERY_CATALOGUE
 from tests._repo_paths import repo_root_or_skip
@@ -41,8 +40,9 @@ _EVENT_LITERAL = re.compile(
 
 
 def _core_alertnames() -> set[str]:
-    """The alertnames Prometheus actually loads: `prometheus.yml` lists only
-    `alerts-core.yml` — the legacy files are disabled (ADR-119)."""
+    """The alertnames that can open an incident: `prometheus.yml` loads only
+    `alerts-core.yml` — the legacy files are disabled (ADR-119) — and the webhook
+    route carries every critical or warning one, never the heartbeat."""
     root = repo_root_or_skip()
     rendered = yaml.safe_load(
         (root / "infrastructure" / "observability" / "prometheus" / "alerts-core.yml").read_text(
@@ -50,7 +50,10 @@ def _core_alertnames() -> set[str]:
         )
     )
     return {
-        rule["alert"] for group in rendered["groups"] for rule in group["rules"] if "alert" in rule
+        rule["alert"]
+        for group in rendered["groups"]
+        for rule in group["rules"]
+        if "alert" in rule and rule["labels"]["severity"] in {"critical", "warning"}
     }
 
 

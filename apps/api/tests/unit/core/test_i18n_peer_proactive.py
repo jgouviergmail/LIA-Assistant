@@ -60,6 +60,14 @@ class TestPeerProactiveStrings:
             assert "Marie" in failed
             assert delivered != failed
 
+    def test_a_model_s_account_is_said_of_its_sender_in_every_language(self):
+        said = {
+            language: ProactiveMessages.peer_message_written_by_a_model("Marie", language)
+            for language in LANGUAGES
+        }
+        assert all("Marie" in sentence for sentence in said.values())
+        assert len(set(said.values())) == len(LANGUAGES)
+
     def test_languages_actually_differ(self):
         bodies = {
             language: ProactiveMessages.peer_removed_body("X", language) for language in LANGUAGES

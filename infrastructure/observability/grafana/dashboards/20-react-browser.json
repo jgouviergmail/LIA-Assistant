@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -891,7 +891,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Sum of live API workers' resident memory (anon, file and shmem), sampled from /proc. Excludes Chromium child processes; shared pages can appear in multiple workers. This is not a browser memory cap.",
+      "description": "Heap held by every live API worker together (RssAnon, read by each in /proc), as a share of the memory limit of the API container. Chromium is not in it: it has its own container and limit.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -903,15 +903,15 @@
               },
               {
                 "color": "yellow",
-                "value": 500
+                "value": 75
               },
               {
                 "color": "red",
-                "value": 1024
+                "value": 90
               }
             ]
           },
-          "unit": "mbytes"
+          "unit": "percent"
         },
         "overrides": []
       },
@@ -942,14 +942,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(lia_worker_memory_bytes) / 1024 / 1024",
+          "expr": "sum(lia_worker_memory_bytes{kind=\"anon\"}) / max(container_spec_memory_limit_bytes{name=~\"lia-api-(dev|prod)\"} > 0) * 100",
           "instant": false,
           "legendFormat": " ",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "API Workers RSS (MiB)",
+      "title": "API workers' heap, of the container's limit",
       "type": "stat"
     },
     {
@@ -2557,6 +2557,248 @@
         }
       ],
       "title": "Model Outputs Cut at the Budget",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ReAct model calls the provider declined to answer (ADR-310 amendment 2026-12-22), by the reason it gives. The reply is written nowhere and none of its tool calls runs; the turn ends on what the tools returned and its answer says it was interrupted. Expected: 0. reasoning_extraction means a prompt of the loop asks the model to write its reasoning: read the prompt, not the model. Any other reason is about what the person asked.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 142
+      },
+      "id": 82,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (increase(react_output_refused_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Model Calls the Provider Declined (by reason)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "A page LIA writes is run before it is shown: in the frame the chat shows it in, with no network, its controls pressed, and what its views show held to what the page says it shows of its data (ADR-370 amendment 2026-12-24). 'clean' = no fault at the first run; 'corrected' = found at fault, sent back to its writer once, and the correction runs clean (the writer's second call, paid); 'improved' = the correction is kept with lighter faults left; 'kept_first' = the correction failed or did no better, the first version is shown at fault; 'not_run' = the check is switched off or the browser was away, the page is shown as written. 'improved' and 'kept_first' are pages shown at fault, which their result says; a steady 'not_run' with the check on means the browser service is down.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 142
+      },
+      "id": 83,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(interactive_page_runs_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Written Pages Run Before Being Shown (by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What the FIRST run of a written page found at fault, over the range, by kind: 'missing' = the page does not show all it is held to show of its data (the fault this check exists for); 'press_fault' / 'load_fault' = a script failed when a control was pressed / while the page loaded; 'stuck' = the page stopped answering; 'left' = a control made the frame leave the page; 'blank' = nothing shown on load; 'blocked' = the frame's policy refused something the page tried to load; 'unknown_field' = its declaration names what the data does not have; 'overflow' = wider than a phone. One page may carry several. The kinds that dominate are what the page writer's prompt must say better.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 150
+      },
+      "id": 84,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (defect) (increase(interactive_page_run_defects_total[$__range])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "{{defect}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Faults Found at a Written Page's First Run (over the range, by fault)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long ONE run of a written page takes: its load, its controls pressed, its views compared with its data. Measured on the development stack: 0.4 to 0.9 s for a page of a few documents, 1.7 to 4.4 s for fifty documents of sixty records. A page one of its controls freezes costs the run's whole budget (INTERACTIVE_PAGE_RUN_CHECK_SECONDS) plus two seconds; a p95 that sits at the budget on healthy pages means the host is too slow for it, and the runs then settle nothing.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 150
+      },
+      "id": 85,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(interactive_page_run_duration_seconds_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p50",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(interactive_page_run_duration_seconds_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Written Page Run Duration (p50, p95)",
       "type": "timeseries"
     }
   ],

@@ -1,0 +1,84 @@
+{
+  "id": "integrations",
+  "nav": "Intégrations",
+  "icon": "plug-zap",
+  "title": "Intégrations",
+  "lede": "Quatre façons de sortir du serveur pour agir : le connecteur d'un de tes comptes, un serveur MCP, un script dans le bac à sable, une page dans un navigateur piloté. Chacune a sa frontière.",
+  "facts": [
+    ["connector_clients", "clients de connecteurs"],
+    ["connector_types", "types de connecteur"]
+  ],
+  "bricks": ["t.connclients", "t.media", "t.mcp", "t.skills", "t.sandbox", "t.browser", "t.public-content", "t.push", "t.operations", "t.phone_ingestion", "t.avatar", "t.voiceinfra", "t.live", "t.phone", "f.connectors", "f.mail", "f.calendar", "f.contacts", "f.tasks", "f.places", "f.sandbox", "f.web", "f.mcp", "f.skills", "f.peers", "f.drive"],
+  "tables": [
+    {"key": "clients", "title": "Clients de connecteurs", "note": "Un fichier par fournisseur et par service, dans domains/connectors/clients."},
+    {"key": "connector_types", "title": "Types de connecteur", "note": "Membres de ConnectorType, dans domains/connectors/models.py."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Chaque ligne est une sortie. Aucune ne laisse un secret entre les mains du modèle, et deux d'entre elles n'ont qu'un proxy pour seule route.",
+      "nw": 168,
+      "gx": 70,
+      "nodes": [
+        {"id": "tools", "c": 0, "r": 1.5, "t": "Outils et manifestes", "s": "Porte d'autorité, bornes publiées", "icon": "wrench", "brick": "t.toolsys", "bricks": ["f.connectors"]},
+        {"id": "resolver", "c": 1, "r": 0, "t": "Client actif", "s": "Un fournisseur actif par catégorie", "icon": "cable", "brick": "t.connclients", "bricks": ["f.connectors", "f.mail", "f.calendar", "f.contacts", "f.tasks", "f.places"], "path": ["apps/api/src/domains/connectors/active_client.py", "apps/api/src/domains/connectors/clients"]},
+        {"id": "mcpc", "c": 1, "r": 1, "t": "Client MCP", "s": "Un pool par personne", "icon": "blocks", "brick": "t.mcp", "bricks": ["f.mcp"], "path": ["apps/api/src/infrastructure/mcp", "apps/api/src/domains/user_mcp"]},
+        {"id": "skills", "c": 1, "r": 2, "t": "Compétences et plugins", "s": "Provenance et confiance", "icon": "puzzle", "brick": "t.skills", "bricks": ["f.skills"], "path": ["apps/api/src/domains/skills", "apps/api/src/domains/plugins"]},
+        {"id": "browser", "c": 1, "r": 3, "t": "Navigateur piloté", "s": "Playwright, Chromium sans tête", "icon": "globe", "brick": "t.browser", "bricks": ["f.web"], "path": ["apps/api/src/infrastructure/browser"]},
+        {"id": "oauth", "c": 2, "r": 0, "t": "Jetons et clés", "s": "Une seule porte de rafraîchissement", "icon": "key-round", "path": ["apps/api/src/domains/connectors/oauth_refresh.py"]},
+        {"id": "sandbox", "c": 2, "r": 2, "t": "Bac à sable", "s": "Conteneur jetable, réseau interne", "icon": "container", "brick": "t.sandbox", "bricks": ["f.sandbox"], "path": ["apps/api/src/domains/agents/python_sandbox"]},
+        {"id": "begress", "c": 2, "r": 3, "t": "Proxy du navigateur", "s": "Seule sortie, filtrée", "icon": "shield", "path": ["infrastructure/browser-egress"]},
+        {"id": "egress", "c": 3, "r": 2, "t": "Proxy de sortie", "s": "Jeton par exécution, clé substituée", "icon": "shield", "path": ["infrastructure/sandbox-egress", "apps/api/src/domains/agents/python_sandbox/egress/hosts.py"]},
+        {"id": "accounts", "c": 4, "r": 0, "t": "Tes comptes", "s": "Google, Microsoft 365, Apple iCloud", "icon": "plug", "kind": "ext"},
+        {"id": "mcps", "c": 4, "r": 1, "t": "Serveurs MCP", "s": "Deux révisions du protocole", "icon": "blocks", "kind": "ext"},
+        {"id": "hosts", "c": 4, "r": 2, "t": "Hôtes déclarés", "s": "Cinq statuts, dont « inconnu »", "icon": "globe", "kind": "ext"},
+        {"id": "sites", "c": 4, "r": 3, "t": "Sites web", "s": "Ceux qui exigent un vrai navigateur", "icon": "globe", "kind": "ext"},
+        {"id": "spaces", "c": 0, "r": 4.5, "t": "Espaces hors graphe", "s": "News, radio, média", "icon": "rows-3", "brick": "t.news"},
+        {"id": "pub", "c": 1, "r": 4, "t": "Lecture publique commune", "s": "Flux et pages, sous limites", "icon": "globe", "brick": "t.public-content", "bricks": ["f.web"], "path": ["apps/api/src/infrastructure/web_content"]},
+        {"id": "media", "c": 1, "r": 5, "t": "Média", "s": "Guide TV, cinéma, Stream", "icon": "clapperboard", "brick": "t.media", "path": ["apps/api/src/domains/media", "apps/api/src/domains/connectors/clients/tmdb_client.py"]},
+        {"id": "xpub", "c": 4, "r": 4, "t": "Flux et pages publics", "s": "Refus des éditeurs respectés", "icon": "globe", "kind": "ext"},
+        {"id": "peers", "c": 0, "r": 3, "t": "Connexions entre pairs", "s": "Comptes reliés de la même instance", "icon": "handshake", "bricks": ["f.peers"], "path": ["apps/api/src/domains/peers"]},
+        {"id": "xmedia", "c": 4, "r": 5, "t": "XMLTV et TMDB", "s": "Sources déclarées et qualifiées", "icon": "clapperboard", "kind": "ext"}
+      ],
+      "zones": [
+        {"t": "Hors du serveur", "nodes": ["accounts", "mcps", "hosts", "sites", "xpub", "xmedia"]}
+      ],
+      "edges": [
+        {"a": "tools", "b": "resolver"},
+        {"a": "tools", "b": "mcpc"},
+        {"a": "tools", "b": "skills"},
+        {"a": "tools", "b": "browser"},
+        {"a": "resolver", "b": "oauth", "l": "clés"},
+        {"a": "oauth", "b": "accounts", "l": "appel d'API"},
+        {"a": "mcpc", "b": "mcps", "l": "outils, OAuth par émetteur"},
+        {"a": "skills", "b": "sandbox", "l": "script"},
+        {"a": "sandbox", "b": "egress", "l": "seule voie"},
+        {"a": "egress", "b": "hosts", "l": "vraie clé"},
+        {"a": "browser", "b": "begress", "l": "trafic"},
+        {"a": "begress", "b": "sites", "l": "adresses validées"},
+        {"a": "spaces", "b": "pub"},
+        {"a": "spaces", "b": "media"},
+        {"a": "pub", "b": "xpub", "l": "adresses validées"},
+        {"a": "media", "b": "xmedia", "l": "clé de l'instance"},
+        {"a": "peers", "b": "skills", "l": "copies désactivées"}
+      ],
+      "scenarios": [
+        {"id": "connecteur", "t": "Lire tes e-mails", "nodes": ["tools", "resolver", "oauth", "accounts"], "note": "Le client actif de la catégorie est ouvert sans transaction de base, et le jeton rafraîchi par une seule porte."},
+        {"id": "mcp", "t": "Un outil MCP", "nodes": ["tools", "mcpc", "mcps"], "note": "Les schémas du standard, et les mêmes gardes que les outils natifs."},
+        {"id": "script", "t": "Un script de compétence", "nodes": ["tools", "skills", "sandbox", "egress", "hosts"], "note": "Le réseau est coupé sauf un proxy. Les clés sont substituées par le proxy, jamais visibles dans le conteneur."},
+        {"id": "page", "t": "Ouvrir une page", "nodes": ["tools", "browser", "begress", "sites"], "note": "Les captures deviennent des fichiers de la personne."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Un fournisseur actif par catégorie", "d": "E-mail, agenda, contacts, tâches : Google, Microsoft et Apple partagent un même patron. Toucher un client, c'est vérifier le comportement des autres pour la même opération.", "door": "domains/connectors/", "file": "apps/api/src/domains/connectors"},
+    {"t": "Jamais de client sur une session ouverte", "d": "Un client reçoit un service détaché, ou s'ouvre par la porte du client actif. Chaque opération du tour termine sa transaction.", "door": "open_active_client", "file": "apps/api/src/domains/connectors/active_client.py", "adr": [304], "sym": ["open_active_client"]},
+    {"t": "Un jeton a une seule porte de rafraîchissement", "d": "Un seul échange par jeton entre appelants et workers, une écriture conditionnée au jeton de départ, et un refus du fournisseur revérifié avant de déconnecter qui que ce soit.", "door": "connectors/oauth_refresh.py", "file": "apps/api/src/domains/connectors/oauth_refresh.py", "adr": [302]},
+    {"t": "Une requête n'est renvoyée que si elle ne peut pas répéter un acte", "d": "Une création d'événement porte l'idempotence du fournisseur. Une création sans clé d'idempotence part une fois, et sa réponse perdue est un échec.", "door": "clients/retry_policy.may_resend", "file": "apps/api/src/domains/connectors/clients/retry_policy.py", "adr": [221], "sym": ["may_resend"]},
+    {"t": "Un outil MCP est confirmé sur une règle unique", "d": "La porte lit le manifeste offert au tour. Les annotations bornent les effets ; l'autorité vient des choix de la personne.", "door": "registry/confirmation_rule", "file": "apps/api/src/domains/agents/registry/confirmation_rule.py", "adr": [263, 368]},
+    {"t": "Le bac à sable n'a qu'une sortie", "d": "Un proxy, seul membre routé du réseau interne. Un identifiant est un jeton par exécution, que le proxy échange contre la clé de la personne.", "door": "python_sandbox/egress/hosts.py", "file": "apps/api/src/domains/agents/python_sandbox/egress/hosts.py", "adr": [298]},
+    {"t": "Une compétence tierce s'exécute à part", "d": "La provenance écrite par le serveur décide de la confiance. Une copie reçue d'un pair arrive désactivée, sans identifiants ni autorisations.", "door": "skills/trust.py", "file": "apps/api/src/domains/skills/trust.py", "adr": [327]},
+    {"t": "Une URL validée est lue sur l'adresse que le contrôle a vue", "d": "Un saut validé à la fois, jamais un client qui suit les redirections.", "door": "pinned_stream", "file": "apps/api/src/infrastructure/utils/url_validation.py", "adr": [326], "sym": ["pinned_stream"]},
+    {"t": "Un connecteur sans clé appartient à l'instance", "d": "Un seul prédicat dit s'il est actif, et une surface qui cherche sur le web sans la clé de la personne passe par une porte.", "door": "connectors/keyless.py", "file": "apps/api/src/domains/connectors/keyless.py", "adr": [307, 382]},
+    {"t": "Un e-mail parle un seul vocabulaire à la frontière du client", "d": "Corps en texte propre, historique cité et signature retirés. Un résumé se calcule une fois par message.", "door": "EmailMessage", "file": "apps/api/src/domains/connectors", "adr": [287], "sym": ["EmailMessage"]}
+  ]
+}

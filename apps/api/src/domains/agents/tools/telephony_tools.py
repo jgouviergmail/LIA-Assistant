@@ -366,8 +366,8 @@ async def place_phone_call_tool(
         contact: Contact name to resolve, or a raw international phone number.
         objective: Goal LIA pursues during the call.
         runtime: LangChain tool runtime.
-        date_window: Optional availability window the user stated (e.g.
-            '2026-09-15 full day'), recorded with the draft only — the availability
+        date_window: Optional availability window the user stated (a day, or
+            hours of a day), recorded with the draft only — the availability
             pre-fetch does not read it, so a date the callee must hear belongs in
             ``objective``.
         user_timezone: User timezone (injected by @with_user_preferences).

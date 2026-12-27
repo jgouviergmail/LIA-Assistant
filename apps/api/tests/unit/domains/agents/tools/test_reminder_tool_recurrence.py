@@ -22,6 +22,7 @@ from uuid import uuid4
 import pytest
 
 from src.core.recurrence import describe, rearm_after
+from src.core.time_utils import now_in_timezone
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.reminder_tools import create_reminder_tool
 from tests.helpers.runtime_context import make_tool_runtime
@@ -102,6 +103,11 @@ class TestAReminderFromChatStillWorks:
         )
 
         assert result.success is False
+        # ADR-310: the format and today's date, so the model corrects its own call.
+        assert result.error_code == "INVALID_INPUT"
+        assert "date 'pas une date' is not readable" in result.message
+        assert "YYYY-MM-DD" in result.message
+        assert now_in_timezone("Europe/Paris").date().isoformat() in result.message
 
 
 class TestTheDerivedScheduleIsAPostIt:
@@ -223,6 +229,58 @@ class TestASpokenScheduleIsConfirmedAsASchedule:
         assert result.error_code == "invalid_parameters"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "instant",
+        [
+            {"trigger_datetime": "2099-01-15T09:00:00"},
+            {"relative_trigger": "2099-01-16T10:30:00|-1d|@09:00"},
+        ],
+    )
+    async def test_once_beside_an_instant_is_that_single_firing(
+        self, _runtime: MagicMock, instant: dict[str, str]
+    ) -> None:
+        """A planner says « a single firing » in both fields: one statement, not two schedules."""
+        with _capture_created() as created:
+            result = await create_reminder_tool.coroutine(  # type: ignore[misc]
+                content="x",
+                original_message="x",
+                runtime=_runtime,
+                repeat="once",
+                user_timezone="Europe/Paris",
+                locale="fr",
+                **instant,
+            )
+
+        assert result.success is True
+        assert created["data"].recurrence is None
+        assert created["data"].trigger_at == datetime(2099, 1, 15, 8, tzinfo=UTC)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "clocks",
+        [
+            {"times": ["18:00"]},
+            {"every_minutes": 30, "window_start": "18:00", "window_end": "20:00"},
+            {"repeat": "daily"},
+        ],
+    )
+    async def test_a_schedule_of_its_own_is_a_second_way(
+        self, _runtime: MagicMock, clocks: dict[str, object]
+    ) -> None:
+        result = await create_reminder_tool.coroutine(  # type: ignore[misc]
+            content="x",
+            original_message="x",
+            runtime=_runtime,
+            trigger_datetime="2099-01-15T09:00:00",
+            user_timezone="Europe/Paris",
+            locale="fr",
+            **{"repeat": "once", **clocks},
+        )
+
+        assert result.success is False
+        assert result.error_code == "invalid_parameters"
+
+    @pytest.mark.asyncio
     async def test_a_schedule_beyond_what_a_reminder_allows_is_refused(
         self, _runtime: MagicMock
     ) -> None:
@@ -243,6 +301,33 @@ class TestASpokenScheduleIsConfirmedAsASchedule:
         assert result.error_code == "invalid_schedule"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [
+        ("2099-01-16T10:30:00", "Format relative_trigger invalide"),
+        ("someday|-1d", "Date/heure invalide"),
+        ("2099-01-16T10:30:00|soon", "Offset invalide"),
+        ("2099-01-16T10:30:00|-1d|@25:00", "Heure invalide"),
+    ],
+)
+async def test_what_is_wrong_with_a_relative_trigger_is_said_in_their_language(
+    _runtime: MagicMock, written: str, said: str
+) -> None:
+    result = await create_reminder_tool.coroutine(  # type: ignore[misc]
+        content="x",
+        original_message="x",
+        runtime=_runtime,
+        relative_trigger=written,
+        user_timezone="Europe/Paris",
+        locale="fr",
+    )
+
+    assert result.success is False
+    assert result.error_code == "invalid_relative_trigger"
+    assert result.message.startswith(said)
+
+
 class TestAnImpossibleScheduleIsAnswered:
     """The tool ANSWERS a refusal; it never raises one.
 
@@ -260,6 +345,7 @@ class TestAnImpossibleScheduleIsAnswered:
         [
             ("the 31st of February", {"repeat": "yearly", "months": [2], "month_days": [31]}),
             ("a single day with an interval", {"repeat": "once", "repeat_every": 2}),
+            ("a single day and no hour", {"repeat": "once", "times": None}),
             ("a weekday of 9", {"repeat": "weekly", "weekdays": [9]}),
             ("a month of 13", {"repeat": "yearly", "months": [13], "month_days": [1]}),
             (
@@ -275,10 +361,9 @@ class TestAnImpossibleScheduleIsAnswered:
             content="x",
             original_message="x",
             runtime=_runtime,
-            times=["08:00"],
             user_timezone="Europe/Paris",
             locale="fr",
-            **params,
+            **{"times": ["08:00"], **params},
         )
 
         assert result.success is False

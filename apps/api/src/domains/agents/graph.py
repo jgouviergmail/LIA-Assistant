@@ -400,15 +400,6 @@ def route_from_orchestrator(state: MessagesState) -> str:
     return next_agent
 
 
-# Phase 2.1.6 - SubGraph Callback Propagation Fix
-# REMOVED: Local create_agent_wrapper_node() function (was lines 218-301)
-# Reason: This wrapper did NOT propagate callbacks to subgraph LLM calls,
-#         causing 65% of tokens to be missing from DB (contact_agent subgraph).
-# Replaced with: base_agent_builder.create_agent_wrapper_node() which includes
-#                full callback propagation via merged_config pattern.
-# See: CORRECTIONS_BREAKTHROUGH_V5.md for complete analysis
-
-
 async def build_graph(
     config: Settings | None = None, checkpointer: Any = None
 ) -> tuple[CompiledStateGraph[MessagesState, LiaRuntimeContext, MessagesState, MessagesState], Any]:
@@ -429,7 +420,7 @@ async def build_graph(
     Example:
         >>> # Registry configured at startup (main.py)
         >>> registry = AgentRegistry(checkpointer=checkpointer, store=store)
-        >>> registry.register_agent("query_agent", build_query_agent)
+        >>> initialize_catalogue(registry)
         >>> set_global_registry(registry)
         >>>
         >>> # Build graph (uses registry's checkpointer/store)

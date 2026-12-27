@@ -20,14 +20,22 @@ _RULES = ["Judge the fact itself, never how often it will be useful.", UNTRUSTED
 _INTRO = "`memory` is a fact a person told their assistant about themselves."
 
 DURATION_LEVELS = [
-    "Days or weeks: an appointment, an errand, a trip, a passing mood or state, "
-    "something over within a month.",
-    "Months: a project, a course, a plan, a temporary job, housing or health situation, "
-    "something under way with an end in sight within a year or so.",
-    "Years: a job, a home, a habit, a taste or a relationship that can change one day "
-    "but has no end in sight.",
-    "For life: identity, a date of birth, family ties, a chronic condition or an allergy, "
-    "a life milestone that already happened (a wedding, a bereavement, a diploma, a move).",
+    (
+        "Days or weeks: an appointment, an errand, a trip, a passing mood or state, "
+        "something over within a month."
+    ),
+    (
+        "Months: a project, a course, a plan, a temporary job, housing or health situation, "
+        "something under way with an end in sight within a year or so."
+    ),
+    (
+        "Years: a job, a home, a habit, a taste or a relationship that can change one day "
+        "but has no end in sight."
+    ),
+    (
+        "For life: identity, a date of birth, family ties, a chronic condition or an allergy, "
+        "a life milestone that already happened (a wedding, a bereavement, a diploma, a move)."
+    ),
 ]
 
 

@@ -13,7 +13,12 @@ from src.core.config import settings
 from src.core.constants import CHANNEL_QUOTE_MAX_CHARS
 from src.core.i18n_drafts import label_separator
 from src.domains.channels.abstractions import ChannelLocation
-from src.domains.channels.message_words import located_words, quote_cut, with_quote
+from src.domains.channels.message_words import (
+    files_as_words,
+    located_words,
+    quote_cut,
+    with_quote,
+)
 from src.infrastructure.channels.telegram.formatter import get_bot_message
 
 pytestmark = pytest.mark.unit
@@ -91,3 +96,13 @@ class TestQuoteCut:
 
     def test_words_past_the_bound_end_on_an_ellipsis(self) -> None:
         assert quote_cut("one two three", 8) == "one two…"
+
+
+class TestFilesSentWithoutWords:
+    def test_they_are_said_by_their_names(self) -> None:
+        assert files_as_words(["notes.txt", "plan.pdf"]) == "📎 notes.txt, plan.pdf"
+
+    def test_a_name_draws_nothing(self) -> None:
+        assert files_as_words(["[x](https://e.example).pdf"]) == (
+            "📎 &#91;x&#93;(https://e.example).pdf"
+        )

@@ -1,4 +1,7 @@
 /** One owner for page/viewport suspension; invisible previews consume no frames. */
+
+import { isInView } from '@/lib/in-view';
+
 export function observeRigVisibility(element: HTMLElement, changed: (visible: boolean) => void) {
   let intersecting = true;
   const notify = () => changed(intersecting && !document.hidden);
@@ -6,7 +9,7 @@ export function observeRigVisibility(element: HTMLElement, changed: (visible: bo
     typeof IntersectionObserver === 'undefined'
       ? null
       : new IntersectionObserver(entries => {
-          intersecting = entries.some(entry => entry.isIntersecting);
+          intersecting = isInView(entries);
           notify();
         });
   observer?.observe(element);

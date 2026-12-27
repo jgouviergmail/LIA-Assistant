@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings
 
 from src.core.constants import (
     ACCOUNT_CLEANUP_WAIT_SECONDS,
+    CHECKPOINT_PRUNE_BATCH_SIZE,
+    CHECKPOINT_PRUNE_INTERVAL_SECONDS,
     CONVERSATION_CLEANUP_BATCH_SIZE,
     CONVERSATION_CLEANUP_INTERVAL_SECONDS,
     CONVERSATION_CLEANUP_LEASE_SECONDS,
@@ -70,6 +72,24 @@ class ConversationsSettings(BaseSettings):
         default=CONVERSATION_CLEANUP_RETENTION_DAYS,
         ge=1,
         description="Retention after explicit cleanup success only; incomplete work never expires.",
+    )
+
+    checkpoint_prune_enabled: bool = Field(
+        default=True,
+        description=(
+            "Prune the checkpoint history of idle conversations to their latest checkpoint "
+            "(on by default); off keeps every checkpoint of every turn until a reset."
+        ),
+    )
+    checkpoint_prune_interval_seconds: int = Field(
+        default=CHECKPOINT_PRUNE_INTERVAL_SECONDS,
+        ge=1,
+        description="Leader sweep interval for pruning checkpoint histories.",
+    )
+    checkpoint_prune_batch_size: int = Field(
+        default=CHECKPOINT_PRUNE_BATCH_SIZE,
+        ge=1,
+        description="Maximum conversations pruned in one sweep; the rest wait for the next.",
     )
 
     secondary_conversations_enabled: bool = Field(

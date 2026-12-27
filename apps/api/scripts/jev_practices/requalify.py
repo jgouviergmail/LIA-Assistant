@@ -48,6 +48,7 @@ from typing import Any
 
 from scripts.jev_practices.requalify_readings import (
     PROPERTIES,
+    SELECTION_SPLITS,
     Bench,
     Row,
     Source,
@@ -56,10 +57,12 @@ from scripts.jev_practices.requalify_readings import (
     benches,
     choice_of,
     noul_of,
-    read_observer,
+    rerank_of,
     score_of,
+    selection_of,
 )
 from scripts.jev_practices.run import say
+from src.core.constants import RAG_SPACES_RETRIEVAL_LIMIT_DEFAULT
 from src.domains.llm_config.jev_gates import (
     JEV_GATES,
     GateKind,
@@ -73,27 +76,23 @@ from src.infrastructure.llm.decision_types import DecisionAttempt
 
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / ".tmp" / "jev-practices"
 _CENT = Decimal("0.01")
-_OBSERVER_LEVELS = ("0.50", "0.70", "0.80", "0.90", "0.95", "0.99")
-#: The two usages read as observations, and the experiment holding each one's rows.
-_OBSERVATIONS = {"psyche_appraisal": "psyche", "extraction_observers": "observers"}
+#: The usage read as an observation, and the experiment holding its rows.
+_OBSERVATIONS = {"psyche_appraisal": "psyche"}
 #: Usages read without a sweep of their own, and what reads them: the bench of the usage
 #: whose gates they share, or an observation.
 _READ_WITHOUT_A_SWEEP: Mapping[JevUsage, str] = {
     JevUsage.CONSULTATION_BOUNDED: "consultation",
     JevUsage.PSYCHE_APPRAISAL: "psyche_appraisal",
-    JevUsage.OBSERVE_MEMORY: "extraction_observers",
-    JevUsage.OBSERVE_INTERESTS: "extraction_observers",
-}
-#: Usages NOTHING here reads, each with why. Only a usage that observes and declares no
-#: gate may stand here: it applies nothing and holds no level a version could move.
-_UNREAD: Mapping[JevUsage, str] = {
-    JevUsage.OBSERVE_JOURNAL: "no corpus was written for it; it observes, with no gate",
-    JevUsage.OBSERVE_OPEN_LOOPS: "no corpus was written for it; it observes, with no gate",
 }
 #: The splits a pass asks of an experiment that holds more than the report needs from it:
 #: ``mode_limits`` also repeats the corpora ``execution_mode`` asks, which need no second
 #: payment.
-_ASKED_SPLITS = {"mode_limits": "shapes,fresh3,fresh4,fresh5,e2e"}
+_ASKED_SPLITS = {
+    "mode_limits": "shapes,fresh3,fresh4,fresh5,e2e",
+    # The memory selection's experiment also holds the names corpora, read once for a
+    # known weakness and not for the level.
+    "memory_selection": ",".join(SELECTION_SPLITS),
+}
 
 
 # --------------------------------------------------------------------------- rows
@@ -363,8 +362,70 @@ def separation(
     return out
 
 
+#: The benches whose answers are read by the passage reranking's reader.
+_RERANK_BENCHES = frozenset(
+    usage.value for usage in (JevUsage.PASSAGE_RERANK, JevUsage.PASSAGE_RERANK_OBSERVATION)
+)
+
+
+def _floor_sides(rows: Sequence[Row]) -> dict[str, Any]:
+    """The reranking floor's two classes, passage by passage.
+
+    On one side, every passage holding the answer; on the other, the passages of a
+    message no passage answers. An answered question's other passages belong to
+    neither: they may serve the answer without holding it.
+    """
+    passages: list[dict[str, Any]] = []
+    for row in rows:
+        off_topic = row["meta"]["kind"] == "offtopic"
+        for key, pid in row["meta"]["pids"].items():
+            good = bool(row["gold"].get(key))
+            if good or off_topic:
+                passages.append(
+                    {
+                        "split": row["split"],
+                        "case": f"{row['case']}#{pid}",
+                        "useful": noul_of(row, f"useful_{key}"),
+                        "good": good,
+                    }
+                )
+    return separation(passages, lambda passage: passage["useful"], lambda passage: passage["good"])
+
+
+#: The benches whose answers are read by the memory selection's reader.
+_SELECTION_BENCHES = frozenset({JevUsage.MEMORY_SELECTION.value})
+
+
+def _selection_sides(rows: Sequence[Row]) -> dict[str, Any]:
+    """The memory selection level's two classes, fact by fact.
+
+    On one side, every fact a message needs; on the other, the facts about something
+    else. A fact of the message's subject the answer can do without belongs to
+    neither: keeping it is no error, and leaving it aside is none either.
+    """
+    facts: list[dict[str, Any]] = []
+    for row in rows:
+        needed, related = set(row["gold"]["needed"]), set(row["gold"]["related"])
+        for key in row["meta"]["facts"]:
+            if key in related and key not in needed:
+                continue
+            facts.append(
+                {
+                    "split": row["split"],
+                    "case": f"{row['case']}#{key}",
+                    "in_mind": noul_of(row, f"q_{key}"),
+                    "needed": key in needed,
+                }
+            )
+    return separation(facts, lambda fact: fact["in_mind"], lambda fact: fact["needed"])
+
+
 def two_sided(bench: Bench, rows: Sequence[Row]) -> dict[str, Any] | None:
     """The two classes of a usage whose answer is one probability, split by split."""
+    if bench.name in _RERANK_BENCHES:
+        return _floor_sides(rows)
+    if bench.name in _SELECTION_BENCHES:
+        return _selection_sides(rows)
     if bench.name == "memory_pin":
         return separation(
             rows, lambda row: noul_of(row, "selection"), lambda row: bool(row["gold"]["lasting"])
@@ -530,6 +591,67 @@ def _exclusion_items(rows: Sequence[Row], base: Thresholds) -> dict[str, Any]:
     }
 
 
+def floor_levels(rows: Sequence[Row], usage: JevUsage) -> dict[str, dict[str, float | int]]:
+    """The reranking floor's two errors, level by level: both sides of it decide.
+
+    ``good_removed`` counts the passages holding the answer that the floor leaves out —
+    the error it must never make, the shipped order serving them; ``offtopic_served`` is
+    what a message no passage answers receives within the shipped limit, on average — what
+    the floor is for. Read through the product's reader, as the bench reads.
+    """
+    (floor,) = JEV_GATES[usage]
+    out: dict[str, dict[str, float | int]] = {}
+    for hundredths in range(10, 65, 5):
+        level = Decimal(hundredths) / 100
+        at_level = {usage.value: {floor.key: level}}
+        removed = served = off_topic = 0
+        for row in rows:
+            reading, right = rerank_of(row, at_level, usage)
+            if reading is None:
+                continue
+            removed += len(right & set(reading.floored))
+            if row["meta"]["kind"] == "offtopic":
+                off_topic += 1
+                served += len(reading.order[:RAG_SPACES_RETRIEVAL_LIMIT_DEFAULT])
+        out[f"{level:.2f}"] = {
+            "good_removed": removed,
+            "offtopic_served": round(served / off_topic, 2) if off_topic else 0.0,
+        }
+    return out
+
+
+def selection_levels(rows: Sequence[Row], usage: JevUsage) -> dict[str, dict[str, float | int]]:
+    """The memory selection's two errors, level by level: both sides of it decide.
+
+    ``needed_left_aside`` counts the facts a message needs that the level does not keep
+    — the grave error, since the judge is there to add what the search misses;
+    ``unrelated_added`` counts the facts about something else it keeps, in all and a
+    message — the lesser one. Read through the product's reader, as the bench reads.
+    """
+    (level_gate,) = JEV_GATES[usage]
+    out: dict[str, dict[str, float | int]] = {}
+    for hundredths in range(30, 95, 5):
+        level = Decimal(hundredths) / 100
+        at_level = {usage.value: {level_gate.key: level}}
+        left = added = messages = 0
+        for row in rows:
+            reading = selection_of(row, at_level, usage)
+            if reading is None:
+                continue
+            messages += 1
+            kept = set(reading.kept)
+            needed = set(row["gold"]["needed"])
+            unrelated = set(reading.probabilities) - needed - set(row["gold"]["related"])
+            left += len(needed - kept)
+            added += len(kept & unrelated)
+        out[f"{level:.2f}"] = {
+            "needed_left_aside": left,
+            "unrelated_added": added,
+            "unrelated_a_message": round(added / messages, 2) if messages else 0.0,
+        }
+    return out
+
+
 def hidden_answers(bench: Bench, rows: Sequence[Row], base: Thresholds) -> dict[str, Any] | None:
     """Each answer of an all-or-nothing gate alone, whatever its call concluded.
 
@@ -588,18 +710,6 @@ def psyche_report(rows: Sequence[Row]) -> dict[str, Any]:
                 ),
             }
         out[dimension] = per_split
-    return out
-
-
-def observers_report(rows: Sequence[Row]) -> dict[str, Any]:
-    """What a skip on « empty » would do, level by level: an observer applies none."""
-    out: dict[str, Any] = {}
-    for level in _OBSERVER_LEVELS:
-        tallies: dict[str, dict[str, Tally]] = {}
-        for row in rows:
-            for name, tally in read_observer(row, Decimal(level)).items():
-                tallies.setdefault(name, {}).setdefault(str(row["split"]), Tally()).add(tally)
-        out[level] = {name: split_cells(splits) for name, splits in sorted(tallies.items())}
     return out
 
 
@@ -754,6 +864,28 @@ def report_bench(bench: Bench, models: Sequence[str], args: argparse.Namespace) 
                     for level, facts in entry["pin_levels"][model].items()
                 )
             )
+        if bench.name in _RERANK_BENCHES:
+            floors = floor_levels(rows, bench.swept[0])
+            entry.setdefault("floor_levels", {})[model] = floors
+            say(
+                f"  {model:<11} floor: good passages removed / off-topic passages served — "
+                + ", ".join(
+                    f"{level}: {facts['good_removed']}/{facts['offtopic_served']}"
+                    for level, facts in floors.items()
+                )
+            )
+        if bench.name in _SELECTION_BENCHES:
+            selected = selection_levels(rows, bench.swept[0])
+            entry.setdefault("selection_levels", {})[model] = selected
+            say(
+                f"  {model:<11} level: needed facts left aside / unrelated facts added "
+                "(a message) — "
+                + ", ".join(
+                    f"{level}: {facts['needed_left_aside']}/{facts['unrelated_added']} "
+                    f"({facts['unrelated_a_message']})"
+                    for level, facts in selected.items()
+                )
+            )
         if bench.name == "execution_mode":
             entry.setdefault("properties", {})[model] = engine_properties(rows, base)
             for name, facts in entry["properties"][model].items():
@@ -788,12 +920,12 @@ def report_observation(
 
 
 def unaccounted_usages() -> list[str]:
-    """Registry usages this report neither reads nor declares unread.
+    """Registry usages this report does not read.
 
     A usage added to the registry lands here until it has a bench (or a declared
     reading): a version is never said read « on every gate » while one is skipped in
-    silence. Wrongly declared ones land here too — a usage declared unread that decides
-    or holds a gate, a reading that names no bench and no observation.
+    silence. So does a reading that names no bench and no observation. Every usage
+    holds a gate, so none may be declared unread.
 
     Returns:
         The usages to give a bench, sorted; empty when the report is complete.
@@ -802,11 +934,8 @@ def unaccounted_usages() -> list[str]:
     swept = {usage for bench in declared for usage in bench.swept}
     readers = {bench.name for bench in declared} | set(_OBSERVATIONS)
     missing = {usage for usage in JevUsage if usage not in swept | set(_READ_WITHOUT_A_SWEEP)}
-    wrongly_unread = {
-        usage for usage in _UNREAD if not JEV_USAGES[usage].observes or JEV_GATES.get(usage)
-    }
     unreadable = {usage for usage, reader in _READ_WITHOUT_A_SWEEP.items() if reader not in readers}
-    return sorted(usage.value for usage in (missing - set(_UNREAD)) | wrongly_unread | unreadable)
+    return sorted(usage.value for usage in missing | unreadable)
 
 
 def plan(model: str, draws: int) -> list[str]:
@@ -859,8 +988,6 @@ def main() -> None:
             f"no bench reads {', '.join(missing)}: give each one in requalify_readings.py "
             "before a version is read"
         )
-    for usage, reason in _UNREAD.items():
-        say(f"not read: {usage.value} ({reason})")
     if args.plan:
         for line in plan(models[-1], args.draws):
             say(line)
@@ -869,7 +996,6 @@ def main() -> None:
     report: dict[str, Any] = {
         "models": models,
         "at": args.at,
-        "not_read": {usage.value: reason for usage, reason in _UNREAD.items()},
         "benches": {},
     }
     for bench in benches():
@@ -877,7 +1003,6 @@ def main() -> None:
             report["benches"][bench.name] = report_bench(bench, models, args)
     builders: dict[str, Callable[[Sequence[Row]], dict[str, Any]]] = {
         "psyche_appraisal": psyche_report,
-        "extraction_observers": observers_report,
     }
     for name, build in builders.items():
         if not wanted or name in wanted:

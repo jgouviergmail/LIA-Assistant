@@ -34,7 +34,8 @@ from src.core.validators import validate_email
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.connectors.clients.protocols import EmailClientProtocol
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.connectors.readable_mail import search_readable_mail
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.domains.shared.text_normalization import fold_name
 from src.domains.tool_assists.catalogue import SECTION_CONTACTS, SECTION_MAIL
 from src.domains.tool_assists.door import AssistRun
@@ -221,18 +222,22 @@ async def _latest_from(run: AssistRun, address: str) -> list[Exchange]:
     """The latest messages this address sent."""
     async with open_tool_client(WorkbenchTool.MAIL, run.user_id) as opened:
         client: EmailClientProtocol = opened.client
+        # Which mailbox is LIA's own, read before the provider's call is timed and filed.
+        lia_addresses = await lia_addresses_of(run.user_id)
         async with run.reading(SECTION_MAIL), provider_call(WorkbenchTool.MAIL, "read", act=False):
-            page = await client.search_emails(
+            # LIA's own traffic is never read, and this assist is a model: its SMS command
+            # e-mails (spec 2026-11-18: their subject is the sending code) and what it sent
+            # from its own mailbox (spec 2026-12-23: a contact filed for that mailbox lists
+            # LIA's own e-mails, which hold nobody's signature).
+            found = await search_readable_mail(
+                client,
                 f"from:{address}",
-                max_results=TOOL_ASSIST_CONTACT_MESSAGES_MAX,
+                count=TOOL_ASSIST_CONTACT_MESSAGES_MAX,
+                lia_addresses=lia_addresses,
                 use_cache=False,
                 headers_only=True,
             )
-            # LIA's own SMS command e-mails are never read (spec 2026-11-18): their subject
-            # is the sending code, and this assist is a model.
-            listed, _commands = without_sms_commands(page.get("messages") or [])
-            hits = listed[:TOOL_ASSIST_CONTACT_MESSAGES_MAX]
-            return [await _exchange(client, str(hit["id"])) for hit in hits]
+            return [await _exchange(client, str(hit["id"])) for hit in found.messages]
 
 
 def _lacks(contact: Contact) -> list[str]:

@@ -59,6 +59,7 @@ from src.domains.feature_switches.registry import (
     PlatformCapability,
     is_capability_enabled,
 )
+from src.domains.heartbeat.source_policy import refused_among
 from src.domains.moments.cadence import detection_done, detection_due
 from src.domains.moments.detection import CalendarUnreadable, DetectionPass
 from src.domains.moments.kinds import MOMENT_KIND_SPECS
@@ -232,8 +233,9 @@ async def _detect_for(user: Any, now: datetime) -> int:
     for kind, spec in MOMENT_KIND_SPECS.items():
         # A refused kind is not even looked at: running its detector would
         # spend a calendar read to file a row nothing will ever serve, and the
-        # register would claim a source LIA opened for no reason.
-        if not is_kind_enabled(user, kind.value):
+        # register would claim a source LIA opened for no reason. Nor is a kind
+        # resting on a source the person switched off in the heartbeat's sources.
+        if not is_kind_enabled(user, kind.value) or refused_among(user, spec.requires):
             continue
         try:
             found = await spec.detector(detection)
@@ -403,6 +405,12 @@ async def _decide(
         # A kind this build no longer knows — a row filed before a downgrade.
         # Closed rather than left claimed for ever, and never served blind.
         logger.warning("moment_kind_unknown", kind=kind, user_id=str(user.id))
+        return _Verdict(MomentState.CANCELLED)
+
+    if refused := refused_among(user, spec.requires):
+        # The source it rests on was switched off after it was filed: closed like
+        # a refused kind, never served about a source the person refused.
+        logger.info("moment_source_refused", kind=kind, sources=list(refused), user_id=str(user.id))
         return _Verdict(MomentState.CANCELLED)
 
     held_by = await _gate_that_holds(user, now)

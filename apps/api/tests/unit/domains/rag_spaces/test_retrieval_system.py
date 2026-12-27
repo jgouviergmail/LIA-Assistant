@@ -9,7 +9,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.domains.rag_spaces.retrieval import RAGContext, retrieve_rag_context
+from src.domains.rag_spaces.retrieval import retrieve_rag_context
+from src.domains.rag_spaces.retrieved_context import RAGContext
+from tests.unit.domains.rag_spaces.retrieval_harness import sql_session
 
 # ============================================================================
 # Fixtures
@@ -18,7 +20,7 @@ from src.domains.rag_spaces.retrieval import RAGContext, retrieve_rag_context
 
 @pytest.fixture
 def mock_db():
-    return AsyncMock()
+    return sql_session()
 
 
 @pytest.fixture
@@ -48,13 +50,6 @@ class TestRetrieveSystemContext:
             yield mock_db
 
         monkeypatch.setattr("src.domains.rag_spaces.retrieval.get_db_context", scope)
-        monkeypatch.setattr("src.domains.rag_spaces.lexical.get_db_context", scope)
-
-        async def revisions(db: object, identities: list[uuid.UUID]) -> dict[uuid.UUID, int]:
-            return dict.fromkeys(identities, 1)
-
-        monkeypatch.setattr("src.domains.rag_spaces.retrieval.read_corpus_revisions", revisions)
-        monkeypatch.setattr("src.domains.rag_spaces.lexical.read_corpus_revisions", revisions)
 
     @pytest.mark.asyncio
     async def test_returns_none_when_no_system_spaces(self, mock_db) -> None:
@@ -104,7 +99,7 @@ class TestRAGContextType:
 
     def test_system_context_header(self) -> None:
         """System context should have APP KNOWLEDGE header."""
-        from src.domains.rag_spaces.retrieval import RAGRetrievedChunk
+        from src.domains.rag_spaces.retrieved_context import RAGRetrievedChunk
 
         ctx = RAGContext(
             chunks=[
@@ -128,7 +123,7 @@ class TestRAGContextType:
 
     def test_user_context_header(self) -> None:
         """User context should have USER KNOWLEDGE SPACES header."""
-        from src.domains.rag_spaces.retrieval import RAGRetrievedChunk
+        from src.domains.rag_spaces.retrieved_context import RAGRetrievedChunk
 
         ctx = RAGContext(
             chunks=[

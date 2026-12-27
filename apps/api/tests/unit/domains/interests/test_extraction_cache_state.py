@@ -10,9 +10,9 @@ from uuid import uuid4
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from src.domains.agents.services.jev_extraction_observer import ExtractionObservation
 from src.domains.feature_switches import registry as capabilities
 from src.domains.interests.services import extraction_service as module
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 from tests.helpers.owner_identity import install_owner_identity
 
 pytestmark = pytest.mark.unit
@@ -55,7 +55,6 @@ def extraction(monkeypatch):
             for topic in ("escalade", "musique")
         ]
     )
-    observer = MagicMock(side_effect=lambda prompt: ExtractionObservation())
     monkeypatch.setattr(capabilities, "is_capability_enabled", AsyncMock(return_value=True))
     monkeypatch.setattr(module, "datetime", _FixedDatetime)
     monkeypatch.setattr(module, "get_db_context", database)
@@ -64,7 +63,6 @@ def extraction(monkeypatch):
     monkeypatch.setattr(module, "_set_cached_analysis", set_cached)
     monkeypatch.setattr(module, "get_llm", MagicMock())
     monkeypatch.setattr(module, "invoke_with_instrumentation", invoke)
-    monkeypatch.setattr(module, "start_extraction_observation", observer)
     monkeypatch.setattr(
         module,
         "get_llm_config_for_agent",
@@ -75,7 +73,6 @@ def extraction(monkeypatch):
         active=active,
         cache=cache,
         invoke=invoke,
-        observer=observer,
         repository=repository,
     )
 
@@ -95,14 +92,13 @@ async def _analyze(extraction, messages=None, language="fr", owner=None):
 
 
 @pytest.mark.asyncio
-async def test_identical_effective_state_reuses_the_analysis_without_a_second_observer(extraction):
+async def test_identical_effective_state_reuses_the_analysis_without_a_second_call(extraction):
     first = await _analyze(extraction)
     second = await _analyze(extraction)
 
     assert first.analyzed and second.analyzed
     assert second.to_cache_dict() == first.to_cache_dict()
     assert extraction.invoke.await_count == 1
-    assert extraction.observer.call_count == 1
 
 
 @pytest.mark.asyncio
@@ -123,11 +119,42 @@ async def test_changed_effective_state_cannot_replay_previous_proposals(extracti
     second = await _analyze(extraction, messages, language)
 
     assert extraction.invoke.await_count == 2
-    assert extraction.observer.call_count == 2
-    assert extraction.observer.call_args_list[0].args != extraction.observer.call_args_list[1].args
+    # The second call reads another prompt: the changed state reached the model.
+    first_call, second_call = (
+        [message.content for message in call.kwargs["messages"]]
+        for call in extraction.invoke.await_args_list
+    )
+    assert first_call != second_call
     assert len(extraction.cache) == 2
     assert [interest.topic for interest in first.extracted_interests] == ["escalade"]
     assert [interest.topic for interest in second.extracted_interests] == ["musique"]
+
+
+_FOUND = json.dumps(
+    [{"action": "create", "topic": "escalade", "category": "sports", "confidence": 0.99}]
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reply", "found"),
+    [
+        (in_blocks(_FOUND), ["escalade"]),
+        (cut(_FOUND), ["escalade"]),
+        (cut(_FOUND[:-2]), []),
+        (declined(_FOUND), []),
+        (wordless(), []),
+    ],
+    ids=["finished", "whole-at-the-edge-of-its-budget", "cut", "declined", "wordless"],
+)
+async def test_only_an_answer_its_provider_stands_by_teaches_an_interest(extraction, reply, found):
+    """A declined one parsed like any other, and became the person's interest (ADR-285
+    amendment 2026-12-22)."""
+    extraction.invoke.side_effect = [reply]
+
+    learnt = await _analyze(extraction)
+
+    assert [interest.topic for interest in learnt.extracted_interests] == found
 
 
 @pytest.mark.asyncio

@@ -85,13 +85,6 @@ EXEMPT: dict[str, str] = {
         "method x endpoint x status has no list; HighErrorRate is a 5-minute ratio held "
         "for 5 minutes, which reads a series born during an incident from its second sample"
     ),
-    "sse_time_to_first_token_seconds_bucket": (
-        "SSELatencyP95High needs at least 20 observations in 10 minutes and holds for 10: "
-        "the first observation of an intention after a restart does not move a p95"
-    ),
-    "sse_time_to_first_token_seconds_count": (
-        "the same rule's observation count, read with its buckets"
-    ),
     "llm_api_errors_total": (
         "provider x error_type is met at the first failure; LLMAPIFailureRateHigh is a "
         "30-minute share that needs at least 10 calls and holds for 10 minutes, so one "
@@ -502,6 +495,21 @@ def test_every_literal_label_set_an_alert_reads_exists_at_boot(
         f"hold, so their first event goes unseen: {missing}. Add the values to the "
         "vocabulary export_at_zero reads."
     )
+
+
+def test_a_series_whose_presence_is_the_event_is_absent_at_boot(
+    boot_registry: dict[str, list[dict[str, str]]],
+) -> None:
+    """A rule on ``present_over_time`` reads a birth: exported at zero, it always fires."""
+    read = [
+        metric
+        for rule in _core_rules()
+        for metric in re.findall(r"present_over_time\(\s*([a-zA-Z_:][\w:]*)", str(rule["expr"]))
+        if family_of(metric) in _metrics_defined_in_code()
+    ]
+
+    assert read, "no rule reads a presence: this guard would check nothing"
+    assert {metric: boot_registry[metric] for metric in read if metric in boot_registry} == {}
 
 
 def test_declarations_are_read_by_an_alert_and_still_needed(

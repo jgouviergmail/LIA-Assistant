@@ -29,4 +29,3 @@ def apply_psyche_reset(state: PsycheState, level: str, baseline: PADVector) -> N
         state.relationship_interaction_count = 0
         state.relationship_total_duration_minutes = 0.0
         state.self_efficacy = PsycheEngine.initialize_self_efficacy()
-        state.narrative_identity = None

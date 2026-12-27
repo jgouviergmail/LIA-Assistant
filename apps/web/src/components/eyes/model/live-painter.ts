@@ -5,9 +5,15 @@
  * frame of the shared clock (`rig/scheduler.ts`), and it draws at most one picture for it.
  * Whatever goes wrong (no graphics card, a lost context, a file that does not come), the
  * still picture behind the canvas stays on screen.
+ *
+ * Its life (the scenes it plays by itself, what the person's hand does to it) is fetched apart,
+ * once it is seen, and only where a companion has one (`life.ts`).
  */
+import type { BodyBox, BodyViewport } from '../body-motion-geometry';
+import type { EyeRig } from '../rig/runtime';
 import { openNativeContext, releaseNativeContext } from '../volume/context-lifetime';
-import { modelAssets, type ModelCharacter } from './catalogue';
+import { castOf, type Wearer } from './cast';
+import { modelAssets } from './catalogue';
 import { createComposer, type Composer, type Moment } from './composer';
 import { BODY_FRAMING, sameFraming, type Framing } from './framing';
 import {
@@ -17,8 +23,9 @@ import {
   type Geometry,
   type PropsHeader,
 } from './geometry-file';
-import { createModelGpu, type ModelGpu, type ModelGraphics } from './gpu';
-import type { Painter } from './painter';
+import { createModelGpu, whenMade, type ModelGpu, type ModelGraphics } from './gpu';
+import type { Life } from './life';
+import { AT_ITS_PLACE, type Painter, type Shown } from './painter';
 
 /** A sharper picture than this is not seen, and costs more than it shows. */
 const MAX_DENSITY = 2;
@@ -26,8 +33,8 @@ const MAX_SIDE = 1024;
 /** A file that did not come is asked for again after this long, never at every frame. */
 export const RETRY_MS = 30_000;
 
-/** Ask for a file until it comes; the answer may be asked for at every frame. */
-function patiently<T>(load: () => Promise<T>, received: (file: T) => void) {
+/** Ask for something until it comes; it may be asked for at every frame. */
+function patiently<T>(load: () => Promise<T>, received: (it: T) => void) {
   let asked = false,
     notBefore = 0;
   return () => {
@@ -60,36 +67,85 @@ function frameCanvas(canvas: HTMLCanvasElement, framing: Framing, fontSize: numb
   canvas.style.height = `${height}em`;
 }
 
+/** A life that does not come keeps nobody waiting longer than this. */
+const COMES_WITHIN_MS = 1500;
+
+/** The props of a companion, file after file: its garments, the weather, what its scenes use. */
+const PROP_FILES = ['garments', 'weather', 'theatre'] as const;
+type PropFile = (typeof PROP_FILES)[number];
+
+export interface LiveOptions {
+  readonly shown: (live: boolean) => void;
+  /** Where its life is lived, and the rig it lends its faces to; `null` for a companion that
+   * only performs what the rig plays (a preview, a portrait, a public page). */
+  readonly lives?: {
+    readonly root: HTMLElement;
+    readonly rig: EyeRig;
+    readonly name: string;
+    /** It is about to come in by itself: nothing is shown before its life has begun. */
+    readonly comesIn: boolean;
+  } | null;
+  readonly openContext?: (canvas: HTMLCanvasElement) => ModelGraphics | null;
+}
+
 export function createLivePainter(
   canvas: HTMLCanvasElement,
-  character: ModelCharacter,
-  shown: (live: boolean) => void,
-  openContext: (canvas: HTMLCanvasElement) => ModelGraphics | null = openNativeContext
+  wearer: Wearer,
+  { shown, lives = null, openContext = openNativeContext }: LiveOptions
 ): Painter {
-  const assets = modelAssets(character);
+  const assets = modelAssets(wearer.character, wearer.variant),
+    cast = castOf(wearer);
   let active = true,
     visible = true,
     still = false,
     fontSize = 16,
     framed = false;
+  const born = performance.now();
+  /** It is on its way in: showing it at its place first would spoil its entrance. */
+  const awaited = () =>
+    lives !== null &&
+    lives.comesIn &&
+    !life &&
+    !still &&
+    performance.now() - born < COMES_WITHIN_MS;
   let framing: Framing = BODY_FRAMING;
+  let room: readonly [BodyBox, BodyViewport] | null = null;
   let last: Moment | null = null;
   let body: Geometry<BodyHeader> | null = null,
-    props: Geometry<PropsHeader> | null = null,
     composer: Composer | null = null,
+    life: Life | null = null,
     gl: ModelGraphics | null = null,
     gpu: ModelGpu | null = null;
+  const props = new Map<PropFile, Geometry<PropsHeader>>();
 
   const start = () => {
     if (!active || gpu || !body) return;
     gl ??= openContext(canvas);
     if (!gl || gl.isContextLost()) return;
-    composer ??= createComposer(body.header);
-    gpu = createModelGpu(gl, body);
-    if (props) gpu?.addProps(props);
+    composer ??= createComposer(body, { ...cast, told: what => life?.told(what) });
+    gpu = createModelGpu(gl, body, cast.look);
+    for (const file of props.values()) gpu?.addProps(file);
     framed = false;
-    composer.forget();
-    repaint();
+    shownWhenMade();
+  };
+  /** The page goes on while the card makes what it was given; then it is shown at once. */
+  const shownWhenMade = () => {
+    const made = gpu;
+    if (!made) return;
+    whenMade(
+      made,
+      () => active && gpu === made,
+      () => {
+        if (made.drawable) {
+          composer?.forget();
+          repaint();
+          return;
+        }
+        // the card refused it: the still picture is what this page shows
+        made.dispose();
+        gpu = null;
+      }
+    );
   };
 
   // Without its body the companion is its still picture; without its props, it is bare.
@@ -100,38 +156,83 @@ export function createLivePainter(
       start();
     }
   );
-  const askProps = patiently(
-    () => loadProps(assets.props),
-    loaded => {
-      props = loaded;
-      if (!active || !gpu?.addProps(loaded)) return;
-      composer?.forget();
+  const arrived = (name: PropFile, file: Geometry<PropsHeader>) => {
+    props.set(name, file);
+    const { knot, ends, band } = file.header.places;
+    if (name === 'garments' && knot && ends && band) composer?.wear({ knot, ends, band });
+    if (!active || !gpu) return;
+    gpu.addProps(file);
+    shownWhenMade();
+  };
+  const askProps: Readonly<Record<PropFile, () => void>> = {
+    garments: patiently(
+      () => loadProps(assets.garments),
+      file => arrived('garments', file)
+    ),
+    weather: patiently(
+      () => loadProps(assets.weather),
+      file => arrived('weather', file)
+    ),
+    theatre: patiently(
+      () => loadProps(assets.theatre),
+      file => arrived('theatre', file)
+    ),
+  };
+  const askLife = patiently(
+    () => import('./life'),
+    ({ bindLife }) => {
+      if (!active || !composer || !lives) return;
+      life = bindLife({
+        ...lives,
+        at: room,
+        theatre: composer.theatre,
+        still: () => still,
+        ready: () => {
+          askProps.theatre();
+          return props.has('theatre') && gpu !== null && !gpu.pending;
+        },
+      });
+      life.setVisible(visible);
       repaint();
     }
   );
 
-  const paint = (moment: Moment): boolean => {
-    last = moment;
-    if (!active || !visible || document.hidden) return false;
+  /** What keeps it at its still picture for this frame, asking for what it lacks; `null`: nothing. */
+  const held = (): Shown | null => {
+    if (!active || !visible || document.hidden) return AT_ITS_PLACE;
     if (!body) askBody();
-    if (!gpu || !composer) return false;
-    const needs = composer.compose(moment, !still);
-    if (composer.surrounding > 0) askProps();
-    if (!framed || !sameFraming(needs.framing, framing)) {
-      framing = needs.framing;
+    if (!gpu?.drawable || !composer) return AT_ITS_PLACE;
+    if (lives && !still) askLife();
+    return awaited() ? { ...AT_ITS_PLACE, quick: true } : null;
+  };
+  /** Gives the canvas the room the picture needs, and draws it when something visible moved. */
+  const show = (made: ModelGpu, composing: Composer, wanted: Framing) => {
+    if (!framed || !sameFraming(wanted, framing)) {
+      framing = wanted;
       frameCanvas(canvas, framing, fontSize);
-      composer.forget();
+      composing.forget();
       framed = true;
     }
-    if (composer.changed()) {
-      gpu.draw(composer.picture(canvas.width, canvas.height, framing));
-      shown(true);
-    }
-    return needs.quick;
+    if (!composing.changed()) return;
+    made.draw(composing.picture(canvas.width, canvas.height, framing));
+    shown(true);
+  };
+
+  const paint = (moment: Moment): Shown => {
+    last = moment;
+    const waiting = held();
+    if (waiting || !gpu || !composer) return waiting ?? AT_ITS_PLACE;
+    if (!still) life?.step(moment.elapsed);
+    const needs = composer.compose(moment, !still);
+    for (const name of PROP_FILES) if (needs.files[name]) askProps[name]();
+    show(gpu, composer, needs.framing);
+    const { actor, face } = composer.theatre;
+    return { quick: needs.quick, footing: actor.footing, face };
   };
 
   const repaint = () => {
-    if (last) paint(last);
+    // what is drawn again is not a moment more
+    if (last) paint({ ...last, elapsed: 0 });
   };
 
   const lost = (event: Event) => {
@@ -149,10 +250,12 @@ export function createLivePainter(
     paint,
     setVisible(next) {
       visible = next;
+      life?.setVisible(next);
       if (next) repaint();
     },
     setReducedMotion(next) {
       still = next;
+      composer?.theatre.stop();
       composer?.forget();
       repaint();
     },
@@ -162,9 +265,15 @@ export function createLivePainter(
       framed = false;
       repaint();
     },
+    setRoom(...next) {
+      room = next;
+      life?.setRoom(...next);
+    },
+    takesTurn: () => !still && (life?.takesTurn() ?? false),
     dispose() {
       if (!active) return;
       active = false;
+      life?.dispose();
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', start);
       gpu?.dispose();

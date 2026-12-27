@@ -21,6 +21,9 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth }));
 const { mutate } = vi.hoisted(() => ({ mutate: vi.fn() }));
 vi.mock('@/hooks/useApiMutation', () => ({ useApiMutation: () => ({ mutate }) }));
 
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: toastError } }));
+
 import { ThemeSelector } from '../theme-selector';
 import { ThemeModeProvider } from '@/lib/theme-preferences';
 
@@ -66,5 +69,22 @@ describe('ThemeSelector', () => {
     await user.click(screen.getByRole('button', { name: 'settings.theme.themes.forest.label' }));
     expect(setColorTheme).toHaveBeenCalledWith('forest');
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('says so when the account did not take the colour: a reload would undo it without a word', async () => {
+    useAuth.mockReturnValue({ user: { id: 'u1' }, refreshUser: vi.fn() });
+    mutate.mockRejectedValue(new Error('unreachable'));
+    const { user } = renderWithProviders(
+      <ThemeModeProvider>
+        <ThemeSelector lng="en" />
+      </ThemeModeProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'settings.theme.themes.slate.label' }));
+
+    expect(setColorTheme).toHaveBeenCalledWith('slate');
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledExactlyOnceWith('settings.theme.save_error')
+    );
   });
 });

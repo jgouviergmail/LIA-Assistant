@@ -6,7 +6,7 @@
  * what did its last run do — and three components answering them separately is
  * how the same ticket comes to read differently on two screens.
  */
-import type { EventRow, TicketRow } from '@/types/workboard';
+import type { CommentRow, EventRow, TicketRow } from '@/types/workboard';
 import { CLOSED_STATUSES, CONTRACT_OUTCOMES } from '@/types/workboard';
 
 /** A connected peer, reduced to what a name lookup needs. */
@@ -15,9 +15,23 @@ export interface PeerName {
   peer_display_name: string;
 }
 
-/** Who a ticket names, once the ids have been resolved to people. */
+/**
+ * Who a ticket names, once the ids have been resolved to people. `admin` is the
+ * administration of the instance: a role, with no account and no name of its own.
+ */
 export type PartyLabel =
-  { kind: 'lia' } | { kind: 'me' } | { kind: 'peer'; name: string } | { kind: 'unknown' };
+  | { kind: 'lia' }
+  | { kind: 'me' }
+  | { kind: 'peer'; name: string }
+  | { kind: 'admin' }
+  | { kind: 'unknown' };
+
+/**
+ * Names the page itself carries, by account id: those of the accounts whose
+ * tickets an ADMINISTRATOR reads (`BoardPage.authors`, `TicketDetail.authors`).
+ * Empty for every other reader.
+ */
+export type AccountNames = Readonly<Record<string, string>>;
 
 /**
  * Who holds this ticket.
@@ -26,6 +40,10 @@ export type PartyLabel =
  * accepted connections this account already fetched. A connection removed since
  * the ticket was assigned resolves to `unknown` rather than to a blank — the
  * reader must see that someone else holds it, even unnamed.
+ *
+ * The KIND is read first: a ticket the administration holds names no account
+ * (its `effective_assignee_id` is its owner's, the one account the row can
+ * name), and reading the id would say its author holds it.
  *
  * @param ticket - The row.
  * @param meId - The reading account.
@@ -38,6 +56,7 @@ export function assigneeParty(
   peers: readonly PeerName[]
 ): PartyLabel {
   if (ticket.assignee_kind === 'lia') return { kind: 'lia' };
+  if (ticket.assignee_kind === 'admin') return { kind: 'admin' };
   return partyOf(ticket.effective_assignee_id, meId, peers);
 }
 
@@ -47,29 +66,52 @@ export function assigneeParty(
  * A ticket a peer handed over shows on this account's board with the OTHER
  * person as its owner; naming them is what tells « my work » from « theirs ».
  *
+ * An administrator reads tickets of accounts they are not connected to: the
+ * page names those accounts itself (`names`), and the author then reads by
+ * name instead of « somebody else ».
+ *
  * @param ticket - The row.
  * @param meId - The reading account.
  * @param peers - Accepted connections.
+ * @param names - The names the page carries, for an administrator.
  * @returns Which party owns it.
  */
 export function ownerParty(
   ticket: Pick<TicketRow, 'owner_user_id'>,
   meId: string | undefined,
-  peers: readonly PeerName[]
+  peers: readonly PeerName[],
+  names: AccountNames = {}
 ): PartyLabel {
-  return partyOf(ticket.owner_user_id, meId, peers);
+  return partyOf(ticket.owner_user_id, meId, peers, names);
 }
 
-function partyOf(userId: string, meId: string | undefined, peers: readonly PeerName[]): PartyLabel {
+/**
+ * Who an account is, from the reader's side.
+ *
+ * @param userId - The account.
+ * @param meId - The reading account.
+ * @param peers - Accepted connections.
+ * @param names - The names the page carries, for an administrator.
+ * @returns The reader, a named person, or somebody nobody names.
+ */
+export function partyOf(
+  userId: string,
+  meId: string | undefined,
+  peers: readonly PeerName[],
+  names: AccountNames = {}
+): PartyLabel {
   if (meId && userId === meId) return { kind: 'me' };
   const peer = peers.find(connection => connection.peer_id === userId);
-  return peer ? { kind: 'peer', name: peer.peer_display_name } : { kind: 'unknown' };
+  if (peer) return { kind: 'peer', name: peer.peer_display_name };
+  const named = Object.hasOwn(names, userId) ? names[userId] : undefined;
+  return named ? { kind: 'peer', name: named } : { kind: 'unknown' };
 }
 
 /**
  * One end of a hand-over, as the history files it (`workboard/history.py`):
- * `human` or `lia`, and the person's id — `null` meaning the ticket's OWNER
- * (ADR-276), never the person reading it.
+ * `human`, `lia` or `admin`, and the person's id — `null` meaning the ticket's
+ * OWNER (ADR-276), never the person reading it, and nobody at all for LIA and
+ * for the administration.
  */
 export interface HolderRef {
   kind: string;
@@ -83,16 +125,62 @@ export interface HolderRef {
  * @param ownerId - The ticket's owner, whom a person-less end means.
  * @param meId - The reading account.
  * @param peers - Accepted connections.
+ * @param names - The names the page carries, for an administrator.
  * @returns The party, `unknown` for somebody no longer connected.
  */
 export function holderParty(
   holder: HolderRef,
   ownerId: string,
   meId: string | undefined,
-  peers: readonly PeerName[]
+  peers: readonly PeerName[],
+  names: AccountNames = {}
 ): PartyLabel {
   if (holder.kind === 'lia') return { kind: 'lia' };
-  return partyOf(holder.user ?? ownerId, meId, peers);
+  if (holder.kind === 'admin') return { kind: 'admin' };
+  return partyOf(holder.user ?? ownerId, meId, peers, names);
+}
+
+/**
+ * Who wrote a comment, from the READER's side.
+ *
+ * The thread files each turn relative to the TICKET — its owner, LIA, a
+ * connected holder, an administrator — and several people read it. « You »
+ * is whoever is reading, never whoever owns the ticket: the owner's words
+ * read to the person holding their ticket, or to an administrator, are
+ * somebody else's, and are named as such.
+ *
+ * @param comment - The row.
+ * @param meId - The reading account.
+ * @param peers - Accepted connections.
+ * @param names - The names the page carries, for an administrator.
+ * @returns The party: the reader, LIA, a named person, the administration
+ *   for an administrator nobody names to this reader, or somebody unknown.
+ */
+export function commentAuthor(
+  comment: Pick<CommentRow, 'author_kind' | 'author_user_id'>,
+  meId: string | undefined,
+  peers: readonly PeerName[],
+  names: AccountNames = {}
+): PartyLabel {
+  if (comment.author_kind === 'lia') return { kind: 'lia' };
+  if (comment.author_user_id) {
+    const party = partyOf(comment.author_user_id, meId, peers, names);
+    if (party.kind !== 'unknown') return party;
+  }
+  return comment.author_kind === 'admin' ? { kind: 'admin' } : { kind: 'unknown' };
+}
+
+/** The thread's own word for each party that is not named. */
+const AUTHOR_WORDING: Record<Exclude<PartyLabel['kind'], 'peer'>, string> = {
+  me: 'workboard.detail.author_user',
+  lia: 'workboard.detail.author_lia',
+  admin: 'workboard.detail.author_admin',
+  unknown: 'workboard.detail.author_peer',
+};
+
+/** How the author of a comment reads in the thread: a name, or the thread's word. */
+export function commentAuthorLabel(party: PartyLabel, t: (key: string) => string): string {
+  return party.kind === 'peer' ? party.name : t(AUTHOR_WORDING[party.kind]);
 }
 
 /** How a party reads: its name, or the wording of LIA, the reader, somebody else. */
@@ -104,6 +192,8 @@ export function partyLabel(party: PartyLabel, t: (key: string) => string): strin
       return t('workboard.party.me');
     case 'peer':
       return party.name;
+    case 'admin':
+      return t('workboard.party.admin');
     case 'unknown':
       return t('workboard.party.unknown');
   }
@@ -247,7 +337,10 @@ function returnWording(payload: Record<string, unknown>): string | null {
   // the ticket back — « Confié » would say the opposite, and a bare « Rendu »
   // said nothing (owner, 2026-09-09): it names LIA and the reader.
   if (payload.reason === 'handed_back') return 'workboard.events.returned_by_run';
-  const handedBack = !!payload.from_user && !payload.to_user && payload.to_kind === 'human';
+  // From a person, or from the administration (a ticket taken out of a
+  // built-in lane): either way it is back in its owner's own hands.
+  const fromSomebodyElse = !!payload.from_user || payload.from_kind === 'admin';
+  const handedBack = fromSomebodyElse && !payload.to_user && payload.to_kind === 'human';
   return handedBack ? 'workboard.events.returned' : null;
 }
 
@@ -264,12 +357,14 @@ const DERIVED_WORDINGS: Record<string, WordingRule> = {
  *
  * `null` means « the owner holds it » (ADR-276) and the owner's own id means
  * the same thing, so both spellings of that one fact resolve to `me`. Anything
- * else is a connected peer, named by their id.
+ * else is a connected peer, named by their id. The KIND is read first: LIA
+ * and the administration store no account either.
  */
 export function heldBy(
   ticket: Pick<TicketRow, 'assignee_kind' | 'assignee_user_id' | 'owner_user_id'>
 ): string {
   if (ticket.assignee_kind === 'lia') return 'lia';
+  if (ticket.assignee_kind === 'admin') return 'admin';
   const holder = ticket.assignee_user_id ?? ticket.owner_user_id;
   return holder === ticket.owner_user_id ? 'me' : holder;
 }
@@ -286,6 +381,14 @@ export function assignPatch(choice: string): {
   assignee_user_id?: string | null;
 } {
   return choice === 'me' || choice === 'lia' ? { assignee: choice } : { assignee_user_id: choice };
+}
+
+/**
+ * Whether an end of a hand-over is anything but the owner's own hands: LIA, the
+ * administration, or a named person.
+ */
+function heldElsewhere(holder: HolderRef): boolean {
+  return holder.kind !== 'human' || holder.user !== null;
 }
 
 /** One change a history entry records, as values rather than as a sentence. */
@@ -333,7 +436,7 @@ export function eventChanges(event: Pick<EventRow, 'kind' | 'payload'>): EventCh
       // would invent a state the ticket never had.
       const created: EventChange[] = [{ field: 'created_in', to: text('status') }];
       const first = holder('to');
-      if (first && (first.kind === 'lia' || first.user)) {
+      if (first && heldElsewhere(first)) {
         created.push({ field: 'holder', from: null, to: first });
       }
       return created;

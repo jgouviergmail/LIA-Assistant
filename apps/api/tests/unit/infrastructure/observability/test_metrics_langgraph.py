@@ -21,9 +21,6 @@ from src.infrastructure.observability.metrics_langgraph import (
     langgraph_state_size_bytes,
     langgraph_state_updates_total,
     langgraph_streaming_chunks_total,
-    langgraph_subgraph_duration_seconds,
-    langgraph_subgraph_invocations_total,
-    langgraph_subgraph_tool_calls_total,
 )
 
 
@@ -71,28 +68,6 @@ class TestMetricDefinitions:
         """Test langgraph_state_size_bytes histogram is defined."""
         assert langgraph_state_size_bytes is not None
         metric = langgraph_state_size_bytes.labels(node_name="router")
-        assert metric is not None
-
-    def test_langgraph_subgraph_invocations_total_exists(self):
-        """Test langgraph_subgraph_invocations_total metric is defined."""
-        assert langgraph_subgraph_invocations_total is not None
-        metric = langgraph_subgraph_invocations_total.labels(
-            agent_name="contacts_agent", status="success"
-        )
-        assert metric is not None
-
-    def test_langgraph_subgraph_duration_seconds_exists(self):
-        """Test langgraph_subgraph_duration_seconds histogram is defined."""
-        assert langgraph_subgraph_duration_seconds is not None
-        metric = langgraph_subgraph_duration_seconds.labels(agent_name="contacts_agent")
-        assert metric is not None
-
-    def test_langgraph_subgraph_tool_calls_total_exists(self):
-        """Test langgraph_subgraph_tool_calls_total metric is defined."""
-        assert langgraph_subgraph_tool_calls_total is not None
-        metric = langgraph_subgraph_tool_calls_total.labels(
-            agent_name="contacts_agent", tool_name="google_contacts_search"
-        )
         assert metric is not None
 
     def test_langgraph_streaming_chunks_total_exists(self):
@@ -227,21 +202,3 @@ class TestMetricsCardinality:
                 metric = langgraph_state_updates_total.labels(node_name=node, key=key)
                 assert metric is not None
         # Cardinality: 3 nodes × 4 keys = 12 series (acceptable)
-
-    def test_subgraph_tool_calls_cardinality(self):
-        """Test subgraph_tool_calls_total has reasonable cardinality."""
-        # Simulate typical agents and tools
-        agents = ["contacts_agent", "emails_agent"]
-        tools = [
-            "google_contacts_search",
-            "google_contacts_list",
-            "google_gmail_search",
-            "google_gmail_list",
-        ]
-        for agent in agents:
-            for tool in tools:
-                metric = langgraph_subgraph_tool_calls_total.labels(
-                    agent_name=agent, tool_name=tool
-                )
-                assert metric is not None
-        # Cardinality: 2 agents × 4 tools = 8 series (acceptable)

@@ -459,6 +459,8 @@ Un bouton HITL (`_handle_hitl_callback`) lit la liaison et la personne par les m
 
 Le streaming LangGraph peut emettre le texte final de deux facons -- incrementalement via des chunks `token`, puis en bloc via un chunk `content_replacement`. L'`InboundMessageHandler._stream_and_collect()`, qui lit le flux par `_ChannelTurn`, retient `content_replacement` comme source **autoritaire** : quand present, il remplace les tokens collectes (apres `strip_html_cards()` pour retirer le HTML des cards web). En fallback, les tokens collectes sont utilises directement.
 
+**Un tour qui échoue le dit** (2026-12-22, ADR-303) : `_ChannelTurn.failure_key` nomme la phrase d'un échec que le flux a annoncé, envoyée après ce que le tour avait déjà écrit, comme le chat ajoute sa bulle d'erreur. Un plafond de dépense (`usage_limit_exceeded`, `instance_budget_exhausted`) est mis en mots par le canal lui-même (`usage_limit`, `instance_budget`, les mots du chat) : le texte qui accompagne ce code est technique et n'est jamais gardé. Tout autre échec part dans la phrase que le tour a écrite dans la langue de la personne, dessinée par la porte unique `telegram_answer_html`, ou dans la phrase générique `error` quand il n'en a écrit aucune. Un arrêt (`/stop`) et une décision périmée (`hitl_expired`) sont dits ailleurs. Jusqu'à ce jour, un tour en échec sans texte ne recevait aucune réponse : la personne voyait « écrit… », puis rien.
+
 ---
 
 ### 5.7 Commandes du bot
@@ -825,7 +827,7 @@ Les evenements de logging suivent les conventions structlog du projet :
 | `telegram_bot_blocked` | Bot bloque par l'utilisateur (Forbidden) |
 | `channel_inbound_hitl_interrupt` | Interruption HITL detectee pendant le streaming |
 | `channel_hitl_keyboard_sent` / `channel_hitl_question_unsent` | Question HITL acceptée par Telegram (et comptée) / refusée par Telegram (jamais comptée) |
-| `channel_inbound_stream_error` | Le flux a annoncé une erreur : son code seul (`error_code`), jamais son texte |
+| `channel_inbound_stream_error` | Le flux a annoncé une erreur : son code seul (`error_code`), jamais son texte ; la personne en reçoit la phrase (§ 5.6) |
 
 ---
 

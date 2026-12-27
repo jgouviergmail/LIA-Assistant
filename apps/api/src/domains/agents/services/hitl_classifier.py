@@ -13,12 +13,12 @@ Usage:
     >>> classifier = HitlResponseClassifier()
     >>> result = await classifier.classify(
     ...     user_response="yes",
-    ...     action_context=[{"tool_name": "search_contacts", "tool_args": {"query": "jean"}}]
+    ...     action_context=[{"tool_name": "search_contacts", "tool_args": {"query": "jean"}}],
+    ...     user_timezone="Europe/Paris",
     ... )
     >>> print(result.decision)  # "APPROVE"
 """
 
-import json
 from contextlib import suppress
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
@@ -27,12 +27,13 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import Field
 
 from src.core.config import settings
+from src.core.constants import HITL_REPLY_READINGS_MAX
+from src.core.context import current_tracker
 from src.core.field_names import FIELD_QUERY
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.prompt_layout import single_call_messages
 from src.domains.agents.prompts import (
     get_current_datetime_context,
-    get_hitl_classifier_prompt,
     load_prompt,
 )
 from src.domains.agents.services.hitl.action_taxonomy import (
@@ -42,12 +43,18 @@ from src.domains.agents.services.hitl.action_taxonomy import (
 from src.domains.agents.services.hitl.validator import HitlValidator
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.output_schema import OutputSchema
-from src.infrastructure.llm.structured_output import get_structured_output
-from src.infrastructure.observability.log_facts import log_unreadable_text
+from src.infrastructure.llm.structured_output import (
+    StructuredOutputError,
+    get_structured_output_with_retry,
+)
+from src.infrastructure.observability.callbacks import TokenTrackingCallback
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
-    from src.domains.agents.graphs.base_agent_builder import LLMConfig
+    from langchain_core.runnables import RunnableConfig
+
+    from src.core.llm_agent_config import LLMConfig
+    from src.domains.chat.service import TrackingContext
 
 logger = get_logger(__name__)
 
@@ -73,6 +80,25 @@ class ClassificationResult(OutputSchema):
     reasoning: str
     edited_params: dict[str, Any] | None = None  # For EDIT or REPLAN decision
     clarification_question: str | None = None  # For AMBIGUOUS decision
+
+
+class UnreadReplyError(ValueError):
+    """The model gave no verdict: no answer came back, or one cut, declined or unusable.
+
+    A ``ValueError`` on purpose, the type every caller answers with the decision that carries
+    nothing out. A spending ceiling and a revoked execution are not this: they end the turn.
+    """
+
+
+def _filed_with(turn: TrackingContext, config: RunnableConfig) -> RunnableConfig:
+    """The same config, its call filed with the turn under way (ADR-272).
+
+    The reply is read before the graph runs, so no node hands over the turn's callbacks: until
+    2026-12-22 this call reached no ledger and answered to no account's ceiling.
+    """
+    callbacks = config.get("callbacks")
+    own = callbacks if isinstance(callbacks, list) else []
+    return {**config, "callbacks": [*own, TokenTrackingCallback(turn, turn.run_id)]}
 
 
 @lru_cache(maxsize=1)
@@ -199,7 +225,7 @@ class HitlResponseClassifier:
         )
 
     async def classify(
-        self, user_response: str, action_context: list[dict], tracker: Any | None = None
+        self, user_response: str, action_context: list[dict], user_timezone: str
     ) -> ClassificationResult:
         """Classify the complete reply against the proposed actions.
 
@@ -210,13 +236,14 @@ class HitlResponseClassifier:
         Args:
             user_response: Natural language response from user.
             action_context: List of action_requests from interrupt.
-            tracker: Optional TrackingContext for token tracking.
+            user_timezone: The person's zone, on whose clock « tomorrow » is read.
 
         Returns:
             ClassificationResult with decision, confidence, reasoning.
 
         Raises:
-            Exception: If LLM invocation fails or response parsing fails.
+            UnreadReplyError: No verdict could be read from the model.
+            UsageLimitExceededError: A spending ceiling refused the call.
         """
         import time
 
@@ -244,14 +271,12 @@ class HitlResponseClassifier:
             )
 
         # Every other reply retains the full classifier and its parameter parsing.
-        rendered = self._render_prompt(user_response, action_context)
+        rendered = self._render_prompt(user_response, action_context, user_timezone)
 
         try:
             # Phase 6 - LLM Observability: Use instrumented config for Langfuse tracing
             from src.infrastructure.llm.instrumentation import create_instrumented_config
 
-            # Create instrumented config with Langfuse callbacks
-            # Merge with TokenTrackingCallback if provided
             config = create_instrumented_config(
                 llm_type="hitl_classifier",
                 # session_id and user_id would be passed from caller if available
@@ -262,35 +287,7 @@ class HitlResponseClassifier:
                 },
             )
 
-            # Merge token tracker if provided (for accurate cost tracking)
-            if tracker:
-                existing_callbacks = config.get("callbacks") or []
-                if not isinstance(existing_callbacks, list):
-                    existing_callbacks = []
-                config["callbacks"] = existing_callbacks + [tracker]
-
-            # Call LLM with structured output (provider-agnostic via helper)
-            try:
-                classification = await get_structured_output(
-                    llm=self.llm,
-                    messages=single_call_messages(rendered),
-                    schema=ClassificationResult,
-                    provider=self._provider,
-                    node_name="hitl_classifier",
-                    config=config,
-                )
-            except Exception as structured_err:
-                # Fallback: raw invoke + manual JSON parsing for providers
-                # that don't support structured output reliably
-                logger.warning(
-                    "hitl_structured_output_fallback",
-                    error=str(structured_err),
-                    error_type=type(structured_err).__name__,
-                    msg="Structured output failed, falling back to raw invoke + JSON parsing",
-                )
-                result = await self.llm.ainvoke(single_call_messages(rendered), config=config)
-                content = result.text
-                classification = self._parse_result(content)
+            classification = await self._read_verdict(rendered, config)
             classification_duration = time.time() - classification_start
 
             # Record LLM classification metrics
@@ -372,11 +369,40 @@ class HitlResponseClassifier:
             logger.error(
                 "hitl_classification_error",
                 error=str(e),
+                error_type=type(e).__name__,
                 user_response_length=len(user_response),
             )
             raise
 
-    def _render_prompt(self, response: str, context: list[dict]) -> str:
+    async def _read_verdict(self, rendered: str, config: RunnableConfig) -> ClassificationResult:
+        """Ask the slot's model for its verdict, through the one door and its relaunch policy.
+
+        Args:
+            rendered: The classification prompt.
+            config: The call's own config; the turn under way is joined to it.
+
+        Returns:
+            The verdict as the model gave it.
+
+        Raises:
+            UnreadReplyError: No verdict could be read, and none is asked for another way.
+        """
+        turn = current_tracker.get()
+        try:
+            return await get_structured_output_with_retry(
+                llm=self.llm,
+                messages=single_call_messages(rendered),
+                schema=ClassificationResult,
+                provider=self._provider,
+                node_name="hitl_classifier",
+                config=config if turn is None else _filed_with(turn, config),
+                max_retries=HITL_REPLY_READINGS_MAX,
+                user_id=None if turn is None else turn.user_id,
+            )
+        except StructuredOutputError as unread:
+            raise UnreadReplyError(type(unread).__name__) from unread
+
+    def _render_prompt(self, response: str, context: list[dict], user_timezone: str) -> str:
         """Render the classification prompt with its action type context.
 
         Sent through ``single_call_messages``: its static part (the rules, the examples
@@ -386,6 +412,7 @@ class HitlResponseClassifier:
         Args:
             response: User response string.
             context: Action context from interrupt.
+            user_timezone: The person's zone.
 
         Returns:
             The rendered prompt, its ``DYNAMIC CONTEXT`` marker where the call's data starts.
@@ -402,34 +429,22 @@ class HitlResponseClassifier:
 
         settings = get_settings()
 
-        try:
-            # Load versioned HITL classifier prompt (version controlled via settings)
-            prompt_template = load_prompt(
-                "hitl_classifier_prompt", version=settings.hitl_classifier_prompt_version
-            )
-            # Get current datetime for prompt context
-            current_datetime = get_current_datetime_context()
-            system_prompt = prompt_template.format(
-                action_type=action_type,
-                action_desc=action_desc,
-                response=response,
-                current_datetime=current_datetime,
-            )
-            # Inject the action-type examples AFTER .format(): the example blocks
-            # contain single braces ({"query": "paul"}) that would crash .format().
-            # The [[...]] sentinel is brace-free so it survives .format() unchanged
-            # (the legacy {{...}} sentinel was de-escaped to {...} by .format(),
-            # so the replace never matched and examples were silently dropped).
-            system_prompt = system_prompt.replace("[[EXAMPLES_PLACEHOLDER]]", examples)
-        except FileNotFoundError:
-            # Fallback to legacy function if prompt file not found
-            logger.warning(
-                "hitl_classifier_prompt not found, using fallback",
-                version=settings.hitl_classifier_prompt_version,
-            )
-            system_prompt = get_hitl_classifier_prompt(action_desc, response)
-
-        return system_prompt
+        # Load versioned HITL classifier prompt (version controlled via settings)
+        prompt_template = load_prompt(
+            "hitl_classifier_prompt", version=settings.hitl_classifier_prompt_version
+        )
+        system_prompt = prompt_template.format(
+            action_type=action_type,
+            action_desc=action_desc,
+            response=response,
+            current_datetime=get_current_datetime_context(user_timezone),
+        )
+        # Inject the action-type examples AFTER .format(): the example blocks
+        # contain single braces ({"query": "paul"}) that would crash .format().
+        # The [[...]] sentinel is brace-free so it survives .format() unchanged
+        # (the legacy {{...}} sentinel was de-escaped to {...} by .format(),
+        # so the replace never matched and examples were silently dropped).
+        return system_prompt.replace("[[EXAMPLES_PLACEHOLDER]]", examples)
 
     def _extract_action_type(self, context: list[dict]) -> str:
         """Extract action type for contextualized classification.
@@ -704,55 +719,3 @@ class HitlResponseClassifier:
             context_str += f"\n\nAffected items:\n{items_preview}"
 
         return context_str
-
-    def _parse_result(self, json_content: str) -> ClassificationResult:
-        """Parse JSON result from LLM into ClassificationResult.
-
-        Args:
-            json_content: JSON string from LLM.
-
-        Returns:
-            ClassificationResult object.
-
-        Raises:
-            ValueError: If JSON is invalid or missing required fields.
-        """
-        try:
-            # Strip markdown code blocks if present (LLM sometimes wraps JSON in ```json ... ```)
-            content = json_content.strip()
-            if content.startswith("```json"):
-                content = content[7:]  # Remove ```json
-            elif content.startswith("```"):
-                content = content[3:]  # Remove ```
-            if content.endswith("```"):
-                content = content[:-3]  # Remove trailing ```
-            content = content.strip()
-
-            data = json.loads(content)
-
-            # Validate required fields
-            if "decision" not in data or "confidence" not in data or "reasoning" not in data:
-                raise ValueError(f"Missing required fields in classification response: {data}")
-
-            return ClassificationResult(**data)
-
-        except json.JSONDecodeError as e:
-            log_unreadable_text(
-                logger, "json_parse_error", json_content, level="error", error=str(e)
-            )
-            raise ValueError(f"Invalid JSON from classifier: {e}") from e
-        except ValueError:
-            # Missing fields, or a Pydantic ValidationError (itself a ValueError):
-            # already the type the contract promises.
-            log_unreadable_text(logger, "result_parse_error", json_content, level="error")
-            raise
-        except Exception as e:
-            # Anything else — a non-string payload from an exotic provider
-            # adapter, say — must still surface as the documented ValueError.
-            # Callers catch by type and fall back to a safe decision; letting an
-            # AttributeError through made the docstring a lie and the failure
-            # depend on which provider was configured.
-            log_unreadable_text(
-                logger, "result_parse_error", json_content, level="error", error=str(e)
-            )
-            raise ValueError(f"Unparseable classification payload: {e}") from e

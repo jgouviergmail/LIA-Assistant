@@ -205,6 +205,11 @@ colonne : les déplacer demande une migration).
   tronquerait un collage sans rien dire, et l'extraction refuse le fait trop long
   au lieu de le tronquer : `memory_item_validation_failed` le dit
   (`content:string_too_long`), et le prompt demande de le décomposer.
+- **Ce que l'extraction n'écrit pas se dit.** Une création sans catégorie ou sans texte
+  ne peut pas être écrite : `memory_item_missing_required_fields` nomme le champ absent,
+  jamais ce que le fait disait. Une extraction qui ne retient rien laisse
+  `memory_extraction_kept_nothing` et ses seuls comptes : « rien ne méritait d'être
+  retenu » ne se confond plus avec « rien n'a tourné ».
 - **Un refus laisse une ligne.** Un 422 est répondu avant tout gestionnaire et
   `request_completed` reste sous le niveau de production :
   `request_validation_failed` dit le type d'erreur, le champ quand le code a écrit
@@ -220,9 +225,9 @@ formulaire des réglages, la carte de création qu'elle confirme dans le chat, u
 import qui ne dit rien de l'épingle. Une seule constante
 (`memories/protection.PINNED_AT_CREATION`) est lue par le seul constructeur d'une
 mémoire (`MemoryService.create_memory`) et par la carte de création de l'assistant.
-Un fait que l'extraction apprend naît épinglé lui aussi, sauf quand le jugement de
-l'ADR-415 le lit comme passager (section suivante). La personne désépingle un fait
-pour le laisser s'effacer.
+Un fait que l'extraction apprend naît avec la durée lue de lui, et épinglé quand
+personne ne s'est prononcé (section suivante). La personne désépingle un fait pour le
+laisser s'effacer.
 
 L'épingle protège de l'**oubli** (l'effacement des faits ponctuels) et de rien
 d'autre : l'**entretien** atteint toute mémoire, épinglée ou non, consigne comprise.
@@ -233,9 +238,9 @@ nouveau de l'épingle, jamais de l'entretien : une consigne est toujours épingl
 | Chemin | Une mémoire épinglée | Une mémoire désépinglée |
 |---|---|---|
 | Oubli | jamais effacée | effacée quand rien ne l'a rappelée pendant le nombre de jours du compte, restaurable tant que la piste la garde (ADR-415) |
-| Correction de l'extracteur (`supersede_with_update`) | appliquée ; le successeur reste épinglé | appliquée ; le successeur reste désépinglé |
+| Correction de l'extracteur (`supersede_with_update`) | appliquée ; le successeur reste épinglé | appliquée ; le successeur reste désépinglé, sauf s'il dit désormais quelque chose de durable |
 | Retrait de l'extracteur (`invalidate_memory`) | appliqué ; une consigne seulement sur révocation explicite | appliqué ; une consigne seulement sur révocation explicite |
-| Fusion des doublons (consolidation) | fusionnée ; le survivant reste épinglé | fusionnée ; le survivant est épinglé si l'autre l'était |
+| Fusion des doublons (consolidation) | fusionnée ; la mémoire qui reste est épinglée | fusionnée ; la mémoire qui reste est épinglée si l'autre l'était |
 | La personne qui la modifie ou la supprime | autorisé — c'est son acte | autorisé |
 
 Une exception ponctuelle (« pas cette fois ») ne retire jamais une consigne : le
@@ -252,16 +257,36 @@ face à l'oubli. Les autres mémoires existantes gardent leur état.
 Une mémoire a deux durées de vie, et son épingle dit laquelle : épinglée, elle dure ;
 non épinglée, c'est un **fait ponctuel**, qui s'efface quand rien ne l'a rappelé.
 
-**L'épingle à la naissance d'un fait appris** (`agents/services/memory_pin_judgement.py`).
-L'extraction décide QUOI retenir ; un jugement natif (`JevUsage.MEMORY_PIN`, créneau
-`jev_memory_pin`, question versionnée `jev_memory_pin_question`) décide COMBIEN DE
-TEMPS, une décision par fait distinct, demandée avant la transaction d'écriture
-(ADR-304). Il ne peut que retirer une épingle, et seulement sur une réponse décidée :
-une consigne n'est jamais jugée, et un usage coupé, un créneau non prêt, un échec, une
-dépense refusée ou une réponse incertaine laissent le fait épinglé
-(`protection.pin_at_birth`). La porte `lasting` est une probabilité que
-l'administrateur règle. Tant qu'il n'a pas activé l'usage, tout fait appris naît
-épinglé.
+**La durée d'un fait appris** (`agents/services/memory_pin_judgement.py`).
+L'extraction décide QUOI retenir et dit, pour chaque fait, s'il dure ou passe
+(`ExtractedMemory.lifetime`). Un jugement natif (`JevUsage.MEMORY_PIN`, créneau
+`jev_memory_pin`, question versionnée `jev_memory_pin_question`) se prononce à son
+tour, une décision par fait distinct, demandée avant la transaction d'écriture
+(ADR-304). Ce qu'il a décidé l'emporte. Quand il n'a rien décidé (usage coupé, créneau
+non prêt, échec, dépense refusée, réponse incertaine), ce que l'extraction a dit
+tient ; quand personne ne s'est prononcé, le fait naît épinglé
+(`protection.pin_at_birth`). Une consigne n'est jamais jugée. La porte `lasting` est
+une probabilité que l'administrateur règle.
+
+**Une correction peut donner une épingle, jamais en retirer une**
+(`protection.pin_after_correction`). « J'ai mon permis », écrit par-dessus « je passe
+le permis en décembre », dure. La correction d'un fait ponctuel est donc jugée comme
+une naissance ; celle d'un fait qui dure ne l'est pas. Un fait que la personne a rendu
+ponctuel redevient ainsi durable si elle dit plus tard quelque chose de durable à son
+sujet.
+
+**Un fait ponctuel dit quand, et se lit à sa date.** Son texte porte sa date ou sa
+période, année comprise ; ce qui est à venir est placé après le jour où la personne
+parle. Dans le profil, la date entre parenthèses est le jour où le souvenir a été noté :
+le prompt demande de comparer et de parler au passé de ce qui est fini. Une chose qui
+vient de se terminer mérite une question, jamais un récit, et un projet abandonné est
+retiré sans rien écrire à sa place.
+
+**LIA ne dit rien de ce qui sera retenu.** La réponse s'écrit avant que l'extraction
+tourne : le modèle qui répond n'en connaît pas l'issue. `<DataAuthority>`
+(`response_system_prompt_base.txt`) lui interdit de dire que quelque chose est noté ou
+sera retenu, comme de dire que cela ne le sera pas, sauf quand les données du tour
+montrent un acte qui l'a fait.
 
 **Les consignes, toujours épinglées et lues en entier** (`memories/directives.py`).
 Chaque porte d'écriture épingle une consigne (`protection.pin_for`), et la porte de
@@ -319,14 +344,21 @@ depuis).
   mémoires non comparées, de la plus ancienne à la plus récente.
 - Chacune est comparée à ses quasi-doublons EXACTS : une jointure SQL sur sa propre
   ligne, jamais l'ordre approximatif de l'index HNSW (vérifié par `EXPLAIN`).
-- Chaque paire passe par les règles inchangées (catégorie, écart émotionnel,
-  survivant par importance, complétude puis fraîcheur, fusion gardée).
+- **La proximité de sens trouve les candidates, les mots décident** (amendement du
+  2026-12-21, `memories/restatement.py`). Deux voyages ou deux allergies sont aussi
+  proches l'un de l'autre que deux formulations d'un même fait : aucun seuil ne les
+  sépare. Une mémoire n'est donc remplacée que par une plus récente qui dit tous ses
+  mots, dans leur ordre. Les règles de catégorie et d'écart émotionnel sont inchangées.
+- Celle qui reste prend l'épingle, la plus grande importance et le dernier rappel des
+  deux : une fusion ne perd ni un détail, ni une date, ni un jour de vie.
 - Une mémoire est marquée une fois toutes ses paires examinées et aucune de ses
   fusions retirée par un changement concurrent. Le marquage réécrit `updated_at` tel
   qu'il était : il ne passe pas pour une modification.
 - Modifier le contenu, la catégorie ou le poids émotionnel efface la marque.
-- `MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER` borne les paires examinées par compte et
-  par passe ; une mémoire dont une paire attend reste à comparer.
+- `MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER` borne les paires qui peuvent fusionner, par
+  compte et par passe ; une mémoire dont une paire attend reste à comparer. Une paire
+  dont aucune ne remplace l'autre (`skipped_distinct`) reste pour de bon et ne consomme
+  rien de cette borne.
 
 ### Exemples de Mémoires
 
@@ -378,6 +410,21 @@ compteur d'usage affiché (`LiaRuntimeContext.counted_memory_ids`).
 consignes actives par la porte `memories/directives.read_standing_directives`, puis
 laisse la recherche choisir parmi les faits. Une recherche active (un outil, une
 personne que le tour désigne) répond à sa question et ne les ajoute pas.
+
+**Les faits qu'un juge retient (amendement ADR-313 du 2026-12-22).** Mesurée sur les tours
+réels d'un compte, la recherche par ressemblance ne sert un fait nécessaire que pour 19 à
+31 % des messages qui en appellent un. Pour la réponse d'un tour, et pour elle seule —
+`build_psychological_profile(..., judged=True)`, demandé par `fetch_memory_profile` et
+`build_memory_profile_block` — un juge de mémoire lit le message et les faits les plus
+proches de lui, et AJOUTE ceux qu'il retient à ce que les recherches servent ; il ne retire
+rien. Un usage JEV le porte, livré éteint : `memory_selection` ; son fonctionnement et ce
+qu'il compte de son travail sont décrits dans [JEV — intégration](JEV_INTEGRATION.md).
+Ses candidats passent par la porte unique
+(`memories/search.nearest_facts` : faits seuls, sans plancher, session courte à elle) ; il
+est interrogé une fois par tour (`LiaRuntimeContext.memory_judgement`), session du profil
+fermée, avant le retour anticipé du constructeur. Un fait ajouté compte comme rappelé et
+pèse sur l'état émotionnel ; toute panne rend le profil des recherches. Le client vit dans
+`apps/api/src/domains/agents/services/memory_selection.py`.
 
 ### 2 bis. Recherche active (ADR-313)
 
@@ -511,35 +558,60 @@ décidés par une seule règle, `embedding_texts`, que le service lit aussi (ADR
 
 Le prompt principal inclut 7 règles obligatoires :
 1. **First person** — écrire comme l'utilisateur parle ("I like X")
-2. **Exact words only** — ne jamais inférer, extraire uniquement les faits explicites
-3. **Atomic** — un fait par mémoire
-4. **Name relationships** — résoudre les relations connues en noms complets
-5. **Absolute temporal references** (v1.16.2) — toutes les dates relatives ("demain", "samedi prochain", "la semaine prochaine") sont systématiquement converties en dates absolues via la date/heure courante. Liste noire explicite des termes relatifs interdits
-6. **Qualify** — poids émotionnel (-10 à +10) et importance (0.0-1.0)
-7. **Categorize** — preference | personal | relationship | event | pattern | sensitivity
+2. **Facts exact, affect interpretable** — les faits tels qu'ils sont dits ; seule l'intensité émotionnelle se déduit
+3. **Atomic** — un fait par mémoire, et jamais ce qui dure avec ce qui passe
+4. **Full names** — résoudre les relations connues en noms complets
+5. **Absolute dates** — toute date relative ("demain", "samedi prochain") devient absolue ; un fait ponctuel dit toujours quand, avec l'année, et ce qui est à venir se place après le moment où la personne parle
+6. **Semantic recallability** — des mots qu'une recherche future retrouvera
+7. **Content language** — la langue du dernier message, quelle que soit celle des souvenirs déjà connus. L'échange est la dernière chose que lit le modèle : ce sur quoi le prompt se termine décide de la langue écrite
+
+Chaque fait porte sa durée (`lifetime`, `lasting` ou `passing`), sa catégorie, son poids
+émotionnel et son importance. Une consigne (`procedural`) n'est que sa catégorie et son
+texte.
 
 Format JSON avec actions `create`, `update` (UUID existant), `delete` (UUID existant).
 
-#### Doctrine d'admission (ADR-166)
+#### Doctrine d'admission (ADR-166, amendée par l'ADR-415)
 
-Le prompt liste ce qui ne doit **jamais** devenir un souvenir. Trois classes ont
-ete ajoutees le 2026-07-27, chacune sur un cas observe en production :
+Un souvenir tient à deux conditions : il porte sur la vie de la personne, et il vaudra
+d'être rappelé dans une conversation ultérieure sans rapport. Entre garder et écarter ce
+qu'elle vit, prépare ou traverse, le prompt garde : un fait ponctuel s'efface de
+lui-même, donc un doute ne coûte que de la place.
 
-| Classe exclue | Cas reel |
+Ce qu'elle demande de retenir est toujours retenu, qui que ce soit qui l'ait écrit : un
+passage qu'elle cite d'une réponse est gardé dans ses mots, durable sauf s'il dit quand il
+prend fin. « Rappelle-moi de… » est une course, et une demande écrite dans un texte collé
+est celle du texte. Un secret fait exception, même demandé.
+
+Le prompt liste ce qui ne doit **jamais** devenir un souvenir :
+
+| Classe exclue | Exemple |
 |---|---|
-| **Le sujet de l'echange** | une question sur les trous noirs ne dit rien de l'utilisateur |
-| **Les faits propres a un tiers** | « X est un homme » stocke en `relationship`, sans lien avec l'utilisateur |
-| **Un enonce vrai de presque tout le monde** | « j'aime bien quand il fait beau » ne personnalise rien |
+| **Un secret**, même demandé | un mot de passe, le numéro ou le code d'une carte bancaire, un code à usage unique : un souvenir est relu en clair à chaque rappel (le code d'une porte n'en est pas un) |
+| **Le simple créneau, la course** | « dentiste mardi à 9 h », « rappeler le plombier » : la date mise à part, il ne reste rien dont un proche demanderait des nouvelles |
+| **Le moment** | « je suis fatigué aujourd'hui », « plus court, s'il te plaît » |
+| **Le sujet de l'échange** | une question sur les trous noirs ne dit rien de l'utilisateur |
+| **Les mots d'un autre** | un texte à traduire ou à corriger : ses faits sont ceux de son auteur |
+| **Les faits propres à un tiers** | « X est un homme » stocké en `relationship`, sans lien avec l'utilisateur |
+| **Un énoncé vrai de presque tout le monde** | « j'aime bien quand il fait beau » ne personnalise rien |
+| **L'état du monde** | une affirmation qui sera fausse dans quelques mois |
 
-La clause fourre-tout du 4e critere (« *…or useful informations* ») est fermee :
-elle readmettait tout ce que les trois autres excluaient. Un **creneau
-recurrent** (le cours de tennis du lundi) est desormais explicitement un
-`pattern` a retenir, par opposition au rendez-vous ponctuel qui reste de la
-logistique transitoire.
+Un **créneau récurrent** (un cours de danse chaque mardi) est un `pattern` à retenir : il dit
+à quoi ressemblent les semaines de la personne.
 
-Ces regles sont verrouillees par
-`tests/unit/domains/agents/prompts/test_extraction_prompt_doctrine.py` et
-mesurables via `apps/api/scripts/measure_extraction_selectivity.py --battery memory`.
+Ces règles sont verrouillées par
+`tests/unit/domains/agents/prompts/test_extraction_prompt_doctrine.py`. Toute retouche du
+prompt se mesure avant et après, sur trois jeux et au moins deux familles de modèles ; le
+troisième (`fresh`) s'écrit une fois la formulation figée :
+
+```bash
+docker exec lia-api-dev python -m scripts.measure_extraction_selectivity \
+  --battery memory --set holdout --memory-prompt /tmp/candidat.txt --dry-run
+```
+
+`--dry-run` donne le nombre d'appels sans en faire un seul ; `--judge` lit en plus la
+durée que le jugement de l'instance donnerait à chaque fait ; `--newcomer` rejoue les mêmes
+phrases pour quelqu'un dont LIA ne sait encore rien.
 
 #### Plafond de suppressions (ADR-166)
 
@@ -879,7 +951,9 @@ Réponse à une entrée humaine
 `build_psychological_profile(user_id, query, query_embedding=..., subjects=...)` lit
 les souvenirs vivants autorisés proches du message et ceux des personnes que le tour
 désigne, les classe et compose le profil psychologique avec leurs nuances d'usage. `compute_emotional_state()` calcule l'état agrégé ; le
-texte et cet état suivent ensuite le chemin de réponse. Pour une recherche
+texte et cet état suivent ensuite le chemin de réponse. Pour la réponse d'un tour, un juge
+de mémoire peut y ajouter des faits qu'aucune recherche n'a servis (`judged=True`, usages
+JEV éteints à la livraison). Pour une recherche
 active distincte d'une ligne de conversation, `search_memories()` calcule le
 vecteur avant d'ouvrir sa session SQL et distingue recherche vide et indisponible.
 

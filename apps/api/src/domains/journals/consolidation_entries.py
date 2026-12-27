@@ -1,6 +1,6 @@
 """Complete journal rendering and eligible snapshot references for consolidation."""
 
-from src.domains.journals.models import JournalEntry
+from src.domains.journals.models import JournalEntry, JournalEntrySource
 from src.domains.journals.portrait_catalogue import journal_item_id
 
 
@@ -19,6 +19,8 @@ def format_all_entries(entries: list[JournalEntry]) -> str:
         - ev/co: evidence and contradiction counters from deferred self-evaluation
         - char_count: content character count
         - hints: search hints (or "MISSING")
+        - source: shown for the person's own correction alone (``user_correction``),
+          the one origin the promotion rule reads (ADR-079 amendment 2026-12-22 b)
 
     Args:
         entries: All active entries ordered by created_at desc
@@ -53,12 +55,18 @@ def format_all_entries(entries: list[JournalEntry]) -> str:
             and entry.contradiction_count == 0
             else ""
         )
+        origin = (
+            f" | source={entry.source}"
+            if entry.source == JournalEntrySource.USER_CORRECTION.value
+            else ""
+        )
         entry_lines.append(
             f"[id={entry.id} | created={created_str} | last_inj={last_inj_str} "
             f"| uses={entry.injection_count} | conf={entry.confidence} "
             f"| ev={entry.evidence_count}/co={entry.contradiction_count} "
             f"| level={entry.level} | revision={getattr(entry, 'revision', 1)} "
-            f"| {entry.theme} | {entry.mood} | {entry.char_count} chars{hints_str}{portrait_reference}]\n"
+            f"| {entry.theme} | {entry.mood} | {entry.char_count} chars{hints_str}"
+            f"{portrait_reference}{origin}]\n"
             f"**{entry.title}**\n{entry.content}\n"
         )
 

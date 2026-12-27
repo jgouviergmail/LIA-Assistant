@@ -1145,6 +1145,11 @@ Domain extraction throughout the pipeline used `agent_name.replace("_agent", "")
 
 Fixed in 5 locations: `smart_catalogue_service.py`, `router_node_v3.py`, `semantic_validator.py`, `streaming/service.py`, `expansion_service.py`.
 
+Since 2026-12-25 nobody takes the suffix off by hand: the domain of a tool is asked of
+`domain_taxonomy.home_domain`, which gives each MCP server its own domain, and a guard refuses
+another reader ([ADR-404](../architecture/ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md),
+amendment (b) of that day).
+
 ### Backward Compatibility
 
 - Base `"mcp"` domain remains in `DOMAIN_REGISTRY` for admin MCP servers (no user context)

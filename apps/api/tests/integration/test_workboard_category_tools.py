@@ -260,7 +260,7 @@ class TestFilingFromTheChat:
         owner = await _peer_of(async_session, test_user)
         home = await _category(async_session, owner, "Home")
         await _category(async_session, owner, "Private plans")
-        ticket = await WorkboardService(async_session, assignment_notices=[]).create(
+        ticket = await WorkboardService(async_session, ticket_notices=[]).create(
             owner, TicketCreate(title="Held ticket", category_id=home.id, assignee_user_id=holder)
         )
         identity, lane = ticket.id, home.id
@@ -293,7 +293,7 @@ class TestFilingFromTheChat:
         owner = await _peer_of(async_session, test_user)
         home = await _category(async_session, owner, "Home")
         await _category(async_session, test_user, "Mine")
-        ticket = await WorkboardService(async_session, assignment_notices=[]).create(
+        ticket = await WorkboardService(async_session, ticket_notices=[]).create(
             owner, TicketCreate(title="Held ticket", category_id=home.id, assignee_user_id=holder)
         )
         identity, lane = ticket.id, home.id
@@ -364,7 +364,7 @@ class TestACommentAndADeletionSayWhichRefusal:
     ) -> None:
         holder = test_user.id
         owner = await _peer_of(async_session, test_user)
-        ticket = await WorkboardService(async_session, assignment_notices=[]).create(
+        ticket = await WorkboardService(async_session, ticket_notices=[]).create(
             owner, TicketCreate(title="Held ticket", assignee_user_id=holder)
         )
         identity = ticket.id
@@ -455,7 +455,7 @@ class TestReadingFromTheChat:
         await _ticket(async_session, test_user, title="A", category_id=home.id)
         await _ticket(async_session, test_user, title="B", category_id=home.id, status="done")
         await _ticket(async_session, test_user, title="C")
-        await WorkboardService(async_session, assignment_notices=[]).create(
+        await WorkboardService(async_session, ticket_notices=[]).create(
             owner, TicketCreate(title="Held", category_id=site.id, assignee_user_id=reader)
         )
         await async_session.commit()
@@ -477,13 +477,21 @@ class TestReadingFromTheChat:
             ],
             "managed_from": categories_managed_from("de"),
             "unfiled_tickets": 1,
+            # The two lanes every board has, said even when nothing is filed there.
+            "built_in_lanes": [
+                {"lane": "ideas", "tickets": 0},
+                {"lane": "bugs", "tickets": 0},
+            ],
         }
         assert "the 'Kategorien' button" in result.structured_data["managed_from"]
 
-    async def test_a_board_with_no_category_answers_an_empty_list_and_no_count(
+    async def test_a_board_with_no_category_counts_what_is_filed_nowhere(
         self, async_session: AsyncSession, test_user: User, sessions: None
     ) -> None:
+        """Every board carries its lanes, so the aggregate is read: the count is exact,
+        and a ticket filed in a built-in lane is not counted as unfiled."""
         await _ticket(async_session, test_user, title="Alone")
+        await _ticket(async_session, test_user, title="A report", feedback_lane="bugs")
 
         result = await workboard_tools.list_ticket_categories_tool.coroutine(
             runtime=_runtime(test_user.id, language="es")
@@ -492,6 +500,12 @@ class TestReadingFromTheChat:
         assert result.success and result.structured_data == {
             "categories": [],
             "managed_from": categories_managed_from("es"),
+            "unfiled_tickets": 1,
+            # The report is counted where it is filed, exactly.
+            "built_in_lanes": [
+                {"lane": "ideas", "tickets": 0},
+                {"lane": "bugs", "tickets": 1},
+            ],
         }
 
     @pytest.mark.parametrize("scenario", ["disabled", "late_disabled"])

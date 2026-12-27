@@ -242,7 +242,7 @@ const DECLARED: Readonly<Record<string, { readonly times: number; readonly reaso
     reason: OTHER,
   },
   'components/chat/HitlActionCard.tsx | <Button> | submitting': { times: 1, reason: OTHER },
-  'components/chat/ProactiveFeedbackButtons.tsx | <ActionChipButton> | decided && !isSubmitting': {
+  'components/chat/ProactiveFeedbackButtons.tsx | <ActionChipButton> | decided && !busy': {
     times: 1,
     reason: READ_BACK,
   },
@@ -263,14 +263,6 @@ const DECLARED: Readonly<Record<string, { readonly times: number; readonly reaso
     reason: FIELD_BESIDE,
   },
   'components/notifications/NotificationPrompt.tsx | <Button> | isLoading': {
-    times: 1,
-    reason: OTHER,
-  },
-  'components/onboarding/OnboardingTutorial.tsx | <Button> | isLoading': {
-    times: 2,
-    reason: OTHER,
-  },
-  'components/onboarding/pages/Page7Examples.tsx | <Button> | isLoading': {
     times: 1,
     reason: OTHER,
   },

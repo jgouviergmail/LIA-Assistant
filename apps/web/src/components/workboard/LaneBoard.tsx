@@ -1,11 +1,12 @@
 'use client';
 /**
- * The board in lanes: one row of the columns per category (ADR-276).
+ * The board in lanes: one row of the columns per lane (ADR-276).
  *
- * The flat board reads ACROSS — seven columns. With categories it reads in two
- * directions, and each of them keeps one job: a COLUMN says where the work is,
- * a LANE says what it belongs to. The columns are named once, above the lanes;
- * every lane repeats them as cells.
+ * The board reads in two directions, and each of them keeps one job: a COLUMN
+ * says where the work is, a LANE says what it belongs to — nothing yet, a
+ * category, or one of the two built-in lanes whose tickets the administration
+ * holds. The columns are named once, above the lanes; every lane repeats them
+ * as cells.
  *
  * **From `lg` up** the board is its OWN scroll region, in both directions. A
  * lane board is taller than the screen as soon as three lanes hold work, and a
@@ -15,14 +16,26 @@
  * the region scrolls both ways and is bounded to the screen (measured in a
  * browser, 2026-11-11). The page body still never scrolls sideways.
  *
- * **Below `lg`** one column shows at a time, as on the flat board, and the
- * lanes are its groups: each lane's name stays pinned under the application
- * header while its cards scroll. Nothing drags there — the category is a list
- * on the card, beside the column and the holder.
+ * **Below `lg`** one column shows at a time — chosen with the column list,
+ * two arrows or a horizontal swipe — and the lanes are its groups: each lane's
+ * name stays pinned under the application header while its cards scroll.
+ * Nothing drags there: a finger that presses a card opens it, and the lane is
+ * a list on the card, beside the column and the holder.
  *
- * **The category is the OWNER's.** While a card is in the air, the lanes it
- * may not enter are closed: dimmed, their targets disabled. The drop is then
- * judged a second time by the same rule (`laneMove`) before anything is sent.
+ * **Every step of a drag is ANNOUNCED from the locale**, naming the lane and
+ * the column rather than an index: « moved to position 3 » tells a
+ * screen-reader user nothing about where their ticket went. The keyboard
+ * sensor is not an extra, it is the equivalence rule this repository treats as
+ * correctness.
+ *
+ * **Where a ticket is filed is its OWNER's.** While a card is in the air, the
+ * lanes it may not enter are closed: dimmed, their targets disabled. The drop
+ * is then judged a second time by the same rule (`laneMove`) before anything
+ * is sent.
+ *
+ * **A drop that hands the ticket to the administrators is asked first**, by the
+ * page (`WorkboardPage.fileIn`). Nothing has moved while the question stands,
+ * so the drag announces no drop: the question is what is read out.
  */
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -43,15 +56,17 @@ import {
   useBoardSensors,
   useShownColumn,
 } from '@/components/workboard/board-gestures';
-import { liveness } from '@/components/workboard/Column';
 import { ColumnRule, Lane } from '@/components/workboard/Lane';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import { laneMove, laneSpeech, placeOf } from '@/lib/workboard/dnd';
-import { columnIcon } from '@/lib/workboard/icons';
+import { columnIcon, liveness } from '@/lib/workboard/icons';
 import {
+  UNFILED_LANE,
   canFile,
-  knownCategories,
+  handsToAdministration,
+  knownLanes,
+  laneLabel,
   laneOf,
   ticketsOfCell,
   type LaneView,
@@ -60,9 +75,10 @@ import { useWorkboardLanesStore } from '@/stores/workboardLanesStore';
 import type { TicketRow } from '@/types/workboard';
 
 /**
- * The narrowest a column gets before the board scrolls sideways, in rem — the
- * flat board's own floor, so a board does not change its measure the day its
- * reader creates a category.
+ * The narrowest a column gets before the board scrolls sideways, in rem. Six
+ * columns at this floor, with their gaps, fit a 1280 px screen — which is the
+ * point: a board is read ACROSS, and the columns share what the screen gives
+ * before any of them scrolls.
  */
 const COLUMN_FLOOR_REM = 11;
 
@@ -88,6 +104,8 @@ export interface LaneBoardProps extends Omit<BoardProps, 'lanes' | 'narrowed'> {
    * these: a lane a filter is hiding has not stopped existing.
    */
   laneKeys: readonly string[];
+  /** Whether the reader has a category: what the unfiled lane is called reads it. */
+  categorized: boolean;
 }
 
 /** One column's name and exact count, above the lanes. */
@@ -123,6 +141,7 @@ function ColumnHeader({
 export function LaneBoard({
   lanes,
   laneKeys,
+  categorized,
   column,
   countsByStatus,
   onMove,
@@ -138,15 +157,19 @@ export function LaneBoard({
   const sensors = useBoardSensors();
   const collapsed = useWorkboardLanesStore(state => state.collapsed);
   const toggle = useWorkboardLanesStore(state => state.toggle);
-  const known = useMemo(() => knownCategories(lanes), [lanes]);
+  const known = useMemo(() => knownLanes(lanes), [lanes]);
   const { loaded, meId } = cards;
 
   const find = useCallback((id: string) => loaded.find(row => row.id === id) ?? null, [loaded]);
 
   const announcements: Announcements = useMemo(() => {
     const speech = laneSpeech(t);
-    const laneName = (categoryId: string | null) =>
-      lanes.find(lane => lane.categoryId === categoryId)?.name ?? t('workboard.lanes.unfiled');
+    const laneName = (key: string) =>
+      laneLabel(
+        lanes.find(lane => lane.key === key) ?? { name: null, feedbackLane: null },
+        t,
+        categorized
+      );
     // A background refresh is held while a card is in the air, but the row is
     // read from the page first and from the gesture's own memory second: an
     // announcement about nothing is worse than one about what was picked up.
@@ -156,7 +179,11 @@ export function LaneBoard({
       const row = moving(activeId);
       const place = overId && row ? placeOf(overId, find, known, row.status) : null;
       return place
-        ? { column: t(`workboard.columns.${place.status}`), lane: laneName(place.lane) }
+        ? {
+            column: t(`workboard.columns.${place.status}`),
+            lane: laneName(place.lane),
+            asks: row !== null && handsToAdministration(row, place.lane),
+          }
         : null;
     };
     return {
@@ -172,6 +199,8 @@ export function LaneBoard({
       onDragEnd: ({ active, over }) => {
         const id = String(active.id);
         const place = where(id, over ? String(over.id) : undefined);
+        // The page asks before it hands the ticket over: nothing moved yet.
+        if (place?.asks) return undefined;
         // Released over nothing: it went nowhere, and that is what is said.
         return place
           ? speech.dropped(title(id), place.column, place.lane)
@@ -179,7 +208,7 @@ export function LaneBoard({
       },
       onDragCancel: ({ active }) => speech.cancelled(title(String(active.id))),
     };
-  }, [dragged, find, known, lanes, t]);
+  }, [categorized, dragged, find, known, lanes, t]);
 
   const onDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -216,7 +245,7 @@ export function LaneBoard({
 
   // The lanes the card in the air may enter. With nothing in the air, all of
   // them: a lane is closed for a card, never for the reader.
-  const from = dragged ? laneOf(dragged, known) : null;
+  const from = dragged ? laneOf(dragged, known) : UNFILED_LANE;
   const owns = dragged !== null && dragged.owner_user_id === meId;
   const isOpen = (lane: LaneView) => dragged === null || canFile(from, owns, lane);
 
@@ -232,8 +261,9 @@ export function LaneBoard({
     <Lane
       key={lane.key}
       lane={lane}
+      name={laneLabel(lane, t, categorized)}
       statuses={shownStatuses}
-      cell={status => ticketsOfCell(column(status), lane.categoryId, known)}
+      cell={status => ticketsOfCell(column(status), lane.key, known)}
       folded={collapsed.includes(lane.key)}
       open={isOpen(lane)}
       // Nothing drags below `lg`: a finger on a card opens it.

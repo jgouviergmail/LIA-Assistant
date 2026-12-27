@@ -1,0 +1,81 @@
+{
+  "id": "web",
+  "nav": "Application web",
+  "icon": "monitor-smartphone",
+  "title": "Application web",
+  "lede": "Une seule interface, rendue par Next.js et chargée telle quelle par les coques mobiles. Les composants ne parlent jamais au réseau : ils passent par des hooks typés, et le flux du chat nourrit l'état par un lecteur dédié.",
+  "facts": [
+    ["web_files", "fichiers TypeScript"],
+    ["web_components", "familles de composants"],
+    ["web_lib", "bibliothèques"],
+    ["web_hooks", "hooks"],
+    ["web_stores", "magasins d'état"],
+    ["dashboard_sections", "sections du tableau de bord"],
+    ["locales", "langues"],
+    ["locale_keys", "clés de traduction par langue"],
+    ["web_tests", "fichiers de tests unitaires"],
+    ["web_journeys", "fichiers de parcours Playwright"]
+  ],
+  "bricks": ["t.web", "t.pwa", "t.mobile", "t.nativeavatar", "t.companion", "t.i18n", "t.sse", "f.nativeavatar"],
+  "tables": [
+    {"key": "web_src", "title": "Dossiers de l'application web", "note": "Dossiers de apps/web/src, avec leurs fichiers TypeScript."},
+    {"key": "web_components", "title": "Familles de composants", "note": "Dossiers de src/components, suivis de leur nombre de fichiers."},
+    {"key": "web_lib", "title": "Bibliothèques du client", "note": "Dossiers de src/lib, suivis de leur nombre de fichiers."},
+    {"key": "dashboard_sections", "title": "Sections du tableau de bord", "note": "Dossiers de app/[lng]/dashboard."},
+    {"key": "public_pages", "title": "Pages publiques et pages de connexion", "note": "Dossiers de app/[lng] et de app/[lng]/(auth)."}
+  ],
+  "diagrams": [
+    {
+      "caption": "La boucle de droite est celle du chat : la réponse arrive par événements, met à jour l'état, et l'état redessine la page.",
+      "nw": 168,
+      "gx": 70,
+      "nodes": [
+        {"id": "routes", "c": 0, "r": 0, "t": "Routes localisées", "s": "app/[lng] : public, connexion, tableau de bord", "icon": "map", "brick": "t.web", "path": ["apps/web/src/app"]},
+        {"id": "pages", "c": 1, "r": 0, "t": "Pages et composants", "s": "Chat, réglages, sections du tableau de bord", "icon": "layout-grid", "path": ["apps/web/src/components"]},
+        {"id": "hooks", "c": 2, "r": 0, "t": "Hooks typés", "s": "useApiQuery, useApiMutation", "icon": "plug", "path": ["apps/web/src/hooks"]},
+        {"id": "client", "c": 3, "r": 0, "t": "Client d'API", "s": "Cookie de session, même origine", "icon": "key-round", "path": ["apps/web/src/lib/api-client.ts"]},
+        {"id": "api", "c": 4, "r": 0.5, "t": "API FastAPI", "s": "/api/v1 et flux SSE", "icon": "server", "kind": "ext", "brick": "t.fastapi"},
+        {"id": "ui", "c": 1, "r": 1, "t": "Primitives d'interface", "s": "Le système de design", "icon": "component", "path": ["apps/web/src/components/ui"]},
+        {"id": "stores", "c": 2, "r": 1, "t": "État local", "s": "Stores, réducteurs purs", "icon": "boxes", "path": ["apps/web/src/stores", "apps/web/src/reducers"]},
+        {"id": "sse", "c": 3, "r": 2.1, "t": "Lecteur de flux", "s": "Étapes, jetons, cartes, coût", "icon": "radio", "brick": "t.sse", "path": ["apps/web/src/lib/sse-handlers"]},
+        {"id": "i18n", "c": 0, "r": 2.1, "t": "Six langues", "s": "Parité stricte des clés", "icon": "languages", "brick": "t.i18n", "path": ["apps/web/locales", "apps/web/src/i18n"]},
+        {"id": "rig", "c": 1, "r": 2.1, "t": "Compagnon", "s": "Un seul propriétaire du mouvement", "icon": "smile", "brick": "t.nativeavatar", "bricks": ["f.nativeavatar"], "path": ["apps/web/src/components/eyes", "apps/web/src/stores/eyesSignalsStore.ts"]},
+        {"id": "sw", "c": 0, "r": 1, "t": "Service worker", "s": "Hors ligne, cache lié à la version", "icon": "app-window", "brick": "t.pwa", "path": ["apps/web/src/components/pwa", "apps/web/public/firebase-messaging-sw.js"]},
+        {"id": "decode", "c": 3, "r": 1, "t": "Lecture à la porte", "s": "Un schéma décode la réponse", "icon": "shield-check", "path": ["apps/web/src/lib/server-answer.ts"]},
+        {"id": "csp", "c": 4, "r": 2.1, "t": "Politique de contenu", "s": "Par document, tenue par des tests", "icon": "shield", "path": ["apps/web/src/lib/csp.ts"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "routes", "b": "pages"},
+        {"a": "pages", "b": "hooks", "l": "données"},
+        {"a": "hooks", "b": "client"},
+        {"a": "client", "b": "api", "l": "HTTPS"},
+        {"a": "pages", "b": "ui", "l": "dessine"},
+        {"a": "api", "b": "sse", "l": "événements"},
+        {"a": "sse", "b": "stores", "l": "état"},
+        {"a": "stores", "b": "pages", "l": "rendu"},
+        {"a": "i18n", "b": "pages", "l": "textes"},
+        {"a": "stores", "b": "rig", "l": "preuves"},
+        {"a": "routes", "b": "sw"},
+        {"a": "client", "b": "decode"},
+        {"a": "csp", "b": "api", "l": "origines admises", "k": "dash"}
+      ],
+      "scenarios": [
+        {"id": "lecture", "t": "Lire une donnée", "nodes": ["routes", "pages", "hooks", "client", "api", "decode"], "note": "Une réponse est lue à la porte : un schéma la décode, et un 2xx refusé est dit."},
+        {"id": "chat", "t": "Recevoir une réponse du chat", "nodes": ["api", "sse", "stores", "pages", "ui"], "note": "Étapes, brouillons et coût voyagent sur le même flux."},
+        {"id": "visage", "t": "Animer le compagnon", "nodes": ["api", "sse", "stores", "rig"], "note": "Ce qui nourrit le visage le nourrit de preuves : un plan ou un brouillon ne prouve jamais un acte accompli."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Un composant n'appelle jamais fetch", "d": "L'accès à l'API passe par les hooks typés, qui enveloppent le client. Une fonctionnalité nouvelle, c'est un hook de plus.", "door": "useApiQuery, useApiMutation", "file": "apps/web/src/hooks", "sym": ["useApiQuery", "useApiMutation"]},
+    {"t": "Une réponse est lue à la porte", "d": "Un schéma va au hook comme décodeur. Un 2xx refusé est dit : un refus typé pour l'appelant, et un rapport au serveur.", "door": "lib/server-answer.ts", "file": "apps/web/src/lib/server-answer.ts", "adr": [411], "sym": ["readAnswer"]},
+    {"t": "L'authentification reste dans un cookie HTTP-only", "d": "Jamais de jeton dans le stockage du navigateur, jamais d'en-tête d'autorisation.", "door": "lib/api-client.ts", "file": "apps/web/src/lib/api-client.ts", "adr": [2]},
+    {"t": "L'ordre des extensions Markdown est un contrat", "d": "Tout contenu dynamique se rend en enfants React ou par la chaîne Markdown. Ce qui vient après l'assainissement en est exempté exprès.", "door": "lib/markdown-sanitize-schema.ts", "file": "apps/web/src/lib/markdown-sanitize-schema.ts"},
+    {"t": "La politique de contenu est tenue par des tests", "d": "Les deux politiques vivent dans un module, et chaque directive utile est tenue par un test.", "door": "lib/csp.ts", "file": "apps/web/src/lib/csp.ts", "adr": [98]},
+    {"t": "Un rafraîchissement n'est pas un premier chargement", "d": "Une relecture garde ce qui est à l'écran. Un contrôle occupé n'est pas un contrôle retiré.", "door": "useApiQuery", "file": "apps/web/src/hooks", "adr": [206], "sym": ["useApiQuery"]},
+    {"t": "Toute page vit sous une route localisée", "d": "Six langues, parité stricte des clés par rapport à l'anglais. Un nombre ou une date s'écrit dans la langue de l'application, jamais dans celle du navigateur.", "door": "lib/format.ts", "file": "apps/web/src/lib/format.ts"},
+    {"t": "Le compagnon a un seul propriétaire du mouvement", "d": "Un module calcule, un seul écrivain montre, et aucune feuille de style ne déclare ses variables.", "door": "components/eyes/rig/", "file": "apps/web/src/components/eyes/rig", "adr": [252, 294, 425]},
+    {"t": "L'application tourne aussi dans une WebView", "d": "Ne jamais supposer un navigateur complet. Une capacité native est un module ; ce qui vient d'un hôte tiers passe par le natif.", "door": "lib/native/", "file": "apps/web/src/lib/native", "adr": [246]}
+  ]
+}

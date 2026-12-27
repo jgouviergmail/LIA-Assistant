@@ -327,3 +327,25 @@ un agenda qu'un autre compte iCloud partage compris (aucune preuve réelle sur
 une boîte grand public). Une routine qui guette un événement à venir voit,
 au premier passage, ceux de l'agenda principal qu'elle n'avait jamais vus :
 un premier signalement unique, et juste, puisqu'ils n'avaient jamais été dits.
+
+## Amendement 2026-12-25 — ce qu'une boucle traite est ce qui a été approuvé, et ce qu'elle laisse est dit
+
+**Le constat.** Une étape « pour chaque » annonçait les 25 éléments trouvés, la personne approuvait,
+la boucle s'arrêtait à son plafond par défaut et la réponse parlait de « tes mails » sans dire qu'il
+en restait. L'agrégat gardait en outre le mot de son DERNIER élément : une lecture de plusieurs
+documents dont le premier n'avait été lu qu'en partie passait pour complète.
+
+**Décision.**
+
+- **Un plafond que personne n'a demandé est un filet posé avant que la liste soit comptée.** Une
+  fois le compte mesuré, il lui cède (`nodes/for_each_hitl_prep.with_measured_caps`), dans la limite
+  du schéma ; un nombre donné par la personne reste. La question, l'aperçu et l'exécution portent
+  le même nombre, lu par la même fonction (`for_each_utils.items_walked`).
+- **Ce qu'une boucle laisse de sa liste est porté par son agrégat** (`FIELD_FOR_EACH_LEFT_OUT` :
+  trouvés, laissés, raison) **et dit** par le bloc d'honnêteté du tour
+  (`runtime_failure_directive.held_not_run_block`). Il est tu quand la boucle a traité exactement le
+  nombre demandé, jamais « au moins » ce nombre, qui peut compter une autre liste.
+- **La complétude d'un agrégat est celle de TOUS ses éléments** : une lecture unique de ce qu'un
+  résultat dit de lui-même (`core/tool_outcome.declared_completeness`).
+- **La marque est lue strictement.** Les données d'un outil tiers peuvent porter la même clé, et ce
+  qui est lu ici entre dans une consigne : deux nombres et une raison de notre vocabulaire, ou rien.

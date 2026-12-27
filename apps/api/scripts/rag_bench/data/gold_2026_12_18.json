@@ -1,0 +1,1738 @@
+{
+ "main": {
+  "m0001": [
+   "docs/architecture/ADR-408-The-Claude-CLI-Works-On-The-Host-And-A-Run-Never-Loses-Its-Answer.md#26"
+  ],
+  "m0002": [
+   "docs/architecture/ADR-262-Opt-In-Mail-Label-RAG-Source.md#11"
+  ],
+  "m0003": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/handoff.md#30"
+  ],
+  "m0000": [
+   "docs/architecture/ADR-283-Worker-Memory-Anatomy.md#26"
+  ],
+  "m0004": [
+   "docs/architecture/ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md#13"
+  ],
+  "m0005": [
+   "docs/superpowers/specs/2026-10-20-lia-world-malinosland-reference.md#24"
+  ],
+  "m0007": [
+   "docs/architecture/ADR-365-Private-Native-LIA-In-An-Authoritative-Isometric-World.md#24"
+  ],
+  "m0010": [
+   "docs/architecture/ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md#32"
+  ],
+  "m0011": [
+   "docs/architecture/ADR-172-Settings-Quick-Search.md#3"
+  ],
+  "m0012": [
+   "docs/technical/CONNECTOR_PHILIPS_HUE.md#3"
+  ],
+  "m0013": [
+   "docs/technical/IMAGE_GENERATION.md#18"
+  ],
+  "m0017": [
+   "docs/architecture/ADR-177-Rich-HTML-Response-Components.md#38"
+  ],
+  "m0016": [
+   "docs/technical/ROUTER.md#31"
+  ],
+  "m0015": [
+   "docs/superpowers/plans/2026-10-24-world-art-completion.md#5"
+  ],
+  "m0018": [
+   "docs/superpowers/plans/2026-09-11-anticipated-moments-lot3.md#1"
+  ],
+  "m0019": [
+   "docs/architecture/ADR-069-Gemini-Embedding-Migration.md#1"
+  ],
+  "m0020": [
+   "docs/architecture/ADR-410-Every-Application-Operation-Declares-Its-Card.md#8"
+  ],
+  "m0021": [
+   "docs/architecture/ADR-093-Security-Hardening-Proxy-XSS.md#6"
+  ],
+  "m0025": [
+   "docs/architecture/ADR-184-Published-Bounds-And-Non-Prescriptive-Verdicts.md#28"
+  ],
+  "m0024": [
+   "docs/superpowers/specs/2026-10-24-world-connected-house.md#3"
+  ],
+  "m0026": [
+   "docs/architecture/ADR-039-Cost-Optimization-Token-Management.md#31"
+  ],
+  "m0028": [
+   "docs/architecture/ADR-084-Indexable-vs-Semantic-Criteria.md#22"
+  ],
+  "m0029": [
+   "docs/technical/CONVERSATION_HISTORY_PAGINATION.md#15"
+  ],
+  "m0032": [
+   "docs/runbooks/alerts/CriticalDatabaseConnections.md#22"
+  ],
+  "m0031": [
+   "docs/superpowers/plans/2026-11-22-production-web-fixtures-recovery.md#4"
+  ],
+  "m0030": [
+   "docs/superpowers/specs/2026-10-09-lia-isometric-world-validation.md#17"
+  ],
+  "m0034": [
+   "docs/runbooks/alerts/AgentsRouterLowConfidenceHigh.md#26"
+  ],
+  "m0035": [
+   "docs/superpowers/plans/2026-11-30-media-home-card.md#10"
+  ],
+  "m0037": [
+   "docs/GETTING_STARTED.md#128"
+  ],
+  "m0036": [
+   "docs/guides/GUIDE_TESTING.md#135"
+  ],
+  "m0040": [
+   "docs/knowledge/09_proactive_notifications.md#20"
+  ],
+  "m0041": [
+   "docs/superpowers/plans/2026-09-18-live-mode.md#160"
+  ],
+  "m0043": [
+   "docs/technical/VOICE_MODE.md#36"
+  ],
+  "m0046": [
+   "docs/architecture/ADR-119-Alerting-Reactivation-Minimal-Core.md#6"
+  ],
+  "m0048": [
+   "docs/architecture/ADR-193-Read-Capabilities-And-Merged-Identity.md#7"
+  ],
+  "m0049": [
+   "docs/technical/REACT_EXECUTION_MODE.md#45"
+  ],
+  "m0047": [
+   "docs/architecture/ADR-232-cognitive-loops-closure.md#1"
+  ],
+  "m0051": [
+   "docs/superpowers/plans/2026-10-26-v4-release.md#6"
+  ],
+  "m0052": [
+   "docs/architecture/ADR-274-Document-Craft-Renderer-Owned-Model-Semantic.md#5",
+   "docs/superpowers/specs/2026-09-08-document-craft-design.md#10"
+  ],
+  "m0054": [
+   "docs/architecture/ADR-360-Bounded-Discussion-Research-And-Accounted-Abstention.md#18"
+  ],
+  "m0053": [
+   "docs/superpowers/specs/2026-07-11-embodiment-batch-design.md#4",
+   "docs/superpowers/specs/2026-07-11-embodiment-batch-design.md#5"
+  ],
+  "m0055": [
+   "docs/architecture/ADR-311-Exchange-Rhythm-Is-The-Persons-Choice.md#8"
+  ],
+  "m0059": [
+   "docs/superpowers/plans/2026-10-27-world-feedback-refinement.md#4"
+  ],
+  "m0058": [
+   "docs/architecture/ADR-153-HITL-Action-Taxonomy.md#6"
+  ],
+  "m0061": [
+   "docs/knowledge/41_world.md#14"
+  ],
+  "m0060": [
+   "docs/architecture/ADR-085-Draft-Display-Registry.md#3"
+  ],
+  "m0062": [
+   "docs/superpowers/specs/2026-12-05-llm-defaults-from-production-design.md#2",
+   "docs/superpowers/specs/2026-12-05-llm-defaults-from-production-design.md#3"
+  ],
+  "m0063": [
+   "docs/superpowers/plans/2026-09-09-workboard-lot-3-agent-tools.md#17"
+  ],
+  "m0064": [
+   "docs/knowledge/10_scheduled_actions.md#13"
+  ],
+  "m0065": [
+   "docs/runbooks/alerts/HighCPUUsage.md#27"
+  ],
+  "m0066": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/02-theatre-design.md#26"
+  ],
+  "m0067": [
+   "docs/architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md#129"
+  ],
+  "m0068": [
+   "docs/architecture/ADR-253-Per-Turn-Expressivity-Annotation.md#7"
+  ],
+  "m0070": [
+   "docs/architecture/ADR-389-Telegram-Reads-And-Answers-Like-The-Chat.md#3"
+  ],
+  "m0069": [
+   "docs/knowledge/18_telegram.md#8"
+  ],
+  "m0072": [
+   "docs/architecture/ADR-324-A-Personal-Radio-A-Grid-Decides-Models-Only-Write.md#143"
+  ],
+  "m0071": [
+   "docs/runbooks/alerts/LedgerNotaryStalled.md#4"
+  ],
+  "m0074": [
+   "docs/architecture/ADR-284-Prompt-States-What-The-Code-Enforces.md#6"
+  ],
+  "m0076": [
+   "docs/architecture/ADR-128-Adaptive-Replanner-Advisory-Only.md#4"
+  ],
+  "m0077": [
+   "docs/superpowers/plans/2026-08-17-document-generation.md#112",
+   "docs/superpowers/plans/2026-08-17-document-generation.md#113",
+   "docs/superpowers/plans/2026-08-17-document-generation.md#114",
+   "docs/superpowers/plans/2026-08-17-document-generation.md#115",
+   "docs/superpowers/plans/2026-09-08-document-craft.md#35",
+   "docs/superpowers/plans/2026-09-09-tool-failure-restitution-pr1.md#111",
+   "docs/superpowers/plans/2026-09-09-tool-failure-restitution-pr1.md#112",
+   "docs/superpowers/plans/2026-09-09-tool-failure-restitution-pr2.md#39",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#135",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#136",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#151",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#156",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#162",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#252",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#317",
+   "docs/superpowers/plans/2026-10-15-application-confirmation-rule-part-1.md#320",
+   "docs/technical/NANOBOT_INTEGRATION_ROADMAP.md#99"
+  ],
+  "m0075": [
+   "docs/superpowers/plans/2026-11-22-anthropic-open-loop-structured-output-progress.md#13"
+  ],
+  "m0078": [
+   "docs/architecture/ADR-234-activity-timeline.md#7"
+  ],
+  "m0079": [
+   "docs/architecture/ADR-387-A-Watched-Page-Is-Read-Without-A-Model.md#7"
+  ],
+  "m0080": [
+   "docs/runbooks/alerts/PhoneIngestionDeliveryUncertain.md#0"
+  ],
+  "m0081": [
+   "docs/architecture/ADR-125-Draft-Preview-Renderer-Extraction.md#7"
+  ],
+  "m0082": [
+   "docs/technical/SCHEDULED_ACTIONS.md#52"
+  ],
+  "m0084": [
+   "docs/knowledge/36_meetings.md#1"
+  ],
+  "m0083": [
+   "docs/superpowers/plans/2026-12-11-reply-to-any-answer.md#4"
+  ],
+  "m0085": [
+   "docs/superpowers/plans/2026-10-27-github-security-adversarial-review.md#18"
+  ],
+  "m0086": [
+   "docs/superpowers/specs/2026-09-30-skill-library-design.md#8"
+  ],
+  "m0089": [
+   "docs/superpowers/plans/2026-11-22-document-coauthoring-system-analysis.md#112"
+  ],
+  "m0090": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/03-language-qualification.md#32"
+  ],
+  "m0091": [
+   "docs/architecture/ADR-166-Extraction-Admission-Doctrine.md#7"
+  ],
+  "m0088": [
+   "docs/superpowers/plans/2026-09-05-meeting-job-resilience.md#1"
+  ],
+  "m0092": [
+   "docs/architecture/ADR-121-Semantic-Annotation-Backfill.md#3",
+   "docs/architecture/ADR-121-Semantic-Annotation-Backfill.md#4"
+  ],
+  "m0093": [
+   "docs/superpowers/specs/2026-08-17-time-slot-llm-pricing-design.md#11"
+  ],
+  "m0094": [
+   "docs/architecture/ADR-237-voice-prosody-and-form.md#4"
+  ],
+  "m0095": [
+   "docs/technical/ATTACHMENTS_INTEGRATION.md#13"
+  ],
+  "m0097": [
+   "docs/technical/LANGUAGE_QUARTER.md#6"
+  ],
+  "m0099": [
+   "docs/superpowers/plans/2026-09-09-workboard-lot-7-confirmation-on-the-ticket.md#4"
+  ],
+  "m0101": [
+   "docs/architecture/ADR-219-Derniere-Position-Connue-Generalisee.md#5"
+  ],
+  "m0096": [
+   "docs/architecture/ADR-289-Draft-Surfaces-Drawn-From-One-Description.md#16"
+  ],
+  "m0104": [
+   "docs/architecture/ADR-208-Une-Rangee-Expose-Ses-Actions-D-Une-Seule-Facon.md#3"
+  ],
+  "m0107": [
+   "docs/runbooks/alerts/CriticalLatencyP99.md#23",
+   "docs/runbooks/alerts/CriticalLatencyP99.md#24"
+  ],
+  "m0106": [
+   "docs/architecture/ADR-111-LangGraph-Postgres-Connection-Pooling.md#10",
+   "docs/architecture/ADR-111-LangGraph-Postgres-Connection-Pooling.md#11"
+  ],
+  "m0108": [
+   "docs/architecture/ADR-218-Surface-Verifiee-Du-Demonstrateur.md#4"
+  ],
+  "m0109": [
+   "docs/knowledge/29_self_hosting.md#20"
+  ],
+  "m0105": [
+   "docs/technical/EMAIL_FORMATTER.md#23",
+   "docs/technical/EMAIL_FORMATTER.md#24"
+  ],
+  "m0110": [
+   "docs/superpowers/plans/2026-07-30-lia-cosmos-landing.md#6"
+  ],
+  "m0111": [
+   "docs/runbooks/alerts/RagSourceRecoveryLoop.md#5"
+  ],
+  "m0112": [
+   "docs/superpowers/plans/2026-10-27-world-interactions-and-play.md#44",
+   "docs/superpowers/plans/2026-10-27-world-interactions-and-play.md#45"
+  ],
+  "m0114": [
+   "docs/superpowers/specs/2026-09-08-workboard-design.md#67"
+  ],
+  "m0113": [
+   "docs/architecture/ADR-393-Fish-Audio-Is-A-Second-Voice-Vendor-Behind-Two-Seams.md#29"
+  ],
+  "m0115": [
+   "docs/superpowers/plans/2026-09-28-jev-lot-1.md#28"
+  ],
+  "m0116": [
+   "docs/superpowers/specs/2026-12-12-cards-material-design.md#5"
+  ],
+  "m0117": [
+   "docs/superpowers/plans/2026-11-16-world-focus-lounge.md#65"
+  ],
+  "m0119": [
+   "docs/superpowers/plans/2026-11-30-debug-panel-evidence.md#11"
+  ],
+  "m0118": [
+   "docs/architecture/ADR-144-Device-Sessions.md#3"
+  ],
+  "m0120": [
+   "docs/architecture/ADR-094-Remove-Dead-Per-Node-Windowing-Helpers.md#2"
+  ],
+  "m0121": [
+   "docs/technical/MESSAGE_WINDOWING_STRATEGY.md#3"
+  ],
+  "m0123": [
+   "docs/technical/NANOBOT_INTEGRATION_ROADMAP.md#4"
+  ],
+  "m0122": [
+   "docs/superpowers/qualification/2026-10-24-world-art-cold-review.md#4"
+  ],
+  "m0124": [
+   "docs/runbooks/alerts/TunnelOriginOutagesRepeated.md#2"
+  ],
+  "m0125": [
+   "docs/architecture/ADR-117-Background-Chat-Runs.md#15"
+  ],
+  "m0126": [
+   "docs/superpowers/plans/2026-09-11-anticipated-moments-lot2.md#0"
+  ],
+  "m0127": [
+   "docs/runbooks/alerts/HighErrorRate.md#21"
+  ],
+  "m0128": [
+   "docs/architecture/ADR-379-A-Listed-Mail-Says-Whether-It-Was-Answered.md#9"
+  ],
+  "m0130": [
+   "docs/architecture/ADR-298-Sandbox-Egress-Toolbox.md#8",
+   "docs/architecture/ADR-298-Sandbox-Egress-Toolbox.md#9"
+  ],
+  "m0135": [
+   "docs/architecture/ADR-007-Service-Layer-Pattern-For-Node-Complexity.md#10"
+  ],
+  "m0134": [
+   "docs/architecture/ADR-339-Application-Commands-With-Current-Authority-And-Secure-Continuations.md#4"
+  ],
+  "m0136": [
+   "docs/superpowers/plans/2026-12-01-news-implementation-evidence.md#160"
+  ],
+  "m0137": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/decisions.md#15"
+  ],
+  "m0138": [
+   "docs/architecture/ADR-273-Complete-Register-Extractions.md#9"
+  ],
+  "m0140": [
+   "docs/architecture/ADR-099-Remove-Dead-Nginx-Config.md#1"
+  ],
+  "m0142": [
+   "docs/superpowers/qualification/jev-classification-2026-10-19/README.md#6"
+  ],
+  "m0139": [
+   "docs/superpowers/qualification/jev-probability-sum-2026-10-19/README.md#0"
+  ],
+  "m0141": [
+   "docs/superpowers/specs/2026-07-21-quick-wins-ux-program.md#2",
+   "docs/superpowers/specs/2026-07-22-ux-refinements-program.md#3",
+   "docs/superpowers/specs/2026-07-28-ux-actions-program.md#2",
+   "docs/superpowers/specs/2026-07-29-product-dashboard-program.md#2"
+  ],
+  "m0143": [
+   "docs/architecture/ADR-331-Dependency-Watch-And-A-Refresh-That-Never-Goes-Back.md#42"
+  ],
+  "m0146": [
+   "docs/architecture/ADR-241-Python-3.14-Trixie-Migration.md#2"
+  ],
+  "m0145": [
+   "docs/technical/PLAN_PATTERN_LEARNER.md#8",
+   "docs/technical/PLAN_PATTERN_LEARNER.md#9"
+  ],
+  "m0147": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/02-theatre.md#3"
+  ],
+  "m0148": [
+   "docs/superpowers/plans/2026-09-06-generic-recurrence-lot-1-engine.md#9"
+  ],
+  "m0152": [
+   "docs/superpowers/qualification/2026-10-25-world-house-refinement.md#46"
+  ],
+  "m0155": [
+   "docs/knowledge/49_weather.md#0"
+  ],
+  "m0154": [
+   "docs/architecture/ADR-182-Peer-Routing-Awareness-And-Honest-Failure.md#24"
+  ],
+  "m0156": [
+   "docs/technical/INTERESTS.md#38"
+  ],
+  "m0157": [
+   "docs/architecture/ADR-016-ContextTypeRegistry-Pattern.md#4"
+  ],
+  "m0158": [
+   "docs/superpowers/plans/2026-10-31-v4-3-0-release.md#1"
+  ],
+  "m0160": [
+   "docs/architecture/ADR-210-Un-Intent-Consomme-Ne-Se-Rejoue-Pas.md#7"
+  ],
+  "m0161": [
+   "docs/architecture/ADR-229-Carte-Capacites-Source-Unique.md#7"
+  ],
+  "m0162": [
+   "docs/technical/SEMANTIC_CONTRACT_REVIEW.md#15"
+  ],
+  "m0163": [
+   "docs/technical/EXCHANGE_HISTORY.md#11"
+  ],
+  "m0165": [
+   "docs/technical/METRICS_REFERENCE.md#71"
+  ],
+  "m0166": [
+   "docs/architecture/ADR-345-Fish-Audio-Served-Whole-One-Door-One-Allowance-Cues-Each-Engine-Reads.md#11"
+  ],
+  "m0168": [
+   "docs/runbooks/alerts/PushWakeSweepStalled.md#0"
+  ],
+  "m0169": [
+   "docs/guides/GUIDE_CONFIG_ARCHITECTURE.md#3"
+  ],
+  "m0170": [
+   "docs/architecture/ADR-336-Requested-Outcomes-Checked-Against-Canonical-Observations.md#5"
+  ],
+  "m0171": [
+   "docs/superpowers/qualification/2026-10-27-world-feedback-refinement.md#15"
+  ],
+  "m0172": [
+   "docs/architecture/ADR-261-Push-Driven-Heartbeat-Wake-And-Incremental-Drive-Sync.md#5"
+  ],
+  "m0173": [
+   "docs/superpowers/plans/2026-10-06-lia-application-tools.md#65"
+  ],
+  "m0175": [
+   "docs/architecture/ADR-252-Expressive-Eyes-Animation-Rig.md#10"
+  ],
+  "m0177": [
+   "docs/technical/SMS_QUALIFICATION.md#9"
+  ],
+  "m0174": [
+   "docs/architecture/ADR-137-Host-Owned-Widget-Sentinels-And-Message-Persistence.md#18"
+  ],
+  "m0176": [
+   "docs/technical/MOTION_DESIGN.md#21"
+  ],
+  "m0178": [
+   "docs/architecture/ADR-134-Actionable-Connector-Error-Notices.md#0"
+  ],
+  "m0180": [
+   "docs/superpowers/plans/2026-10-21-chat-dashboard-latency.md#15"
+  ],
+  "m0183": [
+   "docs/superpowers/specs/2026-10-24-world-readable-campus.md#5"
+  ],
+  "m0179": [
+   "docs/superpowers/specs/2026-07-21-quick-wins-ux-program.md#0"
+  ],
+  "m0182": [
+   "docs/a11y/CONTRAST_TOKENS.md#12"
+  ],
+  "m0184": [
+   "docs/knowledge/33_native_apps.md#1"
+  ],
+  "m0185": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/04-base-camps.md#1"
+  ],
+  "m0186": [
+   "docs/architecture/ADR-225-Standard-Agent-Plugins-v1.md#9"
+  ],
+  "m0193": [
+   "docs/superpowers/qualification/2026-10-27-world-interactions-and-play.md#28"
+  ],
+  "m0192": [
+   "docs/architecture/ADR-308-ReAct-Cross-Turn-Prompt-Cache.md#8"
+  ],
+  "m0195": [
+   "docs/architecture/ADR-205-A-Status-Names-A-Tone.md#0"
+  ],
+  "m0194": [
+   "docs/superpowers/plans/2026-11-30-debug-panel-plan.md#9"
+  ],
+  "m0197": [
+   "docs/technical/TOKEN_TRACKING_AND_COUNTING.md#17"
+  ],
+  "m0196": [
+   "docs/audit/AUDIT_PROTOCOL.md#4"
+  ],
+  "m0199": [
+   "docs/superpowers/plans/2026-09-06-generic-recurrence-lot-3-reminders.md#9",
+   "docs/superpowers/plans/2026-09-06-generic-recurrence-lot-3-reminders.md#10"
+  ],
+  "m0198": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/02-theatre-source-refresh.md#28"
+  ],
+  "m0200": [
+   "docs/architecture/ADR-373-The-Personality-Governs-The-Voice.md#24"
+  ],
+  "m0201": [
+   "docs/technical/LLM_CONFIG_ADMIN.md#18"
+  ],
+  "m0204": [
+   "docs/superpowers/plans/2026-09-04-execution-authority-ledger-lot-4.md#8"
+  ],
+  "m0203": [
+   "docs/technical/BOOKMARKS.md#0"
+  ],
+  "m0205": [
+   "docs/technical/LONG_TERM_MEMORY.md#24"
+  ],
+  "m0206": [
+   "docs/superpowers/specs/2026-07-21-interdomain-intelligence-program.md#19"
+  ],
+  "m0207": [
+   "docs/runbooks/alerts/EffectLedgerUnavailable.md#5"
+  ],
+  "m0208": [
+   "docs/runbooks/alerts/WebAnswerRefused.md#4"
+  ],
+  "m0211": [
+   "docs/architecture/ADR-386-A-Signed-Call-Starts-A-Routine.md#14"
+  ],
+  "m0212": [
+   "docs/technical/ICON_STYLES.md#0"
+  ],
+  "m0209": [
+   "docs/architecture/ADR-403-The-Person-Takes-The-Wheel-Of-The-Browser.md#3"
+  ],
+  "m0213": [
+   "docs/technical/SEMANTIC_MANUAL_ACCEPTANCE.md#0"
+  ],
+  "m0210": [
+   "docs/superpowers/specs/2026-07-11-micro-interactions-batch-design.md#9"
+  ],
+  "m0214": [
+   "docs/architecture/ADR-375-Learned-Usage-Becomes-Proposals.md#14"
+  ],
+  "m0215": [
+   "docs/architecture/ADR-025-Prompt-Engineering-Versioning.md#4"
+  ],
+  "m0217": [
+   "docs/architecture/ADR-178-Product-Value-Dashboard.md#8"
+  ],
+  "m0218": [
+   "docs/architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md#7"
+  ],
+  "m0216": [
+   "docs/architecture/ADR-361-Egress-Probe-Names-The-Failing-Step-And-Confirms-A-Cut.md#2"
+  ],
+  "m0219": [
+   "docs/superpowers/plans/2026-11-09-secondary-conversations-plan.md#10"
+  ],
+  "m0221": [
+   "docs/knowledge/25_telephony.md#0",
+   "docs/knowledge/25_telephony.md#1"
+  ],
+  "m0224": [
+   "docs/superpowers/qualification/2026-10-24-world-chat-cold-review.md#6"
+  ],
+  "m0222": [
+   "docs/superpowers/specs/2026-11-26-media-section-design.md#3"
+  ],
+  "m0225": [
+   "docs/superpowers/plans/2026-11-22-writing-implementation-evidence.md#43"
+  ],
+  "m0226": [
+   "docs/architecture/ADR-096-Performance-Boundary-Hardening-Wave3-Audit.md#12"
+  ],
+  "m0223": [
+   "docs/technical/WRITING_STYLE.md#9"
+  ],
+  "m0228": [
+   "docs/superpowers/specs/2026-10-23-world-private-home.md#1"
+  ],
+  "m0230": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/contracts.md#16"
+  ],
+  "m0232": [
+   "docs/architecture/ADR-055-RAG-Spaces-Architecture.md#0"
+  ],
+  "m0231": [
+   "docs/technical/GOOGLE_CONTACTS_INTEGRATION.md#4",
+   "docs/technical/GOOGLE_CONTACTS_INTEGRATION.md#16",
+   "docs/technical/GOOGLE_CONTACTS_INTEGRATION.md#24"
+  ],
+  "m0233": [
+   "docs/technical/PROVIDER_COST_ADJUSTMENT.md#1"
+  ],
+  "m0234": [
+   "docs/architecture/ADR-107-Dead-Code-Remediation-S7.md#17"
+  ],
+  "m0236": [
+   "docs/architecture/ADR-098-CSP-Widget-Airlock.md#11"
+  ],
+  "m0237": [
+   "docs/architecture/ADR-168-Removal-Of-Dead-Hybrid-Memory-Search.md#6"
+  ],
+  "m0238": [
+   "docs/architecture/ADR-095-Systemic-Guards-Wave2-Audit.md#0"
+  ],
+  "m0240": [
+   "docs/technical/PLANNER.md#120"
+  ],
+  "m0242": [
+   "docs/architecture/ADR-195-A-Diagnosis-Is-Not-A-Question.md#2"
+  ],
+  "m0243": [
+   "docs/architecture/ADR-076-Health-Metrics-Ingestion.md#3"
+  ],
+  "m0244": [
+   "docs/superpowers/plans/2026-11-09-secondary-conversations-analysis.md#48"
+  ],
+  "m0245": [
+   "docs/architecture/ADR-189-Peer-Email-Visibility.md#4"
+  ],
+  "m0246": [
+   "docs/superpowers/specs/2026-11-17-world-garden-and-games-design.md#22"
+  ],
+  "m0247": [
+   "docs/architecture/ADR-209-Debug-Panel-Ordre-D-Execution-Et-Chronologie-Ancree.md#6"
+  ],
+  "m0248": [
+   "docs/superpowers/specs/2026-10-19-proactive-discussions-design.md#48"
+  ],
+  "m0249": [
+   "docs/architecture/ADR-045-Dependency-Injection-Pattern.md#17",
+   "docs/architecture/ADR-045-Dependency-Injection-Pattern.md#18"
+  ],
+  "m0250": [
+   "docs/technical/DEMO_INSTANCE.md#16"
+  ],
+  "m0251": [
+   "docs/technical/DISPLAY_PREFERENCES.md#4"
+  ],
+  "m0252": [
+   "docs/technical/PROACTIVE_DISCUSSIONS.md#25"
+  ],
+  "m0256": [
+   "docs/runbooks/NEWS_RECOVERY.md#6"
+  ],
+  "m0255": [
+   "docs/runbooks/alerts/HighDatabaseConnections.md#3"
+  ],
+  "m0257": [
+   "docs/technical/CARD_SYSTEM.md#0"
+  ],
+  "m0254": [
+   "docs/guides/GUIDE_TELEGRAM_INTEGRATION.md#43"
+  ],
+  "m0258": [
+   "docs/superpowers/plans/2026-10-04-simli-speaking-avatar.md#11"
+  ],
+  "m0261": [
+   "docs/superpowers/specs/2026-09-24-react-result-oriented-recovery-design.md#0"
+  ],
+  "m0264": [
+   "docs/knowledge/30_platform_capabilities.md#2",
+   "docs/knowledge/30_platform_capabilities.md#3"
+  ],
+  "m0260": [
+   "docs/superpowers/specs/2026-09-26-model-lifecycle-design.md#32"
+  ],
+  "m0263": [
+   "docs/knowledge/07_reminders.md#5"
+  ],
+  "m0262": [
+   "docs/runbooks/alerts/StructuredOutputFormRefused.md#1"
+  ],
+  "m0265": [
+   "docs/superpowers/plans/2026-12-04-execution-liveness-proof-design.md#1"
+  ],
+  "m0268": [
+   "docs/architecture/ADR-048-Semantic-Tool-Router.md#7"
+  ],
+  "m0266": [
+   "docs/technical/USAGE_LIMITS.md#3"
+  ],
+  "m0269": [
+   "docs/superpowers/specs/2026-08-16-generalized-last-known-location-design.md#4"
+  ],
+  "m0270": [
+   "docs/architecture/ADR-040-Database-Migration-Strategy.md#0"
+  ],
+  "m0271": [
+   "docs/superpowers/specs/2026-08-23-llm-model-policy-design.md#39"
+  ],
+  "m0273": [
+   "docs/architecture/ADR-314-An-E-Mail-To-Oneself-Needs-No-Confirmation.md#9"
+  ],
+  "m0272": [
+   "docs/architecture/ADR-213-L-Identite-De-L-Appelant-Vient-D-Un-En-Tete-Qu-Il-Ne-Peut-Pas-Ecrire.md#1"
+  ],
+  "m0274": [
+   "docs/superpowers/specs/2026-11-26-agenda-weather-design.md#6"
+  ],
+  "m0275": [
+   "docs/knowledge/48_media.md#2"
+  ],
+  "m0277": [
+   "docs/superpowers/plans/2026-09-03-boucles-silencieuses-programme.md#40",
+   "docs/superpowers/plans/2026-09-03-boucles-silencieuses-programme.md#41"
+  ],
+  "m0276": [
+   "docs/superpowers/specs/2026-08-17-document-generation-design.md#5"
+  ],
+  "m0279": [
+   "docs/superpowers/plans/2026-11-21-interface-adjustments-progress.md#26"
+  ],
+  "m0280": [
+   "docs/architecture/ADR-268-Generic-Recurrence-And-Reminder-Management.md#47"
+  ],
+  "m0282": [
+   "docs/architecture/ADR-078-LLM-Catalogue-DB-Source-Of-Truth.md#2"
+  ],
+  "m0284": [
+   "docs/runbooks/alerts/LedgerChainBroken.md#7"
+  ],
+  "m0286": [
+   "docs/superpowers/plans/2026-11-20-video-analysis.md#75"
+  ],
+  "m0283": [
+   "docs/technical/WEATHER_ALERTS.md#7"
+  ],
+  "m0285": [
+   "docs/architecture/ADR-212-Un-Label-Loki-Est-Un-Multiplicateur-De-Streams.md#3"
+  ],
+  "m0287": [
+   "docs/superpowers/specs/2026-10-29-world-experiences/training-contract.md#8"
+  ],
+  "m0289": [
+   "docs/superpowers/plans/2026-11-08-cross-app-adjustments-analysis.md#24"
+  ],
+  "m0292": [
+   "docs/architecture/ADR-249-Ephemeral-Python-In-The-Existing-Sandbox.md#0"
+  ],
+  "m0293": [
+   "docs/superpowers/specs/2026-10-04-simli-speaking-avatar-design.md#29"
+  ],
+  "m0291": [
+   "docs/architecture/ADR-088-Journal-Restraint-And-Level-Routed-Injection.md#18"
+  ],
+  "m0297": [
+   "docs/architecture/ADR-341-Editable-Motion-Production-And-Exclusive-Presentation.md#3",
+   "docs/architecture/ADR-341-Editable-Motion-Production-And-Exclusive-Presentation.md#4"
+  ],
+  "m0295": [
+   "docs/architecture/ADR-154-TTS-Sentence-Boundaries.md#4"
+  ],
+  "m0299": [
+   "docs/architecture/ADR-053-Interest-Learning-System.md#6",
+   "docs/architecture/ADR-053-Interest-Learning-System.md#7"
+  ],
+  "m0298": [
+   "docs/technical/WRITING_WORKSPACE.md#19"
+  ],
+  "m0301": [
+   "docs/runbooks/langgraph/low-success-rate.md#17"
+  ],
+  "m0302": [
+   "docs/architecture/ADR-176-Personal-CRM-Relations.md#1",
+   "docs/architecture/ADR-176-Personal-CRM-Relations.md#2"
+  ],
+  "m0305": [
+   "docs/technical/OBSERVABILITY_AGENTS.md#5",
+   "docs/technical/OBSERVABILITY_AGENTS.md#7",
+   "docs/technical/OBSERVABILITY_AGENTS.md#12",
+   "docs/technical/OBSERVABILITY_AGENTS.md#77"
+  ],
+  "m0306": [
+   "docs/architecture/ADR-220-Comptabilite-Usage-LLM-Declaree.md#5"
+  ],
+  "m0304": [
+   "docs/runbooks/alerts/ApiWorkerMemoryHigh.md#0",
+   "docs/runbooks/alerts/ApiWorkerMemoryHigh.md#1"
+  ],
+  "m0308": [
+   "docs/technical/NOTIFICATIONS_FLOW.md#36"
+  ],
+  "m0309": [
+   "docs/superpowers/qualification/2026-11-01-v4-3-0-container-images.md#22"
+  ],
+  "m0307": [
+   "docs/technical/HEALTH_METRICS.md#0"
+  ],
+  "m0310": [
+   "docs/architecture/ADR-300-A-Second-Live-Provider-One-Seam-Two-Wires.md#13"
+  ],
+  "m0311": [
+   "docs/architecture/ADR-320-The-Chat-Follows-The-Server-Without-A-Reload.md#2"
+  ],
+  "m0312": [
+   "docs/knowledge/20_voice_mode.md#8"
+  ],
+  "m0313": [
+   "docs/architecture/ADR-054-Voice-Input-Architecture.md#15"
+  ],
+  "m0314": [
+   "docs/technical/PROMPTS.md#19"
+  ],
+  "m0318": [
+   "docs/architecture/ADR-015-ConnectorTool-Base-Class-Pattern.md#5"
+  ],
+  "m0316": [
+   "docs/superpowers/plans/2026-11-16-world-focus-lounge-progress.md#22",
+   "docs/superpowers/plans/2026-11-16-world-focus-lounge-progress.md#23"
+  ],
+  "m0319": [
+   "docs/superpowers/plans/2026-10-28-world-compact-social.md#1"
+  ],
+  "m0321": [
+   "docs/architecture/ADR-215-Self-Host-Installer.md#7"
+  ],
+  "m0320": [
+   "docs/technical/REMINDERS.md#37"
+  ],
+  "m0324": [
+   "docs/architecture/ADR-056-RAG-Drive-Sync.md#3"
+  ],
+  "m0325": [
+   "docs/technical/RADIO.md#71"
+  ],
+  "m0326": [
+   "docs/knowledge/15_privacy.md#16"
+  ],
+  "m0327": [
+   "docs/architecture/ADR-138-Response-Feedback.md#5"
+  ],
+  "m0328": [
+   "docs/architecture/ADR-356-Responsive-Position-Details-And-Shared-Place-Numbers.md#10"
+  ],
+  "m0329": [
+   "docs/architecture/ADR-310-ReAct-Turn-Judged-On-Its-Result.md#11"
+  ],
+  "m0330": [
+   "docs/technical/SECONDARY_CONVERSATIONS.md#1"
+  ],
+  "m0331": [
+   "docs/knowledge/16_other.md#0"
+  ],
+  "m0333": [
+   "docs/superpowers/plans/2026-10-19-position-place-details-and-routes.md#3"
+  ],
+  "m0334": [
+   "docs/superpowers/plans/2026-12-06-ontology-linking-handoff.md#29"
+  ],
+  "m0336": [
+   "docs/architecture/ADR-377-The-Account-Chooses-How-The-Interface-Is-Drawn.md#0"
+  ],
+  "m0337": [
+   "docs/runbooks/alerts/DevOpsRuns.md#7",
+   "docs/runbooks/alerts/DevOpsRuns.md#8"
+  ],
+  "m0339": [
+   "docs/runbooks/alerts/ExternalAccessAuthRefusalsHigh.md#3"
+  ],
+  "m0338": [
+   "docs/technical/CHANNELS_INTEGRATION.md#22"
+  ],
+  "m0335": [
+   "docs/architecture/ADR-072-TCM-Two-Keys-Simplification.md#17",
+   "docs/architecture/ADR-072-TCM-Two-Keys-Simplification.md#18"
+  ],
+  "m0341": [
+   "docs/architecture/ADR-146-Offline-PWA.md#3"
+  ],
+  "m0342": [
+   "docs/superpowers/specs/2026-09-11-anticipated-moments-design.md#30"
+  ],
+  "m0343": [
+   "docs/runbooks/alerts/EmbeddingOperationsFailing.md#10"
+  ],
+  "m0344": [
+   "docs/superpowers/plans/2026-11-24-mail-analysis-inbox.md#84",
+   "docs/superpowers/plans/2026-11-24-mail-analysis-inbox.md#85"
+  ],
+  "m0345": [
+   "docs/superpowers/qualification/2026-10-23-world-v1-ledger.md#24"
+  ],
+  "m0347": [
+   "docs/knowledge/46_language_quarter.md#12"
+  ],
+  "m0346": [
+   "docs/knowledge/19_usage_limits.md#2"
+  ],
+  "m0349": [
+   "docs/technical/SPEAKING_AVATAR.md#7"
+  ],
+  "m0348": [
+   "docs/technical/DEPLOYMENT_INSTRUCTIONS.md#8"
+  ],
+  "m0352": [
+   "docs/architecture/ADR-323-Declared-Language-Complete-Tables-English-For-The-Model.md#8"
+  ],
+  "m0351": [
+   "docs/runbooks/alerts/AlertNotificationsFailing.md#0",
+   "docs/runbooks/alerts/AlertNotificationsFailing.md#2"
+  ],
+  "m0354": [
+   "docs/technical/AGENT_MANIFEST.md#34"
+  ],
+  "m0355": [
+   "docs/architecture/ADR-269-Relationship-Debrief.md#10"
+  ],
+  "m0356": [
+   "docs/architecture/ADR-226-Document-Generation-Agent.md#7"
+  ],
+  "m0358": [
+   "docs/technical/OAUTH.md#14"
+  ],
+  "m0357": [
+   "docs/architecture/ADR-149-Security-Remediation-Wave-1.md#5"
+  ],
+  "m0360": [
+   "docs/superpowers/plans/2026-11-30-news-validation.md#48"
+  ],
+  "m0363": [
+   "docs/architecture/ADR-216-Plafond-De-Depense-D-Instance.md#11"
+  ],
+  "m0365": [
+   "docs/architecture/ADR-173-Card-Intent-Autosend.md#4"
+  ],
+  "m0362": [
+   "docs/superpowers/plans/2026-11-08-cross-app-adjustments-counter-review.md#8"
+  ],
+  "m0370": [
+   "docs/architecture/ADR-214-Habitudes-Utilisateur-Apprentissage-Deterministe.md#2"
+  ],
+  "m0369": [
+   "docs/architecture/ADR-277-Settings-Shortcuts-Dock.md#6"
+  ],
+  "m0368": [
+   "docs/superpowers/qualification/v3.3.0-2026-10-19/README.md#9"
+  ],
+  "m0372": [
+   "docs/superpowers/plans/2026-09-09-workboard-lots-14-16-hitl-form-panel-shortcuts.md#5"
+  ],
+  "m0367": [
+   "docs/architecture/ADR-191-Reachable-Capabilities-And-Invoked-Directives.md#10"
+  ],
+  "m0373": [
+   "docs/architecture/ADR-203-No-Option-Is-Accepted-On-Your-Behalf.md#0"
+  ],
+  "m0374": [
+   "docs/architecture/ADR-167-Content-Trust-Registry.md#3"
+  ],
+  "m0378": [
+   "docs/technical/JEV_INTEGRATION.md#26"
+  ],
+  "m0377": [
+   "docs/architecture/ADR-148-Health-Daily-Rollup.md#1"
+  ],
+  "m0380": [
+   "docs/guides/GUIDE_TOOL_CREATION.md#64"
+  ],
+  "m0379": [
+   "docs/architecture/ADR-130-Audit-V5-Remediation-Status.md#42"
+  ],
+  "m0385": [
+   "docs/architecture/ADR-006-Prevent-Unbounded-List-Operations.md#0"
+  ],
+  "m0382": [
+   "docs/superpowers/plans/2026-10-23-audit-v14-wave-tracking.md#80",
+   "docs/superpowers/plans/2026-10-23-audit-v14-wave-tracking.md#81"
+  ],
+  "m0386": [
+   "docs/superpowers/plans/2026-11-25-dropbox-oauth-cloudflared-alloy.md#15"
+  ],
+  "m0388": [
+   "docs/technical/STATE_AND_CHECKPOINT.md#5"
+  ],
+  "m0383": [
+   "docs/technical/SECURITY.md#41",
+   "docs/technical/SECURITY.md#42"
+  ],
+  "m0389": [
+   "docs/architecture/ADR-224-Conformite-MCP-2026-07-28-SDK-v2.md#18",
+   "docs/architecture/ADR-224-Conformite-MCP-2026-07-28-SDK-v2.md#19"
+  ],
+  "x000": [
+   "docs/technical/NANOBOT_INTEGRATION_ROADMAP.md#6",
+   "docs/technical/NANOBOT_INTEGRATION_ROADMAP.md#14",
+   "docs/technical/NANOBOT_INTEGRATION_ROADMAP.md#102"
+  ],
+  "x001": [
+   "docs/architecture/ADR-323-Declared-Language-Complete-Tables-English-For-The-Model.md#23",
+   "docs/technical/RESPONSE.md#90",
+   "docs/technical/RESPONSE.md#91",
+   "docs/technical/RESPONSE.md#92",
+   "docs/technical/RESPONSE.md#106"
+  ],
+  "x002": [
+   "docs/superpowers/plans/2026-11-09-secondary-conversations-plan.md#24"
+  ],
+  "x003": [
+   "docs/superpowers/plans/2026-11-21-world-resource-analysis.md#30"
+  ],
+  "x004": [
+   "docs/runbooks/alerts/AgentsStreamingErrorRateHigh.md#5",
+   "docs/technical/BACKGROUND_RUNS.md#6"
+  ],
+  "x005": [
+   "docs/superpowers/plans/2026-11-30-media-stream-plan.md#15"
+  ],
+  "x006": [
+   "docs/technical/SEMANTIC_INTENT_DETECTION.md#9"
+  ],
+  "x007": [
+   "docs/technical/PERSONALITIES.md#2",
+   "docs/technical/PERSONALITIES.md#11",
+   "docs/technical/PERSONALITIES.md#21"
+  ],
+  "x008": [
+   "docs/guides/GUIDE_OBSERVABILITY.md#32"
+  ],
+  "x009": [
+   "docs/guides/GUIDE_DESIGN_SYSTEM.md#11",
+   "docs/guides/GUIDE_DESIGN_SYSTEM.md#14"
+  ],
+  "x010": [
+   "docs/superpowers/plans/2026-11-20-video-implementation-plan.md#26"
+  ],
+  "x011": [
+   "docs/ARCHITECTURE.md#157"
+  ],
+  "x012": [
+   "docs/guides/GUIDE_BENCHMARKING.md#4",
+   "docs/guides/GUIDE_BENCHMARKING.md#5",
+   "docs/guides/GUIDE_BENCHMARKING.md#20"
+  ],
+  "x013": [
+   "docs/architecture/ADR-024-i18n-Architecture.md#13",
+   "docs/architecture/ADR-323-Declared-Language-Complete-Tables-English-For-The-Model.md#33"
+  ],
+  "x014": [
+   "docs/superpowers/plans/2026-08-05-self-host-installer-activation.md#91"
+  ],
+  "x015": [
+   "docs/superpowers/plans/2026-09-03-meeting-template-library.md#88",
+   "docs/superpowers/specs/2026-09-02-meeting-recording-and-minutes-design.md#41",
+   "docs/superpowers/specs/2026-09-03-meeting-template-library-design.md#31"
+  ],
+  "x016": [
+   "docs/technical/SMART_SERVICES.md#55"
+  ],
+  "x017": [
+   "docs/superpowers/plans/2026-11-06-jev-rationalisation.md#15"
+  ],
+  "x018": [
+   "docs/superpowers/plans/2026-09-08-document-craft.md#48"
+  ],
+  "x019": [
+   "docs/architecture/ADR-184-Published-Bounds-And-Non-Prescriptive-Verdicts.md#17",
+   "docs/superpowers/plans/2026-11-09-secondary-conversations-analysis.md#83",
+   "docs/superpowers/plans/2026-11-09-secondary-conversations-plan.md#37"
+  ],
+  "x020": [
+   "docs/architecture/ADR-023-Error-Handling-Strategy.md#28",
+   "docs/architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md#84"
+  ],
+  "x021": [
+   "docs/superpowers/plans/2026-11-28-captures-publiques-v6.md#5"
+  ],
+  "x022": [
+   "docs/guides/GUIDE_AGENT_CREATION.md#35",
+   "docs/guides/GUIDE_AGENT_CREATION.md#79"
+  ],
+  "x023": [
+   "docs/superpowers/plans/2026-10-22-audit-v14-revision-action-plan.md#156",
+   "docs/superpowers/plans/2026-10-23-audit-v14-wave-tracking.md#119",
+   "docs/superpowers/plans/2026-10-23-audit-v14-wave-tracking.md#124",
+   "docs/superpowers/plans/2026-10-23-audit-v14-wave-tracking.md#170",
+   "docs/technical/HYBRID_SEARCH.md#10",
+   "docs/technical/HYBRID_SEARCH.md#12",
+   "docs/technical/HYBRID_SEARCH.md#13",
+   "docs/technical/METRICS_REFERENCE.md#85"
+  ],
+  "x024": [
+   "docs/technical/METRICS_REFERENCE.md#56"
+  ],
+  "x025": [
+   "docs/superpowers/plans/2026-09-09-tool-failure-restitution-pr1.md#80"
+  ],
+  "x026": [
+   "docs/architecture/ADR-031-Testing-Strategy-LLM-Applications.md#6",
+   "docs/architecture/ADR-113-Backend-Test-Suite-Rehabilitation.md#9",
+   "docs/guides/GUIDE_DEVELOPPEMENT.md#41",
+   "docs/guides/GUIDE_TESTING.md#6",
+   "docs/guides/GUIDE_TESTING.md#38",
+   "docs/guides/GUIDE_TESTING.md#41",
+   "docs/guides/GUIDE_TESTING.md#43",
+   "docs/guides/GUIDE_TESTING.md#125",
+   "docs/runbooks/alerts/CriticalDatabaseConnections.md#25",
+   "docs/superpowers/plans/2026-09-28-radio-tts-comptabilite-concurrente.md#24"
+  ],
+  "x027": [
+   "docs/superpowers/plans/2026-09-08-workboard-lot-1-backend-core.md#28",
+   "docs/superpowers/plans/2026-09-08-workboard-lot-1-backend-core.md#67",
+   "docs/superpowers/plans/2026-09-08-workboard-lot-1-backend-core.md#171",
+   "docs/superpowers/plans/2026-09-08-workboard-lot-1-backend-core.md#176",
+   "docs/superpowers/plans/2026-10-19-proactive-discussions.md#29"
+  ],
+  "x028": [
+   "docs/architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md#12",
+   "docs/architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md#39",
+   "docs/superpowers/specs/2026-09-16-phone-self-call-channel-design.md#24",
+   "docs/superpowers/specs/2026-09-16-phone-self-call-channel-design.md#27",
+   "docs/superpowers/specs/2026-09-16-phone-self-call-channel-design.md#37",
+   "docs/superpowers/specs/2026-09-20-voice-sessions-symmetry-design.md#60",
+   "docs/technical/LIVE_MODE.md#44",
+   "docs/technical/TELEPHONY.md#13",
+   "docs/technical/TELEPHONY.md#49"
+  ],
+  "x029": [
+   "docs/architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md#90",
+   "docs/superpowers/plans/2026-11-26-position-map-contact-groups-document-reading-ocr.md#11",
+   "docs/superpowers/plans/2026-11-26-position-map-contact-groups-document-reading-ocr.md#12",
+   "docs/superpowers/plans/2026-11-26-position-map-contact-groups-document-reading-ocr.md#13",
+   "docs/superpowers/plans/2026-11-26-position-map-contact-groups-document-reading-ocr.md#15",
+   "docs/technical/WORKBENCH.md#34"
+  ],
+  "x030": [
+   "docs/technical/TOKEN_TRACKING_AND_COUNTING.md#64"
+  ],
+  "x031": [
+   "docs/superpowers/plans/2026-10-12-portrait-whole-material-and-real-brief.md#84",
+   "docs/superpowers/plans/2026-10-12-portrait-whole-material-and-real-brief.md#115"
+  ],
+  "x032": [
+   "docs/guides/GUIDE_DEBUGGING.md#66"
+  ],
+  "x033": [
+   "docs/superpowers/plans/2026-10-16-psyche-efficacy-pilot.md#7"
+  ],
+  "x034": [
+   "docs/superpowers/plans/2026-07-07-telephony-agentic-calls.md#33"
+  ],
+  "x035": [
+   "docs/templates/NEW_PROACTIVE_TASK_CHECKLIST.md#8"
+  ],
+  "x036": [
+   "docs/ARCHITECTURE_AGENT.md#121"
+  ],
+  "x037": [
+   "docs/superpowers/plans/2026-12-12-cards-material-implementation.md#21",
+   "docs/technical/HTML_CARDS.md#87"
+  ],
+  "x038": [
+   "docs/architecture/ADR-184-Published-Bounds-And-Non-Prescriptive-Verdicts.md#28"
+  ],
+  "x039": [
+   "docs/technical/TOOLS.md#40"
+  ],
+  "x040": [
+   "docs/runbooks/alerts/LedgerNotaryStalled.md#2"
+  ],
+  "x041": [
+   "docs/superpowers/plans/2026-09-05-embedding-500-and-diagnosis-evidence.md#26",
+   "docs/superpowers/plans/2026-09-05-embedding-500-and-diagnosis-evidence.md#28",
+   "docs/superpowers/plans/2026-09-05-embedding-500-and-diagnosis-evidence.md#29",
+   "docs/superpowers/plans/2026-09-05-embedding-500-and-diagnosis-evidence.md#30"
+  ],
+  "x042": [
+   "docs/architecture/ADR-281-Anticipated-Moments-And-Mail-Watches.md#0",
+   "docs/architecture/ADR-281-Anticipated-Moments-And-Mail-Watches.md#3",
+   "docs/architecture/ADR-281-Anticipated-Moments-And-Mail-Watches.md#4",
+   "docs/architecture/ADR-281-Anticipated-Moments-And-Mail-Watches.md#29",
+   "docs/architecture/ADR-281-Anticipated-Moments-And-Mail-Watches.md#34",
+   "docs/superpowers/plans/2026-09-11-anticipated-moments-lot1.md#10",
+   "docs/superpowers/specs/2026-09-11-anticipated-moments-design.md#9",
+   "docs/superpowers/specs/2026-09-11-anticipated-moments-design.md#18",
+   "docs/technical/HEARTBEAT_AUTONOME.md#40",
+   "docs/technical/HEARTBEAT_AUTONOME.md#45"
+  ],
+  "x043": [
+   "docs/superpowers/plans/2026-11-16-world-focus-lounge.md#28"
+  ],
+  "x044": [
+   "docs/superpowers/plans/2026-10-31-workbench.md#17",
+   "docs/superpowers/plans/2026-10-31-workbench.md#58",
+   "docs/superpowers/specs/2026-10-30-workbench-design.md#20",
+   "docs/superpowers/specs/2026-10-30-workbench-design.md#21",
+   "docs/technical/WORKBENCH.md#48"
+  ],
+  "x045": [
+   "docs/technical/NOTIFICATIONS_FLOW.md#19"
+  ],
+  "x046": [
+   "docs/technical/PLANNER.md#60",
+   "docs/technical/PLANNER.md#61",
+   "docs/technical/PLANNER.md#76"
+  ],
+  "x047": [
+   "docs/superpowers/plans/2026-03-26-browser-control-implementation.md#8",
+   "docs/superpowers/plans/2026-03-26-browser-control-implementation.md#25"
+  ],
+  "x048": [
+   "docs/architecture/ADR-281-Anticipated-Moments-And-Mail-Watches.md#46",
+   "docs/superpowers/plans/2026-11-08-habits-usage-proposals.md#18"
+  ],
+  "x049": [
+   "docs/architecture/ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md#27"
+  ],
+  "x050": [
+   "docs/technical/AI_ACT_TRACEABILITY.md#34"
+  ],
+  "x051": [
+   "docs/architecture/ADR-111-LangGraph-Postgres-Connection-Pooling.md#10",
+   "docs/architecture/ADR-130-Audit-V5-Remediation-Status.md#63"
+  ],
+  "x052": [
+   "docs/technical/SMS_QUALIFICATION.md#3"
+  ],
+  "x053": [
+   "docs/architecture/ADR-392-Focus-Keeps-Time-Private-And-Execution-Owned.md#4",
+   "docs/architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md#39",
+   "docs/runbooks/NEWS_RECOVERY.md#2",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#96",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#99",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#106",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#110",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#111",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#120",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#171",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#174",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#175",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#240",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#305",
+   "docs/superpowers/plans/2026-09-18-live-mode.md#379",
+   "docs/superpowers/specs/2026-10-01-live-standby-and-multilingual-wake-word-design.md#46",
+   "docs/superpowers/specs/2026-10-01-live-standby-and-multilingual-wake-word-design.md#53",
+   "docs/superpowers/specs/2026-10-29-world-experiences/01-focus-design.md#5",
+   "docs/superpowers/specs/2026-10-29-world-experiences/01-focus-design.md#18",
+   "docs/superpowers/specs/2026-10-29-world-experiences/01-focus-design.md#28",
+   "docs/superpowers/specs/2026-10-29-world-experiences/01-focus-design.md#34",
+   "docs/superpowers/specs/2026-10-29-world-experiences/01-focus-design.md#76",
+   "docs/technical/NEWS.md#30"
+  ],
+  "x054": [
+   "docs/architecture/ADR-324-A-Personal-Radio-A-Grid-Decides-Models-Only-Write.md#129"
+  ],
+  "x055": [
+   "docs/architecture/ADR-272-Every-Platform-Paid-Token-Answers-To-Both-Ceilings.md#33"
+  ],
+  "x056": [
+   "docs/technical/ATTACHMENTS_INTEGRATION.md#58"
+  ],
+  "x057": [
+   "docs/superpowers/plans/2026-07-14-rag-durable-jobs.md#19"
+  ],
+  "x058": [
+   "docs/runbooks/alerts/AgentsRouterLowConfidenceHigh.md#27"
+  ],
+  "x059": [
+   "docs/architecture/ADR-056-RAG-Drive-Sync.md#4",
+   "docs/architecture/ADR-297-Drive-Folder-Is-A-Tree-And-The-Count-Is-Exact.md#1",
+   "docs/architecture/ADR-297-Drive-Folder-Is-A-Tree-And-The-Count-Is-Exact.md#8",
+   "docs/architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md#46",
+   "docs/guides/GUIDE_RAG_SPACES.md#20",
+   "docs/superpowers/plans/2026-07-14-rag-durable-jobs.md#26",
+   "docs/superpowers/plans/2026-11-25-native-semantic-review.md#25",
+   "docs/superpowers/specs/2026-07-14-rag-durable-jobs-design.md#11"
+  ],
+  "o000": [],
+  "o001": [],
+  "o002": [],
+  "o003": [],
+  "o004": [],
+  "o005": [],
+  "o006": [],
+  "o007": [],
+  "o008": [],
+  "o009": [],
+  "o010": [],
+  "o011": [],
+  "o012": [],
+  "o013": [],
+  "o014": [],
+  "o015": [],
+  "o016": [],
+  "o017": [],
+  "o018": [],
+  "o019": [],
+  "o020": [],
+  "o021": [],
+  "o022": [],
+  "o023": [],
+  "o024": [],
+  "o025": [],
+  "o026": [],
+  "o027": [],
+  "o028": [],
+  "o029": [],
+  "o030": [],
+  "o031": [],
+  "o032": [],
+  "o033": [],
+  "o034": [],
+  "o035": [],
+  "o036": [],
+  "o037": [],
+  "o038": [],
+  "o039": [],
+  "o040": [],
+  "o041": [],
+  "o042": [],
+  "o043": [],
+  "o044": [],
+  "o045": [],
+  "o046": [],
+  "o047": [],
+  "o048": [],
+  "o049": [],
+  "o050": [],
+  "o051": [],
+  "o052": [],
+  "o053": [],
+  "o054": [],
+  "o055": [],
+  "o056": [],
+  "o057": [],
+  "o058": [],
+  "o059": []
+ },
+ "fresh": {
+  "f0005": [
+   "apps/web/src/data/guides/why.zh.md#4"
+  ],
+  "f0002": [
+   "apps/web/src/data/guides/external-access.es.md#7"
+  ],
+  "f0001": [
+   "apps/web/src/data/guides/external-access.es.md#8"
+  ],
+  "f0004": [
+   "apps/web/src/data/guides/external-access.es.md#4"
+  ],
+  "f0006": [
+   "apps/web/src/data/guides/why.zh.md#7"
+  ],
+  "f0008": [
+   "apps/web/src/data/guides/why.zh.md#3"
+  ],
+  "f0010": [
+   "apps/web/src/data/guides/why.zh.md#1"
+  ],
+  "f0011": [
+   "apps/web/src/data/guides/why.zh.md#10"
+  ],
+  "f0013": [
+   "apps/web/src/data/guides/why.zh.md#2"
+  ],
+  "f0007": [
+   "apps/web/src/data/guides/why.zh.md#8"
+  ],
+  "f0009": [
+   "apps/web/src/data/guides/why.zh.md#5"
+  ],
+  "f0019": [
+   "apps/web/src/data/guides/how.fr.md#1"
+  ],
+  "f0024": [
+   "apps/web/src/data/guides/why.it.md#1"
+  ],
+  "f0012": [
+   "apps/web/src/data/guides/why.zh.md#6"
+  ],
+  "f0025": [
+   "apps/web/src/data/guides/why.it.md#31"
+  ],
+  "f0026": [
+   "apps/web/src/data/guides/why.it.md#0"
+  ],
+  "f0027": [
+   "apps/web/src/data/guides/why.it.md#2"
+  ],
+  "f0029": [
+   "apps/web/src/data/guides/why.it.md#18"
+  ],
+  "f0028": [
+   "apps/web/src/data/guides/why.it.md#32"
+  ],
+  "f0030": [
+   "apps/web/src/data/guides/why.it.md#11"
+  ],
+  "f0031": [
+   "apps/web/src/data/guides/why.it.md#30"
+  ],
+  "f0032": [
+   "apps/web/src/data/guides/why.it.md#12"
+  ],
+  "f0035": [
+   "apps/web/src/data/guides/external-access.en.md#1"
+  ],
+  "f0036": [
+   "apps/web/src/data/guides/external-access.en.md#2"
+  ],
+  "f0039": [
+   "apps/web/src/data/guides/external-access.de.md#9"
+  ],
+  "f0038": [
+   "apps/web/src/data/guides/external-access.de.md#5"
+  ],
+  "f0040": [
+   "apps/web/src/data/guides/external-access.de.md#2"
+  ],
+  "f0041": [
+   "apps/web/src/data/guides/external-access.de.md#3"
+  ],
+  "f0042": [
+   "apps/web/src/data/guides/external-access.de.md#8",
+   "apps/web/src/data/guides/external-access.en.md#7",
+   "apps/web/src/data/guides/external-access.es.md#7",
+   "apps/web/src/data/guides/external-access.fr.md#7",
+   "apps/web/src/data/guides/external-access.it.md#7",
+   "apps/web/src/data/guides/external-access.zh.md#3"
+  ],
+  "f0043": [
+   "apps/web/src/data/guides/how.es.md#71"
+  ],
+  "f0044": [
+   "apps/web/src/data/guides/how.es.md#10"
+  ],
+  "f0047": [
+   "apps/web/src/data/guides/how.es.md#4"
+  ],
+  "f0046": [
+   "apps/web/src/data/guides/how.es.md#9"
+  ],
+  "f0052": [
+   "apps/web/src/data/guides/why.de.md#20"
+  ],
+  "f0054": [
+   "apps/web/src/data/guides/why.de.md#24"
+  ],
+  "f0053": [
+   "apps/web/src/data/guides/why.de.md#35"
+  ],
+  "f0057": [
+   "apps/web/src/data/guides/why.de.md#19"
+  ],
+  "f0056": [
+   "apps/web/src/data/guides/why.de.md#23"
+  ],
+  "f0055": [
+   "apps/web/src/data/guides/why.de.md#16"
+  ],
+  "f0058": [
+   "apps/web/src/data/guides/why.de.md#4"
+  ],
+  "f0061": [
+   "apps/web/src/data/guides/terms.en.md#19"
+  ],
+  "f0059": [
+   "apps/web/src/data/guides/why.de.md#7"
+  ],
+  "f0063": [
+   "apps/web/src/data/guides/terms.en.md#20"
+  ],
+  "f0062": [
+   "apps/web/src/data/guides/terms.en.md#15",
+   "apps/web/src/data/guides/terms.en.md#16"
+  ],
+  "f0064": [
+   "apps/web/src/data/guides/terms.en.md#11"
+  ],
+  "f0066": [
+   "apps/web/src/data/guides/terms.en.md#5"
+  ],
+  "f0067": [
+   "apps/web/src/data/guides/terms.en.md#14"
+  ],
+  "f0069": [
+   "apps/web/src/data/guides/terms.en.md#13"
+  ],
+  "f0068": [
+   "apps/web/src/data/guides/terms.en.md#1"
+  ],
+  "f0070": [
+   "apps/web/src/data/guides/terms.en.md#3"
+  ],
+  "f0071": [
+   "apps/web/src/data/guides/how.en.md#54"
+  ],
+  "f0073": [
+   "apps/web/src/data/guides/how.en.md#65"
+  ],
+  "f0074": [
+   "apps/web/src/data/guides/how.en.md#54"
+  ],
+  "f0077": [
+   "apps/web/src/data/guides/how.en.md#32"
+  ],
+  "f0079": [
+   "apps/web/src/data/guides/how.en.md#8"
+  ],
+  "f0081": [
+   "apps/web/src/data/guides/story.de.md#21"
+  ],
+  "f0084": [
+   "apps/web/src/data/guides/story.de.md#16"
+  ],
+  "f0082": [
+   "apps/web/src/data/guides/story.de.md#23"
+  ],
+  "f0083": [
+   "apps/web/src/data/guides/story.de.md#30"
+  ],
+  "f0086": [
+   "apps/web/src/data/guides/story.de.md#17"
+  ],
+  "f0085": [
+   "apps/web/src/data/guides/story.de.md#3"
+  ],
+  "f0090": [
+   "apps/web/src/data/guides/external-access.it.md#2"
+  ],
+  "f0087": [
+   "apps/web/src/data/guides/story.de.md#18"
+  ],
+  "f0088": [
+   "apps/web/src/data/guides/story.de.md#20"
+  ],
+  "f0089": [
+   "apps/web/src/data/guides/story.de.md#13"
+  ],
+  "f0092": [
+   "apps/web/src/data/guides/external-access.it.md#1"
+  ],
+  "f0095": [
+   "apps/web/src/data/guides/terms.es.md#25"
+  ],
+  "f0096": [
+   "apps/web/src/data/guides/terms.es.md#2"
+  ],
+  "f0091": [
+   "apps/web/src/data/guides/external-access.it.md#4"
+  ],
+  "f0098": [
+   "apps/web/src/data/guides/terms.es.md#8"
+  ],
+  "f0097": [
+   "apps/web/src/data/guides/terms.es.md#11"
+  ],
+  "f0099": [
+   "apps/web/src/data/guides/terms.es.md#19",
+   "apps/web/src/data/guides/terms.es.md#20"
+  ],
+  "f0101": [
+   "apps/web/src/data/guides/terms.es.md#12"
+  ],
+  "f0100": [
+   "apps/web/src/data/guides/terms.es.md#20",
+   "apps/web/src/data/guides/terms.es.md#21"
+  ],
+  "f0102": [
+   "apps/web/src/data/guides/terms.es.md#16"
+  ],
+  "f0104": [
+   "apps/web/src/data/guides/privacy.en.md#26"
+  ],
+  "f0103": [
+   "apps/web/src/data/guides/terms.es.md#1"
+  ],
+  "f0108": [
+   "apps/web/src/data/guides/story.zh.md#8"
+  ],
+  "f0106": [
+   "apps/web/src/data/guides/privacy.de.md#12"
+  ],
+  "f0107": [
+   "apps/web/src/data/guides/privacy.de.md#16"
+  ],
+  "f0109": [
+   "apps/web/src/data/guides/story.zh.md#3"
+  ],
+  "f0105": [
+   "apps/web/src/data/guides/privacy.de.md#2"
+  ],
+  "f0111": [
+   "apps/web/src/data/guides/story.zh.md#0",
+   "apps/web/src/data/guides/story.zh.md#1"
+  ],
+  "f0112": [
+   "apps/web/src/data/guides/story.zh.md#4",
+   "apps/web/src/data/guides/story.zh.md#5"
+  ],
+  "f0113": [
+   "apps/web/src/data/guides/story.zh.md#7"
+  ],
+  "f0114": [
+   "apps/web/src/data/guides/story.zh.md#9"
+  ],
+  "f0115": [
+   "apps/web/src/data/guides/story.zh.md#3",
+   "apps/web/src/data/guides/story.zh.md#4"
+  ],
+  "f0116": [
+   "apps/web/src/data/guides/story.zh.md#6"
+  ],
+  "f0118": [
+   "apps/web/src/data/guides/privacy.it.md#10"
+  ],
+  "f0117": [
+   "apps/web/src/data/guides/privacy.it.md#27"
+  ],
+  "f0122": [
+   "apps/web/src/data/guides/privacy.it.md#19"
+  ],
+  "f0121": [
+   "apps/web/src/data/guides/privacy.it.md#4"
+  ],
+  "f0120": [
+   "apps/web/src/data/guides/privacy.it.md#11"
+  ],
+  "f0125": [
+   "apps/web/src/data/guides/privacy.it.md#14"
+  ],
+  "f0123": [
+   "apps/web/src/data/guides/privacy.it.md#6"
+  ],
+  "f0126": [
+   "apps/web/src/data/guides/external-access.fr.md#7"
+  ],
+  "f0119": [
+   "apps/web/src/data/guides/privacy.it.md#28"
+  ],
+  "f0127": [
+   "apps/web/src/data/guides/external-access.fr.md#1"
+  ],
+  "f0129": [
+   "apps/web/src/data/guides/external-access.fr.md#8"
+  ],
+  "f0128": [
+   "apps/web/src/data/guides/external-access.de.md#8",
+   "apps/web/src/data/guides/external-access.en.md#7",
+   "apps/web/src/data/guides/external-access.es.md#7",
+   "apps/web/src/data/guides/external-access.fr.md#7",
+   "apps/web/src/data/guides/external-access.it.md#7",
+   "apps/web/src/data/guides/external-access.zh.md#3"
+  ],
+  "f0130": [
+   "apps/web/src/data/guides/external-access.fr.md#4"
+  ],
+  "f0132": [
+   "apps/web/src/data/guides/terms.zh.md#5",
+   "apps/web/src/data/guides/terms.zh.md#6"
+  ],
+  "f0133": [
+   "apps/web/src/data/guides/terms.zh.md#2"
+  ],
+  "f0136": [
+   "apps/web/src/data/guides/terms.zh.md#4",
+   "apps/web/src/data/guides/terms.zh.md#5"
+  ],
+  "f0134": [
+   "apps/web/src/data/guides/terms.zh.md#5",
+   "apps/web/src/data/guides/terms.zh.md#6"
+  ],
+  "f0135": [
+   "apps/web/src/data/guides/terms.zh.md#3"
+  ],
+  "f0137": [
+   "apps/web/src/data/guides/terms.zh.md#1"
+  ],
+  "f0138": [
+   "apps/web/src/data/guides/privacy.zh.md#3"
+  ],
+  "f0139": [
+   "apps/web/src/data/guides/privacy.zh.md#4",
+   "apps/web/src/data/guides/privacy.zh.md#5"
+  ],
+  "f0140": [
+   "apps/web/src/data/guides/privacy.es.md#4"
+  ],
+  "f0141": [
+   "apps/web/src/data/guides/privacy.es.md#27"
+  ],
+  "f0143": [
+   "apps/web/src/data/guides/terms.fr.md#17"
+  ],
+  "f0144": [
+   "apps/web/src/data/guides/terms.fr.md#13"
+  ],
+  "f0145": [
+   "apps/web/src/data/guides/terms.fr.md#21"
+  ],
+  "f0131": [
+   "apps/web/src/data/guides/external-access.fr.md#2"
+  ],
+  "f0147": [
+   "apps/web/src/data/guides/terms.fr.md#7"
+  ],
+  "f0149": [
+   "apps/web/src/data/guides/terms.fr.md#22"
+  ],
+  "f0148": [
+   "apps/web/src/data/guides/terms.fr.md#11"
+  ],
+  "f0150": [
+   "apps/web/src/data/guides/terms.fr.md#17"
+  ],
+  "f0152": [
+   "apps/web/src/data/guides/terms.fr.md#20"
+  ],
+  "f0153": [
+   "apps/web/src/data/guides/terms.it.md#16"
+  ],
+  "f0155": [
+   "apps/web/src/data/guides/terms.it.md#10"
+  ],
+  "f0154": [
+   "apps/web/src/data/guides/terms.it.md#21"
+  ],
+  "f0142": [
+   "apps/web/src/data/guides/privacy.es.md#28"
+  ],
+  "f0151": [
+   "apps/web/src/data/guides/terms.fr.md#9"
+  ]
+ }
+}

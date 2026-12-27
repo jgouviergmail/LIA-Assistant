@@ -1,7 +1,7 @@
 /*
- * inputs - a knock on the screen: a double tap on a screen left alone, the touch that opens a
- * conversation as the BOOT button does (the listening's lifecycle answers it at rest only: a knock
- * never closes). Not the knock on the table of jolt.h, which has no recognizer.
+ * inputs - a knock on the screen: a double tap on a screen left alone, the touch that opens or
+ * closes a conversation as the BOOT button does. Not the knock on the table of jolt.h, which has no
+ * recognizer.
  *
  * A double tap among other touches is play, not a call: the glass must have been left alone for a
  * while before the first of the two taps landed, counted from the moment the finger last left it

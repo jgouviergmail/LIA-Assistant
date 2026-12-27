@@ -46,6 +46,9 @@ async def test_exact_peer_count_uses_visible_open_outbound_set_in_one_holder_rea
         # column types/constraints are unnecessary for this read-only fixture.
         columns = ", ".join(f'"{column.name}"' for column in WorkboardTicket.__table__.columns)
         connection.execute(f"CREATE TABLE workboard_tickets ({columns})")
+        # « Who holds it » reads the role of the reader from `users` (a ticket the
+        # administration holds is an administrator's): here nobody administers.
+        connection.execute('CREATE TABLE users ("id", "is_superuser", "is_active", "deleted_at")')
         connection.executemany(
             "INSERT INTO workboard_tickets "
             "(owner_user_id, assignee_user_id, assignee_kind, status, due_at) VALUES (?, ?, ?, ?, ?)",
@@ -81,22 +84,21 @@ async def test_exact_peer_count_uses_visible_open_outbound_set_in_one_holder_rea
     assert figures.overdue == copies
     assert figures.open_total == 7 * copies
     assert figures.needs_me_first == []
-    # The three holder aggregates share the original holder query; increasing
-    # the number of tickets never adds SQL reads; the fourth read is the bounded
-    # preview.
-    assert len(statements) == 4
-    assert statements[1].count("count(*)") == 3
-    assert " LIMIT " not in statements[1]
+    # The three holder aggregates and the open total share ONE read; increasing
+    # the number of tickets never adds SQL reads; the late count is the second
+    # read and the bounded preview the third.
+    assert len(statements) == 3
+    assert statements[0].count("count(*)") == 4
+    assert " LIMIT " not in statements[0]
 
 
 async def test_no_peer_ticket_returns_an_exact_zero() -> None:
     db = AsyncMock()
     result = MagicMock()
-    result.one.return_value = (0, 0, 0)
+    result.one.return_value = (0, 0, 0, 0)
     result.scalar.return_value = 0
     db.execute.return_value = result
     repo = WorkboardRepository(db)
-    repo.counts_by_status = AsyncMock(return_value={})
     repo.count_needs_me = AsyncMock(return_value=0)
 
     figures = await read_attention(repo, uuid4(), datetime.now(UTC), limit=2)

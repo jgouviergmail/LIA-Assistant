@@ -154,3 +154,12 @@ planner, the ReAct loop and the synthesis through one bounded adjustment. The
 self-report keeps feeding the relationship and the emotions only, and no
 strengths / weaknesses confidence is injected any more. See
 [ADR-348](ADR-348-Efficacy-Learned-From-Evidence-Results-And-Usefulness-Kept-Apart.md).
+
+## Amendment 2026-12-22 — the weekly narrative is retired
+
+The narrative identity (a first-person text written every Sunday into
+`psyche_states.narrative_identity`) had no reader: no screen showed it, no prompt read it, and
+its model call reached no ledger. What the psyche settings show is the summary written when the
+page opens (`GET /psyche/summary`), which stays. The job, its prompt and the column are removed:
+[ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (b), migration
+`74b41eebf34f`. A full reset no longer names a narrative.

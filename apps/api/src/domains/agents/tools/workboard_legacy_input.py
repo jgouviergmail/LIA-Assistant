@@ -2,8 +2,10 @@
 
 Four words of a legacy call are NAMES the service resolves — who holds the
 ticket, which ticket it is a step of, which category it is filed under, and
-which tickets it comes after — and two are local dates. Everything else
-travels untouched.
+which tickets it comes after — and two are local dates. One is another
+NAME for a field of the request: ``lane``, the built-in lane a ticket is filed
+in, which the request calls ``feedback_lane`` and holds to its closed list.
+Everything else travels untouched.
 
 The category is resolved among the ACTOR's own categories, never the ticket
 owner's: a holder who names one is refused the same way whether or not the
@@ -49,6 +51,25 @@ async def _order_ids(service: WorkboardService, reader_id: UUID, after: object) 
     return [(await service.resolve_reference(reader_id, name)).id for name in names]
 
 
+def _with_local_dates(values: dict[str, object], zone: str) -> dict[str, object]:
+    """Read the two dates of a legacy call in the person's zone, once.
+
+    Args:
+        values: The fields, a date as the model wrote it: the person's LOCAL
+            intent, sometimes with the wrong offset.
+        zone: The user's timezone.
+
+    Returns:
+        The fields, each date given as text normalised to an instant.
+    """
+    dates = {
+        field: normalize_user_datetime(value, zone)
+        for field in ("start_at", "due_at")
+        if isinstance(value := values.get(field), str)
+    }
+    return {**values, **dates}
+
+
 async def normalize_workboard_legacy(
     service: WorkboardService,
     owner_id: UUID,
@@ -81,6 +102,10 @@ async def normalize_workboard_legacy(
     parent = values.pop("parent_ticket", None)
     category = values.pop("category", None)
     after = values.pop("after", None)
+    lane = values.pop("lane", None)
+    if lane is not None:
+        # Renamed, never judged here: the request refuses a word off its list.
+        values["feedback_lane"] = lane
     references = (assignee, parent, category)
     if any(value is not None and not isinstance(value, str) for value in references):
         raise ValueError("Legacy assignee, parent and category references require strings")
@@ -98,8 +123,4 @@ async def normalize_workboard_legacy(
         values["category_id"] = await service.categories.own_named(actor_id or owner_id, category)
     if after is not None:
         values["after"] = await _order_ids(service, actor_id or owner_id, after)
-    for field in ("start_at", "due_at"):
-        value = values.get(field)
-        if isinstance(value, str):
-            values[field] = normalize_user_datetime(value, zone)
-    return values
+    return _with_local_dates(values, zone)

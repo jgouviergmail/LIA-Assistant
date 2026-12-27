@@ -11,6 +11,7 @@ constraint now targets the TOOL PAYLOAD's free-text fields only.
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
 from src.domains.agents.orchestration.plan_schemas import (
@@ -23,7 +24,10 @@ from src.domains.agents.orchestration.semantic_validator import (
     SemanticValidationResult,
 )
 from src.infrastructure.llm.structured_output import (
+    StructuredOutputCallError,
+    StructuredOutputDeclinedError,
     StructuredOutputError,
+    StructuredOutputRefusedError,
     StructuredOutputTruncatedError,
 )
 
@@ -107,28 +111,54 @@ async def test_structured_output_error_is_retried_once(
     assert result.is_valid is False  # the real verdict, not the fail-open pass
 
 
-async def test_a_truncated_answer_is_not_retried_and_falls_open_at_once(
-    monkeypatch: pytest.MonkeyPatch,
+def _lost() -> StructuredOutputCallError:
+    """A call that left and never answered: its generation may be running, and billed."""
+    slow = httpx.ReadTimeout("slow")
+    lost = StructuredOutputCallError(
+        "no answer", provider="openai", schema_name="S", original_error=slow
+    )
+    lost.__cause__ = slow
+    return lost
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        StructuredOutputTruncatedError("cut", provider="openai", schema_name="S"),
+        StructuredOutputDeclinedError("declined", provider="openai", schema_name="S"),
+        StructuredOutputRefusedError(
+            status_code=400,
+            provider="openai",
+            schema_name="S",
+            original_error=RuntimeError("bad request"),
+        ),
+        _lost(),
+    ],
+    ids=lambda failure: type(failure).__name__,
+)
+async def test_what_a_second_reading_cannot_heal_falls_open_at_once(
+    monkeypatch: pytest.MonkeyPatch, failure: StructuredOutputError
 ) -> None:
     """ADR-275: the same plan through the same prompt is cut at the same place.
 
     The retry exists for a residual EMPTY-answer rate, which a second attempt
-    squares; it cannot complete an answer the output budget cut, so it would
-    only be paid twice before the same fail-open below.
+    squares; it cannot complete an answer the output budget cut, nor turn a refusal
+    into a verdict, and a call lost once sent may still be running (ADR-221). It
+    would only be paid twice before the same fail-open below.
     """
     validator = PlanSemanticValidator()
     calls: list[int] = []
 
-    async def truncated(*args: object, **kwargs: object) -> SemanticValidationResult:
+    async def failing(*args: object, **kwargs: object) -> SemanticValidationResult:
         calls.append(1)
-        raise StructuredOutputTruncatedError("cut", provider="openai", schema_name="S")
+        raise failure
 
-    monkeypatch.setattr(validator, "_validate_with_llm", truncated)
+    monkeypatch.setattr(validator, "_validate_with_llm", failing)
     result = await validator.validate(_plan(), "create the appointment", user_language="fr")
     assert len(calls) == 1
     assert result.used_fallback is True
     assert result.is_valid is True  # the documented fail-open, reached at once
-    assert result.fallback_reason == "validation_error:StructuredOutputTruncatedError"
+    assert result.fallback_reason == f"validation_error:{type(failure).__name__}"
 
 
 async def test_double_structured_output_error_falls_open(

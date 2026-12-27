@@ -1,0 +1,128 @@
+{
+  "id": "backend",
+  "nav": "API et socle",
+  "icon": "server",
+  "title": "API et socle applicatif",
+  "lede": "Le serveur est découpé en domaines métier. Une requête traverse une chaîne de middlewares, trouve le routeur de son domaine, puis descend du service au dépôt. Le démarrage suit un ordre écrit à un seul endroit.",
+  "facts": [
+    ["domains", "domaines du serveur"],
+    ["infra", "modules d'infrastructure"],
+    ["routers", "routeurs inclus"],
+    ["routes", "points d'accès"],
+    ["config_modules", "modules de réglages"],
+    ["i18n_modules", "catalogues de langue"]
+  ],
+  "bricks": ["t.fastapi", "t.sse", "t.startup", "t.config", "t.i18n", "t.world", "t.focus", "t.writing", "t.languages", "t.training", "t.feed", "f.admin"],
+  "tables": [
+    {"key": "middlewares", "title": "Chaîne de middlewares, dans l'ordre d'exécution", "note": "Lue dans core/middleware.py et main.py : la dernière couche ajoutée est la plus extérieure."},
+    {"key": "lifespan", "title": "Étapes du démarrage, dans l'ordre du code", "note": "Chaque appel du lifespan de main.py, tel qu'il est écrit."}
+  ],
+  "diagrams": [
+    {
+      "title": "Le chemin d'une requête",
+      "caption": "L'ordre des middlewares est celui de l'exécution, relevé dans le code : la dernière couche ajoutée est la plus extérieure.",
+      "nw": 172,
+      "gx": 66,
+      "nodes": [
+        {"id": "req", "c": 0, "r": 1, "t": "Requête", "s": "/api/v1, cookie de session", "icon": "send"},
+        {"id": "mw", "c": 1, "r": 0, "t": "Chaîne de middlewares", "s": "Dix couches, dans cet ordre", "icon": "layers", "path": ["apps/api/src/core/middleware.py", "apps/api/src/main.py"], "lst": ["Prometheus", "RequestID", "RequestLanguage", "SecurityHeaders", "Logging", "CORS", "ScanProtection", "RateLimit", "BodySizeLimit", "ErrorHandler"], "d": "La mesure est la couche la plus extérieure, la gestion d'erreurs la plus proche des routes."},
+        {"id": "routes", "c": 2, "r": 0, "t": "Routes par domaine", "s": "Chaque routeur sous son interrupteur", "icon": "git-branch", "path": ["apps/api/src/api/v1/routes.py"]},
+        {"id": "deps", "c": 2, "r": 1, "t": "Dépendances", "s": "Session active, session de base", "icon": "key-round", "path": ["apps/api/src/core/session_dependencies.py", "apps/api/src/core/dependencies.py"]},
+        {"id": "core", "c": 2, "r": 2.4, "t": "Socle commun", "s": "Réglages, constantes, exceptions, langues", "icon": "cog", "brick": "t.config", "path": ["apps/api/src/core"]},
+        {"id": "router", "c": 3, "r": 0, "t": "Routeur", "s": "Auth, propriété de la ressource", "icon": "server"},
+        {"id": "service", "c": 3, "r": 1, "t": "Service", "s": "Règles métier, journaux structurés", "icon": "cog"},
+        {"id": "repo", "c": 3, "r": 2, "t": "Dépôt", "s": "Requêtes nommées, pagination", "icon": "database", "path": ["apps/api/src/core/repository.py"]},
+        {"id": "models", "c": 3, "r": 3, "t": "Modèles et schémas", "s": "SQLAlchemy 2, Pydantic v2", "icon": "braces"},
+        {"id": "infra", "c": 4, "r": 1.5, "t": "Infrastructure", "s": "Base, cache, modèles, flux", "icon": "layers", "path": ["apps/api/src/infrastructure"]}
+      ],
+      "zones": [
+        {"t": "Un domaine métier", "nodes": ["router", "service", "repo", "models"]}
+      ],
+      "edges": [
+        {"a": "req", "b": "mw", "l": "entre"},
+        {"a": "mw", "b": "routes", "l": "admise"},
+        {"a": "routes", "b": "router", "l": "inclus"},
+        {"a": "deps", "b": "router", "l": "Depends"},
+        {"a": "router", "b": "service"},
+        {"a": "service", "b": "repo"},
+        {"a": "repo", "b": "models"},
+        {"a": "service", "b": "infra", "l": "appels"},
+        {"a": "repo", "b": "infra", "l": "session"},
+        {"a": "service", "b": "core", "l": "réglages", "k": "dash"}
+      ],
+      "scenarios": []
+    },
+    {
+      "title": "Le démarrage ordonné",
+      "caption": "Dix segments, dans l'ordre que dictent leurs dépendances. À l'arrêt, les producteurs de chat sont drainés en premier et Redis se ferme en dernier.",
+      "nw": 182,
+      "gx": 44,
+      "gy": 104,
+      "nodes": [
+        {"id": "s1", "c": 0, "r": 0, "t": "1. Modèles et registres", "s": "Mappers complets avant toute requête", "icon": "boxes", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/registries.py", "apps/api/src/infrastructure/database/registry.py"]},
+        {"id": "s2", "c": 1, "r": 0, "t": "2. Métriques et validations", "s": "Échouer au démarrage, pas à la première requête", "icon": "gauge", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/observability.py", "apps/api/src/infrastructure/startup/storage.py", "apps/api/src/infrastructure/startup/liveness.py"]},
+        {"id": "s3", "c": 2, "r": 0, "t": "3. Redis et caches", "s": "Connexion, prix, configuration des modèles", "icon": "layers", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/caches.py"]},
+        {"id": "s4", "c": 3, "r": 0, "t": "4. Checkpointer", "s": "Injecté dans le registre d'agents", "icon": "database", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/agents.py"]},
+        {"id": "s5", "c": 4, "r": 0, "t": "5. Registre d'agents", "s": "Outils, manifestes, complétude", "icon": "wrench", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/agents.py"]},
+        {"id": "s6", "c": 4, "r": 1, "t": "6. Intégrations", "s": "JEV, MCP, pool MCP personnel, Telegram", "icon": "plug-zap", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/integrations.py"]},
+        {"id": "s7", "c": 3, "r": 1, "t": "7. Sélecteur et graphe", "s": "Embeddings des outils, graphe compilé", "icon": "workflow", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/agents.py"]},
+        {"id": "s8", "c": 2, "r": 1, "t": "8. Ordonnanceur", "s": "Toutes les tâches, puis l'élection", "icon": "clock", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/schedulers.py"], "d": "Avant lui : Langfuse, les taux de change et l'index des espaces système. Le démarrage de l'ordonnanceur se fait dans l'élection du leader."},
+        {"id": "s9", "c": 1, "r": 1, "t": "9. Tâches du worker", "s": "Invalidation de cache, mémoire, mesures", "icon": "activity", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/observability.py", "apps/api/src/infrastructure/startup/caches.py"]},
+        {"id": "s10", "c": 0, "r": 1, "t": "10. Tas figé", "s": "Le tas de démarrage sort du ramasse-miettes", "icon": "hard-drive", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/process_heap.py"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "s1", "b": "s2"},
+        {"a": "s2", "b": "s3"},
+        {"a": "s3", "b": "s4"},
+        {"a": "s4", "b": "s5"},
+        {"a": "s5", "b": "s6"},
+        {"a": "s6", "b": "s7"},
+        {"a": "s7", "b": "s8"},
+        {"a": "s8", "b": "s9"},
+        {"a": "s9", "b": "s10"}
+      ],
+      "scenarios": []
+    },
+    {
+      "title": "Configuration et interrupteurs",
+      "caption": "Trois niveaux, dans cet ordre de priorité : la base, l'environnement, les constantes du code.",
+      "nw": 172,
+      "gx": 70,
+      "gy": 92,
+      "nodes": [
+        {"id": "const", "c": 0, "r": 0, "t": "Constantes", "s": "Les valeurs par défaut du code", "icon": "braces", "path": ["apps/api/src/core/constants.py", "apps/api/src/domains/llm_config/constants.py"]},
+        {"id": "env", "c": 0, "r": 1, "t": "Environnement", "s": "Gabarits tenus égaux au code", "icon": "file-text", "path": [".env.example", ".env.prod.example"]},
+        {"id": "settings", "c": 1, "r": 0.5, "t": "Réglages composés", "s": "Un module par domaine", "icon": "cog", "brick": "t.config", "path": ["apps/api/src/core/config"]},
+        {"id": "db", "c": 1, "r": 1.7, "t": "Réglages en base", "s": "Interrupteurs, réglages, créneaux", "icon": "database", "kind": "store", "brick": "t.config", "bricks": ["f.admin"], "path": ["apps/api/src/domains/system_settings", "apps/api/src/domains/feature_switches", "apps/api/src/domains/llm_config"]},
+        {"id": "caps", "c": 2, "r": 0, "t": "Interrupteur de capacité", "s": "Lu au moment de l'acte", "icon": "sliders-horizontal", "bricks": ["f.admin"], "path": ["apps/api/src/domains/feature_switches/registry.py"]},
+        {"id": "slots", "c": 2, "r": 1, "t": "Configuration des créneaux", "s": "Un modèle et un délai par rôle", "icon": "cpu", "brick": "t.catalogue", "path": ["apps/api/src/core/llm_config_helper.py"]},
+        {"id": "i18n", "c": 2, "r": 2, "t": "Six langues", "s": "Catalogues du serveur, sans chaîne en dur", "icon": "languages", "brick": "t.i18n", "path": ["apps/api/src/core/i18n.py", "apps/web/locales"]},
+        {"id": "catalog", "c": 3, "r": 0, "t": "Catalogue du tour", "s": "Une capacité coupée en sort", "icon": "filter", "path": ["apps/api/src/domains/agents/services/turn_catalogue.py"]},
+        {"id": "routes", "c": 3, "r": 1, "t": "Routes de l'API", "s": "Chaque routeur sous sa garde", "icon": "git-branch", "brick": "t.fastapi", "path": ["apps/api/src/api/v1/routes.py"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "const", "b": "settings", "l": "défauts"},
+        {"a": "env", "b": "settings", "l": "surcharge"},
+        {"a": "settings", "b": "db", "l": "surchargé par"},
+        {"a": "settings", "b": "caps"},
+        {"a": "db", "b": "caps"},
+        {"a": "db", "b": "slots"},
+        {"a": "settings", "b": "i18n"},
+        {"a": "caps", "b": "catalog"},
+        {"a": "caps", "b": "routes"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Le lifespan reste le seul point d'ordonnancement", "d": "Chaque étape vit dans un module de démarrage, un par sous-système. Une étape nouvelle, c'est une fonction dans le bon module et un appel dans le lifespan, à la place que dicte l'ordre des dépendances.", "door": "infrastructure/startup/", "file": "apps/api/src/infrastructure/startup", "adr": [123]},
+    {"t": "Un registre incomplet refuse de démarrer", "d": "Chaque registre indexé par une énumération ou un domaine porte un assert de complétude. Un repli silencieux sur une clé inconnue, c'est une fonction qui meurt sans bruit.", "door": "StartupCompletenessError", "file": "apps/api/src/infrastructure/startup/errors.py", "adr": [85, 263], "sym": ["StartupCompletenessError"]},
+    {"t": "Un modèle se déclare à un seul endroit", "d": "Alembic et le démarrage appellent la même fonction : ce sont des lecteurs, pas une deuxième liste.", "door": "import_all_models", "file": "apps/api/src/infrastructure/database/registry.py", "sym": ["import_all_models"]},
+    {"t": "La base prime l'environnement, qui prime les constantes", "d": "Les réglages sont composés par domaine et lus depuis l'environnement. Un gabarit d'environnement énonce la valeur par défaut du code, ou dit pourquoi il s'en écarte.", "door": "core/config/", "file": "apps/api/src/core/config"},
+    {"t": "Jamais d'HTTPException brute", "d": "Les services lèvent par les fonctions centralisées. Les outils retournent une erreur typée, avec un code de la taxonomie.", "door": "core/exceptions.py", "file": "apps/api/src/core/exceptions.py"},
+    {"t": "Une route qui diffuse ne garde aucune session ouverte", "d": "Une dépendance à yield vit aussi longtemps que la réponse. Une route de streaming s'authentifie par une porte dédiée.", "door": "get_current_active_session_for_stream", "file": "apps/api/src/core/session_dependencies.py", "adr": [304], "sym": ["get_current_active_session_for_stream"]},
+    {"t": "Six langues, sans chaîne en dur", "d": "Une langue que personne n'a passée est la langue déclarée. Le chinois a deux codes selon la couche : zh-CN côté serveur, zh côté web.", "door": "resolve_language, normalize_language", "file": "apps/api/src/core/i18n.py", "adr": [323], "sym": ["resolve_language", "normalize_language"]}
+  ]
+}

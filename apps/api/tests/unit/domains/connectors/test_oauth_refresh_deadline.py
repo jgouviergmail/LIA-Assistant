@@ -22,7 +22,9 @@ def short_exchange(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _endpoint(url: str) -> exchange.TokenEndpoint:
-    return exchange.TokenEndpoint(url, "synthetic-client", "synthetic-secret", False, False)
+    return exchange.TokenEndpoint(
+        "google", url, "synthetic-client", "synthetic-secret", False, False
+    )
 
 
 async def _refresh(url: str) -> exchange.RefreshedToken:

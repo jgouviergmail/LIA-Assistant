@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from src.core.field_names import FIELD_CONVERSATION_ID, FIELD_RUN_ID
+from src.core.llm_usage import LLMUsage
 from src.domains.notifications.preferences import ChannelChoice
 from src.domains.shared.notification_events import NotificationEvent
 from src.infrastructure.proactive.channel_decisions import NotificationChannels, event_of_task_type
@@ -67,6 +68,10 @@ class ScriptedChannels:
         push_toasts: The toast flag every push carried.
         administration_notices: Whether each archive was declared a notice of the
             instance's administration (ADR-416).
+        email_delivered: Whether LIA's own mailbox reports the e-mail left.
+        emails: Every e-mail asked of that mailbox, as (title, content, run id, language).
+        email_usages: What each of those e-mails was handed as the figures held at the
+            sending (None: its run's own cost row is to be read).
     """
 
     archived: bool = True
@@ -85,6 +90,9 @@ class ScriptedChannels:
     message_id: UUID | None = None
     push_toasts: list[bool] = field(default_factory=list)
     administration_notices: list[bool] = field(default_factory=list)
+    email_delivered: bool = True
+    emails: list[tuple[str, str, str | None, str]] = field(default_factory=list)
+    email_usages: list[LLMUsage | None] = field(default_factory=list)
 
 
 def sse_only() -> ScriptedChannels:
@@ -93,7 +101,7 @@ def sse_only() -> ScriptedChannels:
 
 
 class ScriptedDispatcher(NotificationDispatcher):
-    """The real dispatcher whose four channels answer what a test scripted."""
+    """The real dispatcher whose channels answer what a test scripted."""
 
     def __init__(self, channels: ScriptedChannels, **flags: bool) -> None:
         super().__init__(**flags)
@@ -184,6 +192,19 @@ class ScriptedDispatcher(NotificationDispatcher):
         self, user_id: UUID, title: str, body: str, task_type: str, target_id: str, language: str
     ) -> int:
         return self.channels.channel_sent
+
+    async def _send_email(
+        self,
+        user_id: UUID,
+        title: str,
+        body: str,
+        run_id: str | None,
+        language: str,
+        usage_at_send: LLMUsage | None,
+    ) -> bool:
+        self.channels.emails.append((title, body, run_id, language))
+        self.channels.email_usages.append(usage_at_send)
+        return self.channels.email_delivered
 
 
 def scripted_dispatcher(channels: ScriptedChannels) -> Callable[..., ScriptedDispatcher]:

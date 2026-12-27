@@ -76,7 +76,8 @@ compactor:
     max_block_bytes: 100_000_000_000
     retention_concurrency: 10
 
-# Span metrics, remote-written to Prometheus (dashboard 06 reads them)
+# Span metrics, remote-written to Prometheus (dashboard 06 reads them), and the
+# blocks TraceQL metrics are computed on (Grafana's Traces Drilldown)
 metrics_generator:
   registry:
     external_labels:
@@ -89,6 +90,16 @@ metrics_generator:
         send_exemplars: true
   traces_storage:
     path: /var/tempo/generator/traces
+  processor:
+    local_blocks:
+      # By default only root and server spans are kept: a query on the database,
+      # HTTP client or LLM spans answers with nothing, not with an error.
+      filter_server_spans: false
+      # The generator answers for the last 30 minutes; what is older is read from
+      # storage, where these blocks land only when flushed. Without this, a longer
+      # range shows its last 30 minutes alone. It is a second copy of the spans,
+      # under the same 7-day block_retention.
+      flush_to_storage: true
 
 # Trace search
 query_frontend:
@@ -116,6 +127,7 @@ overrides:
       processors:
         - service-graphs
         - span-metrics
+        - local-blocks  # TraceQL metrics: `{} | rate()`, Traces Drilldown
 
 usage_report:
   reporting_enabled: false

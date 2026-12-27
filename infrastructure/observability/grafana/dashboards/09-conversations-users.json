@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -1610,7 +1610,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Percentage of users with at least one active connector (0-1).",
+          "description": "Percentage of the active accounts holding an active connector, by connector type.",
           "fieldConfig": {
             "defaults": {
               "thresholds": {
@@ -1651,7 +1651,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "connector_activation_rate * 100",
+              "expr": "connector_activation_rate",
               "instant": true,
               "legendFormat": "{{connector_type}}",
               "range": false,

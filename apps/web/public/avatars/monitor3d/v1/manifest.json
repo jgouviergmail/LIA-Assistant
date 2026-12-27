@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "character": "monitor3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 298931,
+  "assets": {
+    "all-amande.webp": {
+      "bytes": 8052,
+      "sha256": "292705c48223b5dcd26c8fa37ffa527407b1f060b0df26b50fc759510da55613"
+    },
+    "all-anneaux.webp": {
+      "bytes": 9272,
+      "sha256": "029f9e69a6e93fd5428571b15a6f67dc3e6ace450924781402ec1f0c3277ef00"
+    },
+    "all-billes.webp": {
+      "bytes": 8566,
+      "sha256": "88d855abc6599c2c7882936ae988b4ed8c88c36280f08a520b311872ae426b5e"
+    },
+    "all-capsules.webp": {
+      "bytes": 8050,
+      "sha256": "8ece370b71a6c537ce0891ed156bca57c74f7e7760a46f334e1b958d4dd1db47"
+    },
+    "all-cozmo.webp": {
+      "bytes": 7636,
+      "sha256": "f642f42640c507c6f210049288ca4fc16f6bde36a62fff025d741d5bd554886d"
+    },
+    "all-garments.bin": {
+      "bytes": 90952,
+      "sha256": "8aab949e4b13b9b12d6c86475c1b28a4410d3e83e084f641ab4062190c9c9e6c"
+    },
+    "all-traits.webp": {
+      "bytes": 7252,
+      "sha256": "94e80da8fa48124687f1614b64062ea9238f9fb455d4509e00214dcd08046367"
+    },
+    "all.bin": {
+      "bytes": 159151,
+      "sha256": "e4a2e9955c3a2d1f2e59cf103ac3abaf4da8c8d8b1f66892cb3a97069fae687b"
+    }
+  }
+}

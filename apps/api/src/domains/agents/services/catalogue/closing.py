@@ -4,7 +4,11 @@ A catalogue that respects its cap but offers no runnable plan is worth nothing
 (production incident 2026-07-30: ``reply_email_tool`` offered, ``get_emails_tool``,
 the only source of its message id, cut at a score of 0.010). ``closure.py`` decides
 which providers a set of tools needs; this module applies that decision to a seated
-catalogue under the cap its seats were taken with, a provider outranking a filler.
+catalogue: a provider takes the seat of a filler, and one of its own past the cap when
+no seated tool may leave (ADR-183 amendment 2026-12-24). The cap filters by relevance,
+and a source has none of its own: it is what makes a relevant tool usable. Dropped for
+want of a seat, the listing of a person's documents left a real plan a transcription
+nothing could feed, behind eight tools scored 0.010 or under.
 
 Both strategies close their catalogue here (native semantics lot 6): the panic
 catalogue applied no closure until then, and four unscored panic menus of the lot 6
@@ -39,11 +43,10 @@ def close_catalogue(
     *,
     max_tools: int,
 ) -> list[dict[str, Any]]:
-    """Add the providers a valid plan needs, arbitrating the cap the seats used.
+    """Add the providers a valid plan needs, each in a filler's seat when one may leave.
 
-    When the cap is already saturated by tools that may not be evicted, the
-    addition is dropped and logged: an invisible truncation would read as « the
-    catalogue was fine ».
+    The menu grows past the cap only by the providers no seated tool could make room
+    for, so by the closure's own additions at most; the excess is logged.
 
     Args:
         service: The catalogue service (placement and rendering of a manifest).
@@ -55,7 +58,7 @@ def close_catalogue(
         max_tools: The cap the seats were taken under.
 
     Returns:
-        The catalogue, closed as far as the cap allows.
+        The catalogue, holding every provider the closure resolved.
     """
     by_name = {manifest.name: manifest for manifest in all_manifests}
     kept = [by_name[tool["name"]] for tool in filtered_tools if tool["name"] in by_name]
@@ -86,31 +89,18 @@ def close_catalogue(
     # would count it as the sole tenant of an absent bucket and make it wrongly
     # un-evictable.
     domain_of = _placement_index(service, all_manifests, domains)
-    added: list[str] = []
-    dropped: list[str] = []
     for name in result.additions:
-        if len(filtered_tools) >= max_tools and not _evict_lowest(
-            filtered_tools, untouchable, tool_scores, domain_of
-        ):
-            dropped.append(name)
-            continue
+        if len(filtered_tools) >= max_tools:
+            _evict_lowest(filtered_tools, untouchable, tool_scores, domain_of)
         filtered_tools.append(service._manifest_to_dict(by_name[name]))
-        added.append(name)
 
-    if added:
-        logger.info(
-            "catalogue_closure_applied",
-            added=added,
-            required_by=sorted(result.consumers),
-            domains=list(domains),
-        )
-    if dropped:
-        logger.warning(
-            "catalogue_closure_capped",
-            dropped=dropped,
-            max_tools=max_tools,
-            message="max_tools saturated by protected tools — catalogue stays open",
-        )
+    logger.info(
+        "catalogue_closure_applied",
+        added=list(result.additions),
+        over_cap=max(0, len(filtered_tools) - max_tools),
+        required_by=sorted(result.consumers),
+        domains=list(domains),
+    )
     return _annotate_source_gaps(filtered_tools, by_name, candidates)
 
 
@@ -119,7 +109,7 @@ def _annotate_source_gaps(
     by_name: Mapping[str, ToolManifest],
     candidates: Sequence[ToolManifest],
 ) -> list[dict[str, Any]]:
-    """Expose unavailable source paths, including cycles and cap-lost ancestors."""
+    """Expose unavailable source paths, cycles included."""
     kept = [
         by_name[name]
         for tool in tools
@@ -132,7 +122,10 @@ def _annotate_source_gaps(
         else:
             tool.pop("semantic_source_gaps", None)
     if gaps:
-        logger.warning(
+        # A type-level fact the planner is told on the tool itself (``semantic_source_gaps``):
+        # no OFFERED tool produces that input, which the person usually states in words — an
+        # address, a page, a name. A normal state of a turn, never an operator's warning.
+        logger.info(
             "catalogue_source_gaps",
             unresolved={name: sorted(types) for name, types in gaps.items()},
         )
@@ -162,8 +155,8 @@ def _evict_lowest(
     untouchable: set[str],
     tool_scores: Mapping[str, float],
     domain_of: Mapping[str, str],
-) -> bool:
-    """Free one slot by dropping the lowest-scoring expendable tool.
+) -> None:
+    """Free one seat by dropping the lowest-scoring expendable tool, if there is one.
 
     The sole representative of a domain is never expendable: evicting it would
     silently break the cross-domain coverage the seats exist to guarantee,
@@ -171,13 +164,10 @@ def _evict_lowest(
     turn) the name decides, so the choice is reproducible.
 
     Args:
-        filtered_tools: Catalogue being built (mutated on success).
+        filtered_tools: Catalogue being built, left as it is when no tool may leave.
         untouchable: Tools that may never be evicted.
         tool_scores: Semantic scores per tool name.
         domain_of: Tool name -> the bucket it occupies.
-
-    Returns:
-        True when a slot was freed, False when everything is untouchable.
     """
     occupancy: dict[str, int] = {}
     for tool in filtered_tools:
@@ -189,11 +179,10 @@ def _evict_lowest(
         for tool in filtered_tools
         if tool["name"] not in untouchable and occupancy.get(domain_of.get(tool["name"], ""), 0) > 1
     ]
-    if not expendable:
-        return False
-    victim = min(expendable, key=lambda tool: (tool_scores.get(tool["name"], 0.0), tool["name"]))
-    filtered_tools.remove(victim)
-    return True
+    if expendable:
+        filtered_tools.remove(
+            min(expendable, key=lambda tool: (tool_scores.get(tool["name"], 0.0), tool["name"]))
+        )
 
 
 __all__ = ["close_catalogue"]

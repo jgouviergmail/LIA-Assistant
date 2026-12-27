@@ -35,7 +35,7 @@ const handlers = {
   onDelete: vi.fn(),
   onStatusChange: vi.fn(),
   onAssigneeChange: vi.fn(),
-  onCategoryChange: vi.fn(),
+  onFile: vi.fn(),
 };
 
 function render(overrides: Partial<TicketCardProps> = {}) {
@@ -86,7 +86,7 @@ describe('the ground of a card', () => {
 });
 
 describe('the lane as a list on the card, where nothing drags', () => {
-  const laneList = () => screen.queryByRole('combobox', { name: 'workboard.card.category_of' });
+  const laneList = () => screen.queryByRole('combobox', { name: 'workboard.card.lane_of' });
 
   it('is offered to the owner once a category exists', () => {
     render();
@@ -96,6 +96,17 @@ describe('the lane as a list on the card, where nothing drags', () => {
   it('is not drawn while the account has no category', () => {
     render({ categories: [] });
     expect(laneList()).not.toBeInTheDocument();
+  });
+
+  it('offers the two built-in lanes after the reader’s categories', async () => {
+    const { user } = render();
+    await user.click(laneList()!);
+
+    const options = await screen.findAllByRole('option');
+    expect(options.slice(-2).map(option => option.textContent)).toEqual([
+      'workboard.lanes.ideas',
+      'workboard.lanes.bugs',
+    ]);
   });
 
   it('is not drawn for a holder: the category is the owner’s', () => {
@@ -111,7 +122,7 @@ describe('the lane as a list on the card, where nothing drags', () => {
   });
 
   it('is not drawn on a surface that cannot act', () => {
-    render({ onCategoryChange: undefined });
+    render({ onFile: undefined });
     expect(laneList()).not.toBeInTheDocument();
   });
 });

@@ -15,11 +15,11 @@ iteration 1, 112k at iteration 90). These tests pin the instrumentation:
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from prometheus_client import REGISTRY
+
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = [pytest.mark.unit]
 
@@ -83,15 +83,10 @@ async def test_call_model_observes_delivered_context(
 ) -> None:
     import src.domains.agents.nodes.react_nodes as rn
 
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
-
-    async def fake_stream(_llm, _messages, emit, config):  # noqa: ANN001
+    async def fake_call(_messages, config):  # noqa: ANN001
         return AIMessage(content="done", id="out1")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
 
     before_count = _sample("react_delivered_context_tokens", "_count")
     before_sum = _sample("react_delivered_context_tokens", "_sum")
@@ -109,15 +104,10 @@ async def test_call_model_observes_window_utilization(
 ) -> None:
     import src.domains.agents.nodes.react_nodes as rn
 
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
-
-    async def fake_stream(_llm, _messages, emit, config):  # noqa: ANN001
+    async def fake_call(_messages, config):  # noqa: ANN001
         return AIMessage(content="done", id="out1")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
 
     before = _sample("react_context_window_utilization", "_count")
     await rn.react_call_model_node(react_state, config={})
@@ -136,15 +126,10 @@ async def test_metric_failure_never_breaks_the_loop(
     """Observability is best-effort: a counting failure must not kill the turn."""
     import src.domains.agents.nodes.react_nodes as rn
 
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
-
-    async def fake_stream(_llm, _messages, emit, config):  # noqa: ANN001
+    async def fake_call(_messages, config):  # noqa: ANN001
         return AIMessage(content="done", id="out1")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
 
     def boom(_messages):  # noqa: ANN001
         raise RuntimeError("tokenizer exploded")

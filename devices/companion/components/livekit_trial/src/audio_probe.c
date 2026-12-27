@@ -16,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "livekit_trial/livekit_trial.h"
+#include "trial_board.h"
 
 static const char *TAG = "t9_audio";
 
@@ -257,6 +258,9 @@ static void probe(void *arg)
 
 void livekit_trial_audio_probe(void)
 {
+    if (!trial_on_the_1_8(TAG)) {
+        return;
+    }
     if (xTaskCreate(probe, "t9_audio", PROBE_STACK_BYTES, NULL, PROBE_PRIORITY, NULL) != pdPASS) {
         ESP_LOGW(TAG, "probe not started");
     }

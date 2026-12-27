@@ -202,6 +202,15 @@ def test_a_mail_the_person_sent_is_another_fact_than_one_they_received() -> None
     assert received.usage_nuance is None
 
 
+def test_a_note_the_person_sent_themself_is_still_one_they_wrote_and_sent() -> None:
+    """A message to oneself is written and sent by the person: the nuance holds for it too."""
+    note = email_evidence(
+        {**_MAIL, "mail_authorship": "sent_to_self"}, account="fictional", now=NOW, chars=4000
+    )
+
+    assert note.usage_nuance is not None and "wrote and sent" in note.usage_nuance
+
+
 def test_a_sent_mail_the_mailbox_also_marks_says_both() -> None:
     both = email_evidence(
         {**_MAIL, "mail_authorship": "sent_by_owner", "reply_state": "answered"},

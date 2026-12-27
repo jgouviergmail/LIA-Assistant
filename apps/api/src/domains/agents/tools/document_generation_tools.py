@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Final
 
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
@@ -26,16 +26,29 @@ from src.domains.agents.context.runtime_context import (
     tool_runtime_context,
     tool_user_id_str,
 )
+from src.domains.agents.document_generation.catalogue_manifests import (
+    DOCUMENT_SOURCE_DATASET_DESCRIPTION,
+)
+from src.domains.agents.tools.dataset_reading import (
+    ReadDataset,
+    built_on_said,
+    read_artefact_dataset,
+)
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.source_material import SourceMaterial, handed_said, source_text
 from src.domains.agents.tools.tool_registry import registered_tool
 from src.domains.agents.utils.rate_limiting import rate_limit
+from src.domains.document_generation.dataset_tables import TablesFilled
 from src.domains.document_generation.illustrations import IllustrationReport
 from src.domains.document_generation.schemas import DocumentType
 from src.domains.document_generation.service import (
+    DocumentBuiltOn,
     DocumentOutputTruncatedError,
+    GeneratedDocumentResult,
     generate_document_for_user,
 )
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
+from src.domains.shared.artefact_fields import RECORDS, REMARKS
 from src.infrastructure.observability.decorators import track_tool_metrics
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import (
@@ -47,6 +60,9 @@ if TYPE_CHECKING:
     from src.domains.users.models import User
 
 logger = get_logger(__name__)
+
+#: Which documents of a dataset a document is told by when its tables keep some of them.
+_IN_ITS_TABLES: Final = "the ones its tables take rows from"
 
 
 async def _load_user(user_id: uuid.UUID) -> User | None:
@@ -120,6 +136,108 @@ def _illustration_note(report: IllustrationReport) -> str:
     )
 
 
+def _data_shown(read: ReadDataset, tables: TablesFilled) -> tuple[str, dict[str, Any]]:
+    """What a document built on a dataset shows of it, said and counted (ADR-185, ADR-256).
+
+    A document is built on ALL the data only if its tables took their rows from it: a
+    writer that patterned none holds none of the records, and the result says so with
+    the figures rather than passing for the whole data. One whose tables keep the rows of
+    some documents is told by those, and counted on them.
+
+    Args:
+        read: The dataset, as it was read for this document.
+        tables: What the document's tables took from it.
+
+    Returns:
+        The sentences for the model, and the facts of the result.
+    """
+    shown, facts = tables.shown, read.shown(tables.documents)
+    records, remarks = shown.get(RECORDS, 0), shown.get(REMARKS, 0)
+    unknown = sorted({name for table in tables.tables for name in table.unknown})
+    said = (
+        f"{built_on_said(facts, found=_IN_ITS_TABLES)} Its tables hold {records} of its "
+        f"{facts['records']} record(s) and {remarks} of its {facts['remarks']} remark(s)."
+    )
+    if unknown:
+        said += f" Fields the data does not have were left out: {', '.join(unknown)}."
+    return said, {
+        **facts,
+        "records_in_tables": records,
+        "remarks_in_tables": remarks,
+        "unknown_fields": unknown,
+    }
+
+
+async def _dataset_asked(
+    user_id: uuid.UUID, reference: str
+) -> ReadDataset | UnifiedToolOutput | None:
+    """The dataset a call names, read for its account before any writer is paid.
+
+    Args:
+        user_id: The account of the call.
+        reference: The value of ``source_dataset``, blank for a document built on none.
+
+    Returns:
+        The dataset; None for a call that names none; the failure to return as is when
+        the account keeps no dataset under that reference.
+    """
+    named = reference.strip()
+    return await read_artefact_dataset(user_id, named) if named else None
+
+
+def _built_on(read: ReadDataset | None) -> DocumentBuiltOn | None:
+    """What the writer is told, and the renderer given, of the dataset a call names."""
+    if read is None:
+        return None
+    return DocumentBuiltOn(entries=read.data, told=read.told())
+
+
+def _success(
+    result: GeneratedDocumentResult, read: ReadDataset | None, handed: str
+) -> UnifiedToolOutput:
+    """The honest success: what was made, what became of its pictures, what data it holds.
+
+    Args:
+        result: The stored document.
+        read: The dataset it was built on, None for a document built on none.
+        handed: What a document built on no dataset says its writer was handed
+            (``source_material.handed_said``).
+
+    Returns:
+        The output the model reads, with the facts of the result.
+    """
+    truncation_note = (
+        " Note: the provided source data exceeded the configured limit and was truncated."
+        if result.truncated_source
+        else ""
+    )
+    report = result.illustrations
+    structured: dict[str, Any] = {
+        "document_url": result.url,
+        "filename": result.filename,
+        "doc_type": result.doc_type,
+        "size_bytes": result.size_bytes,
+        "illustrations": {
+            "requested": report.requested,
+            "drawn": report.drawn,
+            "failures": list(report.failures),
+            "skipped": report.skipped,
+        },
+    }
+    data_said = handed
+    if read is not None:
+        data_said, structured["data"] = _data_shown(read, result.tables)
+    return UnifiedToolOutput.action_success(
+        message=(
+            f"Document '{result.filename}' generated successfully and displayed as a "
+            f"downloadable card below the response.{truncation_note}"
+            f"{_illustration_note(report)}{data_said}\n"
+            "Do NOT include any markdown link to the document — the card is already shown."
+        ),
+        structured_data=structured,
+    )
+
+
 @registered_tool
 @track_tool_metrics(
     tool_name="generate_document",
@@ -135,7 +253,8 @@ def _illustration_note(report: IllustrationReport) -> str:
 async def generate_document(
     instructions: str,
     doc_type: str,
-    source_data: str = "",
+    source_data: SourceMaterial = "",
+    source_dataset: Annotated[str, DOCUMENT_SOURCE_DATASET_DESCRIPTION] = "",
     filename: str = "",
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -145,12 +264,20 @@ async def generate_document(
     instructions and the optional source data, then rendered to the requested
     format and displayed as a downloadable card below the assistant response.
 
+    A document that presents what a SET of the user's documents gives (every
+    invoice line, every decision) is built on a dataset: transcribe the documents
+    with extract_documents_data_tool, then pass the reference it returns as
+    source_dataset. Its tables then hold ALL the records; never copy them into
+    source_data.
+
     Args:
         instructions: What the document must contain — subject, structure,
             level of detail, audience. Be specific.
         doc_type: Target format. One of: csv, xlsx, docx, pptx, pdf, md, txt.
         source_data: Optional raw material (e.g. research results from an
             earlier step) the document must be grounded in.
+        source_dataset: Optional reference of a dataset: the document's tables
+            are written from ALL its records.
         filename: Optional filename (without extension) requested by the user.
     """
     start_time = time.time()
@@ -203,9 +330,16 @@ async def generate_document(
     if not user:
         return UnifiedToolOutput.failure(message="User not found.", error_code="TOOL_ERROR")
 
-    # --- 5. Generate via the service (LLM -> render -> attachment -> card) ---
+    # --- 5. The dataset the document is built on, read before any writer is paid ---
+    read = await _dataset_asked(user_id, source_dataset)
+    if isinstance(read, UnifiedToolOutput):
+        return read
+
+    # --- 6. Generate via the service (LLM -> render -> attachment -> card) ---
     context = tool_runtime_context(runtime)
     assert context is not None  # The typed user identity was required above.
+    # A plan may chain a step's whole result here: the writer reads text either way.
+    material = source_text(source_data)
     try:
         result = await generate_document_for_user(
             user_id=user_id,
@@ -213,12 +347,13 @@ async def generate_document(
             delivery_runtime_id=context.delivery_runtime_id,
             doc_type=parsed_type,
             instructions=instructions,
-            source_data=source_data,
+            source_data=material,
             requested_filename=filename,
             language=normalize_language(user.language),
             timezone=user.timezone,
             config=runtime.config if runtime else None,
             preferences=await _preferences_of(user),
+            data=_built_on(read),
         )
     except DocumentOutputTruncatedError as exc:
         # The model was cut at the slot's output budget: no card, no retry, and
@@ -250,7 +385,7 @@ async def generate_document(
             error_code="TOOL_ERROR",
         )
 
-    # --- 6. Honest success ---
+    # --- 7. Honest success ---
     duration_ms = int((time.time() - start_time) * 1000)
     logger.info(
         "document_generation_tool_success",
@@ -259,29 +394,4 @@ async def generate_document(
         duration_ms=duration_ms,
         attachment_id=result.attachment_id,
     )
-    truncation_note = (
-        " Note: the provided source data exceeded the configured limit and was truncated."
-        if result.truncated_source
-        else ""
-    )
-    report = result.illustrations
-    return UnifiedToolOutput.action_success(
-        message=(
-            f"Document '{result.filename}' generated successfully and displayed as a "
-            f"downloadable card below the response.{truncation_note}"
-            f"{_illustration_note(report)}\n"
-            "Do NOT include any markdown link to the document — the card is already shown."
-        ),
-        structured_data={
-            "document_url": result.url,
-            "filename": result.filename,
-            "doc_type": result.doc_type,
-            "size_bytes": result.size_bytes,
-            "illustrations": {
-                "requested": report.requested,
-                "drawn": report.drawn,
-                "failures": list(report.failures),
-                "skipped": report.skipped,
-            },
-        },
-    )
+    return _success(result, read, handed_said(material, instructions=instructions))

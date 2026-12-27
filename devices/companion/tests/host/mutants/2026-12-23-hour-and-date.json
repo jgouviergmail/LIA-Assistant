@@ -1,0 +1,163 @@
+[
+  {
+    "file": "components/texts/src/texts.c",
+    "original": "    if (month < 1 || month > 12 || day < 1 || day > 31) {",
+    "mutant": "    if (month > 12 || day < 1 || day > 31) {",
+    "test": "test_text",
+    "proves": "no month, no date: the text before January's is never written as one"
+  },
+  {
+    "file": "components/texts/src/texts.c",
+    "original": "    if (month < 1 || month > 12 || day < 1 || day > 31) {",
+    "mutant": "    if (month < 1 || month > 12 || day > 31) {",
+    "test": "test_text",
+    "proves": "a day before the first is no date"
+  },
+  {
+    "file": "components/texts/src/texts.c",
+    "original": "    if (month < 1 || month > 12 || day < 1 || day > 31) {",
+    "mutant": "    if (month < 1 || month > 12 || day < 1) {",
+    "test": "test_text",
+    "proves": "a day past the thirty-first is no date"
+  },
+  {
+    "file": "components/texts/src/texts.c",
+    "original": "    const text_id_t pattern = (text_id_t)((int)TEXT_DATE_JANUARY + month - 1);",
+    "mutant": "    const text_id_t pattern = (text_id_t)((int)TEXT_DATE_JANUARY + month);",
+    "test": "test_text",
+    "proves": "a month is written as itself, not as the next"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    if (minute_of_day < 0 || minute_of_day >= DAY_MINUTES) {",
+    "mutant": "    if (minute_of_day < 0 || minute_of_day > DAY_MINUTES) {",
+    "test": "test_layer_clock",
+    "proves": "the minute after a day's last is no hour"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    char *at = figures(text, (unsigned)(minute_of_day / 60), true);",
+    "mutant": "    char *at = figures(text, (unsigned)(minute_of_day / 60), false);",
+    "test": "test_layer_clock",
+    "proves": "the hour is told in two figures, so that it never shifts"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    return clock->hour[0] != '\\0' ? SHOWS_HOUR : SHOWS_NOTHING;",
+    "mutant": "    return SHOWS_HOUR;",
+    "test": "test_layer_clock",
+    "proves": "no hour given, nothing shown"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "        if (clock->showing != wanted && clock->fade > 0.0f) {",
+    "mutant": "        if (clock->showing != wanted && clock->fade > 1.0f) {",
+    "test": "test_layer_clock",
+    "proves": "the line changes at no light: what is there goes before what comes"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "        next->note[0] = '\\0';",
+    "mutant": "        memcpy(next->note, clock->note, sizeof(next->note));",
+    "test": "test_layer_clock",
+    "proves": "the meter's note is a count's: an hour never carries it"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "        next->date[0] = '\\0';",
+    "mutant": "        memcpy(next->date, clock->date, sizeof(next->date));",
+    "test": "test_layer_clock",
+    "proves": "the date is an hour's: never beside a count"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    const int x = clock->screen_w / 2 + dot->dx - pair / 2;",
+    "mutant": "    const int x = clock->screen_w / 2 - pair / 2;",
+    "test": "test_layer_clock",
+    "proves": "the hour and the date move across as the dot does: nothing marks the panel"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    const int x = clock->screen_w / 2 + dot->dx - pair / 2;",
+    "mutant": "    const int x = clock->screen_w / 2 + dot->dx - pair;",
+    "test": "test_layer_clock",
+    "proves": "the hour and the date stand in the middle of the top"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    const bool in_their_way = x < dot->cx + reach && x + pair > dot->cx - reach;",
+    "mutant": "    const bool in_their_way = false;",
+    "test": "test_layer_clock",
+    "proves": "a dot in their way parts the hour and the date around it"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    const bool in_their_way = x < dot->cx + reach && x + pair > dot->cx - reach;",
+    "mutant": "    const bool in_their_way = true;",
+    "test": "test_layer_clock",
+    "proves": "a dot in its corner leaves the hour and the date side by side in the middle"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    const int date_x = dot->cx + reach;",
+    "mutant": "    const int date_x = dot->cx + reach + 40;",
+    "test": "test_round_screen",
+    "proves": "on a round screen the date starts just past the dot, and so stays in the disc"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "        strcmp(was->date, is->date) == 0) {",
+    "mutant": "        true) {",
+    "test": "test_layer_clock",
+    "proves": "a new day redraws the date"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    draw_line(clock, look->date, look->date_x, look->date_width, look->baseline, look->alpha,",
+    "mutant": "    draw_line(clock, \"\", look->date_x, look->date_width, look->baseline, look->alpha,",
+    "test": "test_layer_clock",
+    "proves": "the date is drawn beside the hour"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "    const bool reached = width > 0 && x - INK_MARGIN_PX < band->x + band->w &&",
+    "mutant": "    const bool reached = width > 0 && x + 8 < band->x + band->w &&",
+    "test": "test_layer_clock",
+    "proves": "a band that reaches a line's first columns draws them"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "                         x + width + INK_MARGIN_PX > band->x && top < band->y + band->h &&",
+    "mutant": "                         x + width - 8 > band->x && top < band->y + band->h &&",
+    "test": "test_layer_clock",
+    "proves": "a band that reaches a line's last columns draws them"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "                         x + width + INK_MARGIN_PX > band->x && top < band->y + band->h &&",
+    "mutant": "                         x + width + INK_MARGIN_PX > band->x && top + 8 < band->y + band->h &&",
+    "test": "test_layer_clock",
+    "proves": "a band that reaches a line's top rows draws them"
+  },
+  {
+    "file": "components/display_out/src/layer_clock.c",
+    "original": "                         bottom > band->y;",
+    "mutant": "                         bottom - 8 > band->y;",
+    "test": "test_layer_clock",
+    "proves": "a band that reaches a line's bottom rows draws them"
+  },
+  {
+    "file": "components/display_out/src/layer_dot.c",
+    "original": "    dot->next.dx = (int16_t)(k_walk[dot->place][0] * cfg->wander_px);",
+    "mutant": "    dot->next.dx = (int16_t)(k_walk[dot->place][1] * cfg->wander_px);",
+    "test": "test_layer_dot",
+    "proves": "the dot's look says how far ACROSS it stands from the middle of its walk"
+  },
+  {
+    "file": "components/texts/src/texts_data.c",
+    "original": "        [TEXTS_DE] = \"{}. Sept.\",",
+    "mutant": "        [TEXTS_DE] = \"{}. September\",",
+    "test": "test_round_screen",
+    "proves": "a date too wide for the top of the disc is caught, whatever its language"
+  }
+]

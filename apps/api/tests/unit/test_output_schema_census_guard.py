@@ -42,6 +42,17 @@ DYNAMIC_SITES: dict[str, tuple[str, ...]] = {
         "src.domains.writing.assist_model:WordPassageProposal",
         "src.domains.writing.assist_model:ModelProposal",
     ),
+    # A transcription answers in a schema BUILT from the set's record type: text fields
+    # on the base every built schema inherits (its own tests hold the built shape).
+    "domains/rag_spaces/datasets/transcription.py": (
+        "src.domains.rag_spaces.datasets.record_type:TranscriptAnswer",
+    ),
+    # The initiative asks its suggestion's provider category only in a turn in which some
+    # category is unserved (ADR-062 amendment 2026-12-26 (b)).
+    "domains/agents/nodes/initiative_node.py": (
+        "src.domains.agents.nodes.initiative_schemas:InitiativeDecision",
+        "src.domains.agents.nodes.initiative_schemas:InitiativeDecisionWithCategory",
+    ),
 }
 
 #: A relay nested in another function and handed on as a callable OBJECT: the directory its

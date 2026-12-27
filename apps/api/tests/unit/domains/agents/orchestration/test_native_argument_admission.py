@@ -17,6 +17,7 @@ from src.core.tool_outcome import explicit_success
 from src.domains.agents.effects import runtime
 from src.domains.agents.nodes.react_egress_question import invoke_with_settlement
 from src.domains.agents.orchestration import parallel_executor as pe
+from src.domains.agents.orchestration import unresolved_input
 from src.domains.agents.orchestration.condition_evaluator import ReferenceResolver
 from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
 from src.domains.agents.registry import AgentRegistry, agent_registry
@@ -251,7 +252,8 @@ def test_missing_reference_refusal_and_logs_withhold_the_private_payload() -> No
         agent_name="probe_agent",
         parameters={"request": {"label": secret, "count": "$steps.private.missing"}},
     )
-    with patch.object(pe.logger, "error") as logged:
+    # The refusal is logged by the one answer to an unresolved input (``unresolved_input``).
+    with patch.object(unresolved_input.logger, "error") as logged:
         arguments, result = pe._resolve_step_references(step, {}, None, 0, 0)
     assert arguments is None and result is not None and not result.success
     assert result.error_code == "INVALID_INPUT"

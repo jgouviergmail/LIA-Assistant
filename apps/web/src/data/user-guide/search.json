@@ -1,0 +1,899 @@
+{
+  "empty": {
+    "fr": "a ai aide aider aimerais alors as au aussi aux avais avait avec avoir c ce cela ces cet cette combien commencer comment d dans de depuis des du débuter démarrer elle en es est et eu faire fais fait faut fonctionne guide il ils j je l la le les leur LIA lui m ma mais marche me mes mettre moi mon n ne nos notice notre nous on ou où par pas peut peux plus pour pourquoi pouvoir premier premiers première premières prendre puis qu quand que quel quelle quelles quels qui quoi s sa sans se sera seront ses si sommes son sont suis sur t ta te tes toi ton tous tout toute toutes très tu tuto tutoriel un une utiliser va vais veux voir vos votre voudrais vouloir vous y à ça été êtes être",
+    "en": "a about am an and any are as at be been begin beginner being but by can could did do does first for from get getting give go guide had has have help how i if in into is it its just let LIA like make manual me much my no not of off on one or our out please put s set should so some start started starting t tell that the their them then there these this those to tutorial up us use using want was way we were what when where which who why will with without work working works would you your",
+    "de": "ab aber alle alles als am an anfangen Anfänger Anleitung auch auf aus bei beim bin bist da damit dann das dass dein deine deinen deiner dem den denn der des dich die dies diese dir doch du durch ein eine einem einen einer eines er erste ersten erster es etwas funktionieren funktioniert für geben geht gern gerne gibt habe haben Handbuch hast hat helfen Hilfe ich ihr im immer in ins ist ja jetzt kann kannst können könnte lassen LIA mach mache machen macht man mehr mein meine meinem meinen meiner mich mir mit muss möchte nach nicht noch nur ob oder ohne sehr seid sein seine sich sie sind so soll starten Tutorial um und uns unser unter viel vom von vor wann war waren warum was welche welcher welches wenn wer werden wie wieder will wir wird wo wurde wurden würde zu zum zur über",
+    "es": "a al algo antes aquí así ayuda ayudar comenzar como con cosa cual cuando cuanto cuál cuándo cuánto cómo de del desde donde dónde e el ella empezar en entre eres es esa ese eso esta estamos estas este esto estos estoy está están funciona guía hace hacer hago hay haz la las le les LIA lo los manual me mi mis mucho muy más nada ni no nos nuestra nuestro o para pero poder por porque primer primera primero primeros puede puedes puedo que quien quiero quisiera quién qué se según ser si sin sobre somos son soy su sus sí también te tener tengo ti tiene toda todas todo todos tu tus tú tutorial un una unas unos usar va voy y ya yo él",
+    "it": "a ad ai aiutare aiuto al all alla alle allo anche avere c che chi ci come cominciare con cosa cui d da dai dal dall dalla dalle dei del dell della delle dello deve devo di dopo dove e ed era erano essere fa faccio fai fare fatto funziona gli guida ha hai ho i il in iniziare io l la le li LIA lo loro lui ma manuale me mi mia mie miei mio molto ne nei nel nell nella nelle no noi non nostro o per perché più posso prima primi primo puoi può qual quale quali quando quanto quello questa queste questi questo qui se sei senza si sia siamo siete sono su sua sue sui sul sull sulla suo sì te ti tra tu tua tue tuo tuoi tutorial tutta tutte tutti tutto un una uno usare vi voglio voi vorrei vostro è",
+    "zh": "LIA 一下 一个 不能 为什 么使 么做 么办 么样 么用 什么 何使 使用 入门 可以 哪个 哪些 哪里 如何 帮助 帮我 开始 怎么 想要 我想 我的 手册 指南 教程 明书 是不 是什 是否 有没 没有 的是 能不 能否 说明 请问 这个 那个"
+  },
+  "chapters": {
+    "chat": {
+      "fr": {
+        "demander": "question, poser",
+        "discussion": "conversation, tchat, ChatGPT, nouvelle discussion, nouveau chat",
+        "photo": ""
+      },
+      "en": {
+        "ask": "question, questions",
+        "discussion": "conversation, ChatGPT, new chat, new conversation",
+        "photo": ""
+      },
+      "de": {
+        "fragen": "Frage, stellen",
+        "Unterhaltung": "Konversation, ChatGPT, plaudern, neues Gespräch, neuer Chat",
+        "Foto": ""
+      },
+      "es": {
+        "pedir": "pregunta, preguntar, preguntas",
+        "conversación": "charla, charlar, ChatGPT, nueva conversación, nuevo chat",
+        "foto": ""
+      },
+      "it": {
+        "chiedere": "domanda, domande",
+        "conversazione": "chiacchierare, ChatGPT, nuova conversazione, nuova chat",
+        "foto": ""
+      },
+      "zh": {
+        "需求": "提问, 问题",
+        "对话": "会话, ChatGPT",
+        "照片": ""
+      }
+    },
+    "day": {
+      "fr": {
+        "accueil": "tableau de bord, dashboard, widget",
+        "point": "briefing, synthèse"
+      },
+      "en": {
+        "home": "dashboard, widget, overview",
+        "sums": "briefing, digest"
+      },
+      "de": {
+        "Startseite": "Übersicht, Überblick, Dashboard, Widget",
+        "zusammenfasst": "Briefing"
+      },
+      "es": {
+        "inicio": "panel, portada, widget",
+        "resume": "briefing"
+      },
+      "it": {
+        "iniziale": "homepage, dashboard, panoramica, widget",
+        "punto": "briefing, riepilogo"
+      },
+      "zh": {
+        "首页": "主页, 概览, 小组件",
+        "理清": "简报, 摘要"
+      }
+    },
+    "mail": {
+      "fr": {
+        "mails": "email, courriel, courrier",
+        "Google": "Gmail",
+        "Microsoft": "Outlook, Hotmail",
+        "Apple": "iCloud",
+        "boîte": "boîte de réception, messagerie",
+        "rédige la réponse": "brouillon, envoyer un mail, écrire un mail",
+        "classe": "newsletter, spam, pub, publicité, tri, trier",
+        "connecteurs": "connecter, synchroniser, synchronisation, associer"
+      },
+      "en": {
+        "email": "mail, mails",
+        "Google": "Gmail",
+        "Microsoft": "Outlook, Hotmail",
+        "Apple": "iCloud",
+        "writes the reply": "draft, drafts, send an email, write an email",
+        "sorts": "newsletter, spam, junk",
+        "connectors": "connect, sync, synchronise, synchronize"
+      },
+      "de": {
+        "Mails": "Email, Emails",
+        "Google": "Gmail",
+        "Microsoft": "Outlook, Hotmail",
+        "Apple": "iCloud",
+        "Postfach": "Posteingang, Inbox",
+        "schreibt die Antwort": "Entwurf, Entwürfe, Mail senden, Mail schicken, Mail schreiben",
+        "ordnet": "Newsletter, Spam, Werbung, sortieren",
+        "Konnektoren": "verbinden, synchronisieren, Synchronisierung"
+      },
+      "es": {
+        "correo": "email, emails, mail",
+        "Google": "Gmail",
+        "Microsoft": "Outlook, Hotmail",
+        "Apple": "iCloud",
+        "bandeja": "bandeja de entrada, inbox",
+        "redacta la respuesta": "borrador, borradores, enviar un correo, escribir un correo",
+        "clasifica": "boletín, newsletter, spam, publicidad",
+        "conectores": "conectar, sincronizar, sincronización"
+      },
+      "it": {
+        "mail": "email, posta",
+        "Google": "Gmail",
+        "Microsoft": "Outlook, Hotmail",
+        "Apple": "iCloud",
+        "casella": "inbox, posta in arrivo",
+        "scrive la risposta": "bozza, bozze, inviare una mail, scrivere una mail",
+        "classifica": "newsletter, spam, pubblicità",
+        "connettori": "connettere, sincronizzare, sincronizzazione"
+      },
+      "zh": {
+        "邮件": "电子邮件",
+        "Google": "Gmail",
+        "Microsoft": "Outlook, Hotmail",
+        "Apple": "iCloud",
+        "邮箱": "收件箱",
+        "写好回复": "草稿, 发邮件, 写邮件",
+        "分类": "垃圾邮件, 广告",
+        "连接器": "同步, 绑定"
+      }
+    },
+    "planning": {
+      "fr": {
+        "agenda": "calendrier, planning, emploi du temps",
+        "rendez-vous": "rdv",
+        "rappel": "alarme, réveil",
+        "tâche": "todo, courses, échéance, to do, liste",
+        "supprimer": "annuler",
+        "événement": "invitation",
+        "disponibilités": "temps libre, disponible, dispo"
+      },
+      "en": {
+        "calendar": "schedule, planner, diary, agenda",
+        "reminder": "alarm",
+        "task": "todo, groceries, shopping, deadline, chores, list, checklist",
+        "delete": "cancel",
+        "event": "invitation",
+        "slot": "free time, available, availability"
+      },
+      "de": {
+        "Kalender": "Terminkalender, Terminplaner, Agenda, Planung",
+        "Erinnerung": "Wecker, Alarm",
+        "Aufgabe": "Todo, Einkaufsliste, Einkauf, Frist, To-do, Liste",
+        "löschen": "absagen, stornieren",
+        "Termin": "Einladung, Verabredung",
+        "Uhrzeit": "freie Zeit, verfügbar, Verfügbarkeit"
+      },
+      "es": {
+        "agenda": "calendario, horario, planificación",
+        "recordatorio": "alarma, despertador",
+        "tarea": "compra, plazo, pendientes, lista",
+        "borrar": "cancelar, anular",
+        "evento": "invitación",
+        "hueco": "tiempo libre, disponible, disponibilidad"
+      },
+      "it": {
+        "agenda": "calendario, pianificazione, orario",
+        "promemoria": "sveglia, allarme",
+        "attività": "todo, spesa, scadenza, compiti, to do, lista",
+        "eliminare": "annullare, disdire",
+        "evento": "invito",
+        "ora libera": "tempo libero, disponibile, disponibilità"
+      },
+      "zh": {
+        "日历": "日程表, 行程",
+        "提醒": "闹钟",
+        "任务": "待办, 购物清单, 截止日期, 清单, 列表",
+        "删除": "取消",
+        "日程": "预约",
+        "有空": "空闲, 空档, 有时间"
+      }
+    },
+    "people": {
+      "fr": {
+        "contacts": "répertoire, annuaire, carnet",
+        "coordonnées": "anniversaire, numéro",
+        "doublons": "fusionner"
+      },
+      "en": {
+        "contacts": "directory",
+        "details": "birthday, number",
+        "duplicates": "merge"
+      },
+      "de": {
+        "Kontakte": "Adressbuch, Telefonbuch",
+        "Kontaktdaten": "Geburtstag, Telefonnummer",
+        "Doppelte": "Duplikate, zusammenführen"
+      },
+      "es": {
+        "contactos": "libreta, directorio",
+        "datos": "cumpleaños, número",
+        "duplicados": "fusionar"
+      },
+      "it": {
+        "contatti": "rubrica, compleanno, numero",
+        "doppioni": "duplicati, unire"
+      },
+      "zh": {
+        "联系人": "通讯录, 名片",
+        "联系方式": "生日",
+        "合并": ""
+      }
+    },
+    "outside": {
+      "fr": {
+        "météo": "temps, pluie, pleuvoir, pleut, neige, température, prévisions",
+        "vigilance": "orage, tempête, canicule",
+        "articles": "actualités, presse, journal, journaux, infos, RSS",
+        "télé": "télévision, TV, émission, programme",
+        "film": "cinéma, série, séries",
+        "plateformes": "streaming, Netflix",
+        "trajet": "itinéraire, route, trafic, GPS, Maps, bus, métro, voiture, vélo, train, tram, transports",
+        "restaurant": "resto, bar",
+        "lieux": "hôtel, magasin, pharmacie",
+        "cherche aussi sur le web": "web, internet",
+        "adresse": "domicile, maison"
+      },
+      "en": {
+        "weather": "rain, snow, temperature, forecast",
+        "wind": "storm",
+        "articles": "press, newspaper, headlines, RSS",
+        "TV": "television, show",
+        "film": "movie, movies, cinema, series",
+        "streaming": "Netflix",
+        "route": "directions, GPS, Maps, bus, car, bike, bicycle, train, subway, transport, travel",
+        "places": "hotel, shop, pharmacy",
+        "searches the web": "web, internet, online"
+      },
+      "de": {
+        "Wetter": "Regen, regnet, regnen, Schnee, Temperatur, Vorhersage",
+        "Wind": "Sturm, Gewitter, Unwetter",
+        "News": "Nachrichten, Presse, Zeitung, RSS",
+        "Fernsehen": "TV, Fernsehprogramm, Sendung",
+        "Film": "Kino, Serie, Serien",
+        "Streamingdienste": "Streaming, Netflix",
+        "Wege": "Route, Navigation, GPS, Maps, Bus, Bahn, Auto, Fahrrad, Zug, Verkehrsmittel",
+        "Orte": "Hotel, Geschäft, Apotheke",
+        "sucht auch im Web": "Web, Internet, online",
+        "Adresse": "Wohnort, Zuhause"
+      },
+      "es": {
+        "tiempo": "lluvia, llover, llueve, nieve, temperatura, pronóstico, clima",
+        "viento": "tormenta, temporal",
+        "artículos": "noticias, prensa, periódico, titulares, RSS",
+        "tele": "televisión, TV, programa",
+        "película": "cine, serie, series",
+        "plataformas": "streaming, Netflix",
+        "trayecto": "ruta, itinerario, GPS, Maps, mapa, autobús, metro, coche, bici, bicicleta, tren, transporte",
+        "lugares": "hotel, tienda, farmacia",
+        "busca en la web": "web, internet",
+        "dirección": "domicilio, casa"
+      },
+      "it": {
+        "meteo": "tempo, pioggia, piovere, piove, neve, temperatura, previsioni",
+        "vento": "temporale, tempesta",
+        "articoli": "attualità, stampa, giornale, giornali, RSS",
+        "TV": "televisione, programma, programmi",
+        "film": "cinema, serie",
+        "piattaforme": "streaming, Netflix",
+        "tragitto": "percorso, itinerario, strada, GPS, Maps, mappa, autobus, metro, auto, macchina, bici, bicicletta, treno, trasporti",
+        "luoghi": "hotel, albergo, negozio, farmacia",
+        "cerca anche sul web": "web, internet",
+        "indirizzo": "casa, domicilio"
+      },
+      "zh": {
+        "天气": "下雨, 下雪, 气温, 温度, 预报",
+        "预警": "台风, 暴雨, 高温",
+        "新闻": "报纸, 头条, RSS",
+        "电视": "节目",
+        "电影": "影院, 剧集, 电视剧",
+        "流媒体": "Netflix",
+        "路线": "导航, 地图, 公交, 地铁, 开车, 骑车, 火车, 交通",
+        "地点": "酒店, 商店, 药店",
+        "搜索网页": "上网, 互联网, 网上",
+        "地址": "住址"
+      }
+    },
+    "documents": {
+      "fr": {
+        "PDF": "",
+        "papier": "scanner, scan, numériser, facture, reçu",
+        "Ajoute": "envoyer un document, importer, téléverser"
+      },
+      "en": {
+        "PDF": "read a PDF",
+        "paper": "scan, scanner, invoice, receipt",
+        "Add": "send a document, upload, import"
+      },
+      "de": {
+        "PDF": "",
+        "Zettels": "scannen, Scan, Scanner, Rechnung, Rechnungen, Quittung, Unterlagen",
+        "hinzu": "Dokument senden, Dokument schicken, hochladen, importieren",
+        "Ordner": ""
+      },
+      "es": {
+        "PDF": "",
+        "papel": "escanear, escáner, factura, facturas, recibo",
+        "Añade": "enviar un documento, subir, cargar, importar"
+      },
+      "it": {
+        "PDF": "",
+        "foglio": "scansione, scanner, scansionare, fattura, bolletta, bollette, ricevuta",
+        "Aggiungi": "inviare un documento, caricare, importare"
+      },
+      "zh": {
+        "PDF": "",
+        "一张纸": "扫描, 发票, 收据",
+        "添加": "发送文档, 上传, 导入",
+        "出错": "错误, 报错"
+      }
+    },
+    "create": {
+      "fr": {
+        "atelier": "traduire, traduction, orthographe, correction, corriger, fautes, relire, reformuler, réécrire",
+        "texte": "lettre, CV, discours, poème",
+        "présentation": "diaporama, diapo, slides, exposé",
+        "image": "dessin, logo, affiche, illustration",
+        "tableau": "tableur",
+        "jeu": "jeux",
+        "PowerPoint": "",
+        "Word": "",
+        "Excel": "",
+        "PDF": ""
+      },
+      "en": {
+        "workshop": "translate, translation, proofread, proofreading, spelling, grammar, rephrase, rewrite",
+        "text": "letter, resume, CV, poem, speech",
+        "presentation": "slides, slideshow, deck",
+        "picture": "image, drawing, logo, poster, illustration",
+        "table": "spreadsheet",
+        "game": "games",
+        "PowerPoint": "",
+        "Word": "",
+        "Excel": "",
+        "PDF": ""
+      },
+      "de": {
+        "Überarbeite": "übersetzen, Übersetzung, Korrektur, korrigieren, Rechtschreibung, Grammatik, umformulieren, umschreiben",
+        "Text": "Brief, Lebenslauf, Bewerbung, Gedicht, Rede",
+        "Präsentation": "Folien, Vortrag, Slides",
+        "Bild": "Zeichnung, Logo, Plakat, Illustration",
+        "Tabelle": "Tabellenkalkulation",
+        "Spiel": "Spiele",
+        "PowerPoint": "",
+        "Word": "",
+        "Excel": "",
+        "PDF": ""
+      },
+      "es": {
+        "taller": "traducir, traducción, corregir, corrección, ortografía, revisar, reformular, reescribir",
+        "texto": "carta, currículum, poema, discurso",
+        "presentación": "exposición, slides",
+        "imagen": "dibujo, logo, cartel, ilustración",
+        "tabla": "hoja de cálculo",
+        "juego": "juegos",
+        "PowerPoint": "",
+        "Word": "",
+        "Excel": "",
+        "PDF": ""
+      },
+      "it": {
+        "laboratorio": "tradurre, traduzione, correzione, ortografia, grammatica, revisione, riformulare, riscrivere",
+        "testo": "lettera, curriculum, poesia, discorso",
+        "presentazione": "slide",
+        "immagine": "disegno, logo, locandina, illustrazione",
+        "tabella": "foglio di calcolo",
+        "gioco": "giochi",
+        "PowerPoint": "",
+        "Word": "",
+        "Excel": "",
+        "PDF": ""
+      },
+      "zh": {
+        "工作间": "翻译, 校对, 错别字, 语法, 润色, 改写, 重写",
+        "文字": "简历, 诗歌, 演讲稿",
+        "演示文稿": "幻灯片, PPT",
+        "图片": "画图, 海报, 插图, 标志",
+        "表格": "电子表格",
+        "游戏": "",
+        "PowerPoint": "",
+        "Word": "",
+        "Excel": "",
+        "PDF": ""
+      }
+    },
+    "meetings": {
+      "fr": {
+        "enregistrement": "dictaphone, enregistreur, audio",
+        "compte rendu": "PV, transcription"
+      },
+      "en": {
+        "recording": "recorder, dictaphone, audio",
+        "minutes": "transcript, transcription"
+      },
+      "de": {
+        "Aufnahme": "Diktiergerät, aufnehmen, Aufzeichnung, Audio",
+        "Protokoll": "Transkript, Transkription, Mitschrift",
+        "Besprechung": "Sitzung, Meeting"
+      },
+      "es": {
+        "grabación": "grabadora, audio, dictáfono",
+        "acta": "transcripción, minuta, apuntes"
+      },
+      "it": {
+        "registrazione": "registratore, dittafono",
+        "verbale": "trascrizione",
+        "appunti": "nota, note"
+      },
+      "zh": {
+        "录音": "录音机, 音频",
+        "纪要": "会议记录"
+      }
+    },
+    "workboard": {
+      "fr": {
+        "ticket": "Trello, Jira",
+        "colonne": "kanban",
+        "confie": "déléguer",
+        "problème": "bug, erreur, panne, support, assistance"
+      },
+      "en": {
+        "ticket": "Trello, Jira",
+        "column": "kanban",
+        "hand": "assign",
+        "problem": "bug, error, issue, support"
+      },
+      "de": {
+        "Ticket": "Trello, Jira",
+        "Spalte": "Kanban",
+        "abgeben": "delegieren",
+        "Problem": "Fehler, Störung, Support"
+      },
+      "es": {
+        "ticket": "Trello, Jira",
+        "columna": "kanban",
+        "confías": "delegar, asignar",
+        "problema": "error, fallo, soporte"
+      },
+      "it": {
+        "ticket": "Trello, Jira",
+        "colonna": "kanban",
+        "affidi": "delegare, assegnare",
+        "problema": "errore, guasto, assistenza"
+      },
+      "zh": {
+        "工单": "Trello",
+        "看板": "",
+        "交给": "委派, 分配",
+        "报告问题": "故障, 出错, 反馈"
+      }
+    },
+    "practice": {
+      "fr": {
+        "langue": "anglais, espagnol, allemand, italien, chinois, vocabulaire",
+        "minuteur": "pomodoro, timer, chronomètre, chrono, minuterie",
+        "discussion": "entretien, négociation, embauche, négocier",
+        "forme": "sport, santé, podomètre, compteur de pas, nombre de pas, fitness, courir",
+        "cardiaque": "cœur, pouls"
+      },
+      "en": {
+        "language": "English, French, Spanish, German, Italian, Chinese, vocabulary",
+        "timer": "pomodoro, stopwatch, concentration",
+        "delicate": "interview, negotiation, negotiate",
+        "fitness": "sport, health, walking, running, pedometer, step counter, exercise",
+        "steps": "",
+        "heart": "pulse"
+      },
+      "de": {
+        "Sprache": "Englisch, Französisch, Spanisch, Italienisch, Chinesisch, Vokabeln",
+        "Timer": "Pomodoro, Stoppuhr, Konzentration",
+        "heikles": "Vorstellungsgespräch, Bewerbungsgespräch, Verhandlung, verhandeln",
+        "Fitness": "Sport, Gesundheit, Laufen, Joggen, Schrittzähler",
+        "Schritte": "",
+        "Puls": "Herz, Herzfrequenz"
+      },
+      "es": {
+        "idioma": "inglés, francés, alemán, italiano, chino, vocabulario",
+        "temporizador": "pomodoro, cronómetro",
+        "delicada": "entrevista, negociación, negociar",
+        "forma": "deporte, salud, caminar, correr, podómetro, fitness",
+        "cardíaco": "corazón, pulso"
+      },
+      "it": {
+        "lingua": "inglese, francese, spagnolo, tedesco, cinese, vocabolario",
+        "timer": "pomodoro, cronometro",
+        "delicato": "colloquio, negoziazione, trattativa, negoziare",
+        "forma": "sport, salute, camminare, correre, contapassi, fitness",
+        "cardiaco": "cuore, polso"
+      },
+      "zh": {
+        "语言": "英语, 法语, 西班牙语, 德语, 意大利语, 单词, 词汇",
+        "计时器": "番茄钟, 秒表",
+        "棘手": "面试, 谈判",
+        "步数": "运动, 健康, 走路, 跑步, 健身, 计步",
+        "心率": "心跳"
+      }
+    },
+    "voice": {
+      "fr": {
+        "micro": "microphone",
+        "dicter": "dictée",
+        "conversation": "oral",
+        "caméra": "vidéo, webcam",
+        "radio": "podcast",
+        "bouton de la voix": "voix haute, synthèse vocale"
+      },
+      "en": {
+        "microphone": "mic",
+        "dictate": "dictation",
+        "spoken": "speech, oral",
+        "camera": "video, webcam",
+        "radio": "podcast",
+        "voice button": "aloud, out loud, text to speech"
+      },
+      "de": {
+        "Mikrofon": "Mikro",
+        "Diktieren": "Diktat",
+        "Gespräch": "mündlich, reden",
+        "Kamera": "Video, Webcam",
+        "Radio": "Podcast",
+        "Schaltfläche für die Stimme": "vorlesen, Sprachausgabe"
+      },
+      "es": {
+        "micrófono": "micro",
+        "dictar": "dictado",
+        "conversación": "oral",
+        "cámara": "vídeo, video, webcam",
+        "radio": "podcast",
+        "botón de la voz": "voz alta"
+      },
+      "it": {
+        "microfono": "",
+        "dettare": "dettatura",
+        "conversazione": "orale",
+        "fotocamera": "video, webcam, telecamera",
+        "radio": "podcast",
+        "pulsante della voce": "alta voce"
+      },
+      "zh": {
+        "麦克风": "话筒",
+        "口述": "听写, 语音输入",
+        "语音": "口语",
+        "摄像头": "视频, 相机",
+        "电台": "播客, 收音机",
+        "语音按钮": "朗读, 念出来"
+      }
+    },
+    "proactive": {
+      "fr": {
+        "notifications": "push",
+        "signe": "suggestion, initiative, conseil",
+        "passionne": "passion, hobby",
+        "bouchon": "embouteillage",
+        "les heures où tu veux bien": "silence, déranger"
+      },
+      "en": {
+        "notifications": "push",
+        "nudge": "suggestion, initiative, advice",
+        "passionate": "hobby, passion",
+        "traffic": "jam",
+        "the hours when you are happy": "quiet, disturb, silence, mute"
+      },
+      "de": {
+        "Benachrichtigungen": "Push, Mitteilung, Mitteilungen",
+        "Zeichen": "Vorschlag, Initiative, Tipp",
+        "begeistert": "Hobby, Leidenschaft",
+        "Stau": "Verkehr",
+        "die Zeiten, die dir passen": "Ruhe, stören, stumm, lautlos"
+      },
+      "es": {
+        "notificaciones": "push",
+        "avisa": "sugerencia, iniciativa, consejo",
+        "apasiona": "pasión, afición, hobby",
+        "atasco": "tráfico",
+        "a qué horas te viene bien": "silencio, molestar, silenciar"
+      },
+      "it": {
+        "notifiche": "push",
+        "cenno": "suggerimento, iniziativa, consiglio",
+        "appassiona": "passione, hobby",
+        "traffico": "ingorgo, coda",
+        "gli orari che ti vanno bene": "silenzio, disturbare, silenziare"
+      },
+      "zh": {
+        "通知": "推送",
+        "建议": "",
+        "热爱": "爱好",
+        "堵车": "",
+        "你方便的时间": "免打扰, 勿扰, 静音"
+      }
+    },
+    "routines": {
+      "fr": {
+        "automatiser": "automatique, automatiquement, automatisation, programmer, planifier",
+        "chaque": "quotidien, hebdomadaire, mensuel, récurrent",
+        "surveiller": "veille, surveillance, promo"
+      },
+      "en": {
+        "automate": "automatic, automatically, automation",
+        "every": "daily, weekly, monthly, recurring",
+        "watch": "monitor, monitoring, deal"
+      },
+      "de": {
+        "automatisieren": "automatisch, Automatisierung, planen",
+        "jeden": "täglich, wöchentlich, monatlich, regelmäßig",
+        "beobachten": "überwachen, Überwachung, Angebot"
+      },
+      "es": {
+        "automatizar": "automático, automática, automáticamente, automatización, programar",
+        "cada": "diario, diaria, semanal, mensual, recurrente",
+        "vigilar": "vigilancia, seguimiento, oferta"
+      },
+      "it": {
+        "automatizzare": "automatico, automatica, automaticamente, automazione, programmare",
+        "ogni": "quotidiano, giornaliero, settimanale, mensile, ricorrente",
+        "occhio": "sorvegliare, monitorare, sorveglianza, offerta"
+      },
+      "zh": {
+        "自动": "自动化, 定时",
+        "每天": "每周, 每月, 重复, 定期",
+        "盯住": "监控, 监视, 降价"
+      }
+    },
+    "devices": {
+      "fr": {
+        "SMS": "texto, textos",
+        "Telegram": "WhatsApp, Messenger",
+        "téléphone": "mobile, smartphone, tablette, iPad, iPhone, Android",
+        "appel": "téléphoner, appeler",
+        "installe": "installer, app, appli"
+      },
+      "en": {
+        "texts": "SMS, texting, text message",
+        "Telegram": "WhatsApp, Messenger",
+        "phone": "mobile, smartphone, tablet, iPad, iPhone, Android",
+        "calls": "telephone, calling, call, call someone",
+        "install": "download, app, application"
+      },
+      "de": {
+        "SMS": "Textnachricht, Nachricht",
+        "Telegram": "WhatsApp, Messenger",
+        "Handy": "Telefon, Smartphone, Tablet, iPad, iPhone, Android",
+        "Anrufe": "telefonieren, Telefonat, anrufen",
+        "installier": "installieren, herunterladen, Download, App"
+      },
+      "es": {
+        "SMS": "",
+        "Telegram": "WhatsApp, Messenger",
+        "teléfono": "móvil, celular, smartphone, tableta, tablet, iPad, iPhone, Android",
+        "llamada": "llamar, telefonear",
+        "instala": "instalar, descargar, app"
+      },
+      "it": {
+        "SMS": "",
+        "Telegram": "WhatsApp, Messenger",
+        "telefono": "cellulare, smartphone, tablet, iPad, iPhone, Android",
+        "chiamata": "telefonare, chiamare",
+        "installa": "installare, scaricare, app"
+      },
+      "zh": {
+        "短信": "",
+        "Telegram": "微信, WhatsApp",
+        "手机": "平板, iPad, 智能手机, iPhone, Android, 安卓",
+        "电话": "拨打",
+        "安装": "下载"
+      }
+    },
+    "together": {
+      "fr": {
+        "proches": "famille, ami, amis, amie, couple, conjoint, enfants, parents",
+        "personnes": "collègue, collègues, équipe, groupe, inviter, collaborer, collaboration",
+        "monde": "virtuel"
+      },
+      "en": {
+        "close": "friends, friend, family, couple, partner, relatives, parents, children",
+        "person": "colleague, colleagues, team, group, invite, collaborate, collaboration",
+        "World": "virtual"
+      },
+      "de": {
+        "Liebsten": "Freunde, Freund, Familie, Paar, Partner, Kinder, Eltern",
+        "Person": "Kollege, Kollegen, Team, Gruppe, einladen, zusammenarbeiten, Zusammenarbeit",
+        "Welt": "virtuell"
+      },
+      "es": {
+        "tuyos": "amigos, amigo, amiga, familia, pareja, hijos, padres",
+        "personas": "compañero, compañeros, equipo, grupo, invitar, colaborar, colaboración",
+        "mundo": "virtual"
+      },
+      "it": {
+        "caro": "amici, amico, amica, famiglia, coppia, partner, figli, genitori",
+        "persone": "collega, colleghi, squadra, team, gruppo, invitare, collaborare, collaborazione",
+        "mondo": "virtuale"
+      },
+      "zh": {
+        "亲友": "朋友, 家人, 家庭, 伴侣, 父母, 孩子",
+        "对方": "同事, 团队, 邀请, 协作, 合作",
+        "世界": "虚拟"
+      }
+    },
+    "extend": {
+      "fr": {
+        "compétence": "extension, module",
+        "service": "intégration"
+      },
+      "en": {
+        "skill": "extension, module, addon",
+        "services": "integration, integrations"
+      },
+      "de": {
+        "Kompetenz": "Erweiterung, Modul, Addon",
+        "Dienste": "Integration, Schnittstelle"
+      },
+      "es": {
+        "competencia": "extensión, módulo, complemento",
+        "servicio": "integración"
+      },
+      "it": {
+        "competenza": "estensione, modulo",
+        "servizio": "integrazione"
+      },
+      "zh": {
+        "技能": "扩展, 模块",
+        "服务": "集成"
+      }
+    },
+    "look": {
+      "fr": {
+        "agrandis": "grossir, agrandir, zoom, loupe, lisibilité, caractères",
+        "compagnon": "personnage, robot, mascotte",
+        "personnalité": "vouvoyer, tutoyer, humour, caractère, tutoiement, vouvoiement",
+        "couleurs": "personnaliser",
+        "sombre": "nuit",
+        "langue": "français",
+        "réglages": "paramètres, options, préférences, configuration, configurer"
+      },
+      "en": {
+        "enlarge": "bigger, larger, zoom, magnify, readability",
+        "companion": "character, robot, mascot",
+        "personality": "formal, humour, humor",
+        "colours": "color, colors, customise, customize",
+        "dark": "night",
+        "language": "",
+        "settings": "options, preferences, configuration, configure"
+      },
+      "de": {
+        "Vergrößere": "größer, vergrößern, Zoom, Lupe, Lesbarkeit",
+        "Begleiter": "Figur, Roboter, Maskottchen",
+        "Persönlichkeit": "siezen, duzen, Humor",
+        "Farben": "personalisieren",
+        "dunklen": "dunkel, Nacht, Nachtmodus",
+        "Sprache": "Deutsch, Sprache ändern",
+        "Einstellungen": "Optionen, Konfiguration, konfigurieren, einstellen"
+      },
+      "es": {
+        "agranda": "agrandar, aumentar, zoom, lupa, legibilidad",
+        "compañero": "personaje, robot, mascota, ocultar el compañero",
+        "personalidad": "usted, tutear, humor, tuteo",
+        "colores": "personalizar, color",
+        "oscuro": "noche, nocturno",
+        "idioma": "español",
+        "ajustes": "configuración, opciones, preferencias, configurar"
+      },
+      "it": {
+        "ingrandisci": "ingrandire, zoom, lente, leggibilità",
+        "compagno": "personaggio, robot, mascotte",
+        "personalità": "umorismo, formale",
+        "colori": "personalizzare",
+        "scura": "scuro, notte, notturna",
+        "lingua": "italiano, cambiare lingua",
+        "impostazioni": "opzioni, configurazione, preferenze, configurare"
+      },
+      "zh": {
+        "放大": "缩放, 变大",
+        "伙伴": "角色, 机器人, 吉祥物",
+        "性格": "幽默, 礼貌",
+        "配色": "个性化",
+        "深色": "夜间",
+        "语言": "中文, 更改语言, 切换语言",
+        "设置": "选项, 偏好, 配置"
+      }
+    },
+    "memory": {
+      "fr": {
+        "retient": "retenir, mémoriser, souvenir, souvenirs",
+        "effacer": "oublier",
+        "règles": "consigne, consignes, instruction, instructions",
+        "goûts": "préférences, profil"
+      },
+      "en": {
+        "remembers": "memorise, memorize",
+        "erase": "forget",
+        "rules": "instruction, instructions",
+        "tastes": "preferences, profile"
+      },
+      "de": {
+        "merkt": "merken",
+        "löschen": "vergessen",
+        "Regeln": "Vorgabe, Anweisung",
+        "Vorlieben": "Präferenzen, Profil",
+        "Gesprächsarchiv": "Verlauf, Chatverlauf"
+      },
+      "es": {
+        "recuerda": "recordar, memorizar",
+        "borrar": "olvidar",
+        "reglas": "instrucción, instrucciones, norma",
+        "gustos": "preferencias, perfil"
+      },
+      "it": {
+        "ricorda": "ricordare, memorizzare",
+        "cancellare": "dimenticare",
+        "regole": "istruzione, istruzioni",
+        "gusti": "preferenze, profilo"
+      },
+      "zh": {
+        "记住": "",
+        "删除": "忘记",
+        "规则": "指令",
+        "喜好": "偏好, 个人资料",
+        "交流记录": "历史, 历史记录, 聊天记录"
+      }
+    },
+    "trust": {
+      "fr": {
+        "budget": "prix, tarif, payer, argent, gratuit, gratuite, abonnement, facturation, dépense, dépenses, cher, coûter, coûte, jetons, tokens",
+        "serveur": "confidentialité, privé, privée, RGPD, espionner",
+        "passkey": "sécurité, piratage, pirater, 2FA, A2F",
+        "mot de passe": "",
+        "compte": "",
+        "archive": "sauvegarde, exporter, backup",
+        "accord": "permission, permissions",
+        "supprimer": "résilier, fermer, désinscrire, clôturer",
+        "Déconnecte": "déconnexion"
+      },
+      "en": {
+        "budget": "price, prices, cost, costs, pay, money, free, subscription, billing, spending, expensive, token, tokens",
+        "server": "privacy, private, confidential, GDPR, spy",
+        "passkey": "security, hacked, hack, hacker, 2FA, MFA",
+        "password": "",
+        "account": "",
+        "archive": "backup, export, download",
+        "agreement": "permission, approve, approval",
+        "delete": "close, closing, unsubscribe",
+        "Sign out": "log out, logout"
+      },
+      "de": {
+        "Budget": "Preis, Kosten, kostet, bezahlen, zahlen, Geld, kostenlos, gratis, Abo, Abonnement, Abrechnung, Ausgaben, teuer, Token, Tokens",
+        "Server": "Datenschutz, Privatsphäre, privat, DSGVO, vertraulich",
+        "Passkey": "Sicherheit, gehackt, Hacker, 2FA",
+        "Passwort": "",
+        "Konto": "",
+        "Archiv": "Sicherung, Backup, Export, exportieren",
+        "Einverständnis": "Berechtigung, Genehmigung",
+        "löschen": "kündigen, schließen",
+        "Sitzung": "abmelden, ausloggen"
+      },
+      "es": {
+        "presupuesto": "precio, precios, tarifa, pagar, dinero, gratis, gratuito, suscripción, facturación, gasto, gastos, caro, costar, cuesta, tokens",
+        "servidor": "privacidad, privado, confidencialidad, RGPD, espiar",
+        "passkey": "seguridad, hackeo, hackear, 2FA",
+        "contraseña": "",
+        "cuenta": "",
+        "archivo completo": "copia, respaldo, backup, exportar",
+        "acuerdo": "permiso, permisos, autorización",
+        "eliminar": "cerrar, baja",
+        "sesión": "cerrar sesión, desconectar, salir"
+      },
+      "it": {
+        "budget": "prezzo, prezzi, tariffa, pagare, soldi, gratis, gratuito, gratuita, abbonamento, fatturazione, spese, costa, costare, costoso, token",
+        "server": "privacy, privato, riservatezza, GDPR, spiare",
+        "passkey": "sicurezza, hacker, hackerare, 2FA",
+        "password": "",
+        "account": "",
+        "archivio": "backup, copia, esportare",
+        "consenso": "permesso, autorizzazione",
+        "eliminare": "chiudere, disiscriversi",
+        "Disconnetti": "disconnettere, uscire, logout"
+      },
+      "zh": {
+        "预算": "价格, 费用, 付费, 免费, 订阅, 账单, 花费, 收费, 多少钱, token",
+        "服务器": "隐私, 保密, GDPR",
+        "通行密钥": "安全, 被盗, 双重验证, 黑客",
+        "密码": "",
+        "账户": "账号, 帐号, 帐户",
+        "归档": "备份, 导出",
+        "同意": "权限, 许可",
+        "删除": "注销, 关闭",
+        "退出登录": "登出"
+      }
+    }
+  }
+}

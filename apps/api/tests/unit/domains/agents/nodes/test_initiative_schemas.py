@@ -2,8 +2,9 @@
 
 Measured 2026-11-08 on the restored prompt (ADR-062 amendment b): 2 evaluations in 50 named
 their second action's tool in ``name`` instead of ``tool_name``, and the strict schema threw
-the whole decision away, chips included. An action can only name its tool, so that slip is
-repaired before validation; anything that needs a guess stays an error.
+the whole decision away, its suggestion included. An action can only name its tool, so that
+slip is repaired before validation; anything that needs a guess stays an error. (The chips
+are written beside the answer since 2026-12-26: the decision carries none.)
 """
 
 import pytest
@@ -24,7 +25,7 @@ def _decision(*actions: dict) -> dict:
         "should_act": True,
         "reasoning": "The weather there matters for the drive",
         "actions": list(actions),
-        "followup_suggestions": ["Find a restaurant in Annecy for Saturday lunch"],
+        "suggestion": "Shall I look for a restaurant in Annecy for Saturday lunch?",
     }
 
 
@@ -46,7 +47,7 @@ def test_an_action_naming_its_tool_in_name_is_repaired() -> None:
         "get_events_tool",
         "get_weather_forecast_tool",
     ]
-    assert decision.followup_suggestions == ["Find a restaurant in Annecy for Saturday lunch"]
+    assert decision.suggestion == "Shall I look for a restaurant in Annecy for Saturday lunch?"
 
 
 def test_two_names_for_one_action_stay_an_error() -> None:

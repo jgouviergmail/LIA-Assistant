@@ -30,11 +30,14 @@ from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace import Tracer
 from opentelemetry.sdk.trace import TracerProvider as SdkTracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
+from prometheus_client import REGISTRY
 
+from src.infrastructure.observability.metrics_tracing import trace_spans_export_total
 from src.infrastructure.observability.tracing import (
+    CountedSpanExporter,
     configure_tracing,
     get_tracer,
     instrument_fastapi,
@@ -111,8 +114,12 @@ class TestConfigureTracing:
             insecure=True,  # Not production
         )
 
-        # Verify span processor added
-        mock_batch_processor.assert_called_once_with(mock_exporter)
+        # Verify span processor added, on the OTLP exporter counted by outcome
+        (handed,) = mock_batch_processor.call_args.args
+        assert isinstance(handed, CountedSpanExporter)
+        mock_exporter.export.return_value = SpanExportResult.SUCCESS
+        assert handed.export([Mock()]) == SpanExportResult.SUCCESS
+        mock_exporter.export.assert_called_once()
         mock_tracer_provider.add_span_processor.assert_called_once_with(mock_processor)
 
         # Verify global tracer provider set
@@ -177,6 +184,70 @@ class TestConfigureTracing:
             endpoint="https://tempo.example.com:4317",
             insecure=True,
         )
+
+
+def _spans(outcome: str) -> float:
+    value = REGISTRY.get_sample_value("trace_spans_export_total", {"outcome": outcome})
+    assert value is not None, f"the {outcome} series does not exist"
+    return value
+
+
+class TestTheSpansThatReachTheTraceStoreAreCounted:
+    """The exporter's lines about an unreachable trace store are withheld from the log; its
+    result says which spans were lost (ADR-333 amendment 2026-12-26)."""
+
+    def test_an_exported_batch_counts_its_spans_as_exported(self) -> None:
+        delegate = Mock()
+        delegate.export.return_value = SpanExportResult.SUCCESS
+        before = _spans("exported"), _spans("dropped")
+
+        result = CountedSpanExporter(delegate).export([Mock(), Mock(), Mock()])
+
+        assert result == SpanExportResult.SUCCESS
+        assert (_spans("exported") - before[0], _spans("dropped") - before[1]) == (3, 0)
+
+    def test_a_batch_the_exporter_gave_up_on_counts_its_spans_as_dropped(self) -> None:
+        delegate = Mock()
+        delegate.export.return_value = SpanExportResult.FAILURE
+        before = _spans("exported"), _spans("dropped")
+
+        result = CountedSpanExporter(delegate).export([Mock(), Mock()])
+
+        assert result == SpanExportResult.FAILURE
+        assert (_spans("exported") - before[0], _spans("dropped") - before[1]) == (0, 2)
+
+    def test_a_batch_whose_exporter_raised_is_dropped_and_still_raises(self) -> None:
+        delegate = Mock()
+        delegate.export.side_effect = RuntimeError("channel closed")
+        before = _spans("dropped")
+
+        with pytest.raises(RuntimeError):
+            CountedSpanExporter(delegate).export([Mock()])
+
+        assert _spans("dropped") - before == 1
+
+    def test_shutdown_and_flush_reach_the_exporter(self) -> None:
+        delegate = Mock()
+        delegate.force_flush.return_value = True
+        exporter = CountedSpanExporter(delegate)
+
+        assert exporter.force_flush(1234) is True
+        exporter.shutdown()
+
+        delegate.force_flush.assert_called_once_with(1234)
+        delegate.shutdown.assert_called_once_with()
+
+    def test_both_outcomes_exist_before_any_batch(self) -> None:
+        """``TracesNotDelivered`` reads the dropped series through ``increase()``: a series
+        born with its first value would hide that first loss (ADR-119)."""
+        families = {
+            sample.labels.get("outcome")
+            for metric in trace_spans_export_total.collect()
+            for sample in metric.samples
+            if sample.name == "trace_spans_export_total"
+        }
+
+        assert families >= {"exported", "dropped"}
 
 
 class TestGetTracer:

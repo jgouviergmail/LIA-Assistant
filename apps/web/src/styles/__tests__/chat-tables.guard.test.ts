@@ -19,13 +19,15 @@ import { describe, expect, it } from 'vitest';
 
 import { TABLE_STACKED_ATTRIBUTE } from '@/components/chat/ResponsiveTable';
 
+import { withoutComments } from './css-text';
+
 const STYLES = resolve(__dirname, '..');
 const globalsCss = readFileSync(resolve(STYLES, 'globals.css'), 'utf8');
 const componentsCss = readFileSync(resolve(STYLES, 'lia-components.css'), 'utf8');
 
 /** Every `selector { body }` rule of a sheet, comments removed. */
 function rules(css: string): { selector: string; body: string }[] {
-  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const plain = withoutComments(css);
   const found: { selector: string; body: string }[] = [];
   const pattern = /([^{}]+)\{([^{}]*)\}/g;
   for (let match = pattern.exec(plain); match; match = pattern.exec(plain)) {

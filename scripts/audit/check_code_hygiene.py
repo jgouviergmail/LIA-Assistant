@@ -250,21 +250,29 @@ def _migration_metadata(path: Path) -> dict[str, str | tuple[str, ...] | None]:
     return metadata
 
 
-def check_alembic_single_head(versions: Path | None = None) -> CheckResult:
-    """The migration chain must have exactly one head.
+@dataclass(frozen=True)
+class MigrationChain:
+    """The revisions of a directory, read without importing one.
 
-    Two heads mean two branches of the chain were created in parallel; alembic
-    refuses to upgrade until they are merged, and the failure surfaces at deploy
-    time rather than at review time.
+    Attributes:
+        heads: The revisions no other names as its parent, with their file.
+        faults: What makes the chain unreadable: links alembic would not read,
+            or an id used twice.
     """
-    result = CheckResult("alembic_head", "Alembic migration heads")
-    if versions is None:
-        versions = REPO_ROOT / "apps" / "api" / "alembic" / "versions"
-    if not versions.is_dir():
-        result.details.append(f"versions directory not found: {versions}")
-        result.failed = True
-        return result
 
+    heads: dict[str, str]
+    faults: list[str]
+
+
+def migration_chain(versions: Path) -> MigrationChain:
+    """Read the chain a directory of revisions declares.
+
+    Args:
+        versions: The directory of the revisions.
+
+    Returns:
+        Its heads, and what makes it unreadable.
+    """
     revisions: dict[str, str] = {}
     duplicates: list[str] = []
     parents: set[str] = set()
@@ -286,20 +294,38 @@ def check_alembic_single_head(versions: Path | None = None) -> CheckResult:
         elif isinstance(down, tuple):
             parents.update(down)
 
-    heads = [rev for rev in revisions if rev not in parents]
-    if invalid:
+    heads = {rev: name for rev, name in revisions.items() if rev not in parents}
+    # A reused id makes alembic raise CycleDetected at upgrade time — and it made
+    # the check below report "no revisions found" as a pass (2026-09-03).
+    faults = invalid or [f"duplicate revision id: {dup}" for dup in duplicates]
+    return MigrationChain(heads, faults)
+
+
+def check_alembic_single_head(versions: Path | None = None) -> CheckResult:
+    """The migration chain must have exactly one head.
+
+    Two heads mean two branches of the chain were created in parallel; alembic
+    refuses to upgrade until they are merged, and the failure surfaces at deploy
+    time rather than at review time.
+    """
+    result = CheckResult("alembic_head", "Alembic migration heads")
+    if versions is None:
+        versions = REPO_ROOT / "apps" / "api" / "alembic" / "versions"
+    if not versions.is_dir():
+        result.details.append(f"versions directory not found: {versions}")
         result.failed = True
-        result.details = invalid
-    elif duplicates:
-        # A reused id makes alembic raise CycleDetected at upgrade time — and it
-        # made THIS check report "no revisions found" as a pass (2026-09-03).
+        return result
+
+    chain = migration_chain(versions)
+    named = [f"{head} ({chain.heads[head]})" for head in sorted(chain.heads)]
+    if chain.faults:
         result.failed = True
-        result.details = [f"duplicate revision id: {dup}" for dup in duplicates]
-    elif len(heads) > 1:
+        result.details = chain.faults
+    elif len(named) > 1:
         result.failed = True
-        result.details = [f"{head} ({revisions[head]})" for head in sorted(heads)]
-    elif len(heads) == 1:
-        result.details = [f"single head: {heads[0]} ({revisions[heads[0]]})"]
+        result.details = named
+    elif named:
+        result.details = [f"single head: {named[0]}"]
     else:
         # Zero heads is never "nothing to check": with revisions present it means
         # every revision is somebody's parent, i.e. the chain loops on itself.

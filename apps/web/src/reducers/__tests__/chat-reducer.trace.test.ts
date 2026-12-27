@@ -23,7 +23,6 @@ function step(label: string): ExecutionTraceStep {
 function trace(overrides: Partial<ExecutionTrace> = {}): ExecutionTrace {
   return {
     steps: [step('router'), step('planner')],
-    reasoning: '',
     durationMs: 1200,
     ...overrides,
   };

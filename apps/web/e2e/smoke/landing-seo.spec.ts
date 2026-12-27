@@ -42,9 +42,13 @@ test.describe('public SEO and translated reading journeys', () => {
       );
       await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(7);
       await expect(page.locator('main h1')).toHaveCount(1);
+      // The title is read as one sentence whatever word turns in it, and the
+      // words people search stand right above it, in the page's language.
+      const hero = catalogue.landing.home.hero;
       await expect(
-        page.getByText(catalogue.landing.hero.subtitle_top, { exact: true })
+        page.getByRole('heading', { level: 1, name: hero.title_a11y, exact: true })
       ).toBeVisible();
+      await expect(page.locator('main').getByText(hero.kicker, { exact: true })).toBeVisible();
       await expectNoOverflow(page, `${language} introduction at 375px`);
 
       // The footer and list use Next Link: retain the shared layout across a

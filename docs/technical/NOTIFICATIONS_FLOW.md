@@ -683,10 +683,10 @@ flowchart TD
 
 The written fallback (`ProactiveMessages.reminder_fallback_body`, six
 languages) is used when the model call raised — **and**, since ADR-285, when
-the call succeeded with an empty answer or an answer the provider reports as
-cut at its budget (`is_output_truncated`, ADR-275). In the last two cases the
+the call succeeded with an empty answer or an answer its provider did not finish,
+cut or declined (`llm/answer_text`). In the last two cases the
 spend that happened is kept (`tokens_from_response`, `model_name_of_response`)
-and `reminder_message_empty` is logged with the reasoning token count. The call
+and `reminder_message_empty` is logged with the reason and the reasoning token count. The call
 itself is made through `short_answer_config`: no reasoning where the model can
 stop, and the answer budget only there — a reasoning model bills its thinking
 inside `max_tokens`, which is how a 150-token budget once produced « 🔔 » and

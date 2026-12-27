@@ -38,6 +38,7 @@ import {
   type AdminUserSwitch,
 } from '@/components/settings/admin-users/columns';
 import { ColumnLegend } from '@/components/settings/admin-users/ColumnLegend';
+import { useResidentColumn } from '@/components/settings/admin-users/ResidentColumn';
 import { SortableHeader, type SortOrder } from '@/components/settings/admin-users/SortableHeader';
 import type { TextTranslator } from '@/i18n/types';
 
@@ -206,6 +207,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
   // W4b: replaces two native `confirm()` on the account deletion / GDPR
   // erasure paths — an OS dialog whose buttons ignore the app's language.
   const { confirm, confirmDialog } = useConfirm();
+  const resident = useResidentColumn(t);
 
   // Pagination and sorting state
   const [page, setPage] = useState(1);
@@ -421,6 +423,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
       ) : (
         <>
           <ColumnLegend t={t} />
+          {resident.notice}
           {/* A mutation dims the whole table (every row shares `isPending`),
               which also keeps the frozen cells opaque. */}
           <div
@@ -488,6 +491,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
                   >
                     {t(tableLabelKey('actions'))}
                   </th>
+                  {resident.header}
                   <SortableHeader
                     column="last_message_at"
                     label={t(tableLabelKey('last_message'))}
@@ -531,6 +535,8 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
                         onErase={handleEraseUser}
                       />
                     }
+                    residentBadge={resident.badgeOf(user)}
+                    residentCell={resident.cellOf(user)}
                   />
                 ))}
               </tbody>
@@ -571,6 +577,7 @@ export default function AdminUsersSection({ lng }: BaseSettingsProps) {
     >
       {content}
       {confirmDialog}
+      {resident.dialog}
     </SettingsSection>
   );
 }
@@ -690,11 +697,17 @@ function UserRow({
   lng,
   t,
   actions,
+  residentBadge,
+  residentCell,
 }: {
   user: AdminUserRow;
   lng: Language;
   t: Translate;
   actions: ReactNode;
+  /** The account is lived in by a model: said beside its status. */
+  residentBadge: ReactNode;
+  /** The cell of the « autonomous account » column, or nothing where there is none. */
+  residentCell: ReactNode;
 }) {
   const locale = LOCALE_MAP[lng];
   const created = new Date(user.created_at);
@@ -727,6 +740,7 @@ function UserRow({
       <td className="whitespace-nowrap px-4 py-3 text-sm">
         <UserStatusBadge user={user} t={t} />
         {user.is_superuser && <span className="ml-1 text-xs font-semibold text-primary">★</span>}
+        {residentBadge}
       </td>
       <FlagCell on={user.is_usage_blocked} icon={ShieldOff} tone="text-destructive" t={t} />
       {ADMIN_USER_COUNT_COLUMNS.map(column => {
@@ -747,6 +761,7 @@ function UserRow({
         );
       })}
       <td className="whitespace-nowrap px-4 py-3 text-sm">{actions}</td>
+      {residentCell}
       <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">
         {user.last_message_at ? (
           <span title={new Date(user.last_message_at).toLocaleString(locale)}>

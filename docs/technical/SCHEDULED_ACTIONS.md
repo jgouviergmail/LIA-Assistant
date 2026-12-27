@@ -171,7 +171,7 @@ Le job `process_scheduled_actions` tourne toutes les 60 secondes :
 4. **Execute** : `execute_single_action()` dans sa propre session DB
 5. **Notification** : FCM push + Redis SSE (voir [Corps des notifications](#corps-des-notifications))
 
-> **Collecte sérialisée** : l'élection du leader, `max_instances=1` et le verrou SQL coordonnent le scrutin. Aucun `SchedulerLock` Redis supplémentaire n'est pris. La concurrence du batch est bornée par `scheduled_actions_max_concurrency`, avec une session distincte par exécution.
+> **Passes qui se chevauchent** : l'élection du leader et le verrou SQL (`FOR UPDATE SKIP LOCKED`, puis une transition atomique sous un jeton neuf) coordonnent le scrutin ; aucun `SchedulerLock` Redis supplémentaire n'est pris. Une passe attend l'action la plus lente de son lot : plusieurs passes peuvent tourner à la fois, autant qu'une exécution vivante en couvre, plus une (`max_instances` = `scheduled_action_budget.ticks_in_flight()`), et chacune réclame ses propres routines. Toutes partagent UNE borne de concurrence, les places du worker (`scheduled_action_budget.reserve_places`, dimensionnée par `scheduled_actions_max_concurrency`) : une passe ne réclame pas plus de routines échues que les places libres qu'elle a prises, et une routine sans place reste due pour la passe suivante, jamais réclamée dans une file. Chaque exécution rend sa place en finissant, avec une session distincte (amendement 2026-12-26 d'ADR-265).
 
 Chaque règlement vérifie le `execution_token` sous verrou SQL avant de modifier
 la routine : résultat du pipeline, vérification sans fait neuf, proposition et
@@ -383,7 +383,7 @@ Quatre regles :
   `next_trigger_at` NULL veut dire que la veille est finie, et l'armement ne peut
   que **rapprocher** un passage ;
 - **l'armement depasse le cache qu'il fait lire** : l'executeur reevalue via
-  `fetch_mails`, dont la recherche Gmail est cachee pendant
+  `briefing/awaited_mail`, dont la recherche Gmail de la boîte de réception est cachee pendant
   `EMAILS_CACHE_SEARCH_TTL_SECONDS` ; un cache rempli avant l'arrivee du
   courriel repondrait « non remplie », et ce verdict **consomme** l'armement.
 
@@ -392,9 +392,22 @@ echeance reecrite a la fin de son passage, donc l'armer serait une ecriture que
 personne ne lit — et attendre mettrait le reveil derriere la transaction de
 quelqu'un d'autre.
 
-**Deux lectures d'une meme question**, inevitables (le reveil tient une
-ressource Gmail brute, l'executeur une projection d'affichage) et donc epinglees
-par `tests/unit/domains/scheduled_actions/test_mail_match_agreement.py`.
+**Ce que lit la vérification** (ADR-322, amendement du 2026-12-27) :
+`domains/briefing/awaited_mail.py` ouvre la boîte une fois et la lit deux fois — la boîte de
+réception comme la carte du briefing, puis tous les dossiers sauf la corbeille et les
+indésirables, sur `ROUTINE_MAIL_WATCH_WINDOW_DAYS` jours. Une réponse qu'une règle de la
+personne a classée ou archivée à son arrivée est donc annoncée, comme celle que des messages
+plus récents cachent. Restent hors de portée : un message classé sur iCloud (IMAP ne cherche
+que dans un dossier) et, sur Gmail, une partie de mot dans un message classé (la recherche se
+fait par mots entiers). Si la seconde lecture échoue sans que la première ait rien trouvé, la
+vérification est « indisponible », jamais « non remplie ». La carte et les notifications
+proactives, elles, ne lisent toujours que la boîte de réception.
+
+**Deux lecteurs, un seul prédicat** (`mail_watches.is_awaited`, l'objet et l'expéditeur) : le
+réveil tient une ressource Gmail brute, l'exécuteur les messages que le client a normalisés.
+Leur accord est épinglé par
+`tests/unit/domains/scheduled_actions/test_mail_match_agreement.py`, qui fait tourner le vrai
+lecteur.
 
 ### Puce « Surveiller » (ADR-281)
 

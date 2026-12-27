@@ -59,6 +59,19 @@ describe('PeerRequestsBlock', () => {
     expect(screen.getByText(/Salut !/)).toBeInTheDocument();
   });
 
+  it('says which request comes from an account an AI runs, before it is accepted', () => {
+    setup({
+      requests: [
+        { ...INCOMING, lived_in_by_a_model: true },
+        { ...OUTGOING, lived_in_by_a_model: false },
+      ],
+    });
+    const said = screen.getByText('settings.peers.lived_in_by_a_model');
+    const [incoming, outgoing] = screen.getAllByRole('listitem');
+    expect(incoming).toContainElement(said);
+    expect(outgoing).not.toContainElement(said);
+  });
+
   it('accept and decline call onRespond with the connection id', async () => {
     const props = setup();
     await userEvent.click(screen.getByRole('button', { name: 'settings.peers.requests.accept' }));

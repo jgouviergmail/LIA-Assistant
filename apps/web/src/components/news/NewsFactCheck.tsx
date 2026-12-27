@@ -52,6 +52,7 @@ import { openableUrl } from '@/lib/web-address';
 import { factGapsOf, factSourceOf } from '@/lib/news/fact-check';
 import type {
   NewsAssistView,
+  NewsEvidenceArticle,
   NewsFactClaim,
   NewsFactDocument,
   NewsFactEvidence,
@@ -60,6 +61,7 @@ import type {
   NewsFactVerdictValue,
 } from '@/types/news';
 import { NewsAssistFacts } from './NewsAssistAnswer';
+import { QuotedFigureSign } from './NewsFigureSign';
 
 /** How a fact-check's first act hands over to its second. */
 export interface NewsFactChain {
@@ -105,6 +107,12 @@ const VERDICT_SUMMARY: Record<NewsFactVerdictValue, 'verified' | 'to_correct' | 
   false: 'to_correct',
   unverifiable: 'unverifiable',
 };
+/** The article a check reads, as it was read: a check reads ONE, the only source it carries. */
+type ReadArticle = NewsEvidenceArticle | undefined;
+function readArticle(value: NewsAssistView): ReadArticle {
+  return value.sources[0];
+}
+
 /** The summary's counts, in their reading order. */
 const SUMMARY_KEYS = ['verified', 'to_correct', 'unverifiable', 'signals'] as const;
 const SUMMARY_TONE = {
@@ -119,10 +127,12 @@ const SUMMARY_TONE = {
  * passage in the article's own words, with why it is flagged. Never a verdict on its truth.
  */
 function Signals({
+  article,
   signals = [],
   withdrawn = 0,
   cut = 0,
 }: {
+  article: ReadArticle;
   /** Absent on a list made before them (2026-12-05): read as none, like the counts. */
   signals?: readonly NewsFactSignal[];
   withdrawn?: number;
@@ -161,7 +171,14 @@ function Signals({
                   key={`${signal.block}:${signal.quote}`}
                   className="space-y-1 rounded-lg border bg-background p-3 text-sm"
                 >
-                  <q className="italic leading-relaxed">{signal.quote}</q>
+                  <p className="leading-relaxed">
+                    <q className="italic">{signal.quote}</q>{' '}
+                    <QuotedFigureSign
+                      article={article}
+                      block={signal.block}
+                      className="align-middle"
+                    />
+                  </p>
                   <p className="leading-relaxed text-muted-foreground">{signal.why}</p>
                 </li>
               ))}
@@ -237,8 +254,11 @@ function Part({
   );
 }
 
-/** One claim, with the article's own words that state it. */
-function ClaimWords({ claim }: { claim: NewsFactClaim }) {
+/**
+ * One claim, with the article's own words that state it — and, beside them, a figure to check:
+ * a claim is judged on what the article says, and those words are a translation's.
+ */
+function ClaimWords({ claim, article }: { claim: NewsFactClaim; article: ReadArticle }) {
   const { t } = useTranslation();
   return (
     <>
@@ -246,7 +266,8 @@ function ClaimWords({ claim }: { claim: NewsFactClaim }) {
       <p className="text-xs text-muted-foreground">
         <span className="font-medium">{t('news.fact.in_article')}</span>
         {' · '}
-        <q>{claim.quote}</q>
+        <q>{claim.quote}</q>{' '}
+        <QuotedFigureSign article={article} block={claim.block} className="align-middle" />
       </p>
     </>
   );
@@ -276,6 +297,7 @@ export function NewsFactClaims({
     onVerify(job);
   }, [auto, count, job, onVerify]);
   if (!found) return null;
+  const article = readArticle(value);
   const notes = [
     found.unchecked > 0
       ? t('news.fact.unchecked', {
@@ -299,7 +321,7 @@ export function NewsFactClaims({
           <ol className="space-y-2">
             {found.claims.map(claim => (
               <li key={claim.id} className="space-y-1 rounded-lg border bg-card p-3">
-                <ClaimWords claim={claim} />
+                <ClaimWords claim={claim} article={article} />
               </li>
             ))}
           </ol>
@@ -311,6 +333,7 @@ export function NewsFactClaims({
         </p>
       ))}
       <Signals
+        article={article}
         signals={found.signals}
         withdrawn={found.signals_withdrawn}
         cut={found.signals_cut}
@@ -455,7 +478,7 @@ function Verdict({
         <div className="flex items-start gap-2">
           <Target className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="min-w-0 space-y-1">
-            <ClaimWords claim={claim} />
+            <ClaimWords claim={claim} article={readArticle(value)} />
           </div>
         </div>
       </div>
@@ -609,7 +632,7 @@ export function NewsFactVerdicts({ value, lng }: { value: NewsAssistView; lng: L
           ? t('news.fact.research.used', { count: research.searches })
           : t(`news.fact.research.${research.status}`)}
       </p>
-      <Signals signals={signals} cut={cut} />
+      <Signals article={readArticle(value)} signals={signals} cut={cut} />
       <NewsAssistFacts value={value} lng={lng} />
     </div>
   );

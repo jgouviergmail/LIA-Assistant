@@ -62,6 +62,9 @@ EDITORIAL_REMAINDER: tuple[str, ...] = (
     "exist",
     "Showcase surfaces (landing, why/how/story prose, docs/knowledge) — update "
     "only what actually drifted; they are not changelogs",
+    "User guide (docs/technical/USER_GUIDE.md) — reread the chapters of what the "
+    "release changed: its tests ask for a new page, setting or starting value, "
+    "never for a control that moved",
 )
 
 

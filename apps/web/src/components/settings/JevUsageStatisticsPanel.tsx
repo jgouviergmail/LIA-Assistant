@@ -1,75 +1,51 @@
 'use client';
 
+import { useId } from 'react';
 import { SeriesChart } from '@/components/effects/SeriesChart';
 import { JevFigure, JevFigures } from '@/components/settings/JevFigures';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { formatEuro, formatNumber, formatPercent } from '@/lib/format';
-import type { JevAgreementRow, JevUsageStatistics } from '@/types/jev';
+import type { JevUsageStatistics } from '@/types/jev';
 
 const PREFIX = 'settings.admin.jev.statistics';
-/** The observer's three answers, in the order the question lists them. */
-const VERDICTS = ['useful', 'empty', 'uncertain'] as const;
+/** The sums this page has words for; a name a newer server sends is shown as it is. */
+const TALLIES = ['added_facts', 'passing_facts_recalled', 'safety_alerts'] as const;
 
-function AgreementTable({ lng, rows }: { lng: Language; rows: JevAgreementRow[] }) {
+/**
+ * What a usage counted of its own work over the window: one figure per name its
+ * registry entry declares, in the server's order, zeros included — a sum nothing
+ * fed is a fact about the period, not an absence.
+ */
+function Tallies({ lng, tallies }: { lng: Language; tallies: Record<string, number> }) {
   const { t } = useTranslation(lng, 'translation');
-  if (rows.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t(`${PREFIX}.noObservation`)}</p>;
-  }
-  const count = (verdict: string, proposed: boolean) =>
-    rows
-      .filter(row => row.verdict === verdict && row.proposed === proposed)
-      .reduce((sum, row) => sum + row.count, 0);
-  const verdicts = [
-    ...VERDICTS,
-    ...new Set(rows.map(row => row.verdict).filter(v => !VERDICTS.some(known => known === v))),
-  ];
-  const label = (verdict: string) =>
-    VERDICTS.some(known => known === verdict) ? t(`${PREFIX}.verdicts.${verdict}`) : verdict;
+  const titleId = useId();
+  const helpId = useId();
+  const label = (name: string) =>
+    TALLIES.some(known => known === name) ? t(`${PREFIX}.tallies.${name}`) : name;
   return (
-    <table className="w-full table-fixed text-sm">
-      <caption className="pb-2 text-left text-sm font-medium">
-        {t(`${PREFIX}.agreementTitle`)}
-        <span className="block text-xs font-normal text-muted-foreground">
-          {t(`${PREFIX}.agreementHelp`)}
+    <div role="group" aria-labelledby={titleId} aria-describedby={helpId} className="space-y-2">
+      <p className="text-sm font-medium">
+        <span id={titleId}>{t(`${PREFIX}.talliesTitle`)}</span>
+        <span id={helpId} className="block text-xs font-normal text-muted-foreground">
+          {t(`${PREFIX}.talliesHelp`)}
         </span>
-      </caption>
-      <thead>
-        <tr className="border-b border-border text-xs text-muted-foreground">
-          <th scope="col" className="py-1 text-left font-medium">
-            {t(`${PREFIX}.verdictHeader`)}
-          </th>
-          <th scope="col" className="break-words py-1 text-right font-medium">
-            {t(`${PREFIX}.proposed`)}
-          </th>
-          <th scope="col" className="break-words py-1 text-right font-medium">
-            {t(`${PREFIX}.notProposed`)}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {verdicts.map(verdict => (
-          <tr key={verdict} className="border-b border-border last:border-0">
-            <th scope="row" className="py-1 text-left font-normal">
-              {label(verdict)}
-            </th>
-            <td className="py-1 text-right tabular-nums">
-              {formatNumber(count(verdict, true), lng)}
-            </td>
-            <td className="py-1 text-right tabular-nums">
-              {formatNumber(count(verdict, false), lng)}
-            </td>
-          </tr>
+      </p>
+      <JevFigures>
+        {Object.entries(tallies).map(([name, count]) => (
+          <JevFigure key={name} ground="background" label={label(name)}>
+            {formatNumber(count, lng)}
+          </JevFigure>
         ))}
-      </tbody>
-    </table>
+      </JevFigures>
+    </div>
   );
 }
 
 /**
  * One usage's window: what it cost, how many of its operations concluded, how they
- * ended and, for an observer, how its verdicts compare with what the extractor itself
- * proposed. Every count is the server's: nothing is added up here.
+ * ended and what it counted of its own work. Every count is the server's: nothing is
+ * added up here.
  */
 export function JevUsageStatisticsPanel({
   lng,
@@ -126,7 +102,9 @@ export function JevUsageStatisticsPanel({
           />
         </>
       )}
-      {statistics.agreement !== null && <AgreementTable lng={lng} rows={statistics.agreement} />}
+      {Object.keys(statistics.tallies).length > 0 && (
+        <Tallies lng={lng} tallies={statistics.tallies} />
+      )}
     </div>
   );
 }

@@ -20,6 +20,7 @@ from src.core.constants import (
     NEWS_ARTICLE_SLOT,
     NEWS_CURATOR_SLOT,
     NEWS_TRANSLATION_SLOT,
+    RESIDENT_MIND_LLM_TYPE,
     WORKBOARD_CONTRACT_JUDGE_LLM_TYPE,
     WRITING_ASSIST_OUTPUT_TOKENS,
     WRITING_ASSIST_SLOT,
@@ -219,14 +220,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
     ),
-    # --- Query & Response ---
-    "query_agent": LLMTypeMetadata(
-        llm_type="query_agent",
-        display_name="Query Agent",
-        description_key="settings.admin.llmConfig.types.query_agent",
-        required_capabilities=["tools"],
-        power_tier=POWER_TIER_LOW,
-    ),
+    # --- Response ---
     "response": LLMTypeMetadata(
         llm_type="response",
         display_name="Response",
@@ -309,11 +303,13 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_LOW,
     ),
+    # The id stays for the stored rows: the slot became a loop with LIA's reading tools
+    # (2026-12-26), so its model must call tools.
     "heartbeat_message": LLMTypeMetadata(
         llm_type="heartbeat_message",
-        display_name="Heartbeat Message",
+        display_name="Heartbeat Message (ReAct)",
         description_key="settings.admin.llmConfig.types.heartbeat_message",
-        required_capabilities=[],
+        required_capabilities=["tools"],
         power_tier=POWER_TIER_LOW,
     ),
     "broadcast_translator": LLMTypeMetadata(
@@ -392,6 +388,15 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         required_capabilities=["vision"],
         power_tier=POWER_TIER_HIGH,
     ),
+    # A set of documents transcribed into ONE record type, a document per call: what an
+    # artefact made from whole documents reads instead of excerpts (2026-12-24).
+    "document_extraction": LLMTypeMetadata(
+        llm_type="document_extraction",
+        display_name="Document Extraction",
+        description_key="settings.admin.llmConfig.types.document_extraction",
+        required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_HIGH,
+    ),
     "skill_description_translator": LLMTypeMetadata(
         llm_type="skill_description_translator",
         display_name="Skill Description Translator",
@@ -404,6 +409,15 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Platform Diagnostician",
         description_key="settings.admin.llmConfig.types.diagnostician",
         required_capabilities=["structured_output"],
+        power_tier=POWER_TIER_HIGH,
+    ),
+    # The model that lives in an account an administrator declared lived in (spec
+    # 2026-12-22): its own loop, whose gestures are tools.
+    RESIDENT_MIND_LLM_TYPE: LLMTypeMetadata(
+        llm_type=RESIDENT_MIND_LLM_TYPE,
+        display_name="Autonomous Account",
+        description_key="settings.admin.llmConfig.types.resident_mind",
+        required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
     ),
     "compaction": LLMTypeMetadata(
@@ -757,18 +771,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         timeout_seconds=300.0,
         reasoning_effort=ReasoningIntent(level="low", exclude_from_output=True),
     ),
-    # --- Query & response ---
-    "query_agent": LLMAgentConfig(
-        provider="anthropic",
-        model="claude-haiku-5-5",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10_000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
-    ),
+    # --- Response ---
     "response": LLMAgentConfig(
         provider="deepseek",
         model="deepseek-flash",
@@ -1285,6 +1288,20 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         timeout_seconds=300.0,
         reasoning_effort=ReasoningIntent(level="low"),
     ),
+    # Starts as the answer's own slot, the one the measurements ran on, with the call time of
+    # the document slots (a transcription writes about as much as it reads) and no penalty
+    # on repetition: every record repeats its field names, and a value is copied as written.
+    "document_extraction": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
     "vision_analysis": LLMAgentConfig(
         provider="deepseek",
         model="deepseek-flash",
@@ -1551,46 +1568,6 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         max_tokens=1,
         timeout_seconds=2.0,
     ),
-    "jev_observe_memory": LLMAgentConfig(
-        provider="typesafe",
-        model=JEV_DECISION_MODEL,
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1,
-        timeout_seconds=2.0,
-    ),
-    "jev_observe_interests": LLMAgentConfig(
-        provider="typesafe",
-        model=JEV_DECISION_MODEL,
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1,
-        timeout_seconds=2.0,
-    ),
-    "jev_observe_journal": LLMAgentConfig(
-        provider="typesafe",
-        model=JEV_DECISION_MODEL,
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1,
-        timeout_seconds=2.0,
-    ),
-    "jev_observe_open_loops": LLMAgentConfig(
-        provider="typesafe",
-        model=JEV_DECISION_MODEL,
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1,
-        timeout_seconds=2.0,
-    ),
     "jev_consultation_path": LLMAgentConfig(
         provider="typesafe",
         model=JEV_DECISION_MODEL,
@@ -1681,6 +1658,33 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         max_tokens=1,
         timeout_seconds=2.0,
     ),
+    # One request for a search's candidates (up to JEV_PASSAGE_RERANK_MAX_PASSAGES): median
+    # 171-197 ms, p95 258-393 ms from the development host (2026-12-18).
+    "jev_passage_rerank": LLMAgentConfig(
+        provider="typesafe",
+        model=JEV_DECISION_MODEL,
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    # One request for the facts of a person nearest to a message (up to
+    # JEV_MEMORY_SELECTION_MAX_FACTS_CEILING): at 200 facts, median 309 ms, p95 469 ms,
+    # largest 498 ms of 60 requests from the development host (2026-12-22). The timeout
+    # is one and a half times that, rounded up to the half second: the call sits on
+    # the turn's path, and a provider that is down costs it once a turn.
+    "jev_memory_selection": LLMAgentConfig(
+        provider="typesafe",
+        model=JEV_DECISION_MODEL,
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=1.0,
+    ),
     "meeting_template_selection": LLMAgentConfig(
         provider="typesafe",
         model=JEV_DECISION_MODEL,
@@ -1692,6 +1696,10 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         timeout_seconds=2.0,
     ),
 }
+
+# A lived-in account's holder runs the loop's own default until an administrator chooses
+# otherwise (spec 2026-12-22): mirrored from that slot, never typed a second time.
+LLM_DEFAULTS[RESIDENT_MIND_LLM_TYPE] = LLM_DEFAULTS["react_agent"].model_copy()
 
 # NOTE: The legacy ``IMAGE_GENERATION_MODELS`` constant was removed in the
 # v1.x DB-source-of-truth release. The list of image-generation models now
@@ -1708,10 +1716,6 @@ for _slot, _name in (
     ("jev_radio_verification", "Radio verification (Jev)"),
     ("jev_consultation_path", "Known consultation paths (Jev)"),
     ("jev_consultation_bounded", "Bounded consultations (Jev)"),
-    ("jev_observe_memory", "Memory extraction observation (Jev)"),
-    ("jev_observe_interests", "Interest extraction observation (Jev)"),
-    ("jev_observe_journal", "Journal extraction observation (Jev)"),
-    ("jev_observe_open_loops", "Open-loop extraction observation (Jev)"),
     ("jev_hitl_exclusion", "HITL item exclusions (Jev)"),
     ("jev_memory_reference_presence", "Memory reference presence (Jev)"),
     ("jev_hitl_rejection", "Complete HITL rejection (Jev)"),
@@ -1723,6 +1727,8 @@ for _slot, _name in (
     ("jev_memory_pin", "Lasting or passing memory (Jev)"),
     ("jev_story_repeat", "Story already told, observation (Jev)"),
     ("jev_psyche_appraisal", "Exchange appraisal beside the self-report, observation (Jev)"),
+    ("jev_passage_rerank", "Knowledge space passages, reranked or observed (Jev)"),
+    ("jev_memory_selection", "Memories to have in mind, added (Jev)"),
 ):
     LLM_TYPES_REGISTRY[_slot] = LLMTypeMetadata(
         llm_type=_slot,
@@ -1772,7 +1778,7 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "react_agent",
         "compaction",
     ),
-    CATEGORY_QUERY_RESPONSE: ("query_agent", "response"),
+    CATEGORY_QUERY_RESPONSE: ("response",),
     CATEGORY_DOMAIN_AGENTS: (
         "emails_agent",
         "browser_agent",
@@ -1835,6 +1841,7 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "document_generation",
         "interactive_page",
         "document_ocr",
+        "document_extraction",
         "vision_analysis",
         "image_generation",
         "image_prompt_enhancement",
@@ -1859,6 +1866,7 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "broadcast_translator",
         "personality_translation",
         "diagnostician",
+        RESIDENT_MIND_LLM_TYPE,
     ),
     CATEGORY_JEV: (
         "jev_execution_mode",
@@ -1867,12 +1875,10 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "jev_hitl_rejection",
         "jev_memory_reference_presence",
         "jev_memory_pin",
-        "jev_observe_memory",
-        "jev_observe_interests",
-        "jev_observe_journal",
-        "jev_observe_open_loops",
         "jev_story_repeat",
         "jev_psyche_appraisal",
+        "jev_passage_rerank",
+        "jev_memory_selection",
         "jev_consultation_path",
         "jev_consultation_bounded",
         "jev_email_classification",

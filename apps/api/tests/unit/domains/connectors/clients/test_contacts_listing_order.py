@@ -47,7 +47,7 @@ async def test_icloud_pages_the_book_in_family_then_given_order() -> None:
     client = AppleContactsClient.__new__(AppleContactsClient)
     book = [
         _person("Zoé", "Martin"),
-        _person("Mathéo", "Garnet"),
+        _person("Léo", "Garnet"),
         _person("Anne", "Martin"),
         _person("Hua", "Garnet"),
         _person("Bob", "Durand"),
@@ -62,5 +62,5 @@ async def test_icloud_pages_the_book_in_family_then_given_order() -> None:
         person["names"][0]["displayName"]
         for person in [*first["connections"], *second["connections"]]
     ]
-    assert shown == ["Bob Durand", "Hua Garnet", "Mathéo Garnet", "Anne Martin", "Zoé Martin"]
+    assert shown == ["Bob Durand", "Hua Garnet", "Léo Garnet", "Anne Martin", "Zoé Martin"]
     assert (first["nextPageToken"], second["nextPageToken"]) == ("3", None)

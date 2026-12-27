@@ -1,0 +1,78 @@
+{
+  "id": "flux-chat",
+  "nav": "Flux du chat",
+  "icon": "radio",
+  "title": "Flux du chat",
+  "lede": "Un message devient une exécution que le serveur tient jusqu'à sa clôture, que la connexion du navigateur survive ou non. Le même producteur alimente deux transports : le flux en ligne, et un relais qui permet de se reconnecter.",
+  "facts": [],
+  "bricks": ["t.sse", "t.langgraph", "t.redis", "t.postgres", "f.chat"],
+  "tables": [
+    {"key": "sse_types", "title": "Types d'événements du flux", "note": "Le Literal de ChatStreamChunk.type : le contrat du fil, tenu symétrique avec les gestionnaires du web par un test."},
+    {"key": "chat_routes", "title": "Points d'accès du chat", "note": "Relevés dans domains/agents/api/router.py."}
+  ],
+  "diagrams": [
+    {
+      "caption": "L'autorité du tour est validée et le message archivé avant le premier octet du flux. L'exécution ne dépend plus ensuite du transport.",
+      "nw": 168,
+      "gx": 66,
+      "gy": 92,
+      "nodes": [
+        {"id": "browser", "c": 0, "r": 0.5, "t": "Navigateur", "s": "Envoie, lit le flux, se reconnecte", "icon": "monitor", "kind": "ext"},
+        {"id": "admit", "c": 1, "r": 0, "t": "Admission de la requête", "s": "Autorité validée avant tout en-tête", "icon": "shield-check", "path": ["apps/api/src/domains/agents/api/request_admission.py", "apps/api/src/domains/agents/api/stream_gates.py"]},
+        {"id": "prep", "c": 2, "r": 0, "t": "Préparation du tour", "s": "État, pièces jointes, message archivé", "icon": "list-checks", "path": ["apps/api/src/domains/agents/api/turn_preparation.py", "apps/api/src/domains/agents/api/archive_first.py"]},
+        {"id": "hold", "c": 3, "r": 0, "t": "Admission durable", "s": "Une exécution tenue jusqu'à sa clôture", "icon": "lock", "path": ["apps/api/src/infrastructure/streaming/run_admission.py"]},
+        {"id": "prod", "c": 4, "r": 0, "t": "Producteur supervisé", "s": "Un seul, pour les deux transports", "icon": "workflow", "path": ["apps/api/src/domains/agents/api/background_runner.py", "apps/api/src/domains/agents/api/chat_response.py"]},
+        {"id": "graph", "c": 4, "r": 1, "t": "Graphe d'agents", "s": "Diffuse ses morceaux", "icon": "workflow", "brick": "t.langgraph"},
+        {"id": "pump", "c": 3, "r": 1, "t": "Pompe du flux", "s": "Morceaux du graphe, cartes transitoires", "icon": "repeat", "path": ["apps/api/src/domains/agents/api/stream_pump.py", "apps/api/src/domains/agents/api/card_delivery.py"]},
+        {"id": "fmt", "c": 2, "r": 1, "t": "Mise en forme", "s": "Jetons, étapes, cartes, coût", "icon": "radio", "brick": "t.sse", "path": ["apps/api/src/domains/agents/services/streaming/service.py", "apps/api/src/core/sse_response.py"]},
+        {"id": "local", "c": 1, "r": 1, "t": "File locale bornée", "s": "Le flux en ligne", "icon": "rows-3", "path": ["apps/api/src/domains/agents/api/run_output.py"]},
+        {"id": "redis", "c": 2, "r": 2, "t": "Relais Redis Streams", "s": "Un flux par exécution", "icon": "layers", "kind": "store", "brick": "t.redis", "path": ["apps/api/src/infrastructure/streaming/run_stream_broker.py"]},
+        {"id": "relay", "c": 1, "r": 2, "t": "Abonné reconnectable", "s": "Reprend le fil où il s'était arrêté", "icon": "rotate-ccw", "path": ["apps/api/src/domains/agents/api/stream_relay.py"]},
+        {"id": "ctl", "c": 0, "r": 2, "t": "Contrôles d'exécution", "s": "État, reprise, arrêt", "icon": "sliders-horizontal", "path": ["apps/api/src/domains/agents/api/run_controls.py", "apps/api/src/domains/agents/api/turn_stop.py"]},
+        {"id": "done", "c": 3, "r": 2, "t": "Clôture", "s": "Comptes soldés, trace gardée", "icon": "badge-check", "path": ["apps/api/src/domains/agents/services/streaming/done_metadata.py", "apps/api/src/domains/agents/services/streaming/trace_capture.py"]},
+        {"id": "watch", "c": 4, "r": 2, "t": "Maintien et surveillance", "s": "Keepalive, session toujours vivante", "icon": "heart-pulse", "path": ["apps/api/src/domains/agents/api/sse_keepalive.py", "apps/api/src/domains/agents/api/session_watch.py"]},
+        {"id": "sql", "c": 1, "r": 3, "t": "Occupation en base", "s": "Qui tient l'exécution, sur quel worker", "icon": "database", "kind": "store", "brick": "t.postgres", "path": ["apps/api/src/core/run_authority.py", "apps/api/src/infrastructure/database/worker_liveness.py"]},
+        {"id": "orphan", "c": 2, "r": 3, "t": "Reprise d'orphelin", "s": "Worker mort attesté par la base", "icon": "stethoscope", "path": ["apps/api/src/infrastructure/streaming/orphan_recovery.py", "apps/api/src/infrastructure/streaming/execution_release.py"]},
+        {"id": "wait", "c": 0, "r": 3, "t": "Message en attente", "s": "Écrit pendant que LIA travaille", "icon": "clock", "path": ["apps/api/src/domains/agents/api/waiting_requests.py", "apps/api/src/domains/agents/api/waiting_departure.py"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "browser", "b": "admit", "l": "POST"},
+        {"a": "admit", "b": "prep"},
+        {"a": "prep", "b": "hold"},
+        {"a": "hold", "b": "prod"},
+        {"a": "prod", "b": "graph", "l": "lance"},
+        {"a": "graph", "b": "pump", "l": "morceaux"},
+        {"a": "pump", "b": "fmt"},
+        {"a": "fmt", "b": "local", "l": "en ligne"},
+        {"a": "local", "b": "browser", "l": "SSE"},
+        {"a": "fmt", "b": "redis", "l": "détaché"},
+        {"a": "redis", "b": "relay", "l": "relit"},
+        {"a": "relay", "b": "browser", "l": "SSE", "lt": 0.4},
+        {"a": "browser", "b": "ctl", "l": "état, arrêt"},
+        {"a": "pump", "b": "done", "l": "fin"},
+        {"a": "pump", "b": "watch"},
+        {"a": "relay", "b": "sql", "l": "vivacité"},
+        {"a": "ctl", "b": "sql"},
+        {"a": "orphan", "b": "sql", "l": "libère"},
+        {"a": "ctl", "b": "wait"}
+      ],
+      "scenarios": [
+        {"id": "ligne", "t": "Le flux en ligne", "nodes": ["browser", "admit", "prep", "hold", "prod", "graph", "pump", "fmt", "local"], "note": "Le cas courant : la réponse arrive mot à mot sur la connexion qui a envoyé le message."},
+        {"id": "reco", "t": "Une reconnexion", "nodes": ["browser", "relay", "redis", "sql", "fmt"], "note": "La page a été rechargée : l'abonné relit le relais et suit la vivacité de l'exécution en base."},
+        {"id": "stop", "t": "Un arrêt ou un message de plus", "nodes": ["browser", "ctl", "sql", "wait"], "note": "L'arrêt passe par l'occupation durable. Un message écrit pendant le travail attend son tour et part comme ton propre tour."},
+        {"id": "mort", "t": "Un worker meurt", "nodes": ["orphan", "sql", "relay"], "note": "La base atteste la mort du processus ; l'exécution est libérée par le prochain qui a besoin du compte."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "L'autorité d'un tour est validée avant tout en-tête", "d": "Une requête refusée l'est en JSON, jamais au milieu d'un flux déjà ouvert.", "door": "api/request_admission.py", "file": "apps/api/src/domains/agents/api/request_admission.py"},
+    {"t": "Le tour de la personne est archivé d'abord", "d": "Le message existe en base avant que le graphe démarre : une réponse survit à la déconnexion.", "door": "api/archive_first.py", "file": "apps/api/src/domains/agents/api/archive_first.py", "adr": [117]},
+    {"t": "Une exécution est tenue, indépendamment du transport", "d": "Chaque admission est tenue par une tâche jusqu'à sa clôture. À l'arrêt du serveur, les producteurs de chat sont drainés en premier.", "door": "streaming/run_admission.py", "file": "apps/api/src/infrastructure/streaming/run_admission.py", "adr": [117, 378], "sym": ["drain_held_executions"]},
+    {"t": "Deux transports pour un seul producteur", "d": "Une file locale bornée pour le flux en ligne, ou le relais Redis existant pour une exécution détachée.", "door": "api/run_output.py", "file": "apps/api/src/domains/agents/api/run_output.py", "adr": [117]},
+    {"t": "Un flux ne publie jamais son autorité privée", "d": "Le navigateur ne reçoit que des coordonnées de rapprochement. L'état public d'une exécution ne contient que des coordonnées métier.", "door": "api/stream_identity.py", "file": "apps/api/src/domains/agents/api/stream_identity.py"},
+    {"t": "Une route qui diffuse ne garde aucune session de base", "d": "Elle s'authentifie par une porte dédiée ; un runner conduit un tour de modèle sans session ouverte.", "door": "get_current_active_session_for_stream", "file": "apps/api/src/core/session_dependencies.py", "adr": [304], "sym": ["get_current_active_session_for_stream"]},
+    {"t": "Un message écrit pendant que LIA travaille attend son tour", "d": "Il part comme ton propre tour une fois le compte libre, ou rejoint la réponse en cours comme une note.", "door": "api/waiting_requests.py", "file": "apps/api/src/domains/agents/api/waiting_requests.py", "adr": [384, 385]},
+    {"t": "Un indicateur de latence n'observe qu'un tour attendu", "d": "Les deux histogrammes de latence ont une seule porte, et ne mesurent que l'attente d'une personne.", "door": "streaming/latency_sli.py", "file": "apps/api/src/domains/agents/services/streaming/latency_sli.py", "adr": [119]}
+  ]
+}

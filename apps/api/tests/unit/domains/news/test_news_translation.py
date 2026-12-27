@@ -46,10 +46,13 @@ def test_inadequate_slot_refuses_the_whole_plan() -> None:
         )
 
 
-@pytest.mark.parametrize(
-    "corruption", ["missing", "duplicate", "extra", "number", "language", "empty"]
-)
+@pytest.mark.parametrize("corruption", ["missing", "duplicate", "extra", "language", "empty"])
 async def test_bad_output_never_becomes_a_partial_translation(corruption: str) -> None:
+    """An answer that cannot be laid over its source is refused whole, before anything is kept.
+
+    A figure in doubt is no such answer: it is judged once the whole answer is known
+    (`test_translation_judgement.py`).
+    """
     config = get_llm_config_for_agent(settings, "news_translation")
     unit = plan_translation(
         (NewsBlock("x", "paragraph", "The budget is 125 euros in 2026."),),
@@ -67,8 +70,6 @@ async def test_bad_output_never_becomes_a_partial_translation(corruption: str) -
         blocks *= 2
     elif corruption == "extra":
         blocks.append(TranslatedBlock(id="invented", text="Texte inventé."))
-    elif corruption == "number":
-        blocks[0] = blocks[0].model_copy(update={"text": "Le budget est de 999 euros en 2026."})
     elif corruption == "language":
         language = "de"
     else:

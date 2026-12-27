@@ -465,7 +465,9 @@ class TypeSafeClient:
     ) -> ChoiceBatchResult:
         """Evaluate independent questions once, atomically validating the answer set."""
         _validate_questions(questions)
-        body = encode_decision_request(model, state, questions)
+        # Counting a request's tokens is CPU work (12 to 18 ms on the workstation for the
+        # largest passage reranking, 2026-12-25): it never holds the loop.
+        body = await asyncio.to_thread(encode_decision_request, model, state, questions)
         raw: bytes | None = None
         try:
             async with asyncio.timeout(timeout_seconds):
@@ -513,25 +515,68 @@ def _json_text(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
 
 
+def json_tokens(value: object) -> int:
+    """The local token count of a JSON value, as this transport counts a request's parts.
+
+    Args:
+        value: A state, a member of one, or a dumped question.
+
+    Returns:
+        The tokens of its JSON text.
+
+    Raises:
+        TypeError: The value is not JSON.
+        ValueError: The value holds a number JSON cannot say.
+    """
+    return count_external_tokens(_json_text(value))
+
+
+def fits_both_contexts(
+    *, state: int, questions: int, largest: int, count: int, share: float = 1.0
+) -> bool:
+    """Whether a request of these local counts fits the two contexts the provider documents.
+
+    The whole request, and the state with its largest question: each question is
+    evaluated against the whole state. The one predicate of both bounds: the encoder
+    refuses by it, and a consumer that sizes its own request (``jev_items``, the passage
+    reranking) fits by it, under a margin for what counting part by part cannot see.
+
+    Args:
+        state: The local tokens of the state (``json_tokens``).
+        questions: The local tokens of every question together.
+        largest: The local tokens of the largest question.
+        count: How many questions the request holds.
+        share: The share of each context the request may fill (the whole of it for the
+            encoder, which counts the request it sends).
+
+    Returns:
+        True when neither context is passed.
+    """
+    whole = estimated_tokens(state + questions, count)
+    single = estimated_tokens(state + largest, 1)
+    return whole <= MAX_REQUEST_TOKENS * share and single <= MAX_QUESTION_TOKENS * share
+
+
 def encode_decision_request(
     model: str, state: JsonValue, questions: Mapping[str, DecisionQuestion]
 ) -> bytes:
     """Reject malformed or over-long requests before HTTP; never leak their values.
 
-    Both documented contexts are checked: the whole request, and the state with
-    its largest question — each question is evaluated against the whole state.
+    Both documented contexts are checked (``fits_both_contexts``).
     """
     _validate_questions(questions)
     try:
         dumped = {key: question.model_dump() for key, question in questions.items()}
-        state_tokens = count_external_tokens(_json_text(state))
-        question_tokens = [count_external_tokens(_json_text(value)) for value in dumped.values()]
+        state_tokens = json_tokens(state)
+        question_tokens = [json_tokens(value) for value in dumped.values()]
         body = _json_text({"model": model, "state": state, "questions": dumped}).encode("utf-8")
     except TypeError, ValueError:
         raise TypeSafeError("invalid_request") from None
-    if (
-        estimated_tokens(state_tokens + sum(question_tokens), len(dumped)) > MAX_REQUEST_TOKENS
-        or estimated_tokens(state_tokens + max(question_tokens), 1) > MAX_QUESTION_TOKENS
+    if not fits_both_contexts(
+        state=state_tokens,
+        questions=sum(question_tokens),
+        largest=max(question_tokens),
+        count=len(dumped),
     ):
         raise TypeSafeError("request_too_large")
     return body

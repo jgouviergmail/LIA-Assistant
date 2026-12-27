@@ -3,8 +3,6 @@ Unit tests for LangGraph StateGraph construction and compilation.
 
 Validates that the graph builds correctly with proper nodes, edges, and configuration.
 Tests LangGraph v1.0 best practices compliance.
-
-TODO: Update tests for LangGraph v1.0 API changes (base_agent_builder migration)
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch

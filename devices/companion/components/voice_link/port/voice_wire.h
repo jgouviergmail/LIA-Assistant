@@ -71,6 +71,14 @@ struct voice_wire {
 /** Post a message to the link's task, from any task; dropped (and its text freed) when full. */
 void voice_core_post(voice_msg_t *msg);
 
+/** Offer the link's task a message carrying a copy of `bytes`, from any task; false: no room for
+ *  it yet, or no memory, and it is still the caller's to offer again (VOICE_LINK_QUEUE_KEPT). */
+bool voice_core_offer(const voice_msg_t *msg, const void *bytes, size_t len);
+
+/** The bytes the messages given to the link's task hold that it has not read yet, the one it
+ *  reads included: a wire counts them before it offers more than what they lead to can take. */
+size_t voice_core_unread(void);
+
 /** `bytes` copied in PSRAM, terminated; NULL when there is no room. */
 char *voice_core_copy(const void *bytes, size_t len);
 
@@ -79,8 +87,9 @@ void voice_core_state(voice_link_state_t state);
 voice_link_state_t voice_core_state_now(void);
 
 /** The wire's session is over and its connection gone: the core closes its books (silence, the
- *  state, the flags) and tells the application why. Called once per join, last. */
-void voice_core_ended(voice_link_end_t why);
+ *  state, the flags) and tells the application why. `how`: in words, for the log and LIA's books
+ *  ("" when `why` says it all), never a credential. Called once per join, last. */
+void voice_core_ended(voice_link_end_t why, const char *how);
 
 /** The provider asks a lookup; one of the conversation's turns; words heard either side. */
 void voice_core_tool_call(const voice_tool_call_t *call);

@@ -21,22 +21,42 @@ appends it.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import lru_cache
 
 from src.core.config import settings
+from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.journals.consolidation_output import (
     PORTRAIT_CLAIM_SUPPORTS_MAX,
     PORTRAIT_CLAIMS_MAX,
 )
-from src.domains.journals.constants import JOURNAL_RECURRENCE_REFS_MAX
+from src.domains.journals.constants import (
+    JOURNAL_COLD_REVIEW_REFS_MAX,
+    JOURNAL_PROMOTION_EVIDENCE_MIN,
+    JOURNAL_RECURRENCE_REFS_MAX,
+)
 from src.domains.journals.portrait_catalogue import render_catalogue_sections
 from src.domains.shared.portrait_sources import PORTRAIT_SOURCE_KEYS
 from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 
 # The persona is appended after the consolidation template, separated by a blank line.
 _PERSONA_SEPARATOR = "\n\n"
+# A step the consolidation template places conditionally ends on a blank line: the
+# next step's rule follows it as it follows every other step.
+_STEP_SEPARATOR = "\n\n"
 # Where the extraction template places the persona: in its fixed part.
 _PERSONA_SLOT = "{analyst_persona}"
+
+
+@lru_cache(maxsize=1)
+def consolidation_lines() -> dict[str, str]:
+    """The consolidation prompt's one-line scaffolds, read once from the store.
+
+    Returns:
+        The lines of ``journal_consolidation_lines`` by key: the size-management
+        lines the service picks from, and the clause naming an observation's ground.
+    """
+    return dict(parse_prompt_sections(read_prompt_file("journal_consolidation_lines"), 2))
 
 
 def _render_persona(persona_template: str, personality_code: str | None) -> str:
@@ -189,10 +209,19 @@ def render_consolidation_prompt(
     portrait_claims_max: int = PORTRAIT_CLAIMS_MAX,
     portrait_supports_max: int = PORTRAIT_CLAIM_SUPPORTS_MAX,
     recurrence_refs_max: int = JOURNAL_RECURRENCE_REFS_MAX,
+    cold_review_template: str = "",
+    creation_grounds_observed: str = "",
+    cold_review_observations_max: int = 0,
+    cold_review_refs_max: int = JOURNAL_COLD_REVIEW_REFS_MAX,
+    promotion_evidence_min: int = JOURNAL_PROMOTION_EVIDENCE_MIN,
 ) -> str:
     """Render the periodic consolidation prompt from explicit templates.
 
     Pure function — see :func:`render_introspection_prompt`.
+
+    The cold review's step, and the second ground of a creation it opens, are rendered
+    only when the pass may note what was said (``cold_review_observations_max`` above
+    zero): a prompt promises only what the pass can do (ADR-284).
 
     Args:
         template: Raw ``journal_consolidation_prompt`` template.
@@ -201,7 +230,7 @@ def render_consolidation_prompt(
         current_chars: Total characters currently used by active entries.
         max_chars: The user's configured total-size ceiling.
         size_warning: Pre-computed size warning (may be empty).
-        current_datetime: Current UTC timestamp, human-readable.
+        current_datetime: The present on the person's clock (``present_label``).
         conversation_history_section: Optional recent-history block.
         usage_patterns_section: Optional usage-pattern block.
         language_name: The NAME of the language to write in (``get_language_name``).
@@ -216,6 +245,14 @@ def render_consolidation_prompt(
         portrait_claims_max: The claims cap the parser enforces (published, ADR-184).
         portrait_supports_max: The supports cap the parser enforces (published).
         recurrence_refs_max: The references one recurrence may cite (published, J7).
+        cold_review_template: Raw ``journal_cold_review_step`` template.
+        creation_grounds_observed: The clause naming an observation's ground, from
+            ``journal_consolidation_lines``.
+        cold_review_observations_max: The observations this pass may write (published);
+            zero when it may write none — the step is then left out.
+        cold_review_refs_max: The lines one observation may cite (published).
+        promotion_evidence_min: The recorded confirmations an observation holds before
+            it may be promoted to a directive (published; the admission enforces it).
 
     Returns:
         The complete prompt string sent to the consolidation LLM.
@@ -224,6 +261,17 @@ def render_consolidation_prompt(
         {key: portrait_sources.get(key, "") for key in PORTRAIT_SOURCE_KEYS}
     )
     sources = "\n\n".join(rendered[key] for key in PORTRAIT_SOURCE_KEYS if rendered[key])
+    reviews = cold_review_observations_max > 0
+    cold_review_section = (
+        cold_review_template.format(
+            cold_review_observations_max=cold_review_observations_max,
+            cold_review_refs_max=cold_review_refs_max,
+            max_entry_chars=max_entry_chars,
+        ).strip()
+        + _STEP_SEPARATOR
+        if reviews
+        else ""
+    )
     prompt = template.format(
         all_entries=all_entries,
         current_chars=current_chars,
@@ -242,6 +290,9 @@ def render_consolidation_prompt(
         portrait_claims_max=portrait_claims_max,
         portrait_supports_max=portrait_supports_max,
         recurrence_refs_max=recurrence_refs_max,
+        cold_review_section=cold_review_section,
+        creation_grounds=creation_grounds_observed if reviews else "",
+        promotion_evidence_min=promotion_evidence_min,
     )
     return prompt + _PERSONA_SEPARATOR + _render_persona(persona_template, personality_code)
 
@@ -262,6 +313,7 @@ def build_consolidation_prompt(
     personality_code: str | None,
     portrait_sources: Mapping[str, str],
     identity: OwnerIdentity | None = None,
+    cold_review_observations_max: int = 0,
 ) -> str:
     """Load the shipped templates and render the consolidation prompt.
 
@@ -274,7 +326,7 @@ def build_consolidation_prompt(
         current_chars: Total characters currently used by active entries.
         max_chars: The user's configured total-size ceiling.
         size_warning: Pre-computed size warning (may be empty).
-        current_datetime: Current UTC timestamp, human-readable.
+        current_datetime: The present on the person's clock (``present_label``).
         conversation_history_section: Optional recent-history block.
         usage_patterns_section: Optional usage-pattern block.
         language_name: The NAME of the language to write in (``get_language_name``).
@@ -285,6 +337,8 @@ def build_consolidation_prompt(
         portrait_sources: The source sections by key (part B, nine since 2026-10-12).
 
         identity: Who the person is (ADR-412), stated last; None states nothing.
+        cold_review_observations_max: The observations this pass may write from what
+            was said; zero (the default) when it may write none — its step is left out.
 
     Returns:
         The complete prompt string sent to the consolidation LLM.
@@ -307,6 +361,9 @@ def build_consolidation_prompt(
         portrait_sources=portrait_sources,
         portrait_full_tokens=settings.journal_portrait_full_max_tokens,
         portrait_brief_tokens=settings.journal_portrait_brief_max_tokens,
+        cold_review_template=str(load_prompt("journal_cold_review_step")),
+        creation_grounds_observed=consolidation_lines()["creation_grounds_observed"],
+        cold_review_observations_max=cold_review_observations_max,
     )
     return _with_identity(rendered, identity)
 

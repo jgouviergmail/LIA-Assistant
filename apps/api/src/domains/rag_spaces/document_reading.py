@@ -77,7 +77,7 @@ class ReadingRefusal(StrEnum):
     QUOTA = "quota"
     #: Every OCR call failed (the provider raised): a later attempt may read it.
     OCR_FAILED = "ocr_failed"
-    #: Every OCR answer was cut or empty: read again, it would be again.
+    #: Every OCR answer was cut, declined or empty: read again, it would be again.
     OCR_REFUSED = "ocr_refused"
 
 
@@ -92,7 +92,7 @@ class DocumentReading:
     ocr_read: tuple[int, ...] = ()
     #: Pages whose OCR call failed: a later attempt may read them.
     ocr_failed: tuple[int, ...] = ()
-    #: Pages whose OCR answer was cut at the output budget or empty.
+    #: Pages whose OCR answer was cut at the output budget, declined or empty.
     ocr_refused: tuple[int, ...] = ()
     #: Pages of pictures left unread because reading pictures is switched off.
     ocr_off: tuple[int, ...] = ()

@@ -88,4 +88,5 @@ async def execute_steps_first(
         run_id=run_id,
         initial_registry=initial_registry,
         turn_id=turn_id,
+        another_pass_follows=True,
     )

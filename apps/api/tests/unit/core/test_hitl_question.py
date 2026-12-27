@@ -7,12 +7,14 @@ first card opens, or the one draft — and none for a question that names no dra
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from src.core.hitl_question import (
     AskedDraft,
+    confirmable_until,
     drafts_asked,
     first_action_request,
     interaction_type_of,
@@ -98,3 +100,31 @@ class TestTheDraftsAQuestionAsks:
         asked = drafts_asked(_request(batch_total=3, batch_drafts=lot, draft_type=""))
 
         assert asked == (AskedDraft("email", EMAIL),)
+
+
+class TestUntilWhenWhatIsAskedCanBeConfirmed:
+    """An application act states until when it can be confirmed; no other draft does."""
+
+    @staticmethod
+    def _act(expires_at: object) -> AskedDraft:
+        return AskedDraft("application_action", {"expires_at": expires_at})
+
+    def test_the_act_that_ends_first_ends_the_question(self) -> None:
+        # Compared as instants: the later clock time is the earlier moment.
+        asked = (
+            self._act("2026-12-25T02:16:00+00:00"),
+            AskedDraft("email", EMAIL),
+            self._act("2026-12-25T03:10:00+01:00"),
+        )
+
+        assert confirmable_until(asked) == datetime(2026, 12, 25, 2, 10, tzinfo=UTC)
+
+    def test_a_question_that_asks_no_act_states_none(self) -> None:
+        assert confirmable_until(()) is None
+        assert confirmable_until((AskedDraft("email", EMAIL),)) is None
+
+    @pytest.mark.parametrize(
+        "unreadable", [None, "", "demain", 1_766_628_960, "2026-12-25T02:16:00"]
+    )
+    def test_a_validity_that_reads_as_no_instant_is_none(self, unreadable: object) -> None:
+        assert confirmable_until((self._act(unreadable),)) is None

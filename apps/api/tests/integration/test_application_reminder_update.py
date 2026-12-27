@@ -1,6 +1,7 @@
 """Reminder edits approve the full source result and refuse races or moving clocks."""
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import ResourceConflictError
+from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.reminder_update import (
     execute_reminder_update,
     prepare_reminder_update,
@@ -81,6 +83,89 @@ async def test_reminder_edit_is_proposal_only_and_refuses_stale_source_state(
         stored = await async_session.get(Reminder, identity)
         assert stored is not None
         assert stored.content == ("Changed elsewhere" if intervention == "content" else "Before")
+
+
+@pytest.mark.parametrize(("recurring", "bounded"), [(False, True), (True, True), (False, False)])
+async def test_the_approval_of_a_moved_reminder_ends_with_its_new_first_occurrence(
+    async_session: AsyncSession,
+    test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    recurring: bool,
+    bounded: bool,
+) -> None:
+    """Confirmed later it is refused: its card says until when, and the refusal says why."""
+    monkeypatch.setattr(settings, "application_tools_enabled", True)
+    test_user.timezone = "UTC"
+    actor_id = test_user.id
+    kept = datetime.now(UTC) + timedelta(days=2)
+    row = await ReminderService(async_session).create_reminder(
+        actor_id,
+        ReminderCreate(content="Before", original_message="Private", trigger_at=kept),
+        "UTC",
+    )
+    identity = row.id
+    await async_session.commit()
+    first = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=5)
+    moved: dict[str, object] = {"trigger_at": first.isoformat()}
+    if recurring:
+        moved = {
+            "recurrence": {
+                "freq": "daily",
+                "anchor_date": first.date().isoformat(),
+                "times": {"mode": "at", "at": [{"hour": first.hour, "minute": first.minute}]},
+            }
+        }
+    draft = await prepare_reminder_update(
+        async_session,
+        actor_id,
+        ReminderUpdateRequest.model_validate({"reminder_id": str(identity), "changes": moved}),
+    )
+
+    assert draft.expires_at == first
+    if not bounded:
+        # Prepared before this bound existed, and still waiting across the deployment.
+        draft = draft.model_copy(update={"expires_at": first + timedelta(minutes=10)})
+    late = first + timedelta(seconds=1)
+    receipt = PreferenceWriteReceipt()
+    clock = SimpleNamespace(now=lambda zone: late)
+    with (
+        patch("src.domains.reminders.service.now_utc", return_value=late),
+        patch("src.domains.agents.application.reminder_update.datetime", clock),
+        patch("src.domains.agents.application.reminder_operations.datetime", clock),
+        pytest.raises(CommandRejected, match="EXPIRED"),
+    ):
+        await execute_reminder_update(async_session, actor_id, draft, receipt)
+    assert not receipt.committed
+    await async_session.rollback()
+    stored = await async_session.get(Reminder, identity)
+    assert stored is not None and stored.trigger_at == kept
+
+
+async def test_rewording_a_reminder_leaves_its_approval_to_the_setting(
+    async_session: AsyncSession, test_user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "application_tools_enabled", True)
+    monkeypatch.setattr(settings, "application_command_ttl_seconds", 900)
+    actor_id = test_user.id
+    soon = datetime.now(UTC) + timedelta(minutes=5)
+    row = await ReminderService(async_session).create_reminder(
+        actor_id,
+        ReminderCreate(content="Before", original_message="Private", trigger_at=soon),
+        "UTC",
+    )
+    identity = row.id
+    await async_session.commit()
+
+    draft = await prepare_reminder_update(
+        async_session,
+        actor_id,
+        ReminderUpdateRequest.model_validate(
+            {"reminder_id": str(identity), "changes": {"content": "After"}}
+        ),
+    )
+
+    # The hour it rings at is not what is being approved.
+    assert draft.expires_at > soon
 
 
 @pytest.mark.parametrize("no_op", [False, True])

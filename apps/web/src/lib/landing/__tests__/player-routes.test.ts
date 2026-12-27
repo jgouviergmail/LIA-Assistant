@@ -20,6 +20,9 @@ describe('playerRouteKind', () => {
     ['/de/maps/history', 'public'],
     ['/zh/faq?open=1', 'public'],
     ['/it/story#part-2', 'public'],
+    // The full presentation the home page handed over (owner, 2026-12-19).
+    ['/fr/presentation', 'public'],
+    ['/presentation#features', 'public'],
     ['/fr/login', 'stop'],
     ['/fr/register', 'stop'],
     ['/fr/dashboard/chat', 'stop'],

@@ -17,6 +17,7 @@
  */
 
 import { LOCALE_MAP, type Language } from '@/i18n/settings';
+import { LIA_MARK_SRC } from '@/lib/brand';
 
 export const CONTENDER_IDS = ['lia', 'openclaw', 'hermes', 'muse', 'dots', 'duet'] as const;
 export type ContenderId = (typeof CONTENDER_IDS)[number];
@@ -52,7 +53,7 @@ export const CONTENDER_NAMES: Readonly<Record<ContenderId, string>> = {
  * owners (NOTICE.md).
  */
 export const CONTENDER_MARKS: Readonly<Record<ContenderId, string>> = {
-  lia: '/v4-lia-brain.svg',
+  lia: LIA_MARK_SRC,
   openclaw: '/comparison-icons/openclaw.svg',
   hermes: '/comparison-icons/hermes-agent.png',
   muse: '/comparison-icons/meta-muse.svg',
@@ -127,13 +128,17 @@ export type ArgumentId = (typeof ARGUMENT_IDS)[number];
 export const COMPARISON_SOURCES_READ_ON = '2026-12-13';
 
 /**
- * The reading day in the page's language. A calendar day, not an instant: read
- * in UTC so no zone moves it. Formatted ONCE, by the server section, so the
+ * A reading day in the page's language — the comparison's by default, or another
+ * table's (the home page's duel). A calendar day, not an instant: read in UTC so
+ * no zone moves it. Formatted ONCE, by the server section, so the
  * browser never re-formats it with ICU data of its own.
  */
-export function formatSourcesReadOn(lng: Language): string {
+export function formatSourcesReadOn(
+  lng: Language,
+  day: string = COMPARISON_SOURCES_READ_ON
+): string {
   return new Intl.DateTimeFormat(LOCALE_MAP[lng], { dateStyle: 'long', timeZone: 'UTC' }).format(
-    new Date(`${COMPARISON_SOURCES_READ_ON}T00:00:00Z`)
+    new Date(`${day}T00:00:00Z`)
   );
 }
 

@@ -255,3 +255,31 @@ the person's vault is no longer handed over. Decision 1 is amended for that case
   no longer opens, and for a second factor (authenticator codes are not built).
 - One question per part holds across both: a takeover is refused while a sign-in waits, and a
   sign-in while the page is handed over.
+
+## Amendment 2026-12-26 — the takeover is offered only where a page can be handed over
+
+**Measured** in production on 2026-12-26: the browsing task of an account lived in by a model
+([ADR-430](ADR-430-A-Model-May-Hold-An-Account-And-Never-Passes-For-A-Person.md)) met a sign-in,
+was told by its prompt to hand the page over, called `browser_request_takeover_tool`, and was
+refused: that surface draws no card, so nobody could take the page. The tool refused by design;
+the defect was offering it, and promising it in the prompt, to a run that could never use it
+([ADR-284](ADR-284-Prompt-States-What-The-Code-Enforces.md)).
+
+**Decision** (`tools/browser_handover_policy.py`).
+
+- **One decision per browsing task, before its loop starts**: a page can be handed over when the
+  capability is on, the run was typed by a person, it has a root runtime for the card, and its
+  surface draws cards (`handover_refusal`; `chat_cards_reach_the_person`,
+  [ADR-327](ADR-327-Skill-Library-And-Third-Party-Skills.md)).
+- **The one decision reaches what the loop is offered and what it reads**: the takeover tool is
+  bound only then (`browser_page_tools.page_tools_for`), the prompt's five handover passages come
+  from `browser_handover_lines.txt` in their « offered » or « withheld » version, and the sign-in
+  tool's answers name the takeover only where it is bound. In the chat the prompt is the text it
+  always read, byte for byte.
+- The tool keeps its own refusal, for a page that closed meanwhile.
+
+**Guards.** `tests/unit/domains/agents/tools/test_browser_handover_policy.py` (who can take the
+page, on real run contexts and surfaces; what is bound and told), `test_browser_prompt_contract.py`
+(the prompt documents exactly the tools bound, in both cases),
+`test_one_decision_says_whether_the_task_binds_the_takeover_and_its_prompt_names_it`
+(`test_browser_task_output.py`), and the sign-in cases of `test_browser_sign_in.py`.

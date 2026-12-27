@@ -19,7 +19,7 @@ from src.domains.usage_limits.instance_spend import (
     record_instance_llm_call,
 )
 from src.infrastructure.llm import get_llm
-from src.infrastructure.llm.message_text import coerce_content_to_text
+from src.infrastructure.llm.answer_text import parsable_text
 from src.infrastructure.llm.usage_metadata import model_name_of
 from src.infrastructure.observability.log_facts import log_unreadable_text
 
@@ -141,9 +141,7 @@ Description: {source_description}"""
                     capture=capture,
                 )
 
-            # Parse response. Gemini 3.x returns content as list[dict] blocks;
-            # coerce to text so the central parser receives a plain string.
-            content = coerce_content_to_text(response.content).strip()
+            content = parsable_text(response).strip()
 
             # Central parser handles fences, trailing commas and // comments;
             # required_fields enforces the translation contract.

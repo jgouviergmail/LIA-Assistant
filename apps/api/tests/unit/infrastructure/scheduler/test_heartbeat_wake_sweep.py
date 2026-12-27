@@ -21,6 +21,7 @@ import pytest
 from src.domains.push_channels.wake import WakePayload
 from src.infrastructure.proactive.runner import RunnerStats
 from src.infrastructure.scheduler import heartbeat_wake_sweep as sweep
+from tests.helpers.lia_own_mail import LIA_MAILBOX, install_lia_addresses
 
 pytestmark = pytest.mark.unit
 
@@ -433,7 +434,7 @@ class TestProbesHoldNoSession:
             seen.append(_OpenSessions.open)
             return ["m1"], "h2"
 
-        async def _metadata(_client: object, _ids: list[str]) -> list[dict]:
+        async def _metadata(_client: object, _ids: list[str], _lia: frozenset[str]) -> list[dict]:
             seen.append(_OpenSessions.open)
             return [{"id": "m1"}]
 
@@ -462,6 +463,46 @@ class TestProbesHoldNoSession:
         # The client writes through the detached service, never a caller session.
         assert client_cls.call_args.args[2] is detached
         client.close.assert_awaited_once()
+
+    @pytest.mark.parametrize(("delta_ids", "asked_times"), [(["m1"], 1), ([], 0)])
+    async def test_the_delta_is_read_knowing_which_mailbox_is_lia_s(
+        self, monkeypatch: pytest.MonkeyPatch, delta_ids: list[str], asked_times: int
+    ) -> None:
+        """Spec 2026-12-23, § 10: LIA's own e-mail arriving wakes nothing. The address is
+        read once, for a delta that holds something, and handed to the one read."""
+        asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+        handed: list[frozenset[str]] = []
+
+        async def _preview(_client: object, _anchor: str) -> tuple[list[str], str]:
+            return delta_ids, "h2"
+
+        async def _metadata(_client: object, _ids: list[str], lia: frozenset[str]) -> list[dict]:
+            handed.append(lia)
+            return [{"id": "m1"}]
+
+        redis = MagicMock()
+        redis.get = AsyncMock(return_value=b"h1")
+        client = MagicMock()
+        client.close = AsyncMock()
+        payload = _payload("google_gmail")
+        with (
+            patch.object(sweep, "get_redis_cache", AsyncMock(return_value=redis)),
+            patch(
+                "src.domains.connectors.session_scope.DetachedConnectorService",
+                return_value=_OpenSessions({"token": "x"}),
+            ),
+            patch(
+                "src.domains.connectors.clients.google_gmail_client.GoogleGmailClient",
+                return_value=client,
+            ),
+            patch("src.domains.heartbeat.wake_context.gmail_delta_preview", _preview),
+            patch("src.domains.heartbeat.wake_context.fetch_mail_metadata", _metadata),
+            patch.object(sweep, "record_surface_consultations"),
+        ):
+            await sweep._gmail_delta(payload)
+
+        assert asked == [payload.user_id] * asked_times
+        assert handed == [frozenset({LIA_MAILBOX})] * asked_times
 
     async def test_the_calendar_probe_reads_its_preference_in_the_same_short_session(
         self,

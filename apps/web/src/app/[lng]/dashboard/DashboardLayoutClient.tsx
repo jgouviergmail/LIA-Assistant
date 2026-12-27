@@ -23,7 +23,7 @@ import { PersonalitySelector } from '@/components/PersonalitySelector';
 import { ConnectorHealthAlert } from '@/components/connectors/ConnectorHealthAlert';
 import { FeedReturnControl } from '@/components/feed/FeedReturnControl';
 import { FeedVisitProvider } from '@/components/feed/FeedVisit';
-import { OnboardingTutorial } from '@/components/onboarding';
+import { OnboardingTour } from '@/components/onboarding';
 import { AvatarProvider } from '@/components/avatars/AvatarProvider';
 import { AvatarPreferenceSaveProvider } from '@/components/avatars/AvatarPreferenceSaveProvider';
 import { ApplicationEyes } from '@/components/eyes/ApplicationEyes';
@@ -372,9 +372,9 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                   </FeedVisitProvider>
                 </main>
 
-                {/* Onboarding Tutorial */}
+                {/* The guided tour, while the account has not finished it. */}
                 {showOnboarding && (
-                  <OnboardingTutorial
+                  <OnboardingTour
                     lng={lng}
                     open={showOnboarding}
                     onComplete={handleOnboardingComplete}

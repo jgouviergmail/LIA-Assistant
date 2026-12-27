@@ -1334,7 +1334,7 @@ async def test_a_routine_s_attempt_lasts_what_its_model_calls_may_take() -> None
             streamed,
         ),
         patch(
-            "src.infrastructure.scheduler.scheduled_action_executor._attempt_bound_seconds",
+            "src.infrastructure.scheduler.scheduled_action_executor.attempt_bound_seconds",
             return_value=4321,
         ),
     ):

@@ -293,6 +293,10 @@ annoncerait une heure pour arriver à une autre.
 | `max_occurrences` | int | — | Nombre de DÉCLENCHEMENTS (pas de jours) |
 | `starting_on` | string | — | Début de série, et PHASE quand `repeat_every` > 1 |
 
+Dans `relative_trigger`, `-1d` garde l'heure affichée ; `-2h` et `-30m` comptent le
+temps qui passe, même la nuit où les horloges changent (ADR-318). L'instant est rendu
+avec son décalage : une heure affichée deux fois en nomme deux.
+
 Le vocabulaire est déclaré une seule fois
 (`registry/recurrence_parameters.py`), traduit une seule fois
 (`core/recurrence/dictation.py`), et chaque outil publie **ses propres**
@@ -310,7 +314,7 @@ bornes : 48 déclenchements par jour pour un rappel, 12 pour une routine.
 }
 ```
 
-**Rate Limit**: 5 calls/minute per user
+**Rate Limit**: `RATE_LIMIT_DEFAULT_WRITE_CALLS` par compte et par fenêtre (`RATE_LIMIT_DEFAULT_WRITE_WINDOW`)
 
 ---
 
@@ -358,7 +362,7 @@ de ce jour.
 }
 ```
 
-**Rate Limit**: 20 calls/minute per user
+**Rate Limit**: `RATE_LIMIT_DEFAULT_READ_CALLS` par compte et par fenêtre (`RATE_LIMIT_DEFAULT_READ_WINDOW`)
 
 ---
 
@@ -388,7 +392,7 @@ Annule un rappel en attente.
 }
 ```
 
-**Rate Limit**: 5 calls/minute per user
+**Rate Limit**: `RATE_LIMIT_DEFAULT_WRITE_CALLS` par compte et par fenêtre (`RATE_LIMIT_DEFAULT_WRITE_WINDOW`)
 
 ---
 
@@ -513,10 +517,10 @@ languages) goes out in three cases, never « 🔔 » alone:
 |---|---|
 | The model call raised (timeout, rate limit, provider error) | no call, nothing |
 | The answer came back **empty** | yes — the call happened |
-| The provider reports the answer **cut at its budget** (`is_output_truncated`, ADR-275) | yes |
+| The provider did not finish the answer: **cut** or **declined** (`llm/answer_text`, ADR-285) | yes |
 
-The last two log `reminder_message_empty` with the model, the truncation
-verdict and the reasoning token count (`reasoning_tokens_of`). Usage is read
+The last two log `reminder_message_empty` with the model, the reason
+(`unanswered_reason`) and the reasoning token count (`reasoning_tokens_of`). Usage is read
 through the ONE reader (`usage_metadata.py`: `tokens_from_response`,
 `model_name_of_response`) — the local copy this replaced billed every reminder
 to an unnamed model at zero.

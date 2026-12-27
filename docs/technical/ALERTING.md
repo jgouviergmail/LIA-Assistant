@@ -16,21 +16,30 @@ thresholds/{env}.env ──prepare_config.sh──► alerts-core.yml   (product
                                             alerts-core.development.yml for the dev stack)
                                                  │ rule_files
 Prometheus ◄── scrape: api, postgres, redis, node, cadvisor,
-    │                  alertmanager, blackbox(-backup/-public),
+    │                  alertmanager, blackbox(-api/-backup/-public),
     │                  and the pipeline itself: loki, alloy, tempo, grafana
     │                  (`up` + a keep-list each — ObservabilityScrapeTargetMissing,
-    │                  LogsNotDelivered, dashboard 16)
+    │                  LogsNotDelivered, dashboard 16; the spans the API itself
+    │                  could not hand to Tempo: TracesNotDelivered)
     │ alerting: alertmanager:9093
     ▼
 Alertmanager ──SMTP──► ALERTMANAGER_BACKEND_TEAM_EMAIL
+    │  └──ping, every 5 min──► a monitor OUTSIDE the host, which writes when the
+    │       pings stop (AlertingHeartbeat, $ALERTMANAGER_HEARTBEAT_URL; empty = none)
     ▲  └──► read by Grafana (`alertmanager` datasource): alerts and silences
     │       in its Alerting pages — Grafana evaluates no rule of its own
     └─ entrypoint renders config from ALERTMANAGER_* env vars at startup
 
-blackbox-exporter ── probes ──► postgres-backup:8080 (BackupFailed)
+blackbox-exporter ── probes ──► api:8000/ready (ApiNotReady — file_sd written at
+                                Prometheus startup from the compose file's own address)
+                              ► postgres-backup:8080 (BackupFailed)
                               ► $BLACKBOX_PUBLIC_PROBE_URL (PublicEndpointDown,
                                 CertificateExpirySoon — file_sd written at
                                 Prometheus startup; empty var = probe disabled)
+
+postgres-backup ── its hook 90-lia-backup-metrics, after each successful dump
+    └─► volume backup_metrics: lia_backup.prom (when, and how heavy)
+        ──► node-exporter (textfile collector) ──► job `node` (BackupStale)
 
 host (systemd) lia-tunnel-metrics.timer, every minute (only where cloudflared runs)
     └─ logwatch script `cloudflared --textfile` reads the tunnel's journal after the
@@ -52,7 +61,8 @@ infrastructure/observability/
 │   ├── lia-webhook-{route,receiver}.fragment # LIA self-diagnostics webhook, injected when set
 │   ├── tests/routing_matrix.yml             # cases of `task test:alertmanager`
 │   └── templates/email.tmpl                 # HTML email templates
-├── blackbox/blackbox.yml                    # single http_2xx module
+├── backup/90-lia-backup-metrics             # the backup sidecar's hook: date and weight of each dump
+├── blackbox/blackbox.yml                    # http_2xx, and http_2xx_internal for the API's readiness
 └── prometheus/
     ├── prometheus.yml                       # alerting block + scrape jobs
     ├── alerts-core.yml(.template)           # THE loaded rules (ADR-119), production render
@@ -84,8 +94,9 @@ missing, so a rendered config never holds an empty Slack URL or PagerDuty key
 | `slack-critical` / `slack-warning` | `ALERTMANAGER_SLACK_WEBHOOK_CRITICAL` / `_WARNING` is set |
 | `pagerduty` | `ALERTMANAGER_PAGERDUTY_ROUTING_KEY` is set |
 | `team-ml` | the ML team's address is set and is not the backend's (case ignored) |
-| `email-security` / `slack-security` | the security address is not the backend's / the security webhook is not the critical one |
+| `email-security` / `slack-security` | the security address is not the backend's / the security webhook is not the warnings' one |
 | `team-security` | `email-security` or `slack-security` is kept |
+| `heartbeat` | `ALERTMANAGER_HEARTBEAT_URL` is set |
 
 Values reach the config literally — `&`, `|`, `\` and `'` included; a value
 holding a line break is refused at startup rather than rendered. The banner
@@ -107,7 +118,7 @@ passed to the containers by docker-compose. Templates: section `[20]` of
 | `ALERTMANAGER_SMTP_AUTH_USERNAME` / `_PASSWORD` | SMTP credentials |
 | `ALERTMANAGER_BACKEND_TEAM_EMAIL` | notification recipient |
 
-**Optional:** `ALERTMANAGER_{SECURITY,ML}_TEAM_EMAIL` (a team is told in addition to the backend, and only on an address of its own), `ALERTMANAGER_SLACK_WEBHOOK_*`, `ALERTMANAGER_PAGERDUTY_ROUTING_KEY` (each adds its channel; one left empty renders nothing), `ALERTMANAGER_HOST_PORT` (default 9094), `BLACKBOX_PUBLIC_PROBE_URL` (public URL probe; leave empty in dev).
+**Optional:** `ALERTMANAGER_{SECURITY,ML}_TEAM_EMAIL` (a team is told in addition to the backend, and only on an address of its own), `ALERTMANAGER_SLACK_WEBHOOK_*`, `ALERTMANAGER_PAGERDUTY_ROUTING_KEY` (each adds its channel; one left empty renders nothing), `ALERTMANAGER_HEARTBEAT_URL` (the ping URL of a monitor outside the host — the only thing that can speak when the host is off; [how to create it](../runbooks/alerts/AlertingHeartbeat.md)), `ALERTMANAGER_HOST_PORT` (default 9094), `BLACKBOX_PUBLIC_PROBE_URL` (public URL probe; leave empty in dev).
 
 ### Environment and host identity
 
@@ -143,30 +154,33 @@ before external labels are added, so it cannot verify the delivered identity.
 Severity fixes the URGENCY of the backend team's notification; the component
 adds an AUDIENCE (owner decision, 2026-10-22). Both severity routes carry
 `continue: true`, so a team route still sees the alert, and every loaded alert
-is `critical` or `warning` (`test_alerts_core_guard`): a team is told in
-addition to the backend, never instead of it.
+but one is `critical` or `warning` (`test_alerts_core_guard`): a team is told in
+addition to the backend, never instead of it. The exception is
+`AlertingHeartbeat` (`severity: none`), which always fires: its route comes
+first and stops there, so it is mailed to nobody.
 
 | Route | Matches | Receiver | Channels | group_wait / repeat |
 |---|---|---|---|---|
+| heartbeat | `alertname=AlertingHeartbeat` | `heartbeat` | the outside monitor, or nothing | 0s / 5m |
 | severity | `severity=critical` | `critical` | email + Slack critical + PagerDuty | 10s / 30m |
 | severity | `severity=warning` | `warning` | email + Slack warning | 1m / 2h |
 | team | `component` agents, hitl, hitl_streaming | `ml-team` | email | 1m / 1h |
-| team | `component=oauth`, critical | `security-team` | email and/or Slack security | 5s / 30m |
+| team | `component=auth` | `security-team` | email and/or Slack security | 5s / 2h |
 
 An audience is kept only with an alert that reaches it. No alert, loaded or
 dormant, reached the finance route (the dormant budget alerts carry
-`component: cost`), so it is gone with `ALERTMANAGER_FINANCE_TEAM_EMAIL`. No
-loaded alert reaches the security route either (the dormant OAuth alerts carry
-`component: auth`): security being outside the A07 audit, it stays as it was,
-declared dormant in `test_alertmanager_template_guard.py` and reported to the
-owner (ADR-119 amendment 2026-10-23).
+`component: cost`), so it is gone with `ALERTMANAGER_FINANCE_TEAM_EMAIL`. The
+security route waited until 2026-12-26 for a critical `component: oauth`, which
+no rule has ever carried; it now receives the rules on accounts and keys
+(`component: auth`: resets and sign-ups in bursts, refused OAuth callbacks and
+API keys, an absent bot check), and no route is declared dormant any more.
 
 PagerDuty pages from the critical route alone. The LIA webhook route, when
 configured, comes first and observes every critical and warning alert
 (`continue: true`). Resolved notifications are sent (`send_resolved: true`). Inhibition rules
-suppress noise: ServiceDown mutes API error/latency alerts, RedisDown mutes
-Redis warnings, PostgreSQLDown mutes connection-pool alerts, and any critical
-mutes the same alert's warning.
+pair a cause with the symptoms it explains (the list is in
+`alertmanager.yml.template`, each name held to the core by
+`test_alerts_core_guard`), and any critical mutes the same alert's warning.
 
 ## Validation & testing
 
@@ -206,6 +220,8 @@ docker start lia-redis-dev   # resolved email ~2m later
 | Container starts in log-only mode | `docker logs lia-alertmanager-*` — banner lists missing SMTP vars |
 | SMTP 535 auth failed | Credentials/app password; some relays require the FROM to match the authenticated identity |
 | Alert fires but no email | Alertmanager logs for `notify` errors; check spam and **Gmail filters** (alerts may be auto-labeled out of INBOX); verify `repeat_interval` hasn't already fired |
+| The outside monitor writes, or never received a ping | [AlertingHeartbeat runbook](../runbooks/alerts/AlertingHeartbeat.md) |
+| `AlertingHeartbeat` listed as active for ever | Normal: it says that the chain works |
 | No alerts at all | Prometheus UI `/alerts` (rules loaded?), `/targets` (alertmanager target up?), `up{job="alertmanager"}` |
 | AlertmanagerDown firing | See [AlertmanagerDown runbook](../runbooks/alerts/AlertmanagerDown.md) — this one cannot email you by definition |
 
@@ -247,10 +263,39 @@ guides, each saying at its head that no alert carries its name
 Alertmanager's inhibitions were written for that catalog: they named alerts nothing
 loaded, and the one pair whose two alerts existed compared a label one of them never
 carries, so none ever silenced anything. They now pair a cause with the symptoms it
-explains — `ServiceDown` → `HighErrorRate`; `DatabaseDown` → `PostgresConnectionsNearLimit`,
-`CheckpointOperationsFailing`, `ChatTurnsFailing`; `RedisDown` → `OAuthCallbacksRefused`;
+explains — `ServiceDown` → `HighErrorRate`, `ApiNotReady`; `DatabaseDown` →
+`PostgresConnectionsNearLimit`, `CheckpointOperationsFailing`, `ChatTurnsFailing`,
+`ApiNotReady`, `LifetimeMetricsStale`; `RedisDown` → `OAuthCallbacksRefused`, `ApiNotReady`;
 `LLMAPIFailureRateHigh` → `ChatTurnsFailing` — and
 `test_alerts_core_guard::TestInhibitionsNameRealAlerts` refuses a name the core does not carry.
+
+## What the core learned to see on 2026-12-26
+
+An audit read every loaded rule against what can go wrong, on the repository first, then against
+seven days of production. Each addition answers a silence (ADR-119 amendment 2026-12-26):
+
+| Alert | What it says | Why nothing said it |
+|---|---|---|
+| `ApiNotReady` | the API runs and cannot serve | `up` reads the metrics port, which a thread of its own serves |
+| `RedisPersistenceFailing` | Redis refuses every write | `PING` still answers, so `RedisDown` stays silent |
+| `BackupStale` | no usable dump since the expected time | the sidecar's health page forgets a failure at each restart, and calls an empty dump a success |
+| `BackgroundJobFailing` | one background job keeps failing | its error counter was read by no rule |
+| `ToolFamilyMissing` | the API started without a family of tools | counted at boot, read by nobody |
+| `LifetimeMetricsStale` | the gauges read from the database no longer move | three alerts read those gauges, and would read « nothing wrong » for ever |
+| `PrometheusDegraded` | rules in error, alerts refused, configuration refused | Prometheus answered, and nobody asked it how it was |
+| `AlertingHeartbeat` | the whole chain is alive | nothing on a host can say that the host is off |
+
+`ChatFirstAnswerSlow` replaces `SSELatencyP95High`, a p95 that needed more turns in ten minutes
+than production ever sees: it counts slow answers instead.
+
+**The values of these rules come from the code and from intervals, then were read back on seven
+days of production**: only `ChatFirstAnswerSlow` would have spoken, twice, on two real slow
+episodes. `BackupStale` and `ApiNotReady` read series that exist only once deployed.
+
+A figure in an annotation is rounded: `printf "%.0f"` for a count, `"%.1f"` for a percentage.
+`humanize` keeps three decimals after the point, and `increase()` extrapolates: one lock wait
+reached a person as « 1.034 », then, translated, as « 1 034 »
+(`test_alerts_core_guard::TestFiguresAreReadForWhatTheyAre`).
 
 A rule added to the core uses a `runbook` annotation holding an **in-repo path**, and
 `test_alerts_core_guard::test_alert_links_to_a_runbook_that_exists` fails when that

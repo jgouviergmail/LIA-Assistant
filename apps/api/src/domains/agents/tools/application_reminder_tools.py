@@ -8,6 +8,7 @@ from langgraph.prebuilt import ToolRuntime
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from src.core.date_contract import PastMomentError
 from src.core.exceptions import AuthorizationError, ResourceConflictError, ResourceNotFoundError
 from src.domains.agents.application.authorization import load_actor
 from src.domains.agents.application.availability import (
@@ -79,6 +80,8 @@ async def update_lia_reminder_tool(
         return UnifiedToolOutput.failure(
             message="Reminder proposal unavailable.", error_code="DEPENDENCY_ERROR"
         )
+    except PastMomentError as passed:
+        return UnifiedToolOutput.failure(message=str(passed), error_code="INVALID_INPUT")
     except ValidationError, ValueError:
         return UnifiedToolOutput.failure(
             message="Invalid reminder change.", error_code="INVALID_INPUT"
@@ -182,6 +185,8 @@ async def reminder_creation_proposal(
         return UnifiedToolOutput.failure(
             message="Reminder proposal unavailable.", error_code="DEPENDENCY_ERROR"
         )
+    except PastMomentError as passed:
+        return UnifiedToolOutput.failure(message=str(passed), error_code="INVALID_INPUT")
     except ValidationError, ValueError:
         return UnifiedToolOutput.failure(
             message="Invalid reminder configuration.", error_code="INVALID_INPUT"

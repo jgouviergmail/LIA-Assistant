@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.domains.rag_spaces import reindex
+from src.domains.rag_spaces.lexical import LexicalScope, score_lexical
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDocumentStatus, RAGSpace
 from src.domains.rag_spaces.repository import (
     RAGChunkRepository,
@@ -126,18 +127,34 @@ class TestGenerationalFiltering:
         # Unfiltered sees both — proving the filter is what isolates a generation.
         assert {c.embedding_model for c, _ in all_hits} == {OLD_MODEL, NEW_MODEL}
 
-    async def test_corpus_is_generation_scoped(self, async_session: AsyncSession) -> None:
-        """The BM25 corpus honours the generation filter."""
+    async def test_lexical_scores_are_generation_scoped(self, async_session: AsyncSession) -> None:
+        """The lexical road counts and scores the searched generation's passages alone.
+
+        Unfiltered, the NEW passage would hold the rarest word (« new ») and rank first.
+        """
         space = await _make_space(async_session, serving=OLD_MODEL)
         doc = await _make_ready_doc(async_session, space.id, OLD_MODEL)
-        await _add_chunk(async_session, doc=doc, space_id=space.id, model=OLD_MODEL, seed=0.1)
-        await _add_chunk(async_session, doc=doc, space_id=space.id, model=NEW_MODEL, seed=0.2)
+        dims = await _dims(async_session)
+        chunks = [
+            RAGChunk(
+                document_id=doc.id,
+                space_id=space.id,
+                chunk_index=index,
+                content=f"generation {model}",
+                embedding=[0.1] * dims,
+                embedding_model=model,
+            )
+            for index, model in enumerate((OLD_MODEL, NEW_MODEL))
+        ]
+        await RAGChunkRepository(async_session).bulk_create_chunks(chunks)
 
-        chunk_repo = RAGChunkRepository(async_session)
-        old_corpus = await chunk_repo.get_corpus_for_spaces(
-            None, [space.id], embedding_model=OLD_MODEL
+        scope = LexicalScope(user_id=None, space_ids=(space.id,), model=OLD_MODEL, dimensions=None)
+        scores = await score_lexical(
+            async_session, scope, f"generation {NEW_MODEL}", [c.id for c in chunks], keep=2
         )
-        assert [text for _, text in old_corpus] == [f"content-{OLD_MODEL}"]
+
+        assert scores.best == (chunks[0].id,)
+        assert set(scores.bonuses) == {chunks[0].id}
 
 
 class TestFlip:

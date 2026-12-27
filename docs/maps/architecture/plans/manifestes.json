@@ -1,0 +1,81 @@
+{
+  "id": "manifestes",
+  "nav": "Manifestes et catalogue",
+  "icon": "book-open",
+  "title": "Manifestes, catalogue et taxonomie",
+  "lede": "Un domaine d'agent n'est pas un programme : c'est un ensemble de manifestes. Chaque outil déclare ses paramètres bornés, ses sorties, ce qu'il doit à la personne et les moteurs qui savent l'exécuter. Le catalogue les charge une fois, et tout le reste du système le lit.",
+  "facts": [
+    ["tool_manifests", "manifestes d'outil construits dans le code"],
+    ["agent_manifests", "manifestes d'agent construits dans le code"],
+    ["taxonomy", "domaines déclarés"],
+    ["manifest_fields", "champs d'un manifeste d'outil"],
+    ["tool_families", "familles d'outils"]
+  ],
+  "bricks": ["t.toolsys", "t.router", "t.planner", "t.react"],
+  "tables": [
+    {"key": "manifest_fields", "title": "Champs d'un manifeste d'outil", "note": "Lus dans la classe ToolManifest de registry/catalogue.py."},
+    {"key": "param_fields", "title": "Champs d'un paramètre", "note": "Lus dans la classe ParameterSchema."},
+    {"key": "taxonomy", "title": "Domaines déclarés dans la taxonomie", "note": "Clés de domain_taxonomy.py et de program_domain_configs.py."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Les déclarations sont à gauche, leurs lecteurs à droite. Entre les deux, un chargeur unique et des asserts qui refusent de démarrer sur un registre incomplet.",
+      "nw": 168,
+      "gx": 62,
+      "gy": 86,
+      "nodes": [
+        {"id": "toolm", "c": 0, "r": 0, "t": "Manifeste d'outil", "s": "Paramètres, sorties, politique", "icon": "scroll-text", "brick": "t.toolsys", "path": ["apps/api/src/domains/agents/registry/catalogue.py"]},
+        {"id": "agentm", "c": 0, "r": 1, "t": "Manifeste d'agent", "s": "Un domaine est ses manifestes", "icon": "bot", "path": ["apps/api/src/domains/agents/registry/agent_manifest_definitions.py"]},
+        {"id": "fam", "c": 0, "r": 2, "t": "Manifestes par famille", "s": "Un fichier par paquet d'outils", "icon": "boxes", "path": ["apps/api/src/domains/agents/emails/catalogue_manifests.py", "apps/api/src/domains/agents/registry/program_manifests.py"]},
+        {"id": "mcpm", "c": 0, "r": 3, "t": "Manifestes MCP", "s": "Bâtis depuis les schémas du serveur", "icon": "blocks", "path": ["apps/api/src/domains/agents/registry/reactive_manifests.py", "apps/api/src/domains/agents/registry/mcp_domains.py", "apps/api/src/domains/agents/registry/mcp_domain_descriptions.py"]},
+        {"id": "tax", "c": 0, "r": 4, "t": "Taxonomie des domaines", "s": "Vocabulaire singulier, clé de résultat", "icon": "list-tree", "path": ["apps/api/src/domains/agents/registry/domain_taxonomy.py", "apps/api/src/domains/agents/registry/program_domain_configs.py", "apps/api/src/domains/shared/domain_surfaces.py"]},
+        {"id": "bounds", "c": 1, "r": 0, "t": "Bornes et listes fermées", "s": "Publiées à qui produit la valeur", "icon": "scale", "path": ["apps/api/src/domains/agents/registry/closed_lists.py", "apps/api/src/domains/agents/registry/domain_bounds.py"]},
+        {"id": "inputs", "c": 1, "r": 1, "t": "Entrées requises", "s": "Un registre, deux lecteurs", "icon": "list-checks", "path": ["apps/api/src/domains/agents/registry/input_requirements.py", "apps/api/src/domains/agents/registry/input_contracts.py"]},
+        {"id": "outputs", "c": 1, "r": 2, "t": "Sorties déclarées", "s": "Verdict, compte exact, éléments", "icon": "braces", "path": ["apps/api/src/domains/agents/registry/output_declarations.py", "apps/api/src/domains/agents/data_registry/card_keys.py"]},
+        {"id": "sem", "c": 1, "r": 3, "t": "Types et rôles sémantiques", "s": "Sur chaque paramètre et chaque sortie", "icon": "brain", "path": ["apps/api/src/domains/agents/registry/consumer_roles.py", "apps/api/src/domains/agents/registry/value_contracts.py"]},
+        {"id": "policy", "c": 1, "r": 4, "t": "Politique et lecture", "s": "Ce que l'outil doit à la personne", "icon": "shield-check", "path": ["apps/api/src/domains/agents/registry/confirmation_rule.py", "apps/api/src/domains/agents/registry/tool_read_policy.py"]},
+        {"id": "loader", "c": 2, "r": 1, "t": "Chargeur du catalogue", "s": "Une entrée, une résolution", "icon": "package", "path": ["apps/api/src/domains/agents/registry/catalogue_loader.py", "apps/api/src/domains/agents/registry/manifest_resolution.py"]},
+        {"id": "registry", "c": 2, "r": 2.2, "t": "Registre d'agents et d'outils", "s": "Manifeste et fonction appelable", "icon": "database", "kind": "store", "path": ["apps/api/src/domains/agents/registry/agent_registry.py", "apps/api/src/domains/agents/tools/tool_registry.py"]},
+        {"id": "boot", "c": 2, "r": 3.4, "t": "Asserts de démarrage", "s": "Un registre incomplet ne démarre pas", "icon": "badge-check", "brick": "t.startup", "path": ["apps/api/src/infrastructure/startup/agents.py", "apps/api/src/infrastructure/startup/registries.py"]},
+        {"id": "turncat", "c": 3.15, "r": 0, "t": "Catalogue du tour", "s": "Filtré une fois, lu par tous", "icon": "filter", "path": ["apps/api/src/domains/agents/services/turn_catalogue.py", "apps/api/src/domains/agents/services/planner_capability_filter.py"]},
+        {"id": "smart", "c": 3.15, "r": 1, "t": "Catalogue du planificateur", "s": "Les outils des domaines détectés", "icon": "list-checks", "path": ["apps/api/src/domains/agents/services/smart_catalogue_service.py"]},
+        {"id": "selector", "c": 3.15, "r": 2, "t": "Sélecteur sémantique", "s": "Vecteurs d'outils, par worker", "icon": "scan-search", "brick": "t.router", "path": ["apps/api/src/domains/agents/services/tool_selector.py", "apps/api/src/domains/agents/services/tool_vectors.py", "apps/api/src/domains/agents/services/tool_embeddings_cache.py"]},
+        {"id": "bind", "c": 3.15, "r": 3, "t": "Liaison ReAct", "s": "Par pertinence, chaque famille couverte", "icon": "link", "path": ["apps/api/src/domains/agents/services/react_tool_selector.py", "apps/api/src/domains/agents/nodes/react_tool_binding.py"]},
+        {"id": "gate", "c": 3.15, "r": 4, "t": "Porte d'effets", "s": "Lit la politique à l'appel", "icon": "lock", "path": ["apps/api/src/domains/agents/effects/gate.py"]},
+        {"id": "planner", "c": 4.3, "r": 0.5, "t": "Planificateur", "s": "Reçoit bornes, exemples, liens", "icon": "list-checks", "brick": "t.planner"},
+        {"id": "loop", "c": 4.3, "r": 2.5, "t": "Boucle ReAct", "s": "Lie le schéma, jamais le manifeste", "icon": "repeat", "brick": "t.react"},
+        {"id": "exec", "c": 4.3, "r": 4, "t": "Exécution", "s": "Refuse ce qui n'est pas confirmé", "icon": "zap"}
+      ],
+      "zones": [
+        {"id": "decl", "t": "Déclarations", "nodes": ["toolm", "agentm", "fam", "mcpm", "tax"]},
+        {"id": "contracts", "t": "Contrats publiés", "nodes": ["bounds", "inputs", "outputs", "sem", "policy"]},
+        {"id": "readers", "t": "Lecteurs du catalogue", "nodes": ["turncat", "smart", "selector", "bind", "gate"]}
+      ],
+      "edges": [
+        {"a": "z:decl", "b": "z:contracts", "l": "portent", "frm": "r", "to": "l", "fx": 0.5, "tx": 0.5},
+        {"a": "z:contracts", "b": "loader", "frm": "r", "to": "l", "fx": 0.24, "tx": 0.5},
+        {"a": "loader", "b": "registry"},
+        {"a": "registry", "b": "boot", "l": "complétude"},
+        {"a": "registry", "b": "z:readers", "frm": "r", "to": "l", "fx": 0.5, "tx": 0.52},
+        {"a": "turncat", "b": "planner"},
+        {"a": "smart", "b": "planner"},
+        {"a": "selector", "b": "loop"},
+        {"a": "bind", "b": "loop"},
+        {"a": "gate", "b": "exec"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Un domaine est ses manifestes", "d": "Aucun agent de domaine n'est un nœud du graphe : un plan appelle les outils directement. Ajouter un domaine, c'est déclarer ses manifestes.", "door": "registry/agent_manifest_definitions.py", "file": "apps/api/src/domains/agents/registry/agent_manifest_definitions.py", "adr": [371]},
+    {"t": "Une borne appliquée est une borne publiée", "d": "Tout ce qu'un validateur peut refuser, son producteur doit pouvoir le lire : le planificateur reçoit le minimum et le maximum de chaque paramètre borné.", "door": "registry/closed_lists.py", "file": "apps/api/src/domains/agents/registry/closed_lists.py", "adr": [184]},
+    {"t": "Le vocabulaire des domaines est singulier", "d": "Contact, e-mail, événement, fichier, tâche, lieu, itinéraire. Le registre des domaines est la seule source, et la clé de résultat en dérive.", "door": "DOMAIN_REGISTRY", "file": "apps/api/src/domains/agents/registry/domain_taxonomy.py", "sym": ["DOMAIN_REGISTRY"]},
+    {"t": "Un domaine est décidé sur chaque surface", "d": "Sa ligne dit ce que la voix en fait et quelle surface le raconte, ou pourquoi aucune. Le démarrage refuse un domaine sans ligne.", "door": "shared/domain_surfaces.py", "file": "apps/api/src/domains/shared/domain_surfaces.py", "adr": [423], "sym": ["assert_domain_surfaces_complete"]},
+    {"t": "Un outil qui agit déclare ce qu'il doit à la personne", "d": "Lecture, brouillon, confirmation, direct, réversible, artefact ou bac à sable. La complétude de ces politiques est vérifiée au démarrage.", "door": "mutation_policy", "file": "apps/api/src/domains/agents/registry/catalogue.py", "adr": [263, 255], "sym": ["mutation_policy"]},
+    {"t": "Le domaine d'un outil se demande au manifeste, pas à son nom", "d": "Deux gardes le déduisaient du nom, qui ment dès qu'un outil sert plusieurs domaines.", "door": "registry/tool_domain_resolution.py", "file": "apps/api/src/domains/agents/registry/tool_domain_resolution.py"},
+    {"t": "Ce qu'un tour peut offrir est filtré une fois", "d": "Capacité coupée, serveur MCP désactivé, connecteur absent, opération interdite : un seul instantané, lu par les deux moteurs, le routeur, l'initiative et les sous-agents.", "door": "build_turn_catalogue", "file": "apps/api/src/domains/agents/services/turn_catalogue.py", "adr": [280], "sym": ["build_turn_catalogue"]},
+    {"t": "Rien n'offre un outil à un moteur qui ne sait pas l'exécuter", "d": "Le manifeste déclare ses moteurs d'exécution, et tout lecteur du catalogue filtre par moteur.", "door": "execution_modes", "file": "apps/api/src/domains/agents/registry/catalogue.py", "adr": [249], "sym": ["execution_modes", "manifests_for_mode"]},
+    {"t": "Un seul worker calcule les embeddings d'outils", "d": "Les vecteurs sont gardés en tableaux compacts, calculés une fois par catalogue et relus par les autres workers.", "door": "services/tool_embeddings_cache.py", "file": "apps/api/src/domains/agents/services/tool_embeddings_cache.py", "adr": [163, 283]},
+    {"t": "Un import de module d'outils échoue bruyamment", "d": "Un import avalé retire une famille d'outils en silence. Hors production, le chargement lève.", "door": "tools/tool_registry.py", "file": "apps/api/src/domains/agents/tools/tool_registry.py"}
+  ]
+}

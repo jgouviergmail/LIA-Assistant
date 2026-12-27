@@ -99,8 +99,8 @@ export interface ExpressionInputs {
   activity?: ActivityFamily | null;
   chatStatus: 'idle' | 'sending' | 'streaming' | 'error' | 'compacting';
   streamPhase: 'progress' | 'answer';
-  /** Kind of the latest execution step, only meaningful during 'progress'. */
-  lastStepKind: 'reasoning' | 'tool' | null;
+  /** A tool at work, from live activity evidence; only meaningful during 'progress'. */
+  lastStepKind: 'tool' | null;
   hitlAwaiting: boolean;
   voiceState: VoiceModeState;
   /** Held post-response reaction (already resolved via deriveReaction). */

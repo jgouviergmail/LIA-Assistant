@@ -24,6 +24,7 @@ from src.domains.connectors.models import (
 from src.domains.connectors.oauth_grant_lifecycle import delete_shared_connector
 from src.domains.connectors.provider_resolver import LEGACY_CONNECTOR_ALIASES
 from src.domains.connectors.repository import ConnectorRepository
+from src.domains.shared.connector_unlink import leave_with_connector
 from src.domains.shared.discussion_catalogue import SOURCE_REGISTRY
 from src.domains.shared.discussion_sources import SourceKey
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -66,11 +67,17 @@ async def remove_owned_connector(
     expected: ConnectorRemovalSnapshot | None = None,
     receipt: PreferenceWriteReceipt | None = None,
 ) -> None:
-    """Share the actual local unlink transaction and its post-commit invalidation."""
+    """Share the actual local unlink transaction and its post-commit invalidation.
+
+    What another domain keeps for the service leaves in this transaction
+    (``shared/connector_unlink``): its rows and the connector go together or not at all.
+    What that domain must then ask of a provider runs once the unlink is committed, with
+    no session held (ADR-304), and nothing it raises undoes the answer.
+    """
     connector = await locked_connector_for_removal(db, actor_id, connector_id, expected=expected)
-    await invalidate_discussion_sources(
-        db, actor_id, discussion_sources_of(connector.connector_type)
-    )
+    connector_type = connector.connector_type
+    await invalidate_discussion_sources(db, actor_id, discussion_sources_of(connector_type))
+    afterwards = await leave_with_connector(db, connector_type, actor_id)
     if connector.oauth_grant_id:
         await delete_shared_connector(db, repository, connector)
     else:
@@ -83,9 +90,19 @@ async def remove_owned_connector(
         "connector_deleted",
         user_id=str(actor_id),
         connector_id=str(connector_id),
-        connector_type=connector.connector_type,
+        connector_type=connector_type,
     )
     await invalidate(actor_id)
+    if afterwards is not None:
+        try:
+            await afterwards()
+        except Exception as error:  # noqa: BLE001 — the unlink is committed: nothing undoes it
+            logger.exception(
+                "connector_unlink_afterwards_failed",
+                user_id=str(actor_id),
+                connector_type=connector_type,
+                error_type=type(error).__name__,
+            )
 
 
 class ConnectorRemovalSnapshot(BaseModel):

@@ -24,6 +24,7 @@
 import { scanPage } from '../a11y/scan';
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
 import { E2E_NOW } from '../fixtures/clock';
+import { lanesOfPlainBoard } from '../fixtures/workboard-world';
 
 const TICKET_ID = '8f0e1d2c-1111-4000-8000-000000000001';
 
@@ -87,12 +88,22 @@ function boardRoutes(
     {
       url: '**/api/v1/workboard/tickets?**',
       method: 'GET',
-      json: { tickets: [row], total: 1, counts_by_status: counts, lanes: [] },
+      json: {
+        tickets: [row],
+        total: 1,
+        counts_by_status: counts,
+        lanes: lanesOfPlainBoard(counts),
+      },
     },
     {
       url: '**/api/v1/workboard/tickets',
       method: 'GET',
-      json: { tickets: [row], total: 1, counts_by_status: counts, lanes: [] },
+      json: {
+        tickets: [row],
+        total: 1,
+        counts_by_status: counts,
+        lanes: lanesOfPlainBoard(counts),
+      },
     },
     {
       url: `**/api/v1/workboard/tickets/${TICKET_ID}`,
@@ -133,7 +144,7 @@ function boardRoutes(
         tokens_cache: 0,
         google_requests: 0,
         cost_eur: 0,
-        lanes: [],
+        lanes: lanesOfPlainBoard(counts),
       },
     },
   ];
@@ -152,9 +163,13 @@ test.describe('the workboard', () => {
     await page.goto('/fr/dashboard/workboard');
     await waitForHydration(page, CARD);
 
-    // The seven columns, and the card in the one it belongs to.
-    await expect(page.getByRole('region', { name: 'À faire' })).toBeVisible();
-    await expect(page.getByTestId('ticket-card')).toBeVisible();
+    // The columns, named once above the lanes, and the card in the one it
+    // belongs to: every board has lanes — what is filed nowhere, then the two
+    // built-in ones — and this ticket is filed nowhere.
+    await expect(page.getByTestId('column-header-todo')).toContainText('À faire');
+    await expect(
+      page.getByRole('group', { name: 'À faire, couloir Tickets' }).getByTestId('ticket-card')
+    ).toBeVisible();
 
     // The card carries NO column control: it sits in the column that names it.
     await expect(page.getByTestId('ticket-card').getByRole('combobox')).toHaveCount(0);
@@ -182,9 +197,9 @@ test.describe('the workboard', () => {
     await page.goto('/fr/dashboard/workboard');
     await waitForHydration(page, CARD);
 
-    await expect(page.getByRole('region', { name: 'À confirmer' })).toBeVisible();
+    await expect(page.getByTestId('column-header-confirming')).toContainText('À confirmer');
     await expect(
-      page.getByRole('region', { name: 'À confirmer' }).getByTestId('ticket-card')
+      page.getByRole('group', { name: 'À confirmer, couloir Tickets' }).getByTestId('ticket-card')
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Réserver la salle', exact: true }).click();
@@ -202,8 +217,9 @@ test.describe('the workboard', () => {
     await page.goto('/fr/dashboard/workboard');
     await waitForHydration(page, CARD);
 
-    await expect(page.getByRole('region', { name: 'À faire' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'À confirmer' })).toHaveCount(0);
+    await expect(page.getByTestId('column-header-todo')).toBeVisible();
+    await expect(page.getByTestId('column-header-confirming')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: /^À confirmer, couloir / })).toHaveCount(0);
   });
 
   test('a card that can be picked up still exposes the controls it holds', async ({
@@ -272,7 +288,8 @@ test.describe('the workboard', () => {
     // fact twice and wrapped. The change alone is drawn, the wording read to the ear, and
     // the stamp drops the year it need not say.
     await authenticate({ language: 'fr' });
-    const at = (hour: number) => new Date(new Date(E2E_NOW).getFullYear(), 0, 5, hour, 30).toISOString();
+    const at = (hour: number) =>
+      new Date(new Date(E2E_NOW).getFullYear(), 0, 5, hour, 30).toISOString();
     const events = [
       { kind: 'status_changed', payload: { from: 'todo', to: 'in_progress' }, at: at(9) },
       { kind: 'priority_changed', payload: { from: 'low', to: 'high' }, at: at(10) },
@@ -431,7 +448,9 @@ test.describe('the workboard', () => {
     // bottom-left corner of the viewport, which is where the first attempt
     // clicked and found the badge instead of the card.
     const card = page.getByTestId('ticket-card');
-    await card.scrollIntoViewIfNeeded();
+    // In the MIDDLE of the screen: the chat's floating button, and the hit
+    // area of its « close », own the bottom right corner of the viewport.
+    await card.evaluate(node => node.scrollIntoView({ block: 'center' }));
     const box = await card.boundingBox();
     expect(box).not.toBeNull();
     await page.mouse.click(box!.x + box!.width - 24, box!.y + box!.height - 10);

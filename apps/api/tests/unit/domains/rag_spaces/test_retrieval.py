@@ -2,7 +2,7 @@
 Unit tests for RAG Spaces retrieval service.
 
 Tests the retrieve_rag_context function with mocked repositories,
-embeddings, BM25 index, and Redis. Also tests RAGContext dataclass
+embeddings, the lexical road, and Redis. Also tests RAGContext dataclass
 methods (to_prompt_context, truncate_to_token_budget).
 
 Phase: evolution — RAG Spaces (User Knowledge Documents)
@@ -12,18 +12,35 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+import structlog
 
 from src.core.config import settings
+from src.core.token_budget import count_external_tokens
+from src.domains.rag_spaces.coverage import CorpusSizes
 from src.domains.rag_spaces.generations import EmbeddingGeneration
-from src.domains.rag_spaces.retrieval import (
-    RAGContext,
-    RAGRetrievedChunk,
-    retrieve_rag_context,
-)
+from src.domains.rag_spaces.lexical import LexicalScope, LexicalScores
+from src.domains.rag_spaces.mail_provenance import MailProvenance
+from src.domains.rag_spaces.retrieval import dimension_is_ambiguous, retrieve_rag_context
+from src.domains.rag_spaces.retrieved_context import RAGContext, RAGRetrievedChunk
+from tests.unit.domains.rag_spaces.retrieval_harness import sql_session
+
+
+@pytest.mark.unit
+def test_a_dimension_is_ambiguous_only_when_one_model_holds_two() -> None:
+    """The dimension predicate reads every vector of the scope: only when needed."""
+    one = EmbeddingGeneration(model="m", dimensions=768)
+    other = EmbeddingGeneration(model="m", dimensions=1536)
+    elsewhere = EmbeddingGeneration(model="n", dimensions=768)
+    assert dimension_is_ambiguous((one, other), other) is True
+    assert dimension_is_ambiguous((other, elsewhere), other) is False
+    assert dimension_is_ambiguous((other,), other) is False
+
 
 # ============================================================================
 # RAGRetrievedChunk / RAGContext dataclass tests
@@ -112,6 +129,55 @@ class TestRAGContext:
         assert "cite the source document" not in result
         assert "personal document spaces" not in result
         assert "[Space: " in result and "Source: " in result
+
+    @pytest.mark.unit
+    def test_the_label_carries_the_message_line_when_known(self) -> None:
+        """A mail passage says which message it is: measured 48/48 against 1/48 (2026-12-18)."""
+        at = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
+        signed, unsigned, plain = (
+            RAGRetrievedChunk(
+                content=content,
+                score=0.9,
+                space_name="Mail",
+                original_filename="Quarterly plan.md",
+                chunk_index=index,
+                provenance=provenance,
+            )
+            for index, (content, provenance) in enumerate(
+                [
+                    ("The budget moves to March.", MailProvenance(sent_at=at, sender="Ana")),
+                    ("No sender named here.", MailProvenance(sent_at=at, sender=None)),
+                    ("An uploaded file.", None),
+                ]
+            )
+        )
+
+        lines = RAGContext(chunks=[signed, unsigned, plain]).to_prompt_context().splitlines()
+
+        assert lines[lines.index("Source: Quarterly plan.md") + 1] == (
+            "Message sent 2026-03-01T08:00+00:00 by Ana"
+        )
+        assert "Message sent 2026-03-01T08:00+00:00" in lines
+        assert sum(line.startswith("Message sent") for line in lines) == 2
+
+    @pytest.mark.unit
+    def test_the_budget_counts_the_message_line(self) -> None:
+        """A passage that fits without its message line does not fit with it."""
+        passage = RAGRetrievedChunk(
+            content="The budget moves to March.",
+            score=0.9,
+            space_name="Mail",
+            original_filename="Quarterly plan.md",
+            chunk_index=0,
+        )
+        labelled = replace(
+            passage,
+            provenance=MailProvenance(sent_at=datetime(2026, 3, 1, 8, 0, tzinfo=UTC), sender="Ana"),
+        )
+        budget = count_external_tokens(RAGContext(chunks=[passage]).to_prompt_context())
+
+        assert RAGContext(chunks=[passage]).truncate_to_token_budget(budget).chunks == [passage]
+        assert RAGContext(chunks=[labelled]).truncate_to_token_budget(budget).chunks == []
 
     @pytest.mark.unit
     def test_to_prompt_context_has_no_unfilled_placeholder(self, sample_chunks) -> None:
@@ -233,7 +299,7 @@ class TestRetrieveRagContext:
 
     @pytest.fixture
     def mock_db(self):
-        return AsyncMock()
+        return sql_session()
 
     @pytest.fixture(autouse=True)
     def owned_sql_sessions(self, mock_db: AsyncMock, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -244,13 +310,20 @@ class TestRetrieveRagContext:
             yield mock_db
 
         monkeypatch.setattr("src.domains.rag_spaces.retrieval.get_db_context", scope)
-        monkeypatch.setattr("src.domains.rag_spaces.lexical.get_db_context", scope)
 
-        async def revisions(db: object, identities: list[UUID]) -> dict[UUID, int]:
-            return dict.fromkeys(identities, 1)
+    @pytest.fixture(autouse=True)
+    def lexical_road(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """The road's counts are proved on PostgreSQL (``test_lexical_search.py``)."""
+        road = AsyncMock(return_value=LexicalScores(bonuses={}, best=()))
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.score_lexical", road)
+        return road
 
-        monkeypatch.setattr("src.domains.rag_spaces.retrieval.read_corpus_revisions", revisions)
-        monkeypatch.setattr("src.domains.rag_spaces.lexical.read_corpus_revisions", revisions)
+    @pytest.fixture(autouse=True)
+    def coverage_sizes(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """The sizes a coverage counts from are read on PostgreSQL (``test_search_coverage.py``)."""
+        sizes = AsyncMock(return_value=CorpusSizes())
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.snapshot_sizes", sizes)
+        return sizes
 
     @pytest.fixture(autouse=True)
     def stored_generations(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
@@ -343,7 +416,6 @@ class TestRetrieveRagContext:
 
         mock_chunk_repo = AsyncMock()
         mock_chunk_repo.search_by_similarity.return_value = []
-        mock_chunk_repo.get_corpus_for_spaces.return_value = []
 
         captured: dict = {}
 
@@ -360,9 +432,6 @@ class TestRetrieveRagContext:
             patch(
                 "src.domains.rag_spaces.retrieval.RAGChunkRepository",
                 return_value=mock_chunk_repo,
-            ),
-            patch(
-                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
             ),
             patch("src.domains.rag_spaces.retrieval.embed_rag_query_cached", _fake_embed),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
@@ -416,9 +485,6 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
-                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
-            ),
-            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -445,8 +511,10 @@ class TestRetrieveRagContext:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_successful_hybrid_search(self, user_id, mock_db, mock_settings) -> None:
-        """Happy path: semantic + BM25 hybrid search returns scored chunks."""
+    async def test_successful_hybrid_search(
+        self, user_id, mock_db, mock_settings, lexical_road
+    ) -> None:
+        """Happy path: semantic search plus the lexical bonus returns scored chunks."""
         space_id = uuid4()
         chunk_id_1 = uuid4()
         chunk_id_2 = uuid4()
@@ -464,6 +532,7 @@ class TestRetrieveRagContext:
         chunk_1.content = "AI is transforming industries."
         chunk_1.space_id = space_id
         chunk_1.chunk_index = 0
+        chunk_1.document_id = uuid4()
         chunk_1.metadata_ = {
             "original_filename": "ai_report.pdf",
             "content_type": "application/pdf",
@@ -474,6 +543,7 @@ class TestRetrieveRagContext:
         chunk_2.content = "Machine learning enables predictions."
         chunk_2.space_id = space_id
         chunk_2.chunk_index = 1
+        chunk_2.document_id = uuid4()
         chunk_2.metadata_ = {
             "original_filename": "ml_book.pdf",
             "content_type": "application/pdf",
@@ -485,28 +555,16 @@ class TestRetrieveRagContext:
             (chunk_1, 0.92),
             (chunk_2, 0.85),
         ]
-        # BM25 corpus data
-        mock_chunk_repo.get_corpus_for_spaces.return_value = [
-            (chunk_id_1, "AI is transforming industries."),
-            (chunk_id_2, "Machine learning enables predictions."),
-        ]
+        # The lexical road's bonuses, relative to the best of the scope.
+        lexical_road.return_value = LexicalScores(
+            bonuses={chunk_id_1: 1.0, chunk_id_2: 0.75}, best=(chunk_id_1,)
+        )
 
         mock_embeddings = AsyncMock()
         mock_embeddings.aembed_query.return_value = [0.1] * 10
 
         mock_redis = AsyncMock()
         mock_redis.get.return_value = None
-
-        # BM25 mocks
-        mock_bm25 = MagicMock()
-        mock_bm25.get_scores.return_value = [0.8, 0.6]
-
-        mock_bm25_manager = MagicMock()
-        mock_bm25_manager.get_cached_revision.return_value = None
-        mock_bm25_manager.get_or_build_index.return_value = (
-            mock_bm25,
-            [str(chunk_id_1), str(chunk_id_2)],
-        )
 
         m1, m2, m3, m4 = self._patch_metrics()
         with (
@@ -519,9 +577,6 @@ class TestRetrieveRagContext:
                 return_value=mock_chunk_repo,
             ),
             patch(
-                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
-            ),
-            patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
                 mock_embeddings.aembed_query,
             ),
@@ -529,14 +584,6 @@ class TestRetrieveRagContext:
                 "src.infrastructure.cache.redis.get_redis_cache",
                 new_callable=AsyncMock,
                 return_value=mock_redis,
-            ),
-            patch(
-                "src.domains.rag_spaces.lexical.get_bm25_manager",
-                return_value=mock_bm25_manager,
-            ),
-            patch(
-                "src.domains.rag_spaces.lexical.tokenize_text",
-                return_value=["ai", "search"],
             ),
             patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
             patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
@@ -551,19 +598,179 @@ class TestRetrieveRagContext:
             )
 
         assert result is not None
-        assert len(result.chunks) > 0
         assert result.spaces_searched == 1
+        assert [chunk.original_filename for chunk in result.chunks] == [
+            "ai_report.pdf",
+            "ml_book.pdf",
+        ]
+        assert result.chunks[0].space_name == "Research"
+        # cos + weight × bonus: 0.92 + 0.05 × 1.0 and 0.85 + 0.05 × 0.75.
+        assert [chunk.score for chunk in result.chunks] == pytest.approx([0.97, 0.8875])
+        _, kwargs = lexical_road.call_args
+        assert kwargs == {"keep": 1}
 
-        # Verify chunks have correct structure
-        first_chunk = result.chunks[0]
-        assert first_chunk.space_name == "Research"
-        assert first_chunk.score > 0
-        assert isinstance(first_chunk.content, str)
-        assert isinstance(first_chunk.original_filename, str)
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    @pytest.mark.parametrize("ambiguous", [False, True])
+    async def test_the_lexical_scope_is_the_owner_spaces_and_generation(
+        self, user_id, mock_db, mock_settings, stored_generations, lexical_road, ambiguous
+    ) -> None:
+        """Scores are read where the semantic search read: same owner, spaces, generation."""
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
+        space.id = uuid4()
+        space.name = "Research"
+        model = settings.rag_spaces_embedding_model
+        dimensions = [10, 20] if ambiguous else [10]
+        stored_generations.side_effect = None
+        stored_generations.return_value = {
+            space.id: [EmbeddingGeneration(model=model, dimensions=size) for size in dimensions]
+        }
+        chunk = MagicMock(id=uuid4(), content="A fact.", space_id=space.id, chunk_index=0)
+        chunk.document_id = uuid4()
+        chunk.metadata_ = {"original_filename": "facts.txt"}
+        mock_space_repo = AsyncMock()
+        mock_space_repo.get_active_for_user.return_value = [space]
+        mock_chunk_repo = AsyncMock()
+        mock_chunk_repo.search_by_similarity.return_value = [(chunk, 0.9)]
 
-        # Verify ordering by score (descending)
-        for i in range(len(result.chunks) - 1):
-            assert result.chunks[i].score >= result.chunks[i + 1].score
+        m1, m2, m3, m4 = self._patch_metrics()
+        with (
+            patch(
+                "src.domains.rag_spaces.retrieval.RAGSpaceRepository", return_value=mock_space_repo
+            ),
+            patch(
+                "src.domains.rag_spaces.retrieval.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
+                "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
+                AsyncMock(return_value=[0.1] * 10),
+            ),
+            patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
+            m1,
+            m2,
+            m3,
+            m4,
+        ):
+            await retrieve_rag_context(user_id=user_id, query="What fact?")
+
+        expected = [
+            LexicalScope(
+                user_id=user_id,
+                space_ids=(space.id,),
+                model=model,
+                dimensions=size if ambiguous else None,
+            )
+            for size in dimensions
+        ]
+        assert [call.args[1] for call in lexical_road.await_args_list] == expected
+        assert all(call.args[0] is mock_db for call in lexical_road.await_args_list)
+        assert all(list(call.args[3]) == [chunk.id] for call in lexical_road.await_args_list)
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_the_retrieval_log_counts_mail_candidates_and_labels(
+        self, user_id, mock_db, mock_settings
+    ) -> None:
+        """The proof of the deployment in production: counts, nothing of the mail."""
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
+        space.id = uuid4()
+        space.name = "Mail"
+        thread, upload = uuid4(), uuid4()
+
+        def passage(document: UUID, index: int, content: str) -> MagicMock:
+            chunk = MagicMock(id=uuid4(), content=content, space_id=space.id, chunk_index=index)
+            chunk.document_id = document
+            chunk.metadata_ = {"original_filename": "Quarterly plan.md"}
+            return chunk
+
+        mock_space_repo = AsyncMock()
+        mock_space_repo.get_active_for_user.return_value = [space]
+        mock_chunk_repo = AsyncMock()
+        mock_chunk_repo.search_by_similarity.return_value = [
+            (passage(thread, 1, "Budget moves to March."), 0.9),
+            (passage(thread, 2, "Delivery dates follow."), 0.85),
+            (passage(upload, 0, "An uploaded note."), 0.8),
+        ]
+        mock_chunk_repo.mail_document_ids.return_value = {thread}
+        mock_chunk_repo.header_passages.return_value = {
+            thread: [(0, "# Quarterly plan\n\n## 2026-03-01T08:00+00:00 Ana\n\nHello.")]
+        }
+
+        m1, m2, m3, m4 = self._patch_metrics()
+        with (
+            patch(
+                "src.domains.rag_spaces.retrieval.RAGSpaceRepository", return_value=mock_space_repo
+            ),
+            patch(
+                "src.domains.rag_spaces.retrieval.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
+                "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
+                AsyncMock(return_value=[0.1] * 10),
+            ),
+            patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
+            m1,
+            m2,
+            m3,
+            m4,
+            structlog.testing.capture_logs() as logs,
+        ):
+            result = await retrieve_rag_context(user_id=user_id, query="When does it move?")
+
+        (complete,) = [log for log in logs if log["event"] == "rag_retrieval_complete"]
+        assert (complete["mail_candidates"], complete["mail_labelled"]) == (2, 2)
+        assert result is not None
+        ana = MailProvenance(sent_at=datetime(2026, 3, 1, 8, 0, tzinfo=UTC), sender="Ana")
+        assert [chunk.provenance for chunk in result.chunks] == [ana, ana, None]
+        assert set(mock_chunk_repo.mail_document_ids.call_args.args[0]) == {thread, upload}
+        assert mock_chunk_repo.header_passages.call_args.args == (
+            {thread},
+            settings.rag_spaces_embedding_model,
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_the_retrieval_log_carries_its_stage_durations(
+        self, user_id, mock_db, mock_settings
+    ) -> None:
+        """Where a slow search spent its time, in whole milliseconds, nothing of the text."""
+        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
+        space.id = uuid4()
+        space.name = "Research"
+        mock_space_repo = AsyncMock()
+        mock_space_repo.get_active_for_user.return_value = [space]
+        mock_chunk_repo = AsyncMock()
+        mock_chunk_repo.search_by_similarity.return_value = []
+
+        m1, m2, m3, m4 = self._patch_metrics()
+        with (
+            patch(
+                "src.domains.rag_spaces.retrieval.RAGSpaceRepository", return_value=mock_space_repo
+            ),
+            patch(
+                "src.domains.rag_spaces.retrieval.RAGChunkRepository", return_value=mock_chunk_repo
+            ),
+            patch(
+                "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
+                AsyncMock(return_value=[0.1] * 10),
+            ),
+            patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
+            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
+            m1,
+            m2,
+            m3,
+            m4,
+            structlog.testing.capture_logs() as logs,
+        ):
+            await retrieve_rag_context(user_id=user_id, query="A private question")
+
+        (complete,) = [log for log in logs if log["event"] == "rag_retrieval_complete"]
+        durations = {key: complete[key] for key in ("embed_ms", "database_ms", "lexical_ms")}
+        assert all(isinstance(value, int) and value >= 0 for value in durations.values())
+        assert durations["lexical_ms"] <= durations["database_ms"]
+        assert "A private question" not in str(complete)
 
     @pytest.mark.asyncio
     @pytest.mark.unit
@@ -617,79 +824,6 @@ class TestRetrieveRagContext:
 
     @pytest.mark.asyncio
     @pytest.mark.unit
-    async def test_bm25_failure_falls_back_to_semantic_only(
-        self, user_id, mock_db, mock_settings
-    ) -> None:
-        """If BM25 scoring fails, retrieval still works with semantic-only scores."""
-        space_id = uuid4()
-        chunk_id = uuid4()
-
-        space = MagicMock(serving_embedding_model=None, embedding_rebuild=None)
-        space.id = space_id
-        space.name = "Docs"
-
-        mock_space_repo = AsyncMock()
-        mock_space_repo.get_active_for_user.return_value = [space]
-
-        chunk = MagicMock()
-        chunk.id = chunk_id
-        chunk.content = "Relevant content."
-        chunk.space_id = space_id
-        chunk.chunk_index = 0
-        chunk.metadata_ = {"original_filename": "doc.txt"}
-
-        mock_chunk_repo = AsyncMock()
-        mock_chunk_repo.search_by_similarity.return_value = [(chunk, 0.9)]
-        # BM25 corpus raises an exception
-        mock_chunk_repo.get_corpus_for_spaces.side_effect = RuntimeError("BM25 error")
-
-        mock_embeddings = AsyncMock()
-        mock_embeddings.aembed_query.return_value = [0.1] * 10
-
-        mock_redis = AsyncMock()
-        mock_redis.get.return_value = None
-
-        m1, m2, m3, m4 = self._patch_metrics()
-        with (
-            patch(
-                "src.domains.rag_spaces.retrieval.RAGSpaceRepository",
-                return_value=mock_space_repo,
-            ),
-            patch(
-                "src.domains.rag_spaces.retrieval.RAGChunkRepository",
-                return_value=mock_chunk_repo,
-            ),
-            patch(
-                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
-            ),
-            patch(
-                "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
-                mock_embeddings.aembed_query,
-            ),
-            patch(
-                "src.infrastructure.cache.redis.get_redis_cache",
-                new_callable=AsyncMock,
-                return_value=mock_redis,
-            ),
-            patch("src.domains.rag_spaces.retrieval.set_embedding_context"),
-            patch("src.domains.rag_spaces.retrieval.restore_embedding_context"),
-            m1,
-            m2,
-            m3,
-            m4,
-        ):
-            result = await retrieve_rag_context(
-                user_id=user_id,
-                query="test",
-            )
-
-        assert result is not None
-        # Semantic 0.9 >= min_score 0.3; BM25 unavailable contributes no bonus.
-        assert len(result.chunks) == 1
-        assert result.chunks[0].content == "Relevant content."
-
-    @pytest.mark.asyncio
-    @pytest.mark.unit
     async def test_chunks_below_min_score_filtered_out(
         self, user_id, mock_db, mock_settings
     ) -> None:
@@ -709,12 +843,12 @@ class TestRetrieveRagContext:
         chunk.content = "Irrelevant."
         chunk.space_id = space_id
         chunk.chunk_index = 0
+        chunk.document_id = uuid4()
         chunk.metadata_ = {"original_filename": "junk.txt"}
 
         mock_chunk_repo = AsyncMock()
         # Very low similarity score
         mock_chunk_repo.search_by_similarity.return_value = [(chunk, 0.1)]
-        mock_chunk_repo.get_corpus_for_spaces.return_value = []
 
         mock_embeddings = AsyncMock()
         mock_embeddings.aembed_query.return_value = [0.1] * 10
@@ -734,9 +868,6 @@ class TestRetrieveRagContext:
             patch(
                 "src.domains.rag_spaces.retrieval.RAGChunkRepository",
                 return_value=mock_chunk_repo,
-            ),
-            patch(
-                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
             ),
             patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",
@@ -783,11 +914,11 @@ class TestRetrieveRagContext:
         chunk.content = "Data despite Redis failure."
         chunk.space_id = space_id
         chunk.chunk_index = 0
+        chunk.document_id = uuid4()
         chunk.metadata_ = {"original_filename": "data.txt"}
 
         mock_chunk_repo = AsyncMock()
         mock_chunk_repo.search_by_similarity.return_value = [(chunk, 0.95)]
-        mock_chunk_repo.get_corpus_for_spaces.return_value = []
 
         mock_embeddings = AsyncMock()
         mock_embeddings.aembed_query.return_value = [0.1] * 10
@@ -801,9 +932,6 @@ class TestRetrieveRagContext:
             patch(
                 "src.domains.rag_spaces.retrieval.RAGChunkRepository",
                 return_value=mock_chunk_repo,
-            ),
-            patch(
-                "src.domains.rag_spaces.lexical.RAGChunkRepository", return_value=mock_chunk_repo
             ),
             patch(
                 "src.domains.rag_spaces.retrieval.embed_rag_query_cached",

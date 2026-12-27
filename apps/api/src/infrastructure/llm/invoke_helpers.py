@@ -14,7 +14,8 @@ Architecture:
 Best Practices (2025):
     - Config-based callback injection (LangChain 1.0+)
     - Automatic metadata enrichment with node context
-    - Support for both sync and async invocations
+    - Async invocations only: the event loop is never blocked by a model call
+      (the synchronous twin had no caller, ADR-107 amendment 2026-12-22)
     - Thread-safe and production-ready
     - Generic & reusable across all agent types
 
@@ -167,7 +168,7 @@ def enrich_config_with_node_metadata(
 
     Args:
         config: Original RunnableConfig from node (may be None)
-        node_name: Node identifier ("router", "response", "planner", "query_agent", etc.)
+        node_name: Node identifier ("router", "response", "planner", etc.)
 
     Returns:
         Enriched RunnableConfig with guaranteed metadata["langgraph_node"]
@@ -267,71 +268,6 @@ def enrich_config_with_node_metadata(
     )
 
     return config
-
-
-def enrich_config_preserving_callbacks(
-    config: RunnableConfig | None,
-    node_name: str,
-) -> RunnableConfig:
-    """Enrich a node config for token tracking while preserving the CallbackManager.
-
-    Identical intent to :func:`enrich_config_with_node_metadata` (set
-    ``metadata["langgraph_node"]`` and refresh the per-node ``MetricsCallbackHandler``),
-    but it does **not** flatten ``config["callbacks"]`` into a plain list when a
-    ``BaseCallbackManager`` is present.
-
-    Why this exists — the ``astream_events`` reasoning path:
-        Flattening the inherited manager into a list severs its ``parent_run_id``
-        linkage. On the ordinary ``ainvoke`` path this is harmless (LangChain
-        de-duplicates handlers by identity). But when the resulting list config is
-        consumed by ``astream_events`` over a ``RunnableBinding`` (e.g.
-        ``bind_tools(...)``) inside a LangGraph node, the LLM run re-roots
-        (``parent_run_id=None``) and the graph-propagated handler attaches via **two
-        lineages** — the explicit list config *and* the Pregel contextvar parent —
-        so ``on_llm_end`` fires twice for the same LLM ``run_id`` (double
-        token/cost accounting). Preserving the manager keeps a single lineage and a
-        single firing. Verified by reproduction against a real LangGraph graph.
-
-    The swap is performed on a **copy** of the manager so the node's shared manager
-    is never mutated (no leakage of the per-call MetricsCallbackHandler to sibling
-    LLM calls). When no manager is present (plain list / ``None``), this falls back
-    to :func:`enrich_config_with_node_metadata` — the list shape carries no parent
-    linkage to sever, so the double-firing condition does not arise.
-
-    Args:
-        config: Original RunnableConfig from the node (may be None).
-        node_name: Node identifier for metrics/attribution (e.g. ``"initiative"``).
-
-    Returns:
-        Enriched RunnableConfig with ``metadata["langgraph_node"]`` set and a
-        node-scoped ``MetricsCallbackHandler``, preserving the CallbackManager when
-        one is present.
-    """
-    from langchain_core.callbacks.base import BaseCallbackManager
-
-    from src.infrastructure.observability.callbacks import MetricsCallbackHandler
-
-    config = _ensure_node_metadata(config, node_name)
-
-    callbacks = config.get("callbacks")
-    if isinstance(callbacks, BaseCallbackManager):
-        # Copy so the node's shared manager is never mutated.
-        manager = callbacks.copy()
-        for handler in [h for h in manager.handlers if isinstance(h, MetricsCallbackHandler)]:
-            manager.remove_handler(handler)
-        manager.add_handler(MetricsCallbackHandler(node_name=node_name, llm=None), inherit=True)
-        config["callbacks"] = manager
-        logger.debug(
-            "config_enriched_preserving_manager",
-            node_name=node_name,
-            handler_count=len(manager.handlers),
-            handler_types=[type(h).__name__ for h in manager.handlers],
-        )
-        return config
-
-    # No manager to preserve (plain list / None): the standard list-based enrichment
-    # is safe here — there is no parent linkage to sever.
-    return enrich_config_with_node_metadata(config, node_name)
 
 
 def create_instrumented_config_from_node(
@@ -535,55 +471,3 @@ async def invoke_with_instrumentation(
 
     # Invoke LLM with instrumented config
     return await llm.ainvoke(messages, **final_kwargs)
-
-
-def invoke_sync_with_instrumentation(
-    llm: BaseChatModel,
-    llm_type: str,
-    messages: Any,
-    state: dict[str, Any] | None = None,
-    config: RunnableConfig | None = None,
-    session_id: str | None = None,
-    user_id: str | None = None,
-    **invoke_kwargs: Any,
-) -> Any:
-    """
-    Invoke LLM with automatic Langfuse instrumentation (sync wrapper).
-
-    Synchronous version of invoke_with_instrumentation() for sync code.
-
-    Args:
-        llm: LLM instance to invoke
-        llm_type: LLM type identifier
-        messages: Messages to send to LLM
-        state: LangGraph state (for session/user extraction)
-        config: Base RunnableConfig to preserve
-        session_id: Override session_id
-        user_id: Override user_id
-        **invoke_kwargs: Additional kwargs for llm.invoke()
-
-    Returns:
-        LLM response (same as llm.invoke())
-
-    Example:
-        >>> response = invoke_sync_with_instrumentation(
-        ...     llm=llm,
-        ...     llm_type="planner",
-        ...     messages=messages,
-        ...     state=state
-        ... )
-    """
-    # Create instrumented config
-    instrumented_config = create_instrumented_config_from_node(
-        llm_type=llm_type,
-        state=state,
-        base_config=config,
-        session_id=session_id,
-        user_id=user_id,
-    )
-
-    # Merge invoke_kwargs with instrumented config
-    final_kwargs = {**invoke_kwargs, "config": instrumented_config}
-
-    # Invoke LLM with instrumented config
-    return llm.invoke(messages, **final_kwargs)

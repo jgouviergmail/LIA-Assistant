@@ -1,6 +1,7 @@
 # ============================================================================
 # Docker Compose - PRODUCTION
-# Raspberry Pi 5 deployment (4 CPU, 16GB RAM, NVMe SSD)
+# Default sizes: a Raspberry Pi 5 (4 CPU, 16GB RAM, NVMe SSD). A larger host raises
+# them in its .env (section [88b] of .env.prod.example), never in this file.
 # ============================================================================
 
 services:
@@ -15,11 +16,13 @@ services:
     # 4 workers x (pool 5 + overflow 15) + checkpointer + store, see .env.prod.example.
     command: >
       postgres
-      -c max_connections=200
-      -c shared_buffers=512MB
-      -c effective_cache_size=1GB
-      -c work_mem=32MB
-      -c maintenance_work_mem=128MB
+      -c max_connections=${DATABASE_MAX_CONNECTIONS:-200}
+      -c shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      -c effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1GB}
+      -c work_mem=${POSTGRES_WORK_MEM:-32MB}
+      -c maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-128MB}
+    # Parallel queries share their memory here; 64m is Docker's own default.
+    shm_size: ${POSTGRES_SHM_SIZE:-64m}
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -44,7 +47,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1'
+          cpus: '${POSTGRES_CPU_LIMIT:-1}'
           # 2G, not 1G. The container's UNRECLAIMABLE floor is shared_buffers
           # (512 MB, above) plus one private backend per persistent pool
           # connection (7 MB each, measured 2026-09-12). Under 1G that floor
@@ -53,7 +56,7 @@ services:
           # (five ContainerMemoryNearLimit cycles on 2026-09-11) and 272 MB of
           # the database into zram. A limit reserves nothing; the floor must
           # stay under half of it: tests/unit/test_postgres_memory_floor_guard.py.
-          memory: 2G
+          memory: ${POSTGRES_MEMORY_LIMIT:-2G}
         reservations:
           cpus: '0.25'
           memory: 256M
@@ -84,6 +87,8 @@ services:
       # a single self-cleaning command against prod or a throwaway container.
       POSTGRES_EXTRA_OPTS: "${POSTGRES_BACKUP_EXTRA_OPTS:--Z6 --clean --if-exists} --exclude-table-data=public.training_mail_payloads"
       TZ: "${POSTGRES_BACKUP_TZ:-Etc/UTC}"
+      # Read by the hook below: where it records each success.
+      LIA_BACKUP_METRICS_DIR: /backup-metrics
     volumes:
       # Host bind mount (not a named volume): keeps dumps directly reachable
       # for off-site sync (rclone, phase 2) and host-level chmod 700.
@@ -95,6 +100,11 @@ services:
       # deploy time). A backup a deployment can reach is not a backup.
       # Guarded by apps/api/tests/unit/test_backup_dir_outside_deploy_guard.py.
       - ${POSTGRES_BACKUP_HOST_DIR:-../lia-data/postgres-backups}:/backups
+      # When the last dump succeeded and what it weighs, recorded by a hook of
+      # the image and read by node-exporter (BackupStale, ADR-119 amendment
+      # 2026-12-26; guard: test_backup_metrics_wiring_guard.py).
+      - ./infrastructure/observability/backup/90-lia-backup-metrics:/hooks/90-lia-backup-metrics:ro
+      - backup_metrics:/backup-metrics
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,8 +113,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
-          memory: 128M
+          cpus: '${POSTGRES_BACKUP_CPU_LIMIT:-0.25}'
+          memory: ${POSTGRES_BACKUP_MEMORY_LIMIT:-128M}
         reservations:
           cpus: '0.05'
           memory: 32M
@@ -129,8 +139,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 128M  # Was 256M — actual usage ~7M
+          cpus: '${REDIS_CPU_LIMIT:-0.5}'
+          memory: ${REDIS_MEMORY_LIMIT:-128M}  # Was 256M — actual usage ~7M
         reservations:
           cpus: '0.1'
           memory: 64M
@@ -165,7 +175,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '${SEARXNG_CPU_LIMIT:-0.5}'
           memory: 256M  # measured ~150M after 60 searches
         reservations:
           cpus: '0.05'
@@ -367,8 +377,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '2'
-          memory: 8G
+          cpus: '${API_CPU_LIMIT:-2}'
+          memory: ${API_MEMORY_LIMIT:-8G}
         reservations:
           cpus: '0.5'
           memory: 2G
@@ -419,7 +429,7 @@ services:
     security_opt:
       - no-new-privileges:true
       - seccomp=./infrastructure/browser/seccomp_profile.json
-    mem_limit: 1536m
+    mem_limit: ${BROWSER_MEMORY_LIMIT:-1536m}
     pids_limit: 512
     healthcheck:
       test: ["CMD", "test", "-s", "/run/lia-browser/endpoint"]
@@ -501,6 +511,9 @@ services:
     # asking the API to do.
     environment:
       - NODE_ENV=production
+      # The V8 heap, bounded under the memory limit below. 320 is the image's own
+      # value (apps/web/Dockerfile.prod); raise both together.
+      - NODE_OPTIONS=--max-old-space-size=${WEB_HEAP_MB:-320}
       - API_URL_SERVER=http://api:8000
       # Runtime canonical origin (ADR-215/B03): host-neutral release images
       # bake no NEXT_PUBLIC_APP_URL, so metadata/sitemap/robots/JSON-LD read
@@ -540,7 +553,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1'
+          cpus: '${WEB_CPU_LIMIT:-1}'
           # 512M, with the V8 heap bounded at 320M in the image (NODE_OPTIONS,
           # apps/web/Dockerfile.prod). Measured 2026-09-22: at 256M the working
           # set sat at 95 % of the limit (ContainerMemoryNearLimit) with no
@@ -548,7 +561,7 @@ services:
           # 256 MB limit), so the heap alone could fill the container and left
           # nothing for what lives off it (code, buffers, image optimisation).
           # The earlier « actual usage ~105M » was an idle snapshot.
-          memory: 512M
+          memory: ${WEB_MEMORY_LIMIT:-512M}
         reservations:
           cpus: '0.25'
           memory: 128M
@@ -584,7 +597,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '${OBSERVABILITY_CPU_LIMIT:-0.5}'
           memory: 768M  # Was 512M — actual usage ~459M (90%)
         reservations:
           cpus: '0.1'
@@ -594,7 +607,8 @@ services:
   # Entrypoint wrapper (ADR-119): renders the blackbox public-probe file_sd
   # target from BLACKBOX_PUBLIC_PROBE_URL (.env.prod) at startup, so the real
   # public domain never lands in the committed config (open-source repo).
-  # Empty variable = zero probe targets.
+  # Empty variable = zero probe targets. The API's readiness probe is rendered
+  # beside it, always: its address is this file's own.
   prometheus:
     image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     container_name: lia-prometheus-prod
@@ -604,6 +618,9 @@ services:
       - no-new-privileges:true
     environment:
       BLACKBOX_PUBLIC_PROBE_URL: ${BLACKBOX_PUBLIC_PROBE_URL:-}
+      # What the API itself answers about serving (ApiNotReady). Fixed by the
+      # stack, not a setting: this file decides how its API is served.
+      BLACKBOX_API_READY_URL: http://api:8000/ready
       OBSERVABILITY_ENVIRONMENT: production
       OBSERVABILITY_HOST: ${OBSERVABILITY_HOST:-${COMPUTERNAME:-${HOSTNAME:-unknown}}}
     entrypoint: ["/bin/sh", "-c"]
@@ -614,6 +631,7 @@ services:
         else
           echo "[]" > /etc/prometheus/file_sd/public_probe.yml
         fi
+        printf -- "- targets:\n  - '%s'\n" "$$BLACKBOX_API_READY_URL" > /etc/prometheus/file_sd/api_ready.yml
         exec /bin/prometheus \
           --config.file=/etc/prometheus/prometheus.yml \
           --storage.tsdb.path=/prometheus \
@@ -637,7 +655,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '${OBSERVABILITY_CPU_LIMIT:-0.5}'
           # Back to 512M. It was cut to 256M in v1.13.1 on a ~98M snapshot, and
           # the workload has since grown past it: Prometheus memory tracks the
           # ACTIVE SERIES count, and this deployment carries 86 recording rules
@@ -687,6 +705,7 @@ services:
       ALERTMANAGER_SLACK_WEBHOOK_WARNING: ${ALERTMANAGER_SLACK_WEBHOOK_WARNING:-}
       ALERTMANAGER_SLACK_WEBHOOK_SECURITY: ${ALERTMANAGER_SLACK_WEBHOOK_SECURITY:-}
       ALERTMANAGER_PAGERDUTY_ROUTING_KEY: ${ALERTMANAGER_PAGERDUTY_ROUTING_KEY:-}
+      ALERTMANAGER_HEARTBEAT_URL: ${ALERTMANAGER_HEARTBEAT_URL:-}
       # LIA self-diagnostics webhook (spec 2026-08-27): both set = incidents
       # in-app. Prod API serves plain HTTP on 8000 (no --ssl-* in the CMD).
       ALERTMANAGER_LIA_WEBHOOK_URL: ${ALERTMANAGER_LIA_WEBHOOK_URL:-}
@@ -703,7 +722,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
+          cpus: '${COLLECTORS_CPU_LIMIT:-0.25}'
           memory: 128M
         reservations:
           cpus: '0.05'
@@ -766,7 +785,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '${OBSERVABILITY_CPU_LIMIT:-0.5}'
           memory: 384M  # 12.4 idles at ~124M where 11.3 idled at ~83M (measured, dependency lot 6)
         reservations:
           cpus: '0.1'
@@ -791,7 +810,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: '${OBSERVABILITY_CPU_LIMIT:-0.5}'
           # 384M since 2026-10-03: 125M at its 7-day peak, plus the 64 MB query
           # results cache (loki-config.yml) under seven-day dashboards.
           memory: 384M
@@ -842,8 +861,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
-          memory: 256M
+          cpus: '${COLLECTORS_CPU_LIMIT:-0.25}'
+          memory: ${PROMTAIL_MEMORY_LIMIT:-256M}
         reservations:
           cpus: '0.05'
           memory: 64M
@@ -864,16 +883,19 @@ services:
       # lia-tunnel-metrics timer (ADR-119 amendment 2026-11-20): cloudflared runs
       # on the host, outside this network (test_tunnel_metrics_wiring_guard.py).
       - '--collector.textfile.directory=/host/var/lib/node_exporter/textfile_collector'
+      # The database backup's own record, written by the sidecar's hook.
+      - '--collector.textfile.directory=/backup-metrics'
     ports:
       - "127.0.0.1:9100:9100"  # Loopback-only (audit A3)
     volumes:
       - /:/host:ro
+      - backup_metrics:/backup-metrics:ro
     networks:
       - lia-network
     deploy:
       resources:
         limits:
-          cpus: '0.25'
+          cpus: '${COLLECTORS_CPU_LIMIT:-0.25}'
           memory: 128M
         reservations:
           cpus: '0.05'
@@ -913,7 +935,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
+          cpus: '${COLLECTORS_CPU_LIMIT:-0.25}'
           memory: 256M
         reservations:
           cpus: '0.05'
@@ -940,7 +962,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
+          cpus: '${COLLECTORS_CPU_LIMIT:-0.25}'
           memory: 128M
         reservations:
           cpus: '0.05'
@@ -968,7 +990,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
+          cpus: '${COLLECTORS_CPU_LIMIT:-0.25}'
           memory: 128M
         reservations:
           cpus: '0.05'
@@ -1000,6 +1022,7 @@ services:
 
 volumes:
   postgres_data:
+  backup_metrics:  # The last backup's instant and weight, for node-exporter
   redis_data:
   prometheus_data:
   alertmanager_data:  # Alert state (silences, notification log) — ADR-119

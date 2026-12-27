@@ -20,6 +20,7 @@ from src.core.constants import DRIVE_FILE_PREVIEW_MAX_CHARS, OFFICE_FILE_MAX_BYT
 from src.core.document_types import plain_type, reading_type
 from src.domains.agents.constants import FILE_CONTENT_TYPE_BINARY
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
+from src.domains.document_ocr.page_tables import waited_reading
 from src.domains.rag_spaces.document_reading import (
     OCR_IMAGE_TYPES,
     DocumentReading,
@@ -54,7 +55,7 @@ READING_REFUSALS: Final[dict[ReadingRefusal, tuple[str, str]]] = {
     ),
     ReadingRefusal.OCR_REFUSED: (
         "document_pictures_unreadable",
-        "The file's pictures could not be transcribed (too dense or illegible).",
+        "The file's pictures could not be transcribed (too dense, illegible, or declined).",
     ),
 }
 
@@ -150,9 +151,11 @@ async def read_drive_file(
     if data is None:
         raise OfficeContentRefusedError(OfficeRefusal.TOO_LARGE)
     try:
-        return await read_document_bytes(
-            data, kind, max_inflated_mb=settings.attachments_max_inflated_mb, billing=billing
-        )
+        # Someone waits: a PDF's tables are looked for within the budget.
+        with waited_reading():
+            return await read_document_bytes(
+                data, kind, max_inflated_mb=settings.attachments_max_inflated_mb, billing=billing
+            )
     except InflatesTooFar as error:
         raise OfficeContentRefusedError(OfficeRefusal.TOO_LARGE) from error
     except Exception as error:  # noqa: BLE001 — a corrupt file is a refusal, never a crash

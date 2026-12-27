@@ -32,3 +32,8 @@ SMS_TOOL_MODELS: dict[str, type[BaseModel]] = {
     "search_sms_tool": SmsSearchRequest,
     "get_sms_tool": SmsGetRequest,
 }
+
+#: The tools whose result is SMS evidence: an SMS read, and the person overview that quotes
+#: one. A loop making its own model calls revalidates no SMS (ADR-107 amendment (c)), so a
+#: loop that binds a whole catalogue leaves these out (a proactive work).
+SMS_EVIDENCE_TOOLS: frozenset[str] = frozenset(SMS_TOOL_MODELS) | {"get_person_overview_tool"}

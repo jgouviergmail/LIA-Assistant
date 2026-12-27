@@ -494,3 +494,155 @@ LIA may bind to one request eagerly; NULL = no known ceiling). Migration `fe468f
 qualifies the rows an instance holds and the seed bundle's block the rows a fresh install
 inserts, from the vendors' pages and paid probes of 2026-12-07; the admin form and the workbook
 (schema version 6) edit both. The catalogue sync's exclusion test names them.
+
+## Amendment 2026-12-22 — `llm_type_map` leaves with the builder that held it
+
+The map of agent names to model slots, its refusal of an unmapped agent and the series that
+counted one (`llm_agent_unmapped_total`) belonged to the generic agent builder. That builder
+compiled a single agent nothing ran; it is removed with the slot `query_agent`
+([ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (b)). No agent is mapped
+to a slot any more: a model call names its slot itself.
+
+## Amendment 2026-12-24 — a refresh no longer rewrites the rule tests
+
+The vendored snapshot went 123 days without a refresh. Played on 2026-12-24, a refresh turned
+eighteen unit tests red, and sixteen of them were no defect. The catalogue's rules — which
+registry wins a field, what counts as retiring, what the correction writes — are proven on REAL
+registry entries, read when each rule was written; those entries had moved (a model dropped by a
+registry, a date gone, an input budget no longer stated). A refresh that costs sixteen test
+rewrites is a refresh nobody runs.
+
+The rule tests now read the snapshot their examples were measured on
+(`apps/api/tests/fixtures/llm_catalogue/snapshot_2026-08-23.json`, through the `measured_snapshot`
+fixture of `apps/api/tests/unit/infrastructure/llm/catalogue/conftest.py`, which also drops what
+the process computed from the other file). What judges TODAY's registries keeps reading the
+vendored one: the freshness warning, the loader's own shape, and the guard of the code's defaults
+(`apps/api/tests/unit/test_no_deprecated_model_referenced_guard.py`). Played against the refreshed
+file, only that guard is red, on two defaults — both confirmed on the vendors' own pages that day
+(a failover entry whose model its vendor retired on 2026-09-10 and still routes by name, and a
+search default served by an API whose support ended on 2026-09-27).
+
+Both were settled the same day, on the owner's decisions, and the refreshed snapshot is vendored
+with them. The failover chain names the model its vendor now serves under that name — the
+previous default had been kept on purpose until a snapshot knew the new one. The search default
+names no model any more: the Perplexity client speaks the vendor's Agent API, which runs at an
+effort level ([ADR-108](ADR-108-BaseAPIKeyClient-Adoption.md), amendment of that day). What the
+sync then proposes for the catalogue rows is a reviewed migration, the next amendment.
+`scripts/llm_catalogue/sync.py` and `scripts/llm_catalogue/preflight.py` register every model
+before their first query: both failed on a relationship's target since a model was added, so
+neither the reviewable report nor the pre-deployment check could be printed at all.
+
+## Amendment 2026-12-24 (b) — the correction after a refresh, and what an instance references
+
+A refreshed snapshot leaves an instance's catalogue behind the registries until a correction
+runs. Migration `7750f6c3a86d` is that correction: the three rules of the first one
+(`b1c2d3e4f5a6`), decided by the same `sync_diff.plan_correction`, on the rows active at its
+revision. A row a human curated keeps every figure; what the registries now say of it stays a
+proposal in `task llm:catalogue:sync`. A second run writes nothing, a row an operator switched
+off is neither corrected nor offered again, and nothing is undone on downgrade — the first
+correction's downgrade offers again every row that carries a date, an operator's withdrawals
+included. Its statements run on a real PostgreSQL in
+`apps/api/tests/integration/test_catalogue_correction_after_refresh_migration.py`.
+
+**What an instance references is read from the instance, through one door.** Writing that
+migration showed what the first one read: the failover chain's CODE default. The same day that
+default had moved to a model's new name; an instance still naming the old one in its
+environment would have seen the row deactivated, and its chain lose a target with it
+(`failover.usable_fallback_models` serves active rows only). The pre-deployment report read the
+instance's own chain, by a second implementation: the report and the migration could disagree.
+`infrastructure/llm/catalogue/references.py` is now the one reading, asked by both migrations
+and by the report, over the four places a model can be named on an instance:
+
+- its **database** (`NAMED_IN_THE_DATABASE`): the slots' configuration, and the live model each
+  person chose on their own connector — its row says whether their live conversation offers the
+  camera (`live/model_vision.py`), so a row taken away would switch it off without a word;
+- its **settings**, as they resolve: the failover chain, the embedding models, a model a domain
+  pins;
+- its **environment**;
+- the **code** it runs: the slots' defaults, and every constant a provider path calls directly
+  (the default live models, the transcription engines).
+
+A name is found by how it is SPELLED (`_model`, `_models`, and their `_default`), never from a
+list the next addition would miss; it is kept as written and as the catalogue spells it (a
+Gemini setting may say `models/<name>`). Doubt keeps.
+
+The people's connectors and the code's constants were missing from the first version of that
+door, written the same evening: found by reading it again with one question — who else names a
+model? —, and proven on a real PostgreSQL before the fix. Nobody had lost anything: the live
+models chosen in production were all still offered, and the correction already run on the
+development instance had stopped offering chat models only.
+
+**The statements stay in each migration.** Only the decision and the references are shared: a
+statement frozen in a revision matches the schema of that revision, and a shared one could not
+match two. `apps/api/tests/unit/infrastructure/llm/catalogue/test_instance_references.py`
+refuses a correction that does not ask the door, or that reads the code's default chain by
+itself (proven on the first correction as it stood), and holds the newest correction's reading
+of the database to the door's: the next one is written from the last.
+
+**The report announces what the migration writes.** Its first rubric is the plan itself — rows
+corrected, rows only vouched for, dates stamped, models deactivated, models kept because the
+instance references them —, no longer a second reading of the retirement rule. The migration
+runs in the instance's own container and logs the same figures: on an instance examined from
+another machine, that log is the truth for what the environment decides.
+
+Measured on the development instance that day (113 active rows): 5 uncurated rows took the
+registries' figures, 4 already right were vouched for, 10 dates were stamped, 5 models whose
+retirement nothing contradicts stopped being offered, none was kept — as the report had
+announced. The sync then reports nothing left to apply without a human, and ten proposals on
+seven curated rows: they are the administrator's to weigh against the vendors' pages.
+Replayed from an empty database, the chain runs both corrections and the second writes
+nothing when run twice.
+
+Read on production the same evening (read-only, before any deployment): no slot runs a retired
+model, and its failover chain still names the retired alias. The first correction's reading
+would have taken one of that chain's two targets away; through the door the row stays, and the
+migration's log says so. What remains is one row corrected, three vouched for, ten dates and
+four models no longer offered.
+
+**A reason for an exception is checked, not written.** The guard of the code's defaults left
+some out with a comment, « nothing could judge it ». The refreshed registries judge three of
+them — the default live model among them, whose end its vendor has dated — and nothing had said
+so. `test_no_deprecated_model_referenced_guard.py` now judges those three, declares the five it
+cannot judge and fails the day a registry knows one; a constant that names a model and sits in
+neither list fails too.
+
+**Not done.** The four Sonar rows are flagged by both registries with no date, so no rule
+retires them (see ADR-108, amendment of that day, for the provider path). The embedding model a
+knowledge space is served with (`rag_spaces.serving_embedding_model`) is no reference here:
+nothing reads its catalogue row while the space is served, and its tariff is a row of its own.
+Each refresh still needed its correction written by hand, from the last one: the next
+amendment.
+
+## Amendment 2026-12-25 — the next correction is one command, and the registries' age is read every week
+
+The December refresh left two acts by hand: writing its correction, and remembering to refresh.
+
+**`task llm:catalogue:correct` writes the correction.** The decision is shared and the statements
+are frozen in each revision, so the next correction is the last one under an identity of its own.
+`apps/api/scripts/llm_catalogue/write_correction.py` finds the newest one by what it does (the
+signature of its `correct` function), never by its name, and restamps the six places that say
+who it is, each required exactly once: a correction whose shape changed is refused, never half
+copied. It writes one file, reads no instance and loads nothing of the application. The chain's
+head is read by the repository's own hygiene check (`migration_chain`,
+`scripts/audit/check_code_hygiene.py`), because Alembic imports every revision and one of them
+asks for an instance's secrets. A snapshot the newest correction already applies writes nothing.
+`test_instance_references.py` refuses a newer correction written under another signature: the
+command would pass over it in silence and copy an older one.
+
+Applying it stays a reviewed act: the deployment runs it like any other revision, and
+`task llm:catalogue:preflight` says beforehand what it writes. No endpoint and no job corrects
+the catalogue.
+
+`apps/api/tests/integration/test_catalogue_correction_after_refresh_migration.py` runs the NEWEST
+correction on disk, so the next one is proven on a real PostgreSQL the day it is written. The day
+a column its statements name changes, that suite turns red without waiting for a refresh: the next
+correction is then written by hand, once, and the following ones copy it. Played end to end on a
+copy of the tree, with a snapshot dated that day: one revision, the chain's single head, its cases
+green, and nothing written by a second run.
+
+**The registries' age is read every week.** Their one warning stood in the unit suite, four months
+after the last fetch, where only a session at work reads it. A snapshot older than a month is now
+a finding of the dependency watch, weekly and at every release
+([ADR-331](ADR-331-Dependency-Watch-And-A-Refresh-That-Never-Goes-Back.md), amendment of that
+day), which names the three commands that settle it. The unit warning stays, for a clone no
+workflow watches.

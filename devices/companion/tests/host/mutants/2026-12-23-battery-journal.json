@@ -1,0 +1,471 @@
+[
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (!reading->battery) {",
+    "mutant": "    if (false) {",
+    "test": "test_battery_journal",
+    "proves": "a board with no battery journals nothing, its unplugged readings included"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        journal->seen ? reading->external != journal->external : !reading->external;",
+    "mutant": "        journal->seen ? reading->external != journal->external : false;",
+    "test": "test_battery_journal",
+    "proves": "a start on the battery notes its first reading: where its journal begins"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        journal->seen ? reading->external != journal->external : !reading->external;",
+    "mutant": "        journal->seen ? false : !reading->external;",
+    "test": "test_battery_journal",
+    "proves": "unplugged, plugged in again: a line at once each time"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        journal->seen ? reading->external != journal->external : !reading->external;",
+    "mutant": "        journal->seen ? reading->external != journal->external : reading->external;",
+    "test": "test_battery_journal",
+    "proves": "a start on USB notes nothing at its first reading"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    journal->seen = true;",
+    "mutant": "    journal->seen = false;",
+    "test": "test_battery_journal",
+    "proves": "once the supply is known, a reading on the battery is no change of supply"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    journal->external = reading->external;",
+    "mutant": "    (void)reading->external;",
+    "test": "test_battery_journal",
+    "proves": "the supply a reading found is remembered: plugged in, no line at every reading"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->external) {",
+    "mutant": "    if (false) {",
+    "test": "test_battery_journal",
+    "proves": "plugged in, nothing is noted at the period"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (since < journal->cfg.min_gap_ms) {",
+    "mutant": "    if (since <= journal->cfg.min_gap_ms) {",
+    "test": "test_battery_journal",
+    "proves": "a change is said once the gap has gone by, not a reading later"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (since < journal->cfg.min_gap_ms) {",
+    "mutant": "    if (false) {",
+    "test": "test_battery_journal",
+    "proves": "two lines are never closer than the gap: a flickering state does not wear the flash"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->doing != journal->doing || since >= journal->cfg.period_ms) {",
+    "mutant": "    if (since >= journal->cfg.period_ms) {",
+    "test": "test_battery_journal",
+    "proves": "a change of what the device does is said"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->doing != journal->doing || since >= journal->cfg.period_ms) {",
+    "mutant": "    if (reading->doing != journal->doing) {",
+    "test": "test_battery_journal",
+    "proves": "on the battery a line at every period"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->doing != journal->doing || since >= journal->cfg.period_ms) {",
+    "mutant": "    if (reading->doing != journal->doing || since > journal->cfg.period_ms) {",
+    "test": "test_battery_journal",
+    "proves": "the period's line comes at the period, not a reading after it"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    journal->noted_ms = now_ms;",
+    "mutant": "    journal->noted_ms = 0 * now_ms;",
+    "test": "test_battery_journal",
+    "proves": "the period counts from the last line, not from the start"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    journal->doing = doing;",
+    "mutant": "    (void)doing;",
+    "test": "test_battery_journal",
+    "proves": "what the last line said is remembered: a state is said once"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    memset(journal, 0, sizeof(*journal));",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "a start knows nothing of the supply the last one found"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    journal->cfg = *cfg;",
+    "mutant": "    journal->cfg = (battery_journal_config_t){.period_ms = cfg->period_ms};",
+    "test": "test_battery_journal",
+    "proves": "the journal keeps the gap it was given"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    journal->cfg = *cfg;",
+    "mutant": "    journal->cfg = (battery_journal_config_t){.min_gap_ms = cfg->min_gap_ms};",
+    "test": "test_battery_journal",
+    "proves": "the journal keeps the period it was given"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        .period_ms = BATTERY_JOURNAL_PERIOD_MS,",
+    "mutant": "        .period_ms = BATTERY_JOURNAL_MIN_GAP_MS,",
+    "test": "test_battery_journal",
+    "proves": "the default period is the constants' period"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        .min_gap_ms = BATTERY_JOURNAL_MIN_GAP_MS,",
+    "mutant": "        .min_gap_ms = BATTERY_JOURNAL_PERIOD_MS,",
+    "test": "test_battery_journal",
+    "proves": "the default gap is the constants' gap"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (out == NULL || size == 0) {",
+    "mutant": "    if (out == NULL) {",
+    "test": "test_battery_journal",
+    "proves": "a room of no size is left untouched"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (out == NULL || size == 0) {",
+    "mutant": "    if (size == 0) {",
+    "test": "test_battery_journal",
+    "proves": "nowhere to write, nothing is written"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (minute_of_day >= 0 && minute_of_day < MINUTES_A_DAY) {",
+    "mutant": "    if (minute_of_day < MINUTES_A_DAY) {",
+    "test": "test_battery_journal",
+    "proves": "a time not known is said so, never written as an hour"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (minute_of_day >= 0 && minute_of_day < MINUTES_A_DAY) {",
+    "mutant": "    if (minute_of_day >= 0) {",
+    "test": "test_battery_journal",
+    "proves": "the minute after a day's last is no hour"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (minute_of_day >= 0 && minute_of_day < MINUTES_A_DAY) {",
+    "mutant": "    if (minute_of_day > 0 && minute_of_day < MINUTES_A_DAY) {",
+    "test": "test_battery_journal",
+    "proves": "midnight is an hour"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->percent >= 0 && reading->percent <= 100) {",
+    "mutant": "    if (reading->percent > 0 && reading->percent <= 100) {",
+    "test": "test_battery_journal",
+    "proves": "an empty gauge reads 0, not unknown"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->percent >= 0 && reading->percent <= 100) {",
+    "mutant": "    if (reading->percent >= 0 && reading->percent < 100) {",
+    "test": "test_battery_journal",
+    "proves": "a full gauge reads 100, not unknown"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->percent >= 0 && reading->percent <= 100) {",
+    "mutant": "    if (reading->percent <= 100) {",
+    "test": "test_battery_journal",
+    "proves": "a gauge not read is said unknown"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->percent >= 0 && reading->percent <= 100) {",
+    "mutant": "    if (reading->percent >= 0) {",
+    "test": "test_battery_journal",
+    "proves": "a gauge past its scale is said unknown"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->mv > 0 && reading->mv <= LINE_MV_MAX) {",
+    "mutant": "    if (reading->mv >= 0 && reading->mv <= LINE_MV_MAX) {",
+    "test": "test_battery_journal",
+    "proves": "a voltage not read is said unknown, not written as 0"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->mv > 0 && reading->mv <= LINE_MV_MAX) {",
+    "mutant": "    if (reading->mv > 0 && reading->mv < LINE_MV_MAX) {",
+    "test": "test_battery_journal",
+    "proves": "the highest voltage a line counts is written"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->mv > 0 && reading->mv <= LINE_MV_MAX) {",
+    "mutant": "    if (reading->mv <= LINE_MV_MAX) {",
+    "test": "test_battery_journal",
+    "proves": "a voltage under nothing is said unknown"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (reading->mv > 0 && reading->mv <= LINE_MV_MAX) {",
+    "mutant": "    if (reading->mv > 0) {",
+    "test": "test_battery_journal",
+    "proves": "a voltage wider than a line counts is said unknown: the line keeps its length"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const int64_t seconds = now_ms / 1000;",
+    "mutant": "    const int64_t seconds = now_ms / 100;",
+    "test": "test_battery_journal",
+    "proves": "a line counts seconds"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        snprintf(out, size, \"%d;%d;%s;%s;%s;%c;%d;%c;%d\", run > 0 ? run % BATTERY_JOURNAL_RUNS : 0,",
+    "mutant": "        snprintf(out, size, \"%d;%d;%s;%s;%s;%c;%d;%c;%d\", run % BATTERY_JOURNAL_RUNS,",
+    "test": "test_battery_journal",
+    "proves": "a run under nothing is the first"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        snprintf(out, size, \"%d;%d;%s;%s;%s;%c;%d;%c;%d\", run > 0 ? run % BATTERY_JOURNAL_RUNS : 0,",
+    "mutant": "        snprintf(out, size, \"%d;%d;%s;%s;%s;%c;%d;%c;%d\", run > 0 ? run : 0,",
+    "test": "test_battery_journal",
+    "proves": "a run past what a line counts starts again"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "                 seconds < 0 ? 0 : seconds > LINE_SECONDS_MAX ? LINE_SECONDS_MAX : (int)seconds,",
+    "mutant": "                 seconds > LINE_SECONDS_MAX ? LINE_SECONDS_MAX : (int)seconds,",
+    "test": "test_battery_journal",
+    "proves": "a time before the start is the start"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "                 seconds < 0 ? 0 : seconds > LINE_SECONDS_MAX ? LINE_SECONDS_MAX : (int)seconds,",
+    "mutant": "                 seconds < 0 ? 0 : (int)seconds,",
+    "test": "test_battery_journal",
+    "proves": "the seconds stop at what a line counts: it keeps its length"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "                 within(reading->light_percent, 0, 100), reading->external ? 'u' : 'b',",
+    "mutant": "                 reading->light_percent, reading->external ? 'u' : 'b',",
+    "test": "test_battery_journal",
+    "proves": "the light is written within its scale"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "                 within(reading->light_percent, 0, 100), reading->external ? 'u' : 'b',",
+    "mutant": "                 within(reading->light_percent, 0, 100), reading->external ? 'b' : 'u',",
+    "test": "test_battery_journal",
+    "proves": "the battery is 'b', a supply plugged in 'u'"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    return value < lowest ? lowest : value > highest ? highest : value;",
+    "mutant": "    return value > highest + 0 * lowest ? highest : value;",
+    "test": "test_battery_journal",
+    "proves": "a light under nothing is none"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    return value < lowest ? lowest : value > highest ? highest : value;",
+    "mutant": "    return value < lowest + 0 * highest ? lowest : value;",
+    "test": "test_battery_journal",
+    "proves": "a light past its scale is its most"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if ((size_t)length >= size) {",
+    "mutant": "    if ((size_t)length > size) {",
+    "test": "test_battery_journal",
+    "proves": "a room one character short of the line gets nothing: never a line without its end"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        out[0] = '\\0'; /* never a cut line */",
+    "mutant": "        ; /* never a cut line */",
+    "test": "test_battery_journal",
+    "proves": "a room too small is left empty, not with the line's beginning"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        return 'r';",
+    "mutant": "        return 's';",
+    "test": "test_battery_journal",
+    "proves": "at rest is 'r'"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        return 's';",
+    "mutant": "        return 'r';",
+    "test": "test_battery_journal",
+    "proves": "asleep is 's'"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        return 't';",
+    "mutant": "        return 'r';",
+    "test": "test_battery_journal",
+    "proves": "a conversation is 't'"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "        return 'o';",
+    "mutant": "        return 't';",
+    "test": "test_battery_journal",
+    "proves": "the last line before the device turns off is 'o'"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    return '?';",
+    "mutant": "    return 'r';",
+    "test": "test_battery_journal",
+    "proves": "a state that is none is said unknown"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    key[2] = (char)('0' + place / 10);",
+    "mutant": "    key[2] = (char)('0' + place / 100);",
+    "test": "test_battery_journal",
+    "proves": "every place has a name of its own: the tens are in it"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    key[3] = (char)('0' + place % 10);",
+    "mutant": "    key[3] = (char)('0' + place % 100);",
+    "test": "test_battery_journal",
+    "proves": "a place's name is its two digits"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    key[4] = '\\0';",
+    "mutant": "    key[5] = '\\0';",
+    "test": "test_battery_journal",
+    "proves": "a place's name ends after its two digits"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    memset(ring, 0, sizeof(*ring));",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "a start's ring has nothing waiting"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->next = next >= 0 && next < BATTERY_JOURNAL_LINES ? next : 0;",
+    "mutant": "    ring->next = next < BATTERY_JOURNAL_LINES ? next : 0;",
+    "test": "test_battery_journal",
+    "proves": "a place under the first is no place: the ring starts again"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->next = next >= 0 && next < BATTERY_JOURNAL_LINES ? next : 0;",
+    "mutant": "    ring->next = next >= 0 ? next : 0;",
+    "test": "test_battery_journal",
+    "proves": "a place past the last is no place: the ring starts again"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->next = next >= 0 && next < BATTERY_JOURNAL_LINES ? next : 0;",
+    "mutant": "    ring->next = next >= 0 && next <= BATTERY_JOURNAL_LINES ? next : 0;",
+    "test": "test_battery_journal",
+    "proves": "the ring's size is not one of its places"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const size_t length = strnlen(line, BATTERY_JOURNAL_LINE_BYTES);",
+    "mutant": "    const size_t length = strnlen(line, BATTERY_JOURNAL_LINE_BYTES - 1);",
+    "test": "test_battery_journal",
+    "proves": "a line one character too long is not held cut"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (ring->waiting >= BATTERY_JOURNAL_WAITING_LINES || length >= BATTERY_JOURNAL_LINE_BYTES) {",
+    "mutant": "    if (ring->waiting > BATTERY_JOURNAL_WAITING_LINES || length >= BATTERY_JOURNAL_LINE_BYTES) {",
+    "test": "test_battery_journal",
+    "proves": "no more lines wait than there is room for"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (ring->waiting >= BATTERY_JOURNAL_WAITING_LINES || length >= BATTERY_JOURNAL_LINE_BYTES) {",
+    "mutant": "    if (ring->waiting >= BATTERY_JOURNAL_WAITING_LINES) {",
+    "test": "test_battery_journal",
+    "proves": "a line longer than a line may be is not held"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->lines[ring->waiting][length] = '\\0';",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "a short line after a long one keeps nothing of it"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->waiting++;",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "a held line waits"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (ring->waiting <= 0) {",
+    "mutant": "    if (ring->waiting < 0) {",
+    "test": "test_battery_journal",
+    "proves": "nothing waits, nothing is taken"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->waiting--;",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "a taken line waits no more"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    memmove(ring->lines, ring->lines + 1, (size_t)ring->waiting * BATTERY_JOURNAL_LINE_BYTES);",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "the lines are taken in the order they came"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->next = (ring->next + 1) % BATTERY_JOURNAL_LINES;",
+    "mutant": "    ring->next = ring->next + 1;",
+    "test": "test_battery_journal",
+    "proves": "after its last place the ring goes back to its first"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    ring->next = (ring->next + 1) % BATTERY_JOURNAL_LINES;",
+    "mutant": "    (void)0;",
+    "test": "test_battery_journal",
+    "proves": "each line goes to the next place"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    key_of((ring->next + nth) % BATTERY_JOURNAL_LINES, key);",
+    "mutant": "    key_of((0 * ring->next + nth) % BATTERY_JOURNAL_LINES, key);",
+    "test": "test_battery_journal",
+    "proves": "the journal is read from its oldest line, wherever the ring stands"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    key_of((ring->next + nth) % BATTERY_JOURNAL_LINES, key);",
+    "mutant": "    key_of(ring->next + nth, key);",
+    "test": "test_battery_journal",
+    "proves": "reading goes round the ring, not past its last place"
+  }
+]

@@ -23,6 +23,7 @@
  */
 
 import type { SettledReplyStatus } from '@/lib/mail-reply-state';
+import type { ResidentState, SessionEnd } from '@/types/residents';
 
 /** The `Badge` variants this module is allowed to return. */
 export type BadgeTone =
@@ -770,4 +771,36 @@ const DEBRIEF_VERDICT: Readonly<Record<string, BadgeTone>> = {
  */
 export function debriefVerdictTone(verdict: string): BadgeTone {
   return DEBRIEF_VERDICT[verdict] ?? NEUTRAL;
+}
+
+/** Where an account a model lives in stands: at work, at rest, held by a limit, or stopped. */
+const RESIDENT_STATE: Readonly<Record<ResidentState, BadgeTone>> = {
+  in_session: 'success',
+  asleep: 'default',
+  blocked: 'warning',
+  paused: NEUTRAL,
+  off: NEUTRAL,
+};
+
+/** Tone for the state of an account a model lives in (spec 2026-12-22). */
+export function residentStateTone(state: ResidentState): BadgeTone {
+  return RESIDENT_STATE[state];
+}
+
+/** A rest is the ordinary end; whatever cut a session before it is worth a look. */
+const SESSION_END: Readonly<Record<SessionEnd, BadgeTone>> = {
+  rested: 'success',
+  step_cap: 'warning',
+  no_gesture: 'warning',
+  quota_blocked: 'warning',
+  refused: 'warning',
+  truncated: 'warning',
+  failed: 'destructive',
+  stopped: NEUTRAL,
+  abandoned: 'warning',
+};
+
+/** Tone for how a session of such an account ended; an administrator's stop is no alarm. */
+export function sessionEndTone(ending: SessionEnd): BadgeTone {
+  return SESSION_END[ending];
 }

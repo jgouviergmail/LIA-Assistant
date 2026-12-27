@@ -1,8 +1,9 @@
 """Gmail history.list delta sync for the heartbeat (lot G, 2026-08).
 
-Replaces the heartbeat's ``is:unread after:<today>`` re-query with an exact
-"new INBOX mail since the last tick" delta, anchored on Gmail's historyId
-(persisted in Redis per user).
+Replaces the heartbeat's ``is:unread in:inbox after:<today>`` re-query with an
+exact "new INBOX mail since the last tick" delta, anchored on Gmail's historyId
+(persisted in Redis per user). A message named here may have left the inbox
+since: whoever reads it asks (``mail_context``).
 
 Contract: :func:`fetch_new_message_ids` returns
 
@@ -49,16 +50,15 @@ async def _reanchor_from_profile(client: Any, redis: Any, user_id: UUID) -> None
         logger.warning("gmail_delta_reanchor_failed", user_id=str(user_id), error=str(exc))
 
 
-async def delta_messages_or_none(
-    client: Any, user_id: UUID, max_emails: int
-) -> list[dict[str, str]] | None:
+async def delta_messages_or_none(client: Any, user_id: UUID) -> list[dict[str, str]] | None:
     """Heartbeat entry point: id-only message dicts since the anchor, or None.
 
     Owns the Redis access so the aggregator stays a thin caller. Returns
-    ``[{"id": ...}, ...]`` capped at ``max_emails`` ([] = exactly no new
-    mail), or None when the legacy query path must run (always fail-open).
-    The cap keeps the LATEST arrivals: a history reads oldest first, and the
-    first ``max_emails`` were the mail the person had longest, not the news.
+    ``[{"id": ...}, ...]``, every message since the anchor and the LATEST first, as a
+    mailbox lists them ([] = exactly no new mail), or None when the legacy query path
+    must run (always fail-open). A history reads oldest first: cut at its head, it kept
+    the mail the person had longest, not the news. How many are read is the reader's to
+    say, once it knows which are LIA's own (``connectors/readable_mail``).
     """
     try:
         from src.infrastructure.cache.redis import get_redis_cache
@@ -70,8 +70,7 @@ async def delta_messages_or_none(
     message_ids = await fetch_new_message_ids(client, redis, user_id)
     if message_ids is None:
         return None
-    latest = message_ids[-max_emails:] if max_emails > 0 else []
-    return [{"id": message_id} for message_id in latest]
+    return [{"id": message_id} for message_id in reversed(message_ids)]
 
 
 async def fetch_new_message_ids(client: Any, redis: Any, user_id: UUID) -> list[str] | None:

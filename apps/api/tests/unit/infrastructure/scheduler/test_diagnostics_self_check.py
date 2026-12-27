@@ -18,8 +18,12 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
+from prometheus_client import REGISTRY
 
-from src.core.constants import ALERTMANAGER_WARMUP_SECONDS
+from src.core.constants import (
+    ALERTMANAGER_WARMUP_SECONDS,
+    SCHEDULER_JOB_ID_DIAGNOSTICS_SELF_CHECK,
+)
 from src.domains.diagnostics.checks import CheckResult, CheckStatus
 from src.domains.diagnostics.engine import HealthSnapshotDTO
 from src.infrastructure.resilience.circuit_breaker import CircuitBreakerRegistry
@@ -156,6 +160,15 @@ def wired_job(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return state
 
 
+def _job_counts() -> tuple[float, float]:
+    """What the job filed so far: its errors, and its runs."""
+    labels = {"job_name": SCHEDULER_JOB_ID_DIAGNOSTICS_SELF_CHECK}
+    return (
+        REGISTRY.get_sample_value("background_job_errors_total", labels) or 0.0,
+        REGISTRY.get_sample_value("background_job_duration_seconds_count", labels) or 0.0,
+    )
+
+
 @pytest.mark.unit
 class TestSelfCheckJob:
     async def test_flag_off_is_inert(
@@ -170,7 +183,10 @@ class TestSelfCheckJob:
         self, wired_job: dict[str, Any], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(job_module.settings, "diagnostics_enabled", True)
+        before = _job_counts()
         await job_module.run_diagnostics_self_check()
+        errors, runs = _job_counts()
+        assert (errors - before[0], runs - before[1]) == (0.0, 1.0)
         assert wired_job["engine_calls"] == 1
         repo = _FAKE_REPO_CALLS[0]
         assert repo.saved and repo.saved[0]["overall"] == CheckStatus.OK.value
@@ -270,9 +286,13 @@ class TestSelfCheckJob:
             raise RuntimeError("db down")
 
         monkeypatch.setattr(_FakeRepo, "save_snapshot", staticmethod(broken_save))
+        before = _job_counts()
         await job_module.run_diagnostics_self_check()  # must not raise
         # A failed run must NOT stamp the liveness tick.
         wired_job["redis"].set.assert_not_awaited()
+        # One error against one run: BackgroundJobFailing reads the share of the two.
+        errors, runs = _job_counts()
+        assert (errors - before[0], runs - before[1]) == (1.0, 1.0)
 
 
 @pytest.mark.unit

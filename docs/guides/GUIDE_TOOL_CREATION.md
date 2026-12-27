@@ -771,7 +771,17 @@ en CI si un type requis n'a aucune source en lecture seule.
 d'être lu.** Le filtrage du catalogue écarte tout manifeste dont le domaine
 n'est pas parmi ceux détectés par l'analyseur (`normal_filtering.py`), **puis
 seulement** applique le seuil de score. Le domaine d'un outil est celui de son
-agent (`agent="contact_agent"` → `contact`), et il n'y en a qu'un.
+agent (`agent="contact_agent"` → `contact`), et il n'y en a qu'un : il se demande à
+`domain_taxonomy.home_domain`, jamais en retirant « _agent » du nom
+(`devops_diagnostics_agent` appartient à `devops`).
+
+**La phrase du domaine dit l'outil.** L'analyseur choisit les domaines sur
+`DomainConfig.description` et ne lit rien d'autre : un outil qui rejoint un domaine
+s'ajoute à sa phrase, dans les mots de qui le demanderait, puis ces mots se copient dans
+`SAID` (`tests/unit/domains/agents/registry/test_domain_says_its_tools_guard.py`), qui
+échoue tant que ce n'est pas fait. Mesuré le 25/12/2026 : 45 outils n'étaient dits par
+aucun mot de leur domaine, et une demande sur trois les concernant partait ailleurs
+(ADR-404, amendement (b)).
 
 Mesuré en production le 2026-08-01 : `get_person_overview_tool` marquait
 **0,853**, le meilleur score de tout le catalogue, et n'atteignait jamais le

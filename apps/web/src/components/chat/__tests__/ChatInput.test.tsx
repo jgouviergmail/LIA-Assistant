@@ -33,6 +33,7 @@ import type {
   VoiceInputState,
 } from '@/hooks/useVoiceInput';
 import type { PendingAttachment, useFileUpload as useFileUploadFn } from '@/hooks/useFileUpload';
+import { VoiceInputRefused } from '@/lib/voice-input-service';
 import type { VoiceModeStore } from '@/stores/voiceModeStore';
 
 type UploadHook = ReturnType<typeof useFileUploadFn>;
@@ -960,6 +961,14 @@ describe('ChatInput — voice errors', () => {
       voice.options?.onError?.(new Error(message));
     });
     expect(toast.error).toHaveBeenCalledWith(key);
+  });
+
+  it('says a dictation a spend ceiling refused by the ceiling’s own sentence', () => {
+    renderWithProviders(<ChatInput onSendMessage={vi.fn()} />);
+    act(() => {
+      voice.options?.onError?.(new VoiceInputRefused('errors.chat.usage_limit_exceeded'));
+    });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors.chat.usage_limit_exceeded');
   });
 });
 

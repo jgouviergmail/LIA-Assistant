@@ -152,19 +152,17 @@ class TestTheList:
         ]
         assert slots == ["fishaudio"] * len(sent)
 
-    async def test_an_unavailable_pin_is_said_and_offered_nowhere(self) -> None:
+    async def test_an_unavailable_pin_is_offered_nowhere_and_said_by_the_cached_door(
+        self,
+    ) -> None:
         transport, _ = library(
             own=[], licensed=[], models={TAKEN_DOWN: entity(TAKEN_DOWN, dmca_taken_down=True)}
         )
         with capture_logs() as logs:
             voices = await list_fish_voices("key", [TAKEN_DOWN, PINNED], transport=transport)
         assert voices == []
-        assert [
-            e["voice_id"] for e in logs if e["event"] == "fishaudio_pinned_voice_unavailable"
-        ] == [
-            TAKEN_DOWN,
-            PINNED,
-        ]
+        # Said once by ``get_fish_voices``, which remembers it (2026-12-26), never at every list.
+        assert not [e for e in logs if e["event"] == "fishaudio_pinned_voice_unavailable"]
 
     async def test_a_refusal_reads_as_an_error_with_its_facts(self) -> None:
         def respond(request: httpx.Request) -> httpx.Response:
@@ -197,12 +195,20 @@ class TestTheList:
 class _Redis:
     def __init__(self) -> None:
         self.store: dict[str, str] = {}
+        self.ttl: dict[str, int] = {}
 
     async def get(self, key: str) -> str | None:
         return self.store.get(key)
 
-    async def set(self, key: str, value: str, ex: int) -> None:
+    async def set(self, key: str, value: str, ex: int, nx: bool = False) -> bool:
+        if nx and key in self.store:
+            return False
         self.store[key] = value
+        self.ttl[key] = ex
+        return True
+
+    async def mget(self, keys: list[str]) -> list[str | None]:
+        return [self.store.get(key) for key in keys]
 
     async def scan_iter(self, *, match: str, count: int) -> AsyncIterator[str]:
         for key in list(self.store):
@@ -232,10 +238,17 @@ class TestTheCache:
 
         async def list_voices(api_key: str, pinned: tuple[str, ...]) -> list[VoiceOption]:
             calls.append((api_key, tuple(pinned)))
-            return [VoiceOption(OWN, "Own", "female", "fr", {"source": "own"})]
+            served = [voice_id for voice_id in pinned if voice_id not in self.gone]
+            return [
+                VoiceOption(OWN, "Own", "female", "fr", {"source": "own"}),
+                *(VoiceOption(v, v, None, None, {"source": "pinned"}) for v in served),
+            ]
 
         monkeypatch.setattr(module, "list_fish_voices", list_voices)
         return calls
+
+    #: Pins the fake vendor no longer serves.
+    gone: frozenset[str] = frozenset()
 
     async def test_a_second_read_costs_no_request(
         self, redis: _Redis, monkeypatch: pytest.MonkeyPatch
@@ -303,7 +316,9 @@ class TestTheCache:
 
         await invalidate_fish_voices("key")
 
-        assert len(redis.store) == 1  # the other account's list stays
+        assert (
+            len([k for k in redis.store if k.startswith("fishaudio:voices:")]) == 1
+        )  # the other account's list stays
         await get_fish_voices("key", (PINNED,))
         assert calls[-1] == ("key", (PINNED,)) and len(calls) == 4
 
@@ -325,7 +340,55 @@ class TestTheCache:
         assert await peek_fish_voices("key", (PINNED,)) is None
         await get_fish_voices("key", (PINNED,))
         assert await peek_fish_voices("key", (PINNED,)) == [
-            VoiceOption(OWN, "Own", "female", "fr", {"source": "own"})
+            VoiceOption(OWN, "Own", "female", "fr", {"source": "own"}),
+            VoiceOption(PINNED, PINNED, None, None, {"source": "pinned"}),
         ]
         assert await peek_fish_voices("key") is None  # another pin set is another list
         assert len(calls) == 1
+
+    async def test_a_pin_the_vendor_no_longer_serves_is_said_once_and_asked_daily(
+        self, redis: _Redis, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two dead pins warned at every rebuild of the list in production (2026-12-26)."""
+        calls = self.listing(monkeypatch)
+        monkeypatch.setattr(self, "gone", frozenset({PINNED}))
+
+        with capture_logs() as logs:
+            await get_fish_voices("key", (PINNED,))
+            for key in [k for k in redis.store if k.startswith("fishaudio:voices:")]:
+                del redis.store[key]  # the list's cache lapses, as it does every few minutes
+            await get_fish_voices("key", (PINNED,))
+
+        warned = [e for e in logs if e["event"] == "fishaudio_pinned_voice_unavailable"]
+        assert [e["voice_id"] for e in warned] == [PINNED]
+        assert calls == [("key", (PINNED,)), ("key", ())]
+        (memory,) = [k for k in redis.store if k.startswith("fishaudio:pin_gone:")]
+        assert redis.ttl[memory] == module.FISHAUDIO_PIN_RECHECK_SECONDS
+
+    async def test_a_change_of_the_pins_asks_about_every_pin_again(
+        self, redis: _Redis, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        revision: list[UUID | None] = [None]
+
+        async def current_revision() -> UUID | None:
+            return revision[0]
+
+        monkeypatch.setattr(module, "catalogue_revision", current_revision, raising=False)
+        calls = self.listing(monkeypatch)
+        monkeypatch.setattr(self, "gone", frozenset({PINNED}))
+        await get_fish_voices("key", (PINNED,))
+
+        revision[0] = uuid4()  # an administrator pinned or unpinned a voice
+        await get_fish_voices("key", (PINNED,))
+
+        assert calls == [("key", (PINNED,)), ("key", (PINNED,))]
+
+    async def test_another_account_asks_about_every_pin_again(
+        self, redis: _Redis, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls = self.listing(monkeypatch)
+        monkeypatch.setattr(self, "gone", frozenset({PINNED}))
+        await get_fish_voices("key", (PINNED,))
+        await get_fish_voices("another-key", (PINNED,))  # the key was replaced
+        assert calls == [("key", (PINNED,)), ("another-key", (PINNED,))]
+        assert not any("key" in k.split(":")[2] for k in redis.store if "pin_gone" in k)

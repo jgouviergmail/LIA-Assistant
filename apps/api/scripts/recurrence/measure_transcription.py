@@ -104,8 +104,11 @@ async def _ask(llm: Any, family: dict[str, Any], language: str, corpus: dict[str
         vocabulary=_vocabulary(),
         utterance=family["utterances"][language],
     )
+    from src.infrastructure.llm.answer_text import parsable_text
+
     answer = await llm.ainvoke(prompt)
-    text = getattr(answer, "text", None) or str(answer.content)
+    # Parsed strictly below: an answer its provider declined holds nothing to parse.
+    text = parsable_text(answer)
     text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
     return json.loads(text)
 

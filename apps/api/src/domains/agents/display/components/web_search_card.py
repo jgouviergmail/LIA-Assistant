@@ -21,7 +21,6 @@ from src.domains.agents.display.components.card_content import (
 from src.domains.agents.display.components.folded_synthesis import render_folded_synthesis
 from src.domains.agents.display.components.research_content import (
     render_research_list,
-    research_questions,
     research_result,
     research_sources,
 )
@@ -71,9 +70,7 @@ class WebSearchCard(BaseComponent):
                 + render_linked_title(wiki.get("title"), wiki.get("url"))
                 + render_folded_text(wiki.get("summary"), ctx, preview_chars=300)
             )
-        references = research_sources(data.get("citations"), ctx) + research_questions(
-            data.get("related_questions"), ctx
-        )
+        references = research_sources(data.get("citations"), ctx)
         results = [
             f"<li>{research_result(result, ctx)}</li>"
             for result in list_values(data.get("results"))

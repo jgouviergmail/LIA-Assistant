@@ -17,6 +17,9 @@ from src.infrastructure.llm.catalogue.registry_match import (
     match_modelsdev,
 )
 
+# The models named below are real registry entries, read as they were measured (conftest.py).
+pytestmark = pytest.mark.usefixtures("measured_snapshot")
+
 
 def test_litellm_matches_canonical_provider() -> None:
     entry = match_litellm("openai", "gpt-5.2")

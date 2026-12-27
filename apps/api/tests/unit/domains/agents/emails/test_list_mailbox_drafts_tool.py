@@ -6,7 +6,8 @@
   « awaiting confirmation »;
 - the model reads the person's OWN words; the history a reply quotes stays in
   the mailbox (the card and the model would read it twice otherwise);
-- the page size is the one the catalogue publishes, clamped, never failed;
+- the number asked is the one the catalogue publishes, clamped, never failed, and it is
+  the number answered: a page the provider checked after its search is read past;
 - the provider's total is published as it is stated, with the next page token.
 """
 
@@ -22,10 +23,12 @@ from src.core.config import settings
 from src.core.field_names import (
     FIELD_MAILBOX_DRAFT_HTML,
     FIELD_MAILBOX_DRAFT_ID,
-    FIELD_SET_ASIDE_ON_PAGE,
+    FIELD_SEARCH_TRUNCATED,
 )
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.tools.mailbox_drafts_tools import ListMailboxDraftsTool
+from src.domains.connectors.clients.mail_folders import PAGE_TOKEN_REFUSED
+from tests.helpers.mail_providers import Mail, open_mailbox, subjects
 
 pytestmark = [pytest.mark.unit]
 
@@ -61,7 +64,7 @@ def client() -> AsyncMock:
         return_value={
             "messages": [_draft(1, REPLY_BODY), _draft(2)],
             "resultSizeEstimate": 2,
-            "next_page_token": "tok-2",
+            "next_page_token": None,
         }
     )
     client.list_labels = AsyncMock(return_value={})
@@ -86,7 +89,9 @@ async def test_the_drafts_are_read_whole_through_the_mailbox_listing(
 async def test_each_item_carries_its_handle_under_the_emails_key(
     tool: ListMailboxDraftsTool, client: AsyncMock
 ) -> None:
-    result = await tool.execute_api_call(client, uuid4())
+    client.list_drafts.return_value["next_page_token"] = "tok-2"
+
+    result = await tool.execute_api_call(client, uuid4(), max_results=2)
     output = tool.format_registry_response(result)
 
     data = output.structured_data
@@ -95,22 +100,6 @@ async def test_each_item_carries_its_handle_under_the_emails_key(
     assert data["result_size_estimate"] == 2
     assert data["next_page_token"] == "tok-2"
     assert len(output.registry_updates) == 2
-
-
-async def test_a_page_checked_after_the_search_says_what_it_set_aside(
-    tool: ListMailboxDraftsTool, client: AsyncMock
-) -> None:
-    """Graph cannot combine a search with a date: the date is checked on the
-    page, and a thin page says so (RC3.1)."""
-    client.list_drafts.return_value = {
-        **client.list_drafts.return_value,
-        FIELD_SET_ASIDE_ON_PAGE: 4,
-    }
-
-    result = await tool.execute_api_call(client, uuid4(), query="to:paul after:2026/10/01")
-
-    data = tool.format_registry_response(result).structured_data
-    assert data[FIELD_SET_ASIDE_ON_PAGE] == 4
 
 
 async def test_the_model_reads_the_persons_own_words(
@@ -158,3 +147,67 @@ async def test_a_listing_replaces_the_list_in_context(
     output = tool.format_registry_response(await tool.execute_api_call(client, uuid4()))
 
     assert output.context_save_mode is ContextSaveMode.LIST
+
+
+#: The last save of a draft inside the range the person names, and of one outside it.
+_IN_RANGE, _TOO_RECENT = "2026-09-12T08:00:00Z", "2026-10-20T08:00:00Z"
+
+
+def _saved(drafts: str) -> list[Mail]:
+    """One draft per letter, the newest first: an « x » was saved after the date asked."""
+    return [
+        Mail(letter, to="paul@example.com", saved=_TOO_RECENT if letter == "x" else _IN_RANGE)
+        for letter in drafts
+    ]
+
+
+class TestAMailboxThatChecksItsPage:
+    """« My last 3 drafts to Paul from before October »: Microsoft Graph searches a recipient
+    or a date, never both. The date is checked on the page, which came back thin and was
+    answered as the whole."""
+
+    async def _listed(self, drafts: str, count: int, monkeypatch: pytest.MonkeyPatch) -> Any:
+        client, _server = open_mailbox("microsoft", _saved(drafts), monkeypatch)
+        tool = ListMailboxDraftsTool()
+        result = await tool.execute_api_call(
+            client, uuid4(), query="to:paul before:2026/10/01", max_results=count
+        )
+        return tool.format_registry_response(result)
+
+    async def test_the_number_asked_is_the_number_answered(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        output = await self._listed("xaxxbxcd", 3, monkeypatch)
+
+        assert subjects(output.structured_data["emails"]) == ["a", "b", "c"]
+        assert FIELD_SEARCH_TRUNCATED not in output.structured_data
+
+    async def test_a_search_stopped_short_says_so_in_words(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        output = await self._listed("a" + "x" * 200 + "b", 3, monkeypatch)
+
+        assert subjects(output.structured_data["emails"]) == ["a"]
+        assert output.structured_data[FIELD_SEARCH_TRUNCATED] is True
+        assert "stopped before the number asked" in output.message
+
+    @pytest.mark.parametrize(
+        ("asked", "said"),
+        [
+            ({"query": "before:yesterday"}, "YYYY/MM/DD"),
+            ({"page_token": "done=0123;"}, PAGE_TOKEN_REFUSED),
+            ({"page_token": "https://evil.example.com/v1.0/me"}, PAGE_TOKEN_REFUSED),
+        ],
+        ids=["a date", "a mark copied short", "another host"],
+    )
+    async def test_what_the_mailbox_cannot_read_is_refused_by_name(
+        self, asked: dict[str, str], said: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The model corrects a call it is told of, never an « internal error »."""
+        client, server = open_mailbox("microsoft", _saved("ab"), monkeypatch)
+
+        result = await ListMailboxDraftsTool().execute_api_call(client, uuid4(), **asked)
+
+        assert result["error_code"] == "INVALID_PARAM_VALUE"
+        assert said in result["message"]
+        assert server.listings == 0

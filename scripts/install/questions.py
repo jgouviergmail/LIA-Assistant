@@ -97,6 +97,7 @@ def build_reconfiguration_questions(current: PublicAnswers) -> tuple[Question, .
         "personal_growth": _yes_no(current.personal_growth),
         "media": _yes_no(current.media),
         "news": _yes_no(current.news),
+        "lia_mailbox": _yes_no(current.lia_mailbox),
         "composio": _yes_no(current.composio),
         "external_access": _yes_no(current.external_access),
         "external_audio_direct": _yes_no(current.external_audio_direct),
@@ -295,6 +296,13 @@ def build_questions() -> tuple[Question, ...]:
             key="news",
             kind=QuestionKind.BOOL,
             message_id="question.news",
+            default="no",
+        ),
+        # LIA's own mailbox (ADR-427): an instance ceiling, off unless the operator offers it.
+        Question(
+            key="lia_mailbox",
+            kind=QuestionKind.BOOL,
+            message_id="question.lia_mailbox",
             default="no",
         ),
         # Composio (ADR-413): a ceiling only, each person brings their own key.

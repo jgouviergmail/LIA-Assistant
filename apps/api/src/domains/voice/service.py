@@ -54,9 +54,9 @@ from src.domains.voice.schemas import (
 )
 from src.domains.voice.sentence_streamer import ProgressiveSentenceStreamer, is_speakable
 from src.domains.voice.spoken import speak
+from src.infrastructure.llm.answer_text import streamed_answer
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
-from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.observability.metrics_voice import (
     voice_audio_bytes_total,
     voice_audio_chunks_total,
@@ -688,12 +688,8 @@ class VoiceCommentService:
 
         async def _feed_llm() -> None:
             try:
-                async for delta in llm.astream(prompt, config=config):
-                    # Gemini 3.x streams list[dict] content blocks; coerce to text
-                    # so the TTS speaks the answer, not a Python repr of the blocks.
-                    content = coerce_content_to_text(getattr(delta, "content", None))
-                    if content:
-                        streamer.feed(content)
+                async for words in streamed_answer(llm.astream(prompt, config=config)):
+                    streamer.feed(words)
             except asyncio.CancelledError:
                 raise
             except Exception as llm_err:

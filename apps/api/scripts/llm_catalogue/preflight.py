@@ -9,10 +9,14 @@ so it describes dev and nothing else.
 This script answers the seven questions that are instance-specific, against
 whatever database ``DATABASE_URL`` points at. It writes nothing.
 
-1. **Would the correction deactivate a model this instance uses?**
-   The migration already refuses to (it keeps a referenced model active and
-   reports it), but knowing beforehand is better than reading it in a
-   deployment log.
+1. **What would the catalogue correction write here?** The plan itself, as
+   the migration computes it: the uncurated rows it corrects, the ones it only
+   vouches for, the retirement dates it stamps, the retired models it stops
+   offering, and the ones it keeps because this instance references them. The
+   migration already refuses to deactivate a referenced model (it keeps it
+   active and reports it), but knowing beforehand is better than reading it in
+   a deployment log. What the instance references is read through the door the
+   migrations ask (``src/infrastructure/llm/catalogue/references.py``).
 2. **Does any configured model fail its slot's declared capabilities?**
    Never fatal -- a human chose that model and the gate only reports -- but it
    is the discrepancy the admin card will show.
@@ -51,17 +55,18 @@ has NOT been migrated yet: that pairing is what makes checks 4 to 7 predictive
 rather than a description of a change already applied.
 
 One limit, stated because it cannot be removed: only the DATABASE is the
-target's. Per-slot models, the summarisation model and the failover chain are
-settings, they live in the instance's ``.env``, and this process reads its own.
-The report prints the three it assumed so a reader can tell whether they are
-the ones being checked -- supply the target's values alongside
-``DATABASE_URL`` when they differ.
+target's. The failover chain and every other model a setting names live in the
+instance's ``.env``, and this process reads its own. The report prints the
+chain it assumed and how many models it counted as referenced, so a reader can
+tell whether they are the ones being checked -- supply the target's values
+alongside ``DATABASE_URL`` when they differ. The migration itself runs in the
+instance's container and reads the instance's own environment: its log line
+(``catalogue correction: ...``) is the truth for what the ``.env`` decides.
 """
 
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -69,10 +74,15 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from sqlalchemy import select  # noqa: E402
+from sqlalchemy import select, text  # noqa: E402
 
 from src.core.constants import CAPABILITY_PROVENANCE_VERIFIED  # noqa: E402
-from src.infrastructure.llm.catalogue.field_mapping import is_retired, registry_facts  # noqa: E402
+from src.infrastructure.llm.catalogue.references import (  # noqa: E402
+    NAMED_IN_THE_DATABASE,
+    models_an_instance_references,
+)
+from src.infrastructure.llm.catalogue.status import rows_from_models  # noqa: E402
+from src.infrastructure.llm.catalogue.sync_diff import plan_correction  # noqa: E402
 
 
 def _unreachable_message(host: str | None, port: int | None, exc: OSError) -> str:
@@ -101,25 +111,6 @@ def _unreachable_message(host: str | None, port: int | None, exc: OSError) -> st
     )
 
 
-def _models_named_in_the_environment() -> set[str]:
-    """Model names pinned by an environment variable, whatever domain owns it.
-
-    Slots, summarisation and failover are read through their settings, but a
-    domain can pin a model of its own -- production pins the telephony agent's
-    that way -- and enumerating them by hand would go stale the day the next
-    one is added. Reading every ``*_MODEL`` variable is generic, and a value
-    that matches no catalogue row simply widens a set used for membership.
-
-    Returns:
-        Every value of an environment variable whose name ends in ``_MODEL``.
-    """
-    return {
-        value.strip()
-        for name, value in os.environ.items()
-        if name.endswith("_MODEL") and value.strip()
-    }
-
-
 async def _run() -> int:
     from src.core.config import settings
     from src.core.llm_config_helper import get_llm_config_for_agent
@@ -127,9 +118,14 @@ async def _run() -> int:
     from src.domains.llm_config.cache import LLMConfigOverrideCache
     from src.domains.llm_config.constants import LLM_TYPES_REGISTRY
     from src.domains.llm_config.models import LLMConfigOverride
+    from src.infrastructure.database.registry import import_all_models
     from src.infrastructure.database.session import get_db_context
     from src.infrastructure.llm.capability_gate import evaluate_slot_fit
     from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
+
+    # A relationship names its target by class name: every model is registered before the
+    # first query, as the application's own start does — or the mappers fail to configure.
+    import_all_models()
 
     today = datetime.now(UTC).date()
     try:
@@ -139,6 +135,7 @@ async def _run() -> int:
             active = select(LLMModel).where(LLMModel.is_active)
             rows = list((await db.execute(active)).scalars().all())
             overrides = list((await db.execute(select(LLMConfigOverride))).scalars().all())
+            named_there = [row[0] for row in await db.execute(text(NAMED_IN_THE_DATABASE))]
             curated_ranges = await _curated_budget_ranges(db)
     except OSError as exc:
         # PostgresDsn is a MultiHostUrl: it has hosts(), not host. Only the
@@ -150,18 +147,11 @@ async def _run() -> int:
         print(_unreachable_message(host, port, exc))
         return 1
 
-    # Every model this instance can reach for. The per-slot models already
-    # came from settings; the failover chain is a setting too, and reading
-    # its code default here answered for the CODE on the one question the
-    # whole report exists to ask of an INSTANCE. The summarizer names no
-    # model of its own: it writes with the ``compaction`` slot, read below.
-    referenced = {o.model for o in overrides if o.model}
-    referenced.update(p.strip() for p in settings.fallback_models.split(",") if p.strip())
-    for slot in LLM_TYPES_REGISTRY:
-        config = get_llm_config_for_agent(settings, slot)
-        if config.model:
-            referenced.add(config.model)
-    referenced.update(_models_named_in_the_environment())
+    # Every model this instance can reach for, through the door the correction
+    # migrations ask (``catalogue/references.py``): what its database names (a
+    # slot, a person's own live connector), its settings and its environment
+    # (the failover chain first), and what the code it runs calls by a constant.
+    referenced = models_an_instance_references(named_there)
 
     print(f"instance check at {today} -- {len(rows)} active models, {len(overrides)} DB overrides")
     # The database is the target's; everything else is this process's
@@ -171,18 +161,27 @@ async def _run() -> int:
     print(f"    env: {len(LLM_TYPES_REGISTRY)} slots, {len(referenced)} models referenced in all")
     problems = 0
 
-    print("\n[1] models the correction would deactivate")
-    retired: list[str] = []
-    kept: list[str] = []
-    for row in rows:
-        facts = registry_facts(row.provider.value, row.model_name, kind=row.kind.value)
-        if facts is not None and is_retired(facts, today=today):
-            (kept if row.model_name in referenced else retired).append(row.model_name)
-    print(f"    deactivated : {len(retired)} {sorted(retired)}")
-    print(f"    KEPT because this instance references them: {len(kept)} {sorted(kept)}")
+    # The plan itself, not a second reading of it: what the report announces is
+    # what the migration writes (``sync_diff.plan_correction``).
+    print("\n[1] what the catalogue correction would write here")
+    plan = plan_correction(rows_from_models(rows), today=today, referenced=referenced)
+    corrected = sorted(c.model_name for c in plan if c.capability_updates)
+    promoted = sorted(c.model_name for c in plan if c.set_provenance and not c.capability_updates)
+    stamped = sorted(c.model_name for c in plan if c.deprecation_date is not None)
+    retired = sorted(c.model_name for c in plan if c.deactivate)
+    kept = sorted(c.model_name for c in plan if c.kept_because_referenced)
+    for label, names in (
+        ("corrected (uncurated rows take the registries' figures)", corrected),
+        ("promoted (uncurated, already right, now vouched for)", promoted),
+        ("retirement date stamped", stamped),
+        ("deactivated", retired),
+        ("KEPT because this instance references them", kept),
+    ):
+        print(f"    {label}: {len(names)} {names}")
     if kept:
         problems += 1
-        print("    -> retarget those slots before deploying (the migration keeps them active)")
+        print("    -> name a current model wherever this instance still names them: a slot, the")
+        print("       failover chain, a setting (until then the migration keeps them active)")
 
     print("\n[2] configured models that fail their slot's declared capabilities")
     mismatches = []

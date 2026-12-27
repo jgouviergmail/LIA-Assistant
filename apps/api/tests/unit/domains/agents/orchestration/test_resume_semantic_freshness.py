@@ -122,7 +122,7 @@ async def test_actual_confirmation_then_resume_requires_post_act_evidence(
             outcome,
             initial,
             "run-resume",
-            held_plan=held_plan_of(plan, outcome, previous=None),
+            held_plan=held_plan_of(plan, outcome, previous=None, query_intelligence=None),
         ),
         "pending_drafts": [draft.model_dump() for draft in outcome.pending_drafts],
     }

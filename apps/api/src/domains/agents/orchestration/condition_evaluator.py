@@ -44,6 +44,17 @@ class StepDependencyError(ValueError):
         )
 
 
+class ReferenceTargetAbsent(KeyError):
+    """A reference names an item its producer's result does not hold: none was found.
+
+    ``files[0]`` of a search that found no file, a filter no item matches: the plan
+    counted on a value it did not get. That is the data's answer, never a fault of the
+    plan's wording or of the platform — production, 2026-12-26, logged it at ERROR. A
+    field the result lacks altogether stays a plain ``KeyError``: it may be a reference
+    no producer ever writes.
+    """
+
+
 # ============================================================================
 # Reference Resolver
 # ============================================================================
@@ -688,17 +699,42 @@ class ReferenceResolver:
                     if matched_item is None:
                         # The filter VALUE is the plan's data (a name, an address):
                         # the message names the field alone.
-                        raise KeyError(f"No item found matching the {filter_field} filter in array")
+                        raise ReferenceTargetAbsent(
+                            f"No item found matching the {filter_field} filter in array"
+                        )
 
                     current = matched_item
 
             except (KeyError, IndexError, TypeError) as e:
-                raise KeyError(
-                    f"Failed to resolve {original_ref}: "
-                    f"path '{path}' not found in step result. Error: {e}"
-                ) from e
+                raise _navigation_failure(original_ref, path, e) from e
 
         return current
+
+
+def _navigation_failure(original_ref: str, path: str, error: Exception) -> KeyError:
+    """The error a reference that could not be followed raises, its kind kept.
+
+    An absent target (a filter no item matches, a position past the end of the list) is the
+    data's answer, :class:`ReferenceTargetAbsent`; a field the result lacks, or a path that
+    does not fit its shape, stays a plain ``KeyError``.
+
+    Args:
+        original_ref: The reference as the plan wrote it.
+        path: The path that was followed.
+        error: What stopped the navigation.
+
+    Returns:
+        The error to raise, chained by the caller to ``error``.
+    """
+    if isinstance(error, ReferenceTargetAbsent):
+        return ReferenceTargetAbsent(f"Failed to resolve {original_ref}: {error.args[0]}")
+    if isinstance(error, IndexError):
+        return ReferenceTargetAbsent(
+            f"Failed to resolve {original_ref}: the result holds no item at that position"
+        )
+    return KeyError(
+        f"Failed to resolve {original_ref}: path '{path}' not found in step result. Error: {error}"
+    )
 
 
 # ============================================================================

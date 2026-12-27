@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.core.config import settings
 from src.core.conversation_target import ConversationRef
+from src.domains.conversations.models import Conversation
 from src.domains.shared import action_sink
 from src.domains.skills import proposal_service
 from src.domains.skills.cache import SkillsCache
@@ -154,6 +156,24 @@ async def _propose(
         )
 
 
+async def _sibling_discussion(engine: AsyncEngine, target: ConversationRef) -> ConversationRef:
+    """Another discussion of the same account: what it proposes waits beside ``target``'s."""
+    sibling = replace(target, id=uuid.uuid4(), runtime_id=uuid.uuid4())
+    async with AsyncSession(engine) as db:
+        db.add(
+            Conversation(
+                id=sibling.id,
+                user_id=sibling.owner_id,
+                title="Another discussion",
+                kind=sibling.kind,
+                revision=sibling.revision,
+                runtime_id=sibling.runtime_id,
+            )
+        )
+        await db.commit()
+    return sibling
+
+
 async def _rows(db: AsyncSession, owner: uuid.UUID) -> list[Skill]:
     result = await db.execute(select(Skill).where(Skill.owner_id == owner))
     return list(result.scalars())
@@ -194,12 +214,15 @@ async def test_the_click_installs_exactly_the_proposal(
 @pytest.mark.asyncio
 async def test_a_replacement_installs_the_described_version_and_nothing_older(
     one_session: AsyncSession,
+    async_engine: AsyncEngine,
     skill_dirs: Path,
     redis_client: Redis,
     recorder: _Recorder,
     target: ConversationRef,
 ) -> None:
+    """Two discussions each hold a version of one skill: a newer one replaces its own alone."""
     me = target.owner_id
+    elsewhere = await _sibling_discussion(async_engine, target)
     first, _ = await _propose(target, {"SKILL.md": _manifest("v1")}, redis=redis_client)
     await proposal_service.install(one_session, me, first.id, redis=redis_client)
 
@@ -208,7 +231,7 @@ async def test_a_replacement_installs_the_described_version_and_nothing_older(
         {"SKILL.md": _manifest("v2"), "references/new.md": "new\n"},
         redis=redis_client,
     )
-    third, _ = await _propose(target, {"SKILL.md": _manifest("v3")}, redis=redis_client)
+    third, _ = await _propose(elsewhere, {"SKILL.md": _manifest("v3")}, redis=redis_client)
     assert second.changes is not None
     assert second.changes.added == ("references/new.md",)
     assert second.changes.modified == ("SKILL.md",)

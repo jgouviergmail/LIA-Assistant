@@ -1,4 +1,4 @@
-"""JEV's durable statistics: three doors, one sorted writer, a bounded loss (ADR-374)."""
+"""JEV's durable statistics: four doors, one sorted writer, a bounded loss (ADR-374)."""
 
 import asyncio
 import re
@@ -22,7 +22,7 @@ from src.domains.chat.service import TrackingContext
 from src.domains.llm.pricing_service import ModelPrice
 from src.domains.llm_config import jev_statistics_sink as sink_module
 from src.domains.llm_config.jev_gates import gate_defaults
-from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.llm_config.jev_settings import DecisionConfiguration, JevSnapshot
 from src.domains.llm_config.jev_statistics_repository import (
     JevStatisticsBatch,
@@ -32,10 +32,10 @@ from src.domains.llm_config.jev_statistics_sink import (
     JevStatisticsFlusher,
     JevStatisticsSink,
     count_jev_outcome,
+    count_jev_tally,
     flush_jev_statistics,
     record_fallback_agreement,
     record_judgements,
-    record_observer_agreement,
 )
 from src.infrastructure.llm import jev_runtime
 from src.infrastructure.llm.typesafe_client import (
@@ -49,8 +49,8 @@ pytestmark = pytest.mark.unit
 
 EMAIL = JevUsage.EMAIL_CLASSIFICATION
 RADIO = JevUsage.RADIO_VERIFICATION
-OBSERVER = JevUsage.OBSERVE_MEMORY
 PRESENCE = JevUsage.MEMORY_REFERENCE_PRESENCE
+SELECTION = JevUsage.MEMORY_SELECTION
 
 
 @pytest.fixture(autouse=True)
@@ -111,11 +111,6 @@ class TestDoors:
         record_judgements(EMAIL, [("priority", float("nan"))])
         assert sink.pending_rows == 0
 
-    def test_an_agreement_keeps_verdict_bucket_and_proposal(self, sink: JevStatisticsSink) -> None:
-        record_observer_agreement(OBSERVER, "empty", 0.29, proposed=False)
-        record_observer_agreement(OBSERVER, "x" * 17, 0.9, proposed=True)
-        assert sink.take().agreement == {(_today(), OBSERVER.value, "empty", 29, False): 1}
-
     def test_an_unapplied_answer_is_filed_in_its_gate_bucket_beside_the_existing_decision(
         self, sink: JevStatisticsSink
     ) -> None:
@@ -137,24 +132,59 @@ class TestDoors:
         record_fallback_agreement(EMAIL, "priority", 0.9, agreed=True)
         assert sink.pending_rows == 0
 
+    def test_a_usage_sums_what_it_declares_of_its_own_work(self, sink: JevStatisticsSink) -> None:
+        """An amount is added, not an event counted: four facts added are four."""
+        count_jev_tally(SELECTION, "added_facts", 3)
+        count_jev_tally(SELECTION, "added_facts")
+        count_jev_tally(SELECTION, "safety_alerts", 1)
+        assert sink.take().tallies == {
+            (_today(), SELECTION.value, "added_facts"): 4,
+            (_today(), SELECTION.value, "safety_alerts"): 1,
+        }
+
+    def test_a_name_the_usage_does_not_declare_is_not_stored(self, sink: JevStatisticsSink) -> None:
+        """The registry entry is the list: a name of another usage is refused too."""
+        assert "added_facts" not in JEV_USAGES[EMAIL].tallies
+        count_jev_tally(SELECTION, "never_declared", 5)
+        count_jev_tally(EMAIL, "added_facts", 5)
+        assert sink.pending_rows == 0
+
+    def test_nothing_counted_writes_no_row(self, sink: JevStatisticsSink) -> None:
+        """A sum of zero is the absence of a row, which the screen reads as zero; the
+        table refuses anything else (``count > 0``), so nothing below one is queued."""
+        count_jev_tally(SELECTION, "added_facts", 0)
+        count_jev_tally(SELECTION, "added_facts", -2)
+        assert sink.pending_rows == 0
+
 
 def test_a_batch_handed_back_comes_back_whole_with_what_came_meanwhile(
     sink: JevStatisticsSink,
 ) -> None:
-    """A flush whose statements failed loses no counter, the fourth included."""
+    """A flush whose statements failed loses no counter."""
     count_jev_outcome(EMAIL, "classified")
     record_judgements(EMAIL, [("priority", 0.5)])
-    record_observer_agreement(OBSERVER, "empty", 0.3, proposed=False)
     record_fallback_agreement(PRESENCE, "absence", 0.87, agreed=True)
     taken = sink.take()
-    assert taken.rows == 4 and sink.pending_rows == 0
+    assert taken.rows == 3 and sink.pending_rows == 0
 
     record_fallback_agreement(PRESENCE, "absence", 0.87, agreed=True)
     sink.give_back(taken)
 
     again = sink.take()
-    assert again.rows == 4
+    assert again.rows == 3
     assert again.fallback == {(_today(), PRESENCE.value, "absence", 87, True): 2}
+
+
+def test_a_sum_handed_back_is_added_to_what_came_meanwhile(sink: JevStatisticsSink) -> None:
+    """A flush whose statements failed loses nothing of the fifth counter either."""
+    count_jev_tally(SELECTION, "added_facts", 2)
+    taken = sink.take()
+    assert taken.rows == 1 and sink.pending_rows == 0
+
+    count_jev_tally(SELECTION, "added_facts", 3)
+    sink.give_back(taken)
+
+    assert sink.take().tallies == {(_today(), SELECTION.value, "added_facts"): 5}
 
 
 def _recording_session() -> MagicMock:
@@ -193,6 +223,27 @@ async def test_rows_are_sorted_and_deduplicated_before_upsert() -> None:
         (date(2026, 11, 7), "radio", "line_margin", 9),
         (day, "email", "priority", 80),
         (day, "radio", "line_margin", 3),
+    ]
+
+
+async def test_the_usages_own_sums_are_written_last_and_sorted() -> None:
+    """One fixed order of tables, keys sorted within each: two concurrent flushes take
+    their row locks in the same order."""
+    day = date(2026, 12, 23)
+    batch = JevStatisticsBatch()
+    batch.tallies[(day, "memory_selection", "safety_alerts")] += 1
+    batch.tallies[(day, "memory_selection", "added_facts")] += 4
+    batch.outcomes[(day, "memory_selection", "judged")] += 2
+    session = _recording_session()
+
+    assert await JevStatisticsRepository(session).upsert(batch) == 3
+
+    outcomes, tallies = _statements(session)
+    assert (outcomes.table.name, tallies.table.name) == ("jev_outcome_daily", "jev_tally_daily")
+    params = tallies.compile(dialect=postgresql.dialect()).params
+    assert [(params[f"tally_m{i}"], params[f"count_m{i}"]) for i in range(2)] == [
+        ("added_facts", 4),
+        ("safety_alerts", 1),
     ]
 
 

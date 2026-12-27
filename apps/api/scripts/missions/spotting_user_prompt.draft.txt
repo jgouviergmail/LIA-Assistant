@@ -1,0 +1,18 @@
+As of: {as_of} ({zone}). The person reads {language_name}.
+
+The person's standing directives (they always apply):
+{directives}
+
+What LIA remembers that may matter:
+{memories}
+
+The person's interests: {interests}
+
+What LIA can do alone:
+{capabilities}
+
+Earlier missions:
+{past_missions}
+
+The new facts:
+{facts}

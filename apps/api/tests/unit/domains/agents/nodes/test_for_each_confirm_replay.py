@@ -17,9 +17,11 @@ assert the invariant:
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import pytest
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
@@ -37,7 +39,12 @@ from src.domains.agents.constants import (
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.for_each_confirm_node import for_each_confirm_node
 from src.domains.agents.nodes.routing import route_from_for_each_confirm
+from src.domains.chat.service import TrackingContext
 from src.domains.conversations.checkpointer import _CHECKPOINT_ALLOWED_MODULES
+from src.infrastructure.observability.callbacks import TokenTrackingCallback
+from tests.helpers.billing_records import pending_calls
+from tests.helpers.provider_wire import Wire, provider_answering
+from tests.helpers.runtime_context import make_runtime_context
 
 
 class _SpyFilter:
@@ -52,6 +59,7 @@ class _SpyFilter:
         item_previews: list[dict[str, Any]],
         exclude_criteria: str,
         run_id: str,
+        config: RunnableConfig,
     ) -> list[int]:
         self.calls.append(exclude_criteria)
         return self.scripted[len(self.calls) - 1]
@@ -169,6 +177,38 @@ class TestForEachConfirmReplaySafety:
         assert [p["subject"] for p in ctx["item_previews"]] == ["item-0", "item-2", "item-3"]
         assert ctx["filtered_indices"] == [0, 2, 3]
         assert spy.calls == ["remove item-1"], "filter must run exactly once, never replayed"
+
+    async def test_what_the_exclusion_costs_is_filed_with_the_turn(self) -> None:
+        """The real filter behind the real node: until 2026-12-22 no ledger saw it (ADR-272)."""
+        turn = TrackingContext("run-1", uuid4(), "chat", None, auto_commit=False)
+        config: RunnableConfig = {
+            "configurable": {"thread_id": "t-filed"},
+            "callbacks": [TokenTrackingCallback(turn, turn.run_id)],
+        }
+        context = make_runtime_context()
+        graph = _build_graph()
+        hitl = "src.domains.agents.services.hitl"
+        async with provider_answering("perplexity", "sonar", Wire("[1]", "finished")) as exchange:
+            with (
+                # The process keeps one service: this one is built here, and leaves with the test.
+                patch(f"{hitl}.item_filter._item_filter_service", None),
+                patch(f"{hitl}.item_filter.get_llm", return_value=exchange.llm),
+                patch(
+                    f"{hitl}.jev_item_filter.try_filter_items", AsyncMock(return_value=(None, {}))
+                ),
+            ):
+                await graph.ainvoke(_initial_input(_make_ctx()), config, context=context)
+                result = await graph.ainvoke(
+                    Command(
+                        resume={"decision": HITL_DECISION_EDIT, "exclude_criteria": "not item-1"}
+                    ),
+                    config,
+                    context=context,
+                )
+
+        previews = _interrupt_payload(result)["action_requests"][0]["item_previews"]
+        assert [shown["subject"] for shown in previews] == ["item-0", "item-2", "item-3"]
+        assert [call["node_name"] for call in pending_calls(turn)] == ["item_filter"]
 
     async def test_two_edits_cumulative_index_mapping(self) -> None:
         # 4 items → keep [0,2,3] → then keep [1,2] of the remaining → original [2,3]

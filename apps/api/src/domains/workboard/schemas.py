@@ -28,6 +28,12 @@ from src.domains.workboard.contract import ContractVerdict
 #: the caller's own client, never to a free string on the wire.
 AssigneeRef = Literal["me", "lia"]
 
+#: A built-in lane, as a request names it: the values of ``FeedbackLane``, in
+#: its order (test-held). Written out rather than typed by the enum so that the
+#: JSON schema the agents' tools publish keeps the list inline, like every
+#: other closed value of these requests.
+FeedbackLaneRef = Literal["ideas", "bugs"]
+
 
 def _meaning(category: str, reason: str) -> dict[str, JsonValue]:
     """Census metadata the agents' semantic inventory reads; no model ever reads it."""
@@ -50,6 +56,13 @@ _HOLDER: Final = _meaning(
 )
 _LANE: Final = _meaning(
     "control", "One of the owner's board categories by id; the assistant names one instead"
+)
+_BUILT_IN_LANE: Final = _meaning(
+    "control", "One of the board's two built-in lanes, in the board's own vocabulary"
+)
+_AUTHORS: Final = _meaning(
+    "description",
+    "Display names of other accounts, told to an administrator reading their tickets; never a reference",
 )
 _ORDER: Final = _meaning(
     "control", "The board's own order for the ticket; never a dependency between plan steps"
@@ -124,6 +137,15 @@ class TicketCreate(BaseModel):
         ),
         json_schema_extra=_LANE,
     )
+    feedback_lane: FeedbackLaneRef | None = Field(
+        default=None,
+        description=(
+            "File it in a built-in lane of the board — ideas or bugs — instead of a "
+            "category. The administration then holds it and every administrator of "
+            "the instance reads it: never with a category, LIA or another holder."
+        ),
+        json_schema_extra=_BUILT_IN_LANE,
+    )
     after: list[Annotated[UUID, Field(json_schema_extra=_TICKET_ID)]] = Field(
         default_factory=list,
         description=(
@@ -136,16 +158,18 @@ class TicketCreate(BaseModel):
 
     @model_validator(mode="after")
     def one_way_to_name_the_holder(self) -> TicketCreate:
-        """Refuse two ways of saying who holds the ticket.
+        """Refuse two ways of saying who holds the ticket, or where it is filed.
 
         Returns:
             The validated request.
 
         Raises:
-            ValueError: When a peer id arrives beside an explicit ``assignee``.
+            ValueError: When a peer id arrives beside an explicit ``assignee``,
+                or a category beside a built-in lane.
         """
         if self.assignee_user_id is not None and self.assignee != "me":
             raise ValueError("send either assignee (me | lia) or assignee_user_id, not both")
+        _one_lane_instruction(self.category_id, False, self.feedback_lane)
         return self
 
 
@@ -207,8 +231,20 @@ class TicketUpdate(BaseModel):
     )
     clear_category: bool = Field(
         default=False,
-        description="Take it out of its category (owner only).",
+        description=(
+            "Take it out of its lane — a category or a built-in lane — into the "
+            "unfiled one (owner only)."
+        ),
         json_schema_extra=_POLICY,
+    )
+    feedback_lane: FeedbackLaneRef | None = Field(
+        default=None,
+        description=(
+            "File it in this built-in lane — ideas or bugs (owner only): the "
+            "administration then holds it and every administrator reads it. Absent "
+            "leaves it; a category, or clear_category, takes it out of the lane."
+        ),
+        json_schema_extra=_BUILT_IN_LANE,
     )
     after: list[Annotated[UUID, Field(json_schema_extra=_TICKET_ID)]] | None = Field(
         default=None,
@@ -240,8 +276,9 @@ class TicketUpdate(BaseModel):
             The validated request.
 
         Raises:
-            ValueError: When a date or the category arrives beside its own
-                clear flag, or when two ways of naming the holder arrive together.
+            ValueError: When a date arrives beside its own clear flag, when two
+                lanes are named, or when two ways of naming the holder arrive
+                together.
         """
         if self.clear_start_at and self.start_at is not None:
             raise ValueError("send either start_at or clear_start_at, not both")
@@ -249,25 +286,32 @@ class TicketUpdate(BaseModel):
             raise ValueError("send either due_at or clear_due_at, not both")
         if self.assignee is not None and self.assignee_user_id is not None:
             raise ValueError("send either assignee (me | lia) or assignee_user_id, not both")
-        _one_category_instruction(self.category_id, self.clear_category)
+        _one_lane_instruction(self.category_id, self.clear_category, self.feedback_lane)
         return self
 
 
-def _one_category_instruction(category_id: UUID | None, clear_category: bool) -> None:
-    """Refuse filing a ticket and un-filing it in one request.
+def _one_lane_instruction(
+    category_id: UUID | None, clear_category: bool, feedback_lane: str | None
+) -> None:
+    """Refuse two destinations for one ticket.
 
-    The category has the dates' three states — set it, leave it, remove it —
-    and ``None`` already means « leave it », so removing is explicit.
+    A category, the unfiled lane and a built-in lane are three rows of the same
+    board. The lane has the dates' three states — set it, leave it, remove it —
+    and ``None`` already means « leave it », so removing is explicit
+    (``clear_category``, which takes a ticket out of a built-in lane too).
 
     Args:
         category_id: The category to file under, or None.
-        clear_category: Whether to take the ticket out of its category.
+        clear_category: Whether to take the ticket out of its lane.
+        feedback_lane: The built-in lane to file it in, or None.
 
     Raises:
-        ValueError: When both arrive together.
+        ValueError: When two of them arrive together.
     """
     if clear_category and category_id is not None:
         raise ValueError("send either category_id or clear_category, not both")
+    if feedback_lane is not None and (clear_category or category_id is not None):
+        raise ValueError("send either category_id or feedback_lane, or clear_category alone")
 
 
 class CommentCreate(BaseModel):
@@ -315,10 +359,11 @@ class TicketLinks(BaseModel):
 class MoveRequest(BaseModel):
     """The drag-and-drop write: which column, where in it — and which lane.
 
-    A drag across two lanes changes the column AND the category in one gesture,
+    A drag across two lanes changes the column AND the lane in one gesture,
     so it is one write: two requests would leave the card in a place nobody
-    put it for as long as the second one took. The lane is optional, and a move
-    that says nothing about it leaves the ticket filed where it was.
+    put it for as long as the second one took. The lane — a category, the
+    unfiled one or a built-in one — is optional, and a move that says nothing
+    about it leaves the ticket filed where it was.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -337,6 +382,11 @@ class MoveRequest(BaseModel):
         description="It lands in the unfiled lane (owner only).",
         json_schema_extra=_POLICY,
     )
+    feedback_lane: FeedbackLaneRef | None = Field(
+        default=None,
+        description="It lands in this built-in lane (owner only): the administration holds it.",
+        json_schema_extra=_BUILT_IN_LANE,
+    )
 
     @model_validator(mode="after")
     def a_lane_is_set_or_cleared_never_both(self) -> MoveRequest:
@@ -346,9 +396,10 @@ class MoveRequest(BaseModel):
             The validated request.
 
         Raises:
-            ValueError: When a category arrives beside ``clear_category``.
+            ValueError: When two of a category, the unfiled lane and a built-in
+                lane arrive together.
         """
-        _one_category_instruction(self.category_id, self.clear_category)
+        _one_lane_instruction(self.category_id, self.clear_category, self.feedback_lane)
         return self
 
 
@@ -435,6 +486,11 @@ class TicketRow(BaseModel):
     #: The OWNER's category, by id: the name travels with the board's lanes and
     #: the category list, never on every row.
     category_id: UUID | None
+    #: The built-in lane it is filed in (``FeedbackLane``), or None. Such a
+    #: ticket has no category and is held by the administration. Declared with
+    #: its meaning and a default: the semantic census refuses a new unclassified
+    #: field, and reads a new REQUIRED one as a change of every field beside it.
+    feedback_lane: str | None = Field(default=None, json_schema_extra=_BUILT_IN_LANE)
     created_at: datetime
     updated_at: datetime
 
@@ -449,17 +505,31 @@ class TicketRow(BaseModel):
 
 
 class LaneRow(BaseModel):
-    """One lane of the board: a category, and its exact count per column.
+    """One lane of the board, and its exact count per column.
 
-    ``category_id`` is None for the lane of tickets filed under nothing. A lane
-    whose ``owner_user_id`` is not the reader is somebody else's category, on
-    the reader's board because they hold a ticket filed under it: they read it,
-    and cannot manage it.
+    Three kinds, told apart by two fields: a CATEGORY (``category_id``), a
+    BUILT-IN lane (``feedback_lane``), and the lane of tickets filed nowhere
+    (both None). A category whose ``owner_user_id`` is not the reader is
+    somebody else's, on the reader's board because they hold a ticket filed
+    under it: they read it, and cannot manage it. A built-in lane belongs to
+    no account and has no stored name — the six locales name it — and nobody
+    renames, reorders or deletes it.
     """
 
-    category_id: UUID | None = Field(description="The category; None for the unfiled lane.")
-    name: str | None = Field(description="The category's name; None for the unfiled lane.")
-    owner_user_id: UUID | None = Field(description="Whose category; None for the unfiled lane.")
+    category_id: UUID | None = Field(
+        description="The category; None for the unfiled lane and for a built-in one."
+    )
+    name: str | None = Field(
+        description="The category's name; None for the unfiled lane and for a built-in one."
+    )
+    owner_user_id: UUID | None = Field(
+        description="Whose category; None for the unfiled lane and for a built-in one."
+    )
+    feedback_lane: str | None = Field(
+        default=None,
+        description="The built-in lane (ideas | bugs); None for a category and the unfiled lane.",
+        json_schema_extra=_BUILT_IN_LANE,
+    )
     counts_by_status: dict[str, int] = Field(
         description="Exact count per column over the page's own filter, all columns."
     )
@@ -473,10 +543,13 @@ class BoardPage(BaseModel):
     Every declared column is present, zero-filled — a missing key would read as
     « there is no such column » rather than « nothing is in it ».
 
-    ``lanes`` is EMPTY for a reader with no category in sight: the board then
-    draws what it drew before categories existed. Otherwise it leads with the
-    unfiled lane, then the reader's own categories in their order, then the
-    categories of the tickets they hold for somebody else.
+    ``lanes`` is never empty: it leads with the unfiled lane, then the reader's
+    own categories in their order, then the categories of the tickets they hold
+    for somebody else, then the two built-in lanes.
+
+    ``authors`` names the accounts whose tickets an ADMINISTRATOR reads on this
+    page because the administration holds them; empty for every other reader,
+    who is told no name here (a peer's comes from their own connections).
 
     ``waiting_on`` says how many OPEN tickets each ticket of the page comes after
     (lot 29a), an exact aggregate; a ticket absent from it waits on nothing.
@@ -490,7 +563,15 @@ class BoardPage(BaseModel):
     tickets: list[TicketRow]
     total: int = Field(ge=0, description="Exact number of tickets the filter matches.")
     counts_by_status: dict[str, int] = Field(description="Exact count per column, all columns.")
-    lanes: list[LaneRow] = Field(description="The board's lanes, in display order; may be empty.")
+    lanes: list[LaneRow] = Field(description="The board's lanes, in display order.")
+    authors: dict[UUID, str] = Field(
+        default_factory=dict,
+        description=(
+            "Name of each account whose ticket the reader sees as an administrator; "
+            "empty otherwise."
+        ),
+        json_schema_extra=_AUTHORS,
+    )
     waiting_on: dict[UUID, int] = Field(
         description="Open tickets each ticket of the page comes after; absent means none."
     )
@@ -600,12 +681,25 @@ class EventRow(BaseModel):
 
 
 class TicketDetail(BaseModel):
-    """A ticket with everything its detail panel shows."""
+    """A ticket with everything its detail panel shows.
+
+    ``authors`` names, for an ADMINISTRATOR reading a ticket the administration
+    holds, the account that wrote it and those who acted on it; empty for every
+    other reader.
+    """
 
     ticket: TicketRow
     children: list[TicketRow]
     comments: list[CommentRow]
     events: list[EventRow]
+    authors: dict[UUID, str] = Field(
+        default_factory=dict,
+        description=(
+            "Name of the account that wrote the ticket and of those who acted on it, "
+            "for an administrator reading it; empty otherwise."
+        ),
+        json_schema_extra=_AUTHORS,
+    )
     links: TicketLinks = Field(
         description="The tickets around it (lot 29a), as the reader sees them."
     )
@@ -651,8 +745,8 @@ class BoardSummary(BaseModel):
     lanes: list[LaneRow] = Field(
         default_factory=list,
         description=(
-            "Exact count per category and per column over the WHOLE visible board, "
-            "the unfiled lane first. Empty for a reader with no category in sight."
+            "Exact count per lane and per column over the WHOLE visible board: the "
+            "unfiled lane first, the two built-in lanes last."
         ),
     )
     owned: int = Field(ge=0, description="Tickets the caller owns — what the cap counts.")

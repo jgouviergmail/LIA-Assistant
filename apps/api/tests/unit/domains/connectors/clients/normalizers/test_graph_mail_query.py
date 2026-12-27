@@ -11,12 +11,14 @@ order.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
 
 from src.domains.connectors.clients.normalizers.graph_mail_query import (
     graph_mail_query,
+    graph_stamp,
     well_known_folder,
 )
 
@@ -165,6 +167,60 @@ class TestTheSortProperty:
         )
 
         assert len(kept) == 1
+
+
+class TestTheRestOfADatedListing:
+    """A page goes on from an instant: the same request, bounded there."""
+
+    INSTANT = datetime(2026, 10, 5, 9, 30, 15, tzinfo=UTC)
+    BOUND = "receivedDateTime lt 2026-10-05T09:30:15Z"
+
+    def test_the_bound_leads_what_the_query_already_filters(self) -> None:
+        query = graph_mail_query("is:unread after:2026/10/01")
+
+        assert query.before(self.INSTANT).params == {
+            "$filter": f"{self.BOUND} and {query.params['$filter']}",
+            "$orderby": ORDER,
+        }
+
+    def test_a_listing_that_filters_nothing_is_bounded_alone(self) -> None:
+        params = graph_mail_query("in:inbox").before(self.INSTANT).params
+
+        assert params == {"$filter": self.BOUND, "$orderby": ORDER}
+
+    def test_the_bound_is_on_the_date_the_listing_sorts_on(self) -> None:
+        query = graph_mail_query("", sort_property="lastModifiedDateTime")
+
+        assert query.sorted_on == "lastModifiedDateTime"
+        assert query.before(self.INSTANT).params["$filter"].startswith("lastModifiedDateTime lt ")
+
+    def test_everything_else_the_query_asks_is_kept(self) -> None:
+        query = graph_mail_query("is:starred label:Clients").outside(["AAMk-trash"])
+        bounded = query.before(self.INSTANT)
+        kept = _message(flag={"flagStatus": "flagged"})
+        page = [kept, _message(), {**kept, "parentFolderId": "AAMk-trash"}]
+
+        assert (bounded.folder, bounded.folder_name) == ("inbox", "Clients")
+        assert bounded.screen(page) == ([kept], 2)
+
+    def test_a_word_search_has_no_such_instant(self) -> None:
+        assert graph_mail_query("budget").sorted_on is None
+
+    @pytest.mark.parametrize(
+        ("instant", "written"),
+        [
+            (INSTANT, "2026-10-05T09:30:15Z"),
+            (INSTANT.replace(microsecond=999_999), "2026-10-05T09:30:15Z"),
+            (INSTANT.astimezone(timezone(timedelta(hours=2))), "2026-10-05T09:30:15Z"),
+            # What .NET writes for a date nobody set: four digits, on every platform.
+            (datetime(1, 1, 1, 0, 0, 1, tzinfo=UTC), "0001-01-01T00:00:01Z"),
+        ],
+        ids=["utc", "finer than a second", "another zone", "the first year"],
+    )
+    def test_an_instant_is_written_in_utc_to_the_second(
+        self, instant: datetime, written: str
+    ) -> None:
+        assert graph_stamp(instant) == written
 
 
 class TestTheRestOfTheQuery:

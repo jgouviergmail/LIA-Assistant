@@ -179,7 +179,7 @@ class TestAResumedPlanActsOnce:
             state: dict[str, Any] = {
                 "execution_plan": plan,
                 "completed_steps": without_tool_data(first.completed_steps),
-                "held_plan": held_plan_of(plan, first, previous=None),
+                "held_plan": held_plan_of(plan, first, previous=None, query_intelligence=None),
                 "draft_action_result": decision_entry(draft, "confirm"),
                 "current_turn_id": 1,
                 "user_language": "en",

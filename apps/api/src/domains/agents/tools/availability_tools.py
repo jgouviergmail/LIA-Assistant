@@ -264,12 +264,12 @@ async def find_availability_tool(
     start_datetime: Annotated[
         str,
         "Search window start in LOCAL time (user's timezone), ISO format "
-        "WITHOUT offset, e.g. '2026-08-27T00:00:00'.",
+        "WITHOUT offset (YYYY-MM-DDTHH:MM:SS).",
     ],
     end_datetime: Annotated[
         str,
         "Search window end in LOCAL time (user's timezone), ISO format "
-        "WITHOUT offset, e.g. '2026-08-28T00:00:00'.",
+        "WITHOUT offset (YYYY-MM-DDTHH:MM:SS).",
     ],
     duration_minutes: Annotated[int, "Minimum slot duration in minutes (5-480, default 30)"] = 30,
     working_hours_only: Annotated[

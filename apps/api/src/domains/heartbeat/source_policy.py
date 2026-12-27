@@ -28,6 +28,7 @@ frozen at its audited size and must only shrink, so the policy lives here.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from src.domains.sms.preferences import SmsPreferences
@@ -258,6 +259,29 @@ def is_source_enabled(user: Any, source: str) -> bool:
     ):
         return False
     return source not in disabled_sources_for(user)
+
+
+def refused_among(user: Any, requirements: Iterable[str]) -> tuple[str, ...]:
+    """The requirements that are sources this user refused, in their order.
+
+    What rests on a source is never told while that source is off, whatever woke the
+    decision: an anticipated moment rests on the calendar (``MomentKindSpec.requires``),
+    and the person who switched the calendar off is not interrupted about an event of
+    theirs by the moment sweep either. A requirement that names no source (a capability,
+    a connector category no switch names) is never refused here.
+
+    Args:
+        user: User model.
+        requirements: What the thing rests on.
+
+    Returns:
+        The refused sources among them; empty when nothing it rests on is refused.
+    """
+    return tuple(
+        need
+        for need in requirements
+        if need in HEARTBEAT_SOURCE_KEYS and not is_source_enabled(user, need)
+    )
 
 
 # ---------------------------------------------------------------------------

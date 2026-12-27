@@ -80,17 +80,16 @@ class TestResolveThresholds:
             assert resolve_thresholds(EMAIL, stored) == gate_defaults(EMAIL)
         log.warning.assert_called()
 
-    def test_a_usage_without_gate_resolves_nothing(self) -> None:
-        assert resolve_thresholds(JevUsage.OBSERVE_MEMORY, '{"empty": "0.5"}') == {}
 
-
-def test_every_deciding_usage_has_its_thresholds_key() -> None:
+def test_every_usage_has_gates_and_a_thresholds_row_of_its_own() -> None:
+    """No usage decides or observes without a declared gate, and each stores its moved
+    values in a row named after it."""
+    keys = [spec.thresholds_key for spec in JEV_USAGES.values()]
+    assert len(set(keys)) == len(keys) == len(JevUsage)
     for usage, spec in JEV_USAGES.items():
-        has_gates = bool(gate_defaults(usage))
-        assert (spec.thresholds_key is not None) is has_gates, usage
-        if spec.thresholds_key is not None:
-            assert spec.thresholds_key.name == f"JEV_{usage.value.upper()}_THRESHOLDS"
-            assert len(spec.thresholds_key.name) <= 50
+        assert gate_defaults(usage), usage
+        assert spec.thresholds_key.name == f"JEV_{usage.value.upper()}_THRESHOLDS"
+        assert len(spec.thresholds_key.name) <= 50
 
 
 async def test_switches_and_thresholds_come_from_one_query() -> None:

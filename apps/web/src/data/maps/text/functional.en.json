@@ -1,6 +1,6 @@
 {
   "intro": {
-    "lede": "What LIA can do, what each building block is for, what it relies on, and how the blocks chain together when you talk to her.",
+    "lede": "What LIA can do, what each building block is for, what it relies on, and how the blocks chain together when you talk to it.",
     "src": "b50325cbaf36"
   },
   "groups": {
@@ -11,8 +11,8 @@
     },
     "g.remember": {
       "name": "Remembering and knowing you",
-      "summary": "What LIA remembers about you, how she rereads it, and the personality she shows you — everything is visible and can be corrected.",
-      "src": "88aadb520be1"
+      "summary": "What LIA remembers about you, how it rereads it, and the personality it shows you — everything is visible and can be corrected.",
+      "src": "8ece336f0490"
     },
     "g.act": {
       "name": "Acting in your services",
@@ -109,9 +109,9 @@
     },
     "f.journals": {
       "name": "Journals and portrait",
-      "role": "LIA keeps her own reflection notebooks, which she looks up when a subject comes up, and compiles your portrait — an analysis read from everything she keeps about you, from memories to tickets and kept answers — saying which sources she was able to read.",
+      "role": "LIA keeps its own reflection notebooks, which it looks up when a subject comes up, and compiles your portrait — an analysis read from everything it keeps about you, from memories to tickets and kept answers — saying which sources it was able to read.",
       "goal": "An understanding of you that sharpens over time, and stays readable.",
-      "src": "72561005c5fd"
+      "src": "a3853f3e89c6"
     },
     "f.psyche": {
       "name": "Psyche and face",
@@ -121,9 +121,9 @@
     },
     "f.personality": {
       "name": "Personalities",
-      "role": "LIA's style — warm, concise, professional… — chosen by you and applied everywhere she speaks, phone included.",
+      "role": "LIA's style — warm, concise, professional… — chosen by you and applied everywhere it speaks, phone included.",
       "goal": "An assistant who speaks the way you prefer.",
-      "src": "0398d0885670"
+      "src": "bdd4bc7ab695"
     },
     "f.habits": {
       "name": "Learned habits",
@@ -159,7 +159,7 @@
       "name": "Peer connections",
       "role": "Link two LIA accounts: pass messages to each other through the assistant, share a generated image, hand tickets to each other. Share skills, MCP servers and plugins as independent disabled copies, with origin and sharing time, without credentials.",
       "goal": "Collaborate without leaving the assistant.",
-      "src": "acbb6947019f"
+      "src": "e4f75f9e4402"
     },
     "f.connectors": {
       "name": "Connectors and Tools",
@@ -171,13 +171,13 @@
       "name": "Emails",
       "role": "Read cleaned e-mails, summarise them once, search, write, reply, sort, read attachments, follow a conversation and keep your mailbox's drafts — sending to others always goes through a confirmation; an e-mail to yourself leaves directly. The optional JEV categories and priorities stay advisory and reach the assistant too; doubt shows no badge.",
       "goal": "Handle your inbox in a few sentences.",
-      "src": "bf27a5568c84"
+      "src": "64757951aefa"
     },
     "f.calendar": {
       "name": "Calendar",
       "role": "View, search, create, move and delete events, with guests, reminders, time zones and repetitions, and answer an invitation. The optional work/personal qualification is shared by the display and the assistant, abstaining when in doubt.",
       "goal": "Organize your time by talking.",
-      "src": "d2db069ee962"
+      "src": "d1b5cd787ed8"
     },
     "f.contacts": {
       "name": "Contacts",
@@ -259,15 +259,15 @@
     },
     "f.heartbeat": {
       "name": "Autonomous heartbeat",
-      "role": "At regular intervals, LIA checks whether she has something useful to tell you — an incoming email wakes her too — then decides under strict eligibility rules.",
+      "role": "At regular intervals, LIA checks whether it has something useful to tell you — an incoming email wakes it too — then decides under strict eligibility rules.",
       "goal": "Speak at the right time, or stay quiet.",
-      "src": "ead695041662"
+      "src": "2ef9b7a8db2b"
     },
     "f.initiative": {
       "name": "In-turn initiative",
-      "role": "After an action, LIA can follow up on her own with what's called for: notify, check, suggest the next step.",
+      "role": "After an action, LIA can follow up on its own with what's called for: notify, check, suggest the next step.",
       "goal": "Finish the job, not just the sentence.",
-      "src": "2b7bcbf11c51"
+      "src": "6ad8ec426028"
     },
     "f.moments": {
       "name": "Anticipated moments",
@@ -279,7 +279,7 @@
       "name": "Proactive discussions",
       "role": "Opens a personal conversation of its own accord, once allowed, from a context you see, correct or rebuild, within your hours and under reserved budgets.",
       "goal": "Invite a reply at the right moment, without deciding anything for you.",
-      "src": "3bc122a14666"
+      "src": "238e540ca046"
     },
     "f.briefing": {
       "name": "Daily briefing",
@@ -297,7 +297,7 @@
       "name": "Routines",
       "role": "Scheduled actions, recurring or conditional — including watching for an expected email — with the week's history. A condition can also wait on what LIA keeps itself (News, SMS, health, tickets) or on a contact's birthday.",
       "goal": "Delegate what recurs, without thinking about it.",
-      "src": "c8cc1f851da9"
+      "src": "b4a4c1ebd211"
     },
     "f.reminders": {
       "name": "Reminders",
@@ -307,9 +307,9 @@
     },
     "f.workboard": {
       "name": "Workboard",
-      "role": "Tickets handed to LIA or to a peer: lifecycle, chaining, a “Done when…” contract checked against what was actually done, questions asked on the ticket, result and cost.",
+      "role": "Tickets handed to LIA, to a peer or, through the “Ideas” and “Bugs” lanes, to the administrators of the instance: lifecycle, chaining, a “Done when…” contract checked against what was actually done, questions asked on the ticket, result and cost.",
       "goal": "Hand off work that outgrows a conversation.",
-      "src": "6c3199a9dcdd"
+      "src": "35b00603bdfe"
     },
     "f.notifications": {
       "name": "Notifications and channels",
@@ -319,9 +319,9 @@
     },
     "f.activity": {
       "name": "Activity and proposals",
-      "role": "Everything LIA did on her own, read from her registers, and her proposals awaiting your decision.",
+      "role": "Everything LIA did on its own, read from its registers, and its proposals awaiting your decision.",
       "goal": "See the invisible work.",
-      "src": "793e40b9c449"
+      "src": "0af1ed852fea"
     },
     "f.voice": {
       "name": "Voice mode",
@@ -337,9 +337,9 @@
     },
     "f.companion": {
       "name": "ESP32-S3 companion",
-      "role": "A small AMOLED screen in a connected medallion: two living eyes that blink, look around, react to touch and to being moved, and a button that opens your Live direct session out loud, with an Audio Direct key of its own. The voice reads and never acts; at the end the exchange becomes your turn in LIA, where anything that acts asks for confirmation. The firmware is open; the device keeps nothing but its settings.",
-      "goal": "Talk to LIA and watch it live on your connected medallion, with no screen to open.",
-      "src": "85f63ce04e1e"
+      "role": "A small AMOLED screen in a connected medallion: two living eyes that blink, look around, react to touch and to being moved, and a button that opens your Live direct session out loud, with an Audio Direct key of its own. The voice reads and never acts; at the end the exchange becomes your turn in LIA, where anything that acts asks for confirmation. The firmware is open; the device, on USB or its own battery, keeps nothing but its settings.",
+      "goal": "Talk to LIA and watch its eyes live on your connected medallion, with no screen to open.",
+      "src": "0917663cda0a"
     },
     "f.telephony": {
       "name": "Phone",
@@ -391,9 +391,9 @@
     },
     "f.diagnostics": {
       "name": "Self-diagnostics",
-      "role": "LIA reads her own telemetry, diagnoses her incidents with evidence to back it up, and works around a known failure instead of enduring it.",
-      "goal": "An assistant who knows when she isn't well.",
-      "src": "76dbe3c7e424"
+      "role": "LIA reads its own telemetry, diagnoses its incidents with evidence to back it up, and works around a known failure instead of enduring it.",
+      "goal": "An assistant that knows when something is wrong.",
+      "src": "3c7d30ea2071"
     },
     "f.operations": {
       "name": "Host operations",
@@ -404,7 +404,7 @@
     "f.product": {
       "name": "Product and demonstrator",
       "role": "The public demonstrator, feedback on answers, and the product metrics that guide how LIA evolves.",
-      "goal": "Show LIA without risk, and improve her based on facts.",
+      "goal": "Show LIA without risk, and improve it based on facts.",
       "src": "2566c38f3406"
     },
     "f.avatar": {
@@ -460,6 +460,12 @@
       "role": "Rehearse a difficult conversation, read an overall assessment and specific observations, then choose what to keep.",
       "goal": "Prepare wording and a next step before a real conversation.",
       "src": "7ab091d76731"
+    },
+    "f.resident": {
+      "name": "Autonomous account",
+      "role": "An administrator can entrust an ordinary account to a model, which lives in it on its own: it wakes by sessions whose pace it chooses itself, talks to LIA in the account's discussions as you would, answers the confirmation cards itself and keeps a notebook to hold the thread from one session to the next. It does not pass for a person: what it confirms is filed as its own confirmation, and its emails, texts, messages and invitations say that an artificial intelligence wrote them. Its spend is the account's, traced and capped like any other; the administrator can pause it, wake it or end its autonomy, and reads the journal of its sessions.",
+      "goal": "Have a model live with LIA day to day, to find uses, surface defects and suggest ideas.",
+      "src": "022ccc4c404c"
     }
   },
   "flows": {
@@ -527,10 +533,10 @@
         "The fact is extracted in the background, filed, and can be corrected.",
         "Topics that keep coming up become interests.",
         "What you ask for on many days becomes a habit, visible and blockable, then a proposal.",
-        "LIA compiles your portrait and says which sources she read.",
-        "Her mood and tone adjust to the relationship."
+        "LIA compiles your portrait and says which sources it read.",
+        "Its mood and tone adjust to the relationship."
       ],
-      "src": "6f0c9cec8e45"
+      "src": "895f5111a339"
     },
     "flow.knowledge": {
       "name": "What you know, LIA reads",

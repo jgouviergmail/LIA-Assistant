@@ -48,6 +48,29 @@ export interface OptionCardProps extends Omit<
   surface?: 'nested' | 'primary';
 }
 
+/**
+ * The edge and the ground of a choice, chosen or not, drawn the same by the card and by what
+ * says a choice as it does (the guided tour's tiles).
+ *
+ * A chosen one wears the accent's wash over the CARD's ground, never over whatever stands
+ * behind it. A wash alone takes the colour of its backdrop: on the page's ground it is darker
+ * than on a card, and the grey of a description fell under the contrast a small text needs
+ * (axe, light theme, a chosen card on the page's ground: 4.28 for 4.5). Inside a card the two
+ * are the same pixels.
+ *
+ * @param selected - Whether this is the choice.
+ * @param surface - The ground an unchosen one takes: the page's inside a card (`nested`), the
+ *   card's on the page (`primary`).
+ * @returns The classes of its edge and ground.
+ */
+export function choiceGround(selected: boolean | undefined, surface: 'nested' | 'primary'): string {
+  if (selected) return 'border-primary bg-card bg-linear-to-br from-primary/10 to-primary/10';
+  return cn(
+    'border-border hover:border-primary/40 hover:bg-accent/40',
+    surface === 'primary' ? 'bg-card' : 'bg-background'
+  );
+}
+
 /** What a chosen card IS for assistive technology: a pressed toggle or the current value. */
 function choiceAria(
   announce: 'pressed' | 'current',
@@ -135,12 +158,7 @@ export const OptionCard = forwardRef<HTMLButtonElement, OptionCardProps>(functio
         // `aria-disabled` is a list saving its choice (the click's guard holds it): the
         // cursor says so, the cards stay as they are. `disabled` is a card one cannot pick.
         'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait',
-        selected
-          ? 'border-primary bg-primary/10'
-          : cn(
-              'border-border hover:border-primary/40 hover:bg-accent/40',
-              surface === 'primary' ? 'bg-card' : 'bg-background'
-            ),
+        choiceGround(selected, surface),
         className
       )}
     >

@@ -44,17 +44,23 @@ from pathlib import Path
 
 import pytest
 
+from src.core import constants
 from src.core.constants import (
     DEFAULT_ELEVENLABS_STT_MODEL,
+    DEVOPS_CLAUDE_MODEL_DEFAULT,
+    DEVOPS_SELFTEST_MODEL_DEFAULT,
     FALLBACK_MODELS_DEFAULT,
+    FISHAUDIO_AGENT_REALTIME_MODEL,
+    FISHAUDIO_DESIGN_MODEL,
+    FISHAUDIO_REALTIME_SAMPLE_TTS_MODEL,
     FISHAUDIO_STT_MODEL_DEFAULT,
     GEMINI_LIVE_DEFAULT_MODEL,
     GEMINI_TTS_SAMPLE_MODEL_DEFAULT,
     INTEREST_EMBEDDING_MODEL_DEFAULT,
     JOURNAL_EMBEDDING_MODEL_DEFAULT,
     MEMORY_EMBEDDING_MODEL_DEFAULT,
+    OPENAI_LIVE_DEFAULT_MODEL,
     OPENAI_STT_MODEL_DEFAULT,
-    PERPLEXITY_SEARCH_MODEL_DEFAULT,
     RAG_SPACES_EMBEDDING_MODEL_DEFAULT,
 )
 from src.domains.llm.models import LLMProviderEnum
@@ -65,6 +71,7 @@ from src.infrastructure.llm.catalogue.field_mapping import (
     is_retiring,
     registry_facts,
 )
+from src.infrastructure.llm.catalogue.references import models_named_under
 from src.infrastructure.llm.catalogue.vendor_announcements import announced_shutdown
 from tests.unit.infrastructure.llm.reasoning.test_family_coverage import _catalogue_rows
 
@@ -80,19 +87,34 @@ _SEED_ACTIVE_TARIFF = re.compile(
 )
 
 #: The model defaults a provider path calls directly — no ``LLM_DEFAULTS`` slot —
-#: with the provider that serves each. Not listed: a default no registry and no
-#: vendor page LIA reads names (``OPENAI_LIVE_DEFAULT_MODEL``,
-#: ``DEVOPS_CLAUDE_MODEL_DEFAULT``, the Fish Audio and ElevenLabs models): nothing
-#: could judge it.
+#: with the provider that serves each. The Perplexity search is no longer among them: it
+#: names no model since 2026-12-24, the vendor's Agent API runs it at an effort level
+#: (ADR-108 amendment), after this guard had caught its Sonar default on the day the
+#: registries flagged it.
 DIRECT_MODEL_DEFAULTS: dict[str, tuple[str, str]] = {
     "GEMINI_TTS_SAMPLE_MODEL_DEFAULT": ("gemini", GEMINI_TTS_SAMPLE_MODEL_DEFAULT),
     "GEMINI_LIVE_DEFAULT_MODEL": ("gemini", GEMINI_LIVE_DEFAULT_MODEL),
+    "OPENAI_LIVE_DEFAULT_MODEL": ("openai", OPENAI_LIVE_DEFAULT_MODEL),
     "MEMORY_EMBEDDING_MODEL_DEFAULT": ("gemini", MEMORY_EMBEDDING_MODEL_DEFAULT),
     "INTEREST_EMBEDDING_MODEL_DEFAULT": ("gemini", INTEREST_EMBEDDING_MODEL_DEFAULT),
     "JOURNAL_EMBEDDING_MODEL_DEFAULT": ("gemini", JOURNAL_EMBEDDING_MODEL_DEFAULT),
     "RAG_SPACES_EMBEDDING_MODEL_DEFAULT": ("gemini", RAG_SPACES_EMBEDDING_MODEL_DEFAULT),
-    "PERPLEXITY_SEARCH_MODEL_DEFAULT": ("perplexity", PERPLEXITY_SEARCH_MODEL_DEFAULT),
     "OPENAI_STT_MODEL_DEFAULT": ("openai", OPENAI_STT_MODEL_DEFAULT),
+    "DEFAULT_ELEVENLABS_STT_MODEL": ("elevenlabs", DEFAULT_ELEVENLABS_STT_MODEL),
+    "DEVOPS_CLAUDE_MODEL_DEFAULT": ("anthropic", DEVOPS_CLAUDE_MODEL_DEFAULT),
+}
+
+#: The defaults nothing can judge: no registry and no vendor page LIA reads names them. The
+#: reason is CHECKED (``test_a_default_left_unjudged_is_one_nothing_can_judge``): written as a
+#: comment, it had gone stale for three of them when the registries were refreshed on
+#: 2026-12-24, the default live model among them, whose vendor had dated its end.
+UNJUDGED_MODEL_DEFAULTS: dict[str, tuple[str, str]] = {
+    "FISHAUDIO_STT_MODEL_DEFAULT": ("fishaudio", FISHAUDIO_STT_MODEL_DEFAULT),
+    "FISHAUDIO_DESIGN_MODEL": ("fishaudio", FISHAUDIO_DESIGN_MODEL),
+    "FISHAUDIO_AGENT_REALTIME_MODEL": ("fishaudio", FISHAUDIO_AGENT_REALTIME_MODEL),
+    "FISHAUDIO_REALTIME_SAMPLE_TTS_MODEL": ("fishaudio", FISHAUDIO_REALTIME_SAMPLE_TTS_MODEL),
+    # An alias of the vendor's own command line, not a model id.
+    "DEVOPS_SELFTEST_MODEL_DEFAULT": ("anthropic", DEVOPS_SELFTEST_MODEL_DEFAULT),
 }
 
 
@@ -162,6 +184,36 @@ def test_direct_model_defaults_are_known_and_not_retiring(
         _facts(provider, bare) is not None
     ), f"{constant}={model!r} is known to no registry and to no vendor page LIA reads"
     assert not _retiring(provider, bare), f"{constant}={model!r} is retiring"
+
+
+@pytest.mark.parametrize(
+    ("constant", "provider", "model"),
+    [(name, provider, model) for name, (provider, model) in UNJUDGED_MODEL_DEFAULTS.items()],
+    ids=list(UNJUDGED_MODEL_DEFAULTS),
+)
+def test_a_default_left_unjudged_is_one_nothing_can_judge(
+    constant: str, provider: str, model: str
+) -> None:
+    """The day a registry or a vendor page names it, its place is among the judged ones."""
+    assert (
+        _facts(provider, model) is None
+    ), f"{constant}={model!r} can be judged now: move it to DIRECT_MODEL_DEFAULTS"
+
+
+def test_every_constant_that_names_one_model_is_judged_or_says_it_cannot_be() -> None:
+    """A default added tomorrow is found by its name, never remembered.
+
+    Read as the catalogue's door reads them (``catalogue/references.py``); a chain
+    (``FALLBACK_MODELS_DEFAULT``) is judged entry by entry above, a tuple is a list of what
+    a vendor serves.
+    """
+    named = {
+        name
+        for name, value in vars(constants).items()
+        if isinstance(value, str) and models_named_under({name: value}) and "," not in value
+    }
+
+    assert named == set(DIRECT_MODEL_DEFAULTS) | set(UNJUDGED_MODEL_DEFAULTS)
 
 
 #: Every model a code path names by a constant, the transcription engines included,

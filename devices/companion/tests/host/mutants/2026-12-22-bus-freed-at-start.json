@@ -1,0 +1,79 @@
+[
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    if (wires->data_is_high(pins)) {\n        return I2C_BUS_WAS_FREE;\n    }\n",
+    "mutant": "",
+    "proves": "a bus nobody holds gets no edge"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    while (!free && sent < I2C_BUS_CLEAR_CLOCKS) {",
+    "mutant": "    while (!free && sent < I2C_BUS_CLEAR_CLOCKS - 2) {",
+    "proves": "a chip gets the clocks a whole byte takes"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    while (!free && sent < I2C_BUS_CLEAR_CLOCKS) {",
+    "mutant": "    while (!free && sent <= I2C_BUS_CLEAR_CLOCKS) {",
+    "proves": "a line held for good gets nine clocks and no more"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "        free = wires->data_is_high(pins);",
+    "mutant": "        free = true;",
+    "proves": "the clock is pulsed until the chip lets go, not once"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "        if (!free) {\n            wires->set_clock(pins, true);\n            wires->wait(pins);\n        }",
+    "mutant": "        wires->set_clock(pins, true);\n        wires->wait(pins);",
+    "proves": "the data is taken low under a low clock: the stop is not a start first"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "        wires->set_clock(pins, false);\n        wires->wait(pins);\n        sent++;",
+    "mutant": "        wires->set_clock(pins, false);\n        sent++;",
+    "proves": "each edge is half a clock from the one before"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    wires->set_data(pins, false);\n    wires->wait(pins);\n    wires->set_clock(pins, true);",
+    "mutant": "    wires->set_clock(pins, true);",
+    "proves": "the exchange the restart cut is closed by a stop"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    wires->set_data(pins, true);\n    wires->wait(pins);\n    return I2C_BUS_FREED;",
+    "mutant": "    return I2C_BUS_FREED;",
+    "proves": "the data line is given back"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    if (!free) {\n        return I2C_BUS_HELD;\n    }",
+    "mutant": "",
+    "proves": "a line that stays low is said"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    if (clocks != NULL) {\n        *clocks = sent;\n    }",
+    "mutant": "",
+    "proves": "the clocks sent are said"
+  },
+  {
+    "file": "components/board/src/i2c_bus_clear.c",
+    "test": "test_i2c_bus_clear",
+    "original": "    if (wires == NULL) {\n        return I2C_BUS_HELD;",
+    "mutant": "    if (wires == NULL) {\n        return I2C_BUS_WAS_FREE;",
+    "proves": "no lines to read is no free bus"
+  }
+]

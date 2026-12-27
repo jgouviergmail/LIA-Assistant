@@ -14,6 +14,24 @@ export const COLOR_THEMES = ['default', 'ocean', 'forest', 'sunset', 'slate'] as
 
 export type ColorThemeName = (typeof COLOR_THEMES)[number];
 
+/**
+ * The colour of each accent, in light and in dark: what a swatch shows before the accent is
+ * chosen. The stylesheet owns these values (`--color-primary` of each theme block in
+ * `styles/globals.css`); they are restated here because a swatch cannot borrow them: the dark
+ * variant of an accent is selected on the element that carries BOTH the accent and `.dark`, so
+ * a nested `data-theme` draws only the light one. `__tests__/color-themes.test.ts` holds each
+ * value to the stylesheet's.
+ */
+export const COLOR_THEME_SWATCHES: Readonly<
+  Record<ColorThemeName, { readonly light: string; readonly dark: string }>
+> = {
+  default: { light: 'oklch(47% 0.13 240)', dark: 'oklch(68% 0.2 250)' },
+  ocean: { light: 'oklch(44.5% 0.14 185)', dark: 'oklch(72% 0.16 185)' },
+  forest: { light: 'oklch(47% 0.1 145)', dark: 'oklch(68% 0.14 145)' },
+  sunset: { light: 'oklch(49.5% 0.12 10)', dark: 'oklch(72% 0.15 10)' },
+  slate: { light: 'oklch(49.5% 0.12 290)', dark: 'oklch(72% 0.14 290)' },
+};
+
 /** The accent that needs no `data-theme` attribute — it IS the base palette. */
 export const DEFAULT_COLOR_THEME: ColorThemeName = 'default';
 

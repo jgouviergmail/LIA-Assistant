@@ -253,7 +253,7 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | — | `GET /workbench` | The tools the account can use, and the bounds they enforce |
 | — | `GET /search` | Words looked for in mail, calendars, contacts and files at once: the first of each, what was cut, and the tools that could not answer |
 | Mail | `GET /mail/folders` | The folder pane: system places, then the person's own folders, by path (`truncated` when Graph's walk stopped at its bound) |
-| | `GET /mail/messages` | One page of a folder, narrowed by the person's words and chips |
+| | `GET /mail/messages` | One page of a folder, narrowed by the person's words and chips; the next one goes on below the last row shown, whatever was filed away meanwhile (`readable_mail.search_shown_mail`, ADR-427): one listing, or two then three for words on Outlook |
 | | `GET /mail/message` · `GET /mail/message/html` | One message (reading marks nothing read) · its HTML for the isolated frame |
 | | `GET /mail/conversation` | What was said around a message: headers alone, oldest first, drafts left out, one page of the newest (`truncated` states the cut); the page names the thread its row knows (`thread_id`), so Gmail and Outlook never read the message to learn it ([ADR-369 amendment 2026-12-09](../architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md)) |
 | | `POST /mail/reply-marks` | Where the rows of a page stand in their conversations, read APART from the listing (a read that posts: a page of ids fits no address): the marks to draw — answered, an answer drafted, a reply received — offered as the `reply_marks` feature while the capability is on, and nothing when the mailbox cannot tell ([reply state](./MAIL_REPLY_STATE.md)) |

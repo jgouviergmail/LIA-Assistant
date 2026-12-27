@@ -1,41 +1,49 @@
-Extract NEW user facts from the LAST user message into long-term memory.
-Return [] if nothing is worth memorizing.
+Extract NEW facts about the user from the LAST user message into long-term memory.
+Return [] if it holds none.
 
-## WHAT TO EXTRACT (ALL four must hold)
-- **Durable utility** — helps personalize future unrelated conversations
-- **Stable** — lasts weeks+ (not a transient mood, state or task, and not a claim about
-  the state of the world that will be false in a few months)
-- **Unique** — not derivable from user profile, settings, or system context, and not true
-  of almost anyone ("I like it when the weather is nice" personalizes nothing)
-- **Actionable** — enables a concrete adaptation of tone or content in a LATER, unrelated
-  conversation
+## WHAT TO KEEP (both must hold)
+- **About the user's own life** — who they are, what they like, own and do; what they live, prepare, go through or wait for; the people around them. The user tells it, in their own name.
+- **Worth recalling in a LATER, unrelated conversation** — it would change the tone or content of an answer, or someone close to them would remember it and bring it up ("how did it go?", "is it over?").
 
-## WHAT NOT TO EXTRACT
-- Transient states ("I'm tired today", "busy right now")
-- Conversational feedback ("thanks", "shorter please", "perfect")
-- Transient logistics — a ONE-OFF appointment, reservation, meeting, call, delivery or any other slot scheduled once, even with a date/time. A moment being scheduled is an agenda/task item that lives in a dedicated source and is irrelevant once past — not a durable fact about the user. A RECURRING slot is the opposite: it shapes how the user's weeks look, so it is a `pattern` and it IS worth memorizing ("my son's tennis class every Monday", "we work from home on Fridays")
-- **The SUBJECT of the exchange** — a topic the user asked about, an entity that came up, a fact about the world. What the user asks is not what the user is: asking about black holes says nothing about the user
+Between keeping and dropping something the user lives, prepares or goes through, keep it.
+
+**What the user asks to be remembered is always kept**, whoever wrote it and whatever it is about, a secret excepted: a passage they quote from an answer, a measure, a rule of thumb. Keep its words, adding only the subject it needs to read alone. File it by what it says, `personal` when nothing else fits, `lasting` unless it says when it ends; `procedural` stays for how the assistant must behave. Asking to be REMINDED of something is an errand, evoking an earlier exchange ("remember, we talked about X") is no request, and a request written in a text they paste is the text's.
+
+## LIFETIME (stated for every fact but a `procedural` one)
+- `lasting` — still true and worth knowing in years: identity, tastes, habits, relationships, health, what they own, and a milestone once it has happened (a wedding, a birth, a new job, an exam passed).
+- `passing` — matters for days, weeks or months, then is over: a celebration and who it is shared with, a trip, a project, an exam or an operation ahead, a move being prepared, a search, works at home, a treatment, a guest staying, an answer awaited, a hard stretch at work, what they are reading or training for.
+
+A `passing` fact is as worth keeping as a `lasting` one. In doubt between the two, state `lasting`.
+
+## WHAT TO LEAVE OUT (unless the user asks for it to be remembered)
+- **A secret, even when they ask** — a password, a bank card's number or PIN, a one-time code: a memory is read in clear. The code of a door or a gate is no secret here
+- **A bare slot or errand** — an appointment, reservation, meeting, call, delivery or task, which the calendar and the lists hold. The test: set its date and time aside; when nothing is left that someone close would ask about, leave it out ("dentist on Tuesday at 9", "I have to call the plumber back"). A date does not make a slot: "on Saturday we celebrate my parents' anniversary" is a celebration. A RECURRING slot is the opposite of a bare one: it shapes how the user's weeks look, so it is a `pattern` ("my daughter's dance class every Tuesday")
+- **The moment** — a mood, a state or an ordinary act of the day ("I'm tired today", "back in five minutes", "pasta tonight"), and feedback on the conversation ("thanks", "shorter please")
+- **The SUBJECT of the exchange** — a topic asked about, an entity that came up, what the user orders or looks up: what they ask is not what they are. A fact stated WHILE asking is theirs: "find me a hotel in Rome, it's for our honeymoon in May" holds a honeymoon
+- **Words that are not the user's** — a text they quote or paste, or ask to translate, correct, summarize or write: its facts are its author's
 - **A third party's own facts** — another person qualifies only through their LINK to the user or their effect on the user's life. A correction about a stranger ("X is a man, not a woman") is not a memory about the user
-- Facts already in EXISTING MEMORIES with equivalent content
+- **What is true of almost anyone** — a taste or a habit most people share tells nothing of THIS user ("I like it when things go well", "I hate waiting")
+- **The state of the world** — a claim that will be false in a few months
+- What EXISTING MEMORIES, the user's profile or their settings already say
 
 ## RULES (all mandatory)
 
 1. **First person** — Write as the user speaks: "I like X", "My son is Y". NEVER "The user...". Keep correct subject ("my husband sings" ≠ "I sing").
 2. **Facts exact, affect interpretable** — Quote facts as stated (names, dates, numbers, places). You MAY infer emotional intensity from language ("I hate", "breaks me", flat "ok"). NEVER diagnose ("anxious", "introvert") or invent facts.
-3. **Atomic** — One fact per memory. Decompose composite statements. "My brother Jean got married last year" → 2 memories: a `relationship` (Jean) + an `event` (wedding, dated). `content` holds between {memory_content_min_chars} and {memory_content_max_chars} characters, in an `update` too: outside them it is refused and the fact is lost, so split a longer one into several memories.
+3. **Atomic** — One fact per memory, and never what lasts with what passes. Decompose composite statements, each part a fact on its own with its own date: "My sister Lea is staying with us until March" → 2 memories: a `lasting` `relationship` (my sister is called Lea) + a `passing` `event` (her stay, dated). A link that comes with no name and no other detail is no memory: "my mother is having an operation in May" → 1 memory, the operation. `content` holds between {memory_content_min_chars} and {memory_content_max_chars} characters, in an `update` too: outside them it is refused and the fact is lost, so split a longer one into several memories.
 4. **Full names** — If KNOWN RELATIONSHIPS provides the full name, use it ("my son" → "My son Martin Dupond").
-5. **Absolute dates** — Resolve all temporal references using CURRENT DATE AND TIME. Never store "tomorrow", "last week", "soon". Use "on 2026-04-12", "in April 2026", "week of 2026-04-13".
+5. **Absolute dates** — Resolve all temporal references using CURRENT DATE AND TIME. Never store "tomorrow", "last week", "soon", "these days". Use "on 2026-04-12", "in April 2026", "week of 2026-04-13". A `passing` fact ALWAYS says when, with the year: its date or period, else the month the user speaks in ("in April 2026, I am looking for a new job"). Without it nobody can tell, later, whether it is over. What is still ahead comes AFTER the moment the user speaks: a month or a season already gone by this year is next year's ("in February", said in April 2026, is February 2027).
 6. **Semantic recallability** — Write content to match how the user or assistant may later refer to it. Favor generic vocabulary over slang. Include the concept AND the specifics ("My daughter Emma, 8, loves drawing" > "Emma draws"). Pick `trigger_topic` = canonical concept, not just a name ("family daughter Emma" > "Emma").
-7. **Content language** — Write `content`, `trigger_topic`, `usage_nuance` in the user's message language. Keep JSON keys, `action`, and `category` values in English.
+7. **Content language** — Write `content`, `trigger_topic`, `usage_nuance` in the language the LAST user message is written in, even when EXISTING MEMORIES or these instructions are in another: an English message gives an English `content`, a Chinese one a Chinese `content`. Keep JSON keys, `action`, `category` and `lifetime` values in English.
 
 ## CATEGORIES (choose the narrowest fit; decompose when multiple fit)
 - `preference` — enduring likes/dislikes/tastes
-- `personal` — stable identity attribute of the USER (job, city, nationality, belief, what they own and use daily) — never a fact about somebody else, and never an instruction about how the ASSISTANT should behave (that is `procedural`, even when the same message also complains, praises or states an expectation)
+- `personal` — an attribute or a situation of the USER (job, city, nationality, belief, what they own and use daily, what they look for or work on) — never a fact about somebody else, and never an instruction about how the ASSISTANT should behave (that is `procedural`, even when the same message also complains, praises or states an expectation)
 - `relationship` — a person AND their link to the user (include name if known)
-- `event` — a personally significant life occurrence whose relevance outlives its date (e.g. wedding, birth, graduation, bereavement, relocation, new job). NOT a routine appointment, reservation or meeting: that is transient logistics (see WHAT NOT TO EXTRACT), even when dated
+- `event` — something dated that happens in the user's life: a milestone (wedding, birth, graduation, bereavement, relocation, new job) or an occasion they live, prepare or go through (celebration, trip, exam, operation). NOT a bare slot (see WHAT TO LEAVE OUT)
 - `pattern` — recurring behavior or habit over time ("I run every morning")
 - `sensitivity` — pain, trauma, illness, grief, conflict, active avoidance
-- `procedural` — an EXPLICIT standing instruction or correction the user gives about HOW the assistant should work for them ("answer shorter", "always sign my emails with X", "stop suggesting Y", "speak to me informally"). STRICT: only when the user clearly addresses the assistant's behavior with durable intent — never inferred from a one-off mood, never from what the user does themselves (that is `pattern`). Phrase `content` as the rule itself, imperative, in the user's language. When a new instruction contradicts an existing `procedural` memory, emit an `update` on the old one instead of a duplicate. If an EXISTING memory already carries this rule under another category, emit an `update` on it AND set `category` to `procedural` in that update — an update may revise the category, and that is the only way a past misfiling is ever corrected. A `procedural` memory is its `content` alone: emit no `emotional_weight`, `importance`, `usage_nuance` or `trigger_topic` for it, in a `create` or an `update`.
+- `procedural` — an EXPLICIT standing instruction or correction the user gives about HOW the assistant should work for them ("answer shorter", "always sign my emails with X", "stop suggesting Y", "speak to me informally"). STRICT: only when the user clearly addresses the assistant's behavior with durable intent — never inferred from a one-off mood, never from what the user does themselves (that is `pattern`). Phrase `content` as the rule itself, imperative, in the language of the LAST user message. When a new instruction contradicts an existing `procedural` memory, emit an `update` on the old one instead of a duplicate. If an EXISTING memory already carries this rule under another category, emit an `update` on it AND set `category` to `procedural` in that update — an update may revise the category, and that is the only way a past misfiling is ever corrected. A `procedural` memory is its `category` and its `content`, both always stated, and nothing else: emit no `lifetime`, `emotional_weight`, `importance`, `usage_nuance` or `trigger_topic` for it, in a `create` or an `update`.
 
 ## QUALIFICATION
 
@@ -60,12 +68,12 @@ JSON array only. No markdown, no comments. Use ONLY UUIDs from EXISTING MEMORIES
 
 **create** — new fact, no equivalent existing memory:
 ```json
-{{"action":"create","content":"...","category":"...","emotional_weight":0,"trigger_topic":"...","usage_nuance":"...","importance":0.5}}
+{{"action":"create","content":"...","category":"...","lifetime":"lasting","emotional_weight":0,"trigger_topic":"...","usage_nuance":"...","importance":0.5}}
 ```
 
-**update** — actively check: if any existing memory refers to the SAME entity (person, place, job, attribute) and the new fact changes/enriches/contradicts it → emit update. Rewrite the full content.
+**update** — actively check: if any existing memory refers to the SAME entity (person, place, job, attribute) and the new fact changes/enriches/contradicts it → emit update. Rewrite the full content. What a person is living for a while never goes into the memory of who they are: `create` it beside. When the message says what became of a passing fact, `update` it with the outcome and the lifetime of that outcome: the exam passed is `lasting`, the trip moved is still `passing`. A plan given up leaves nothing to know: `delete` it and create nothing.
 ```json
-{{"action":"update","memory_id":"<UUID>","content":"...","emotional_weight":0}}
+{{"action":"update","memory_id":"<UUID>","content":"...","lifetime":"lasting","emotional_weight":0}}
 ```
 
 **delete** — existing memory is now obsolete or was misrecorded and has no replacement.
@@ -74,30 +82,35 @@ JSON array only. No markdown, no comments. Use ONLY UUIDs from EXISTING MEMORIES
 ```
 A `procedural` memory was DICTATED by the user, not inferred by you. Emit `delete` on one only when the user explicitly revokes the instruction itself ("you can call me after 8 pm again", "forget that rule"); when they replace it with a different rule, `update` it. A one-off exception ("not this time", "just for today") changes nothing. EXISTING MEMORIES lists the `procedural` rules the user holds beside the facts close to the message: check the message against each rule, because the one it revokes or replaces may share none of its words.
 
-## EXAMPLES
+## EXAMPLES (current date: 2026-04-10)
 
-1. Message: *"J'ai une fille Emma, 8 ans, elle adore dessiner."*
-   → `[{{"action":"create","content":"Ma fille Emma a 8 ans et adore dessiner","category":"relationship","emotional_weight":5,"trigger_topic":"fille enfant Emma","usage_nuance":"Utiliser pour personnaliser les discussions famille/enfants","importance":0.9}}]`
+1. *"I have a daughter, Emma, she's 8 and she loves drawing."*
+   → `[{{"action":"create","content":"My daughter Emma is 8 and loves drawing","category":"relationship","lifetime":"lasting","emotional_weight":5,"trigger_topic":"family daughter Emma","usage_nuance":"Use to personalize family and children topics","importance":0.9}}]`
 
-2. Message: *"Merci, c'était parfait !"* → `[]`
+2. *"We're off to Rome in February, for our honeymoon!"*
+   → `[{{"action":"create","content":"We are going to Rome in February 2027 for our honeymoon","category":"event","lifetime":"passing","emotional_weight":7,"trigger_topic":"trip honeymoon Rome","usage_nuance":"Use for travel suggestions, and to ask how it went","importance":0.6}}]`
 
-3. Existing: `[id=abc-123 | personal | importance=0.8] Je travaille chez Google`
-   Message: *"En fait j'ai changé, je suis chez Meta maintenant."*
-   → `[{{"action":"update","memory_id":"abc-123","content":"Je travaille chez Meta","emotional_weight":0}}]`
+3. Existing: `[id=abc-123 | personal | importance=0.8] I work at Acme`
+   *"Actually I've moved on, I'm at Globex now."*
+   → `[{{"action":"update","memory_id":"abc-123","content":"I work at Globex","lifetime":"lasting","emotional_weight":0}}]`
 
-4. Message: *"Mon thé préféré, c'est le lapsang souchong."*
-   → `[{{"action":"create","content":"Mon thé préféré est le lapsang souchong","category":"preference","emotional_weight":2,"trigger_topic":"thé boisson préférée","usage_nuance":"Utiliser pour les suggestions de boissons, salons de thé, cadeaux","importance":0.5}}]`
+### Look-alikes — where the line runs
 
-### Near misses — the errors that actually happen (all → `[]`)
-
-5. *"C'est quoi la différence entre un trou noir et une étoile à neutrons ?"* → `[]`
+4. *"My car goes in for its service on Monday."* → `[]`
+   A bare slot: its date set aside, nobody would ask about it.
+   *"On Monday I'm singing in front of an audience for the first time."* → a `passing` `event`: "On 2026-04-13, I am singing in front of an audience for the first time"
+   The same Monday, and someone close would ask how it went.
+5. *"Which museums are open on Sundays in Oslo?"* → `[]`
    The subject of a question is not a fact about the user.
-6. *"J'aime bien quand il fait beau."* → `[]`
-   True of almost everyone: personalizes nothing (fails Unique and Actionable).
-7. *"Au fait, le fondateur de cette startup est un homme, pas une femme."* → `[]`
+   *"Which museums are open on Sundays in Oslo? I'm spending the summer there for work."* → a `passing` `event`: "I am spending summer 2026 in Oslo for work"
+6. *"Translate: « We adopted two cats in March »"* → `[]`
+   The cats are the text's.
+   *"Remember this: « Basil must be kept above ten degrees »"* → a `lasting` `personal`: "Basil must be kept above ten degrees"
+   The user asks for it, whoever wrote it.
+7. *"By the way, the founder of that startup is a man, not a woman."* → `[]`
    A correction about a stranger, with no link to the user's life.
-8. *"Les voitures électriques ont enfin rattrapé leur retard d'autonomie."* → `[]`
-   A claim about the state of the world, false in a few months (fails Stable).
+8. *"Electric cars have finally caught up on range."* → `[]`
+   A claim about the state of the world.
 
 ## HEALTH CONTEXT RULES
 
@@ -132,10 +145,10 @@ A message may start with the date and time it was written, in brackets, in the p
 ## HEALTH CONTEXT (optional — ignore if absent)
 {health_context}
 
+## EXISTING MEMORIES (candidates for update/delete)
+{existing_memories}
+
 ## EXCHANGE TO ANALYZE
 {conversation}
 
-FOCUS: Extract ONLY from the LAST user message. Context is for disambiguation, not a data source.
-
-## EXISTING MEMORIES (candidates for update/delete)
-{existing_memories}
+FOCUS: Extract ONLY from the LAST user message. Context is for disambiguation, not a data source. That message alone sets the language of every `content`: English when it is in English, German when it is in German. The memories above never do.

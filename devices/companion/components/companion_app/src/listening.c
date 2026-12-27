@@ -6,7 +6,8 @@
 #include "constants.h"
 
 /* A bound waits for the door's and the room's own, never cuts them short. */
-_Static_assert(LISTEN_OPENING_MAX_MS > NET_HTTP_TIMEOUT_MS, "an opening is one call");
+_Static_assert(LISTEN_OPENING_MAX_MS > NET_HTTP_TIMEOUT_MS + LIA_OPEN_WAIT_MS,
+               "an opening is LIA's page read, then one call");
 _Static_assert(LISTEN_JOINING_MAX_MS > VOICE_CONNECT_WAIT_MS + VOICE_AGENT_WAIT_MS,
                "the room gives up by itself first");
 _Static_assert(LISTEN_CLOSING_MAX_MS >
@@ -15,6 +16,10 @@ _Static_assert(LISTEN_CLOSING_MAX_MS >
                "the end's tries come first");
 _Static_assert(LISTEN_LOOKUP_MAX_MS > LIA_TOOL_WAIT_MAX_S * 1000LL,
                "a lookup is answered, or given up, by the door first");
+_Static_assert(LISTEN_NETWORK_MAX_MS > 2 * NET_LINK_BURST_MAX_MS + NET_LINK_AGAIN_MS,
+               "the network says what it carries first, asked twice at most");
+_Static_assert(1 + LISTEN_REOPEN_TRIES < LIA_DOOR_OPENINGS_PER_MINUTE,
+               "asking the door again stays within what one key may ask it in a minute");
 
 void listen_init(listen_t *listening)
 {
@@ -79,12 +84,38 @@ static bool waited_too_long(const listen_t *l, int64_t now, int64_t bound_ms)
 }
 
 /* The opening and the room's joining take seconds: the screen says so, again and again until the
- * green dot or a refusal speaks instead. */
+ * green dot or a refusal speaks instead. While the door is asked again because LIA closes the
+ * last session's books, the line says that instead. A network that stalls is said the same way,
+ * for as long as it does. */
 static void say_waiting(listen_t *l, listen_actions_t *a, int64_t now, bool now_or_never)
 {
     if (now_or_never || now - l->waiting_said_ms >= LISTEN_WAITING_NOTICE_EVERY_MS) {
-        a->notice = NOTICE_WAITING;
+        const bool asking_again = l->asks_again || l->reopens > 0;
+        a->notice = asking_again && l->refusal == NOTICE_FINISHING ? NOTICE_FINISHING
+                                                                   : NOTICE_WAITING;
         l->waiting_said_ms = now;
+    }
+}
+
+/* The door refused. Two refusals a wait may lift: LIA closing the last session's books (no
+ * other conversation is under way), and « busy », which on a LIA that does not tell the two
+ * apart is the same one. The door is then asked again by itself, LISTEN_REOPEN_TRIES times at
+ * most, sooner the first time; what it answered last is said once every try is spent. A press
+ * while its answer was awaited gave the attempt up. Any other refusal is said as it is. */
+static void refused(listen_t *l, listen_actions_t *a, notice_t notice, int64_t now)
+{
+    if (notice != NOTICE_FINISHING && notice != NOTICE_BUSY) {
+        at_rest(l, a, notice, now);
+    } else if (l->end_on_open) {
+        at_rest(l, a, NOTICE_LISTENING_OFF, now);
+    } else if (l->reopens >= LISTEN_REOPEN_TRIES) {
+        at_rest(l, a, notice, now);
+    } else {
+        l->asks_again = true;
+        l->refusal = notice;
+        l->reopen_at_ms =
+            now + (l->reopens == 0 ? LISTEN_REOPEN_FIRST_MS : LISTEN_REOPEN_EVERY_MS);
+        say_waiting(l, a, now, true);
     }
 }
 
@@ -103,23 +134,78 @@ static void network_lost(listen_t *l, listen_actions_t *a, int64_t now)
     at_rest(l, a, NOTICE_CONNECTION_LOST, now);
 }
 
+/* The network carries less than the voice asks: said, and the network asked again now, for the
+ * person may be coming closer. */
+static void say_too_weak(listen_actions_t *a)
+{
+    a->notice = NOTICE_WIFI_WEAK;
+    a->ask_network = true;
+}
+
+/* A session just opened that no room is joined for: it ends at once. */
+static void never_join(listen_t *l, listen_actions_t *a, lia_outcome_t outcome, notice_t notice,
+                       int64_t now)
+{
+    l->phase = LISTEN_CLOSING;
+    l->outcome = outcome;
+    l->closing_notice = notice;
+    end_at_door(l, a, now);
+}
+
 static void opened(listen_t *l, listen_actions_t *a, const listen_event_t *event, int64_t now)
 {
-    if (l->end_on_open) {
-        /* Pressed while opening: no room is joined, the session ends at once. */
-        l->phase = LISTEN_CLOSING;
-        l->outcome = LIA_OUTCOME_ENDED;
-        l->closing_notice = NOTICE_LISTENING_OFF;
-        end_at_door(l, a, now);
+    if (l->end_on_open) { /* pressed while opening */
+        never_join(l, a, LIA_OUTCOME_ENDED, NOTICE_LISTENING_OFF, now);
+        return;
+    }
+    if (event->too_weak) { /* now that the voice is known */
+        say_too_weak(a);
+        never_join(l, a, LIA_OUTCOME_ERROR, NOTICE_WIFI_WEAK, now);
         return;
     }
     a->join = true;
     l->phase = LISTEN_JOINING;
+    l->reopens = 0; /* the slot was free: what is waited for now is the room */
     l->waiting_since_ms = now;
     l->expires_at_ms = event->expires_in_s > 0 ? now + (int64_t)event->expires_in_s * 1000 : 0;
     l->cap_bounded = event->session_max_minutes > 0;
     l->extension_prompt_ms = (int64_t)event->extension_prompt_s * 1000;
     l->last_speech_ms = now;
+}
+
+/* On a network too weak for the last voice nothing is launched, and no attempt was made. */
+static void launch_nothing(listen_t *l, listen_actions_t *a, int64_t now)
+{
+    listen_init(l);
+    l->weak_until_ms = now + LISTEN_WEAK_AGAIN_MS;
+    say_too_weak(a);
+}
+
+/* A press at rest opens a session, once the network has said again what it carries when it can;
+ * one known to be too weak launches nothing at once. Pressed again soon after that, LIA is asked
+ * all the same, for it alone knows which voice it is now (opened() judges it). */
+static void pressed_at_rest(listen_t *l, listen_actions_t *a, const listen_event_t *event,
+                            int64_t now)
+{
+    const bool insists = now < l->weak_until_ms;
+    if (event->too_weak && !insists) {
+        launch_nothing(l, a, now);
+        return;
+    }
+    l->phase = LISTEN_OPENING;
+    l->waiting_since_ms = now;
+    l->asks_network = event->net_answers && !insists;
+    a->ask_network = l->asks_network;
+    a->open = !l->asks_network;
+    say_waiting(l, a, now, true);
+}
+
+/* The network said what it carries, or did not in time (no reason to refuse): LIA is asked. */
+static void ask_lia(listen_t *l, listen_actions_t *a, int64_t now)
+{
+    l->asks_network = false;
+    l->waiting_since_ms = now;
+    a->open = true;
 }
 
 /* At rest, what still comes from a session given up on is let go: a late opening is ended at
@@ -128,11 +214,7 @@ static void step_idle(listen_t *l, listen_actions_t *a, const listen_event_t *ev
 {
     switch (event->kind) {
     case LISTEN_EV_BUTTON:
-    case LISTEN_EV_KNOCK: /* at rest only: in every other phase a knock asks nothing */
-        l->phase = LISTEN_OPENING;
-        l->waiting_since_ms = now;
-        a->open = true;
-        say_waiting(l, a, now, true);
+        pressed_at_rest(l, a, event, now);
         break;
     case LISTEN_EV_OPENED:
         a->end = true;
@@ -151,16 +233,42 @@ static void step_opening(listen_t *l, listen_actions_t *a, const listen_event_t 
 {
     switch (event->kind) {
     case LISTEN_EV_BUTTON:
-        l->end_on_open = true;
+        if (l->asks_again || l->asks_network) {
+            /* No call to LIA is in flight: the attempt is given up at once. */
+            at_rest(l, a, NOTICE_LISTENING_OFF, now);
+        } else {
+            l->end_on_open = true;
+        }
         break;
     case LISTEN_EV_OPENED:
         opened(l, a, event, now);
         break;
     case LISTEN_EV_REFUSED:
-        at_rest(l, a, event->notice, now);
+        refused(l, a, event->notice, now);
+        break;
+    case LISTEN_EV_NET_TOLD:
+        if (l->asks_network && event->too_weak) {
+            launch_nothing(l, a, now);
+        } else if (l->asks_network) {
+            ask_lia(l, a, now);
+        }
         break;
     case LISTEN_EV_TICK:
-        if (waited_too_long(l, now, LISTEN_OPENING_MAX_MS)) {
+        if (l->asks_network) {
+            if (waited_too_long(l, now, LISTEN_NETWORK_MAX_MS)) {
+                ask_lia(l, a, now);
+            }
+            say_waiting(l, a, now, false);
+        } else if (l->asks_again) {
+            if (now >= l->reopen_at_ms) {
+                /* One more call, bounded as any opening is, from now. */
+                l->asks_again = false;
+                l->reopens++;
+                l->waiting_since_ms = now;
+                a->open = true;
+            }
+            say_waiting(l, a, now, false);
+        } else if (waited_too_long(l, now, LISTEN_OPENING_MAX_MS)) {
             /* No session is known here: if it opens after all, it is ended at rest. */
             at_rest(l, a, NOTICE_UNREACHABLE, now);
         } else {
@@ -187,6 +295,8 @@ static void room_ended(listen_t *l, listen_actions_t *a, listen_link_end_t link,
         notice = NOTICE_REFUSED;
     } else if (link == LISTEN_LINK_RESUMPTION_FAILED) {
         outcome = LIA_OUTCOME_RESUMPTION_FAILED; /* the card says it could not be resumed */
+    } else if (link == LISTEN_LINK_NO_MICROPHONE) {
+        notice = NOTICE_VOICE_UNAVAILABLE; /* the device's own fault, not the network's */
     }
     if (l->phase == LISTEN_LIVE) {
         a->dot_changed = true;
@@ -229,6 +339,9 @@ static void step_live(listen_t *l, listen_actions_t *a, const listen_event_t *ev
         break;
     case LISTEN_EV_LINK_ENDED:
         room_ended(l, a, event->link, now);
+        break;
+    case LISTEN_EV_LINK_STALLED:
+        say_waiting(l, a, now, false);
         break;
     case LISTEN_EV_LOOKUP_ASKED:
         l->lookups++;
@@ -338,6 +451,13 @@ static void step_closing(listen_t *l, listen_actions_t *a, const listen_event_t 
 listen_actions_t listen_step(listen_t *listening, const listen_event_t *event, int64_t now_ms)
 {
     listen_actions_t actions = {.notice = NOTICE_NONE};
+    /* A knock on the screen is a press of BOOT, in every phase. */
+    listen_event_t as_press;
+    if (event->kind == LISTEN_EV_KNOCK) {
+        as_press = *event;
+        as_press.kind = LISTEN_EV_BUTTON;
+        event = &as_press;
+    }
     switch (listening->phase) {
     case LISTEN_IDLE:
         step_idle(listening, &actions, event, now_ms);

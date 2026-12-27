@@ -198,8 +198,8 @@ def test_introspection_cannot_substitute_for_a_verification_source() -> None:
         assert has_available_verifier(["get_current_weather_tool"], "pipeline", ["weather"])
         assert not has_available_verifier(["get_current_weather_tool"], "pipeline", ["event"])
         assert not has_available_verifier(["list_active_domains"], "pipeline", ["context"])
-        assert not has_available_verifier(["run_python_tool"], "pipeline", ["python_sandbox"])
-        assert has_available_verifier(["run_python_tool"], "react", ["python_sandbox"])
+        assert not has_available_verifier(["run_python_tool"], "pipeline", ["python"])
+        assert has_available_verifier(["run_python_tool"], "react", ["python"])
         assert not has_available_verifier([], "react", ["event"])
     finally:
         request_tool_manifests_ctx.reset(token)

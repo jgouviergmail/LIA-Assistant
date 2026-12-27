@@ -309,10 +309,12 @@ class TestOnOutlook:
     async def test_a_page_lists_no_more_mails_than_its_allowance_reads_whole(
         self, outlook: GraphMailbox
     ) -> None:
-        """One call lists, one reads each hit: the rest waits for the next page."""
+        """One call lists, one reads each hit: the rest waits for the next page.
+
+        One mail more is listed, which says where the page ends: it is read no further."""
         first = await _gateway().read(_read(call_limit=2))
 
-        assert outlook.requests[0].url.params["$top"] == "1"
+        assert outlook.requests[0].url.params["$top"] == "2"
         assert (first.status, len(first.items), first.physical_calls) == ("truncated", 1, 2)
 
         second = await _gateway().read(_read(call_limit=2, cursor=first.cursor))

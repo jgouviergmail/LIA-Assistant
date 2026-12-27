@@ -535,10 +535,11 @@ for (const [width, theme] of [
     await expect(avatar.locator('button[aria-current="true"]')).toHaveCount(1);
     await expect(avatar).not.toContainText(/settings\.eyes_style\.[a-z_]+/);
     if (width > 1000) {
+      // The chosen one stands beside the catalogue, level with its first group.
       const selected = await box(current);
       const first = await box(
-        avatar.getByRole('button', {
-          name: copy(`eyes.styles.${EYE_STYLE_IDS[0]}.name`),
+        avatar.getByRole('region', {
+          name: copy('settings.eyes_style.groups.models.title'),
           exact: true,
         })
       );

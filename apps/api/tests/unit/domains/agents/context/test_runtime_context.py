@@ -219,7 +219,9 @@ def test_the_context_carries_every_value_the_chokepoint_builds() -> None:
     times in one turn counts once beside it, 2026-12-07). And who the person is
     (``owner_identity``: the turn's tools annotate which side of a record the person is
     on, ADR-412). And whether the message is words a voice model wrote for the person
-    (``relayed_by_voice``: a waiver of a card never reads them, ADR-418 C4).
+    (``relayed_by_voice``: a waiver of a card never reads them, ADR-418 C4). And a second
+    live holder the chokepoint never sets (``memory_judgement``: a turn building its
+    memory profile several times asks its memory judge once, plan 2026-12-22).
     """
     names = {f.name for f in dataclasses.fields(LiaRuntimeContext)}
     expected = {
@@ -252,6 +254,7 @@ def test_the_context_carries_every_value_the_chokepoint_builds() -> None:
         "owner_identity",
         "compaction_forced",
         "counted_memory_ids",
+        "memory_judgement",
     }
 
     assert names == expected, (

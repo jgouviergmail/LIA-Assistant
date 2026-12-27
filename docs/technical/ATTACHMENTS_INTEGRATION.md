@@ -493,7 +493,10 @@ facturée à la personne qui dépose par l'entonnoir hors tour (`ocr_accounting.
 route `attachment_ocr`, source `user`) et classée au registre des décisions ; le texte stocké
 (`extracted_text`) devient la lecture entière, plafonnée. Un document dont aucun mot n'a pu être
 lu dit pourquoi au modèle (`document_reading.unread_line`). Un document sans image garde le texte
-de son dépôt et ne coûte rien. La lecture ne coûte jamais le dépôt : un échec est journalisé
+de son dépôt et ne coûte rien. Un PDF fait exception depuis le 2026-12-22 : la porte lit ses
+tableaux à traits en lignes (ADR-400, amendement 2026-12-21), le lecteur du dépôt lit la page à
+plat ; la lecture de la porte remplace donc le texte du dépôt dès qu'elle en diffère, sans appel
+payant, dans le budget des lectures attendues (`PDF_TABLE_WAITED_SECONDS`). La lecture ne coûte jamais le dépôt : un échec est journalisé
 par son type, le fichier reste.
 
 ## LLM Vision Integration

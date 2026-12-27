@@ -480,3 +480,60 @@ figée : 19 plans sur 20 refusés sans la description, aucun avec. Rejoué sur l
 **Ce qui ne change pas.** Un plan rejeté s'exécute toujours (D2). Mesuré : une seule
 erreur structurelle de plan en sept jours de production, celle-ci ; un filet de
 re-planification n'est pas justifié par la fréquence.
+
+## Amendement 2026-12-25 — les règles de boucle ne demandent que ce qu'un plan peut tenir
+
+**Le constat.** Les règles `for_each` du validateur (`orchestration/for_each_rules.py`)
+réclamaient des plans impossibles, et chacune finissait en plans refusés puis en question à la
+personne. « Tous » y était comparé à une copie de sa constante restée sur une ancienne valeur :
+depuis la v1.27.7, toute boucle sur « tous mes… » se voyait demander un plafond que le schéma
+refuse. Un nombre au-delà de la borne du schéma était réclamé tel quel. Plusieurs appels d'un même
+outil après la même étape passaient pour une boucle écrite à la main, même quand ils lisaient la
+même donnée (le PDF et le tableur d'un seul jeu), et la correction devinait la collection à
+parcourir d'après le nom de l'étape. Une boucle dont aucune étape ne renvoie la liste, elle,
+passait.
+
+**Décision.**
+
+- « Tous » a UNE valeur (`core.constants.CARDINALITY_ALL`) et ne demande aucun plafond ; un nombre
+  demandé n'exige jamais plus que `settings.for_each_max_hard_limit`.
+- Une boucle est refusée quand elle ne peut pas tourner (aucune AUTRE étape du plan ne renvoie ce
+  qu'elle nomme) ou quand ses paramètres lisent toujours le même élément.
+- Des appels répétés ne sont une itération que si chacun lit un élément différent de la même
+  collection, ou si ce sont les mêmes appels.
+- Une correction ne nomme que des collections que le plan produit vraiment
+  (`plan_predicates.iterable_collections_of_step`, lue dans les manifestes) ; ses mots sont du texte
+  de prompt (`semantic_validator_lines`, lus par `validator_lines`).
+- `test_for_each_rules_are_satisfiable.py` juge une correction à ce qu'elle doit produire :
+  appliquée, le plan est accepté.
+
+## Amendment 2026-12-26 — the ReAct loop reads the manifest's bounds in the schema it binds
+
+**Measured** in production on 2026-12-26: three `drive_list_limit_capped` warnings, all three in
+ReAct turns. The planner reads a tool's manifest, which states its real cap, and its plans are
+clamped to it. The ReAct loop binds the callable's schema, never the manifest
+([ADR-286](ADR-286-Tool-Result-Projected-Per-Item-Under-A-Token-Budget.md)): the bound reached it
+only as words of a docstring, written once and left behind. `get_files_tool` said « max 50 »
+where the tool caps at `drive_tool_default_max_results`, and the loop asked for exactly 50, three
+times.
+
+**Decision.**
+
+- **One door publishes the manifest's bounds in the schema the loop binds**
+  (`registry/bound_projection.native_bound_schema`, applied by `ReactToolWrapper.tool_call_schema`):
+  every `minimum`, `maximum`, `min_length` and `max_length` a parameter's manifest declares, under
+  its JSON Schema keyword for the parameter's type, inside the non-null branch of an optional
+  parameter or beside a local `$ref`. A bound the callable already states wins; an MCP tool is
+  left as its server describes it.
+- **A tool's words state no bound of their own**: the three docstrings that gave a maximum
+  (Drive, contacts, places) now say that the published maximum is also the default.
+- **A repaired value is no defect** (the rule « what is mechanically repairable is repaired »):
+  the clamps of ten tools (`*_limit_capped`, `get_emails_batch_capped`), the planner's repairs
+  (`planner_parameters_repaired`), a parameter the tool never declared and the input admission
+  leaves out (`tool_hallucinated_params_stripped`), and a source no offered tool serves
+  (`catalogue_source_gaps`, amendment 2026-11-15) log at INFO. Each repair is still logged and
+  counted.
+
+**Guard.** `tests/unit/domains/agents/registry/test_bounds_reach_the_loop_guard.py`: every bound
+every manifest declares is in the loop's schema, and a number a tool's words give as a
+parameter's maximum or minimum is the manifest's. Unit cases in `test_bound_projection.py`.

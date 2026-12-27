@@ -295,6 +295,25 @@ class TestRejectedEntryLoggingCarriesNoContent:
         assert captured[0]["errors"] == ["content:string_too_long"]
         assert "Claire" not in json.dumps(captured, default=str, ensure_ascii=False)
 
+    @pytest.mark.parametrize(
+        ("entry", "missing"),
+        [
+            ({"content": "Ma soeur Claire est en soins palliatifs"}, ["category"]),
+            ({"category": "personal"}, ["content"]),
+            ({}, ["content", "category"]),
+        ],
+    )
+    def test_a_creation_that_lacks_a_field_names_it(
+        self, monkeypatch: pytest.MonkeyPatch, entry: dict[str, str], missing: list[str]
+    ) -> None:
+        """Dropped at DEBUG, it read as « the user said nothing worth remembering »."""
+        captured = self._capture(monkeypatch)
+        kept = parse_extraction_result(json.dumps([{"action": "create", **entry}]))
+        assert kept == []
+        (line,) = captured
+        assert (line["event"], line["missing"]) == ("memory_item_missing_required_fields", missing)
+        assert "Claire" not in json.dumps(captured, default=str, ensure_ascii=False)
+
     def test_a_category_that_is_not_a_token_is_not_printed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -429,12 +448,13 @@ class TestFormatExistingMemoriesWithIds:
 
 
 class TestMemoryExtractionPromptDoctrine:
-    """Doctrine guards for the extraction prompt (2026-07-23 dedup fix).
+    """Doctrine guards for the extraction prompt (2026-07-23, revised 2026-12-21).
 
-    A dated calendar appointment must NOT be stored as long-term memory (it
-    already lives in the agenda — storing it duplicates). The exclusion is
-    generic (nature of the fact), not calendar-specific. These are regression
-    guards so the doctrine cannot silently disappear from the prompt.
+    A bare slot must NOT be stored as a memory: the agenda and the lists hold it, storing
+    it duplicates. Until 2026-12-21 every dated fact that would not outlive its date was
+    refused with it; since memories have a lifetime (ADR-415), an occasion the person
+    lives or prepares is kept, as a passing fact. These are regression guards so the
+    doctrine cannot silently disappear from the prompt.
     """
 
     def _prompt(self) -> str:
@@ -473,11 +493,11 @@ class TestMemoryExtractionPromptDoctrine:
         template = self._prompt()
         assert "≤300" not in template and "≤100" not in template
 
-    def test_transient_logistics_are_excluded(self):
+    def test_a_bare_slot_is_excluded(self):
         """Scheduled slots (appointments/reservations) are excluded generically."""
         prompt = self._prompt().lower()
-        assert "transient logistics" in prompt
-        # Named exemplars of the excluded, dated-but-transient class.
+        assert "a bare slot or errand" in prompt
+        # Named exemplars of the excluded class.
         assert "appointment" in prompt and "reservation" in prompt
 
     def test_the_prompt_states_no_pin_lock(self):
@@ -493,10 +513,18 @@ class TestMemoryExtractionPromptDoctrine:
         assert "explicitly revokes" in prompt
         assert "one-off exception" in prompt
 
-    def test_event_category_requires_durable_significance(self):
-        """`event` is a significant life occurrence, not a routine appointment."""
+    def test_an_event_is_lived_and_never_a_bare_slot(self):
+        """A celebration or an exam ahead is an `event` (ADR-415); an appointment is not."""
         prompt = self._prompt()
-        # The refined definition ties `event` to durability beyond its date...
-        assert "outlives its date" in prompt
-        # ...and explicitly rules out routine appointments as events.
-        assert "NOT a routine appointment" in prompt
+        assert "an occasion they live, prepare or go through" in prompt
+        assert "NOT a bare slot" in prompt
+
+    def test_a_directive_is_asked_for_its_category(self):
+        """« Its `content` alone » was read to the letter: no category, and the rule was lost.
+
+        The parser refuses a creation without a category, so the one sentence that says
+        what a directive leaves out must say what it never leaves out.
+        """
+        prompt = self._prompt()
+        assert "`category` and its `content`, both always stated" in prompt
+        assert "is its `content` alone" not in prompt

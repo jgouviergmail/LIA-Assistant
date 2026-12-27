@@ -9,6 +9,7 @@ define it, so the battery no longer ran at all.
 
 import importlib
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
@@ -19,6 +20,8 @@ from src.domains.shared.extraction_targets import extraction_window
 pytestmark = pytest.mark.unit
 
 battery = importlib.import_module("scripts.measure_extraction_selectivity")
+
+_NOW = datetime(2026, 11, 8, 10, 0, tzinfo=UTC)
 
 
 def _deep_dive() -> object:
@@ -31,7 +34,7 @@ def _user_lines(prompt: str) -> Iterator[str]:
 
 def test_the_interest_prompt_holds_the_runtime_window_only() -> None:
     prompt = battery._render_interest_prompt(
-        str(load_prompt("interest_extraction_prompt")), _deep_dive(), "2026-11-08 10:00"
+        str(load_prompt("interest_extraction_prompt")), _deep_dive(), _NOW
     )
     assert len(list(_user_lines(prompt))) == 2
     assert "quelles régions sont incontournables" not in prompt
@@ -40,7 +43,7 @@ def test_the_interest_prompt_holds_the_runtime_window_only() -> None:
 
 def test_the_memory_prompt_holds_the_runtime_window_only() -> None:
     prompt = battery._render_memory_prompt(
-        str(load_prompt("memory_extraction_prompt")), _deep_dive(), "2026-11-08 10:00"
+        str(load_prompt("memory_extraction_prompt")), _deep_dive(), _NOW
     )
     assert len(list(_user_lines(prompt))) == 2
 

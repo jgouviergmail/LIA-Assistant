@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "bip3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 674250,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "2174878224c9b3472f893ef5bb912c8545444a5aa6e76c10c388990ee712a64a"
+    },
+    "female.bin": {
+      "bytes": 246728,
+      "sha256": "9204a2d9f717db82168de2597e148829a595fa411d623f155105af3bf006cf2e"
+    },
+    "female.webp": {
+      "bytes": 19696,
+      "sha256": "f04160366e84765a044906219eb5cf15a973c98f9ac8a3a74d2d401bc25c53c4"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "a192837d5608aa70ffb7368db6ea5179074d8eefc210fe9427ca17ecf3bee027"
+    },
+    "male.bin": {
+      "bytes": 207672,
+      "sha256": "7a3500a0a9f7dd1bd88d074221aaf9579d10f9bc988a7da5659243cf05bbc467"
+    },
+    "male.webp": {
+      "bytes": 18258,
+      "sha256": "1bf1eaddd3c4a44e2bebcf9cd2a2f1a963997b1428d65baeaead3225e360fc5f"
+    }
+  }
+}

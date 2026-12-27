@@ -17,6 +17,30 @@ void layer_notice_config_default(layer_notice_config_t *cfg)
     };
 }
 
+void layer_notice_config_round(layer_notice_config_t *cfg)
+{
+    cfg->baseline_px = DISPLAY_NOTICE_ROUND_BASELINE_PX;
+    cfg->margin_px = DISPLAY_NOTICE_ROUND_MARGIN_PX;
+    cfg->round = true;
+}
+
+/* The room a line has across: the screen's width, or on a round screen the disc's chord at the
+ * lowest edge of its lowest row (the narrowest of its rows, under the disc's middle); less the
+ * margins. */
+static int room_across(const layer_notice_t *notice)
+{
+    const layer_notice_config_t *cfg = &notice->cfg;
+    float across = (float)notice->screen_w;
+    if (cfg->round) {
+        const int side = notice->screen_w < notice->screen_h ? notice->screen_w : notice->screen_h;
+        const float radius = 0.5f * (float)side;
+        const float lowest = (float)(notice->screen_h - cfg->baseline_px + notice->font->descent) -
+                             0.5f * (float)notice->screen_h;
+        across = 2.0f * sqrtf(fmaxf(radius * radius - lowest * lowest, 0.0f));
+    }
+    return (int)across - 2 * cfg->margin_px;
+}
+
 void layer_notice_init(layer_notice_t *notice, const layer_notice_config_t *cfg,
                        const text_font_t *font, int screen_w, int screen_h)
 {
@@ -76,8 +100,7 @@ static void compose(layer_notice_t *notice)
 void layer_notice_show(layer_notice_t *notice, const char *utf8)
 {
     char line[LAYER_NOTICE_MAX_BYTES];
-    text_fit(notice->font, utf8 != NULL ? utf8 : "", notice->screen_w - 2 * notice->cfg.margin_px,
-             line, sizeof(line));
+    text_fit(notice->font, utf8 != NULL ? utf8 : "", room_across(notice), line, sizeof(line));
     const layer_notice_config_t *cfg = &notice->cfg;
     if (notice->active && strcmp(line, notice->text) == 0) {
         /* The same line again: it stays longer, and comes back up if it was fading out. */

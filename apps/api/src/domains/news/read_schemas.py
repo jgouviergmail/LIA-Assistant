@@ -27,6 +27,7 @@ from src.domains.news.search import news_search_text
 from src.domains.news.sources.normalization import source_language
 from src.domains.news.translation.schemas import (
     NewsContentRef,
+    NewsListedPart,
     NewsLocaleView,
     TranslationPart,
     TranslationState,
@@ -181,6 +182,10 @@ class NewsItem(BaseModel):
         "text read from the publisher's page): the image door decides."
     )
     preview: str | None = Field(description="Admitted translated preview, or unavailable.")
+    figures_to_check: tuple[NewsListedPart, ...] = Field(
+        description="The parts above holding a figure no check could vouch for: whoever shows "
+        "one says so. The article's reader gives the publisher's own words beside it."
+    )
     translation: Literal["ready", "pending", "unavailable"] = Field(
         description="Availability in the requested language."
     )

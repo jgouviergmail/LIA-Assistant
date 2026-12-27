@@ -4,20 +4,24 @@
  * The board is initialised, then the face starts and lives on its own, what the person does to
  * the device (touch, motion, buttons) reaches it, and the network starts, then the voice. BOOT
  * turns listening on or off: a Live direct session of the account (companion_app, voice_link);
- * PWR pressed shows the status card, PWR held restarts. At night hours the eyes sleep; a touch, a
- * move or a button wakes them for a moment.
+ * PWR pressed shows the status card, then its bars, then the face again; PWR held turns the
+ * device off. At night hours the eyes sleep; a touch, a move or a button wakes them for a moment.
  */
 #include <inttypes.h>
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "board/board.h"
+#include "board/board_audio.h"
 #include "companion_app/companion_app.h"
 #include "constants.h"
+#include "display_out/brightness.h"
 #include "display_out/display_out.h"
+#include "display_out/layer_clock.h"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_core_dump.h"
@@ -36,20 +40,27 @@
 #include "net/daytime.h"
 #include "net/http.h"
 #include "net/net.h"
+#include "sys/battery_journal.h"
+#include "sys/battery_journal_keep.h"
+#include "sys/battery_watch.h"
 #include "sys/bond.h"
 #include "sys/busy_watch.h"
 #include "sys/cpu_census_log.h"
 #include "sys/crash_guard.h"
 #include "sys/memory_census.h"
 #include "sys/power.h"
+#include "sys/sleep_rule.h"
 #include "sys/store.h"
 #include "sys/upkeep.h"
 #include "texts/texts.h"
 #include "user_settings.h"
 #include "voice_link/voice_link.h"
 
-/** Where the volume set on the device is kept across restarts. */
+/** Where the volume, the microphone's level and the panel's light set on the device are kept
+ *  across restarts. */
 #define STORE_KEY_VOLUME "volume"
+#define STORE_KEY_MIC "mic"
+#define STORE_KEY_LIGHT "light"
 /** Where the bond's facts are kept across a power loss (sys/bond.h). */
 #define STORE_KEY_BOND "bond"
 /** After a start the device made on its own, the person's last touch is taken as this old:
@@ -72,7 +83,7 @@ typedef enum {
 } lia_reach_t;
 
 static TaskHandle_t s_main_task;
-static atomic_bool s_restart_asked;
+static atomic_bool s_power_off_asked;
 static atomic_bool s_card_asked;
 static atomic_bool s_listening_asked;
 static atomic_bool s_knock_asked;
@@ -85,6 +96,14 @@ static atomic_int s_lia_reach = LIA_NOT_SET;
 static texts_language_t s_language;
 /* The main task's alone. */
 static int s_volume; /* 0..100, as set on the status card */
+static int s_mic;    /* 0..100, the microphone's level, as set on the status card */
+static int s_light;  /* the panel's light while the companion listens (brightness.h), as set on
+                        the status card: up to the person's ceiling */
+static battery_watch_t s_battery_watch;
+static battery_journal_t s_battery_journal;
+static battery_journal_slept_t s_battery_slept; /* what the processor had slept at its last line */
+static int s_battery_run; /* this start's number in the battery's journal */
+static bool s_on_battery; /* what the power manager last said: a cell, and no cable */
 static bool s_listening;
 static bool s_night;
 static int s_night_start;
@@ -191,17 +210,6 @@ static bool is_touch(inputs_kind_t kind)
     return false;
 }
 
-/* Whether a knock would open a conversation now: none is under way, nor on its way. Without the
- * voice the main task answers it (a knock never turns the trial's listening off). */
-static bool knock_would_open(void)
-{
-#if APP_VOICE_ENABLED
-    return !companion_app_active();
-#else
-    return true;
-#endif
-}
-
 /* The sensing task's calls: short, never blocking. */
 static void on_input(const inputs_event_t *event, void *ctx)
 {
@@ -214,7 +222,7 @@ static void on_input(const inputs_event_t *event, void *ctx)
     if (button || is_touch(event->kind) || event->kind == INPUTS_PICKUP) {
         /* Someone is there, on purpose: the bond's (keep_the_bond, on the main task, woken now
          * for a greeting to come with the touch; a button wakes it below, and is no occasion
-         * for one: it opens a conversation, the card or a restart). */
+         * for one: it opens a conversation or the card, or turns the device off). */
         if (!button) {
             atomic_store(&s_contact_felt, true); /* before the visit itself: read after it */
         }
@@ -231,9 +239,9 @@ static void on_input(const inputs_event_t *event, void *ctx)
         if (display_out_card_shown()) {
             return; /* the status card's: the eyes are not there */
         }
-        if (event->kind == INPUTS_DOUBLE_TAP && knock_is(&s_knock) && knock_would_open()) {
-            /* A knock asks for a conversation, as BOOT does: the main task opens it, and the
-             * eyes answer that, not the double tap. */
+        if (event->kind == INPUTS_DOUBLE_TAP && knock_is(&s_knock)) {
+            /* A knock is a press of BOOT: listening on, or off (the owner, 2026-12-21). The main
+             * task does it, and the eyes answer that, not the double tap. */
             ESP_LOGI(TAG, "input knock");
             atomic_store(&s_knock_asked, true);
             xTaskNotifyGive(s_main_task);
@@ -242,11 +250,20 @@ static void on_input(const inputs_event_t *event, void *ctx)
     } else {
         ESP_LOGI(TAG, "input %s", inputs_kind_name(event->kind));
     }
+#if APP_E1_ECHO_PROBE
+    if (button && event->button == INPUTS_BUTTON_BOOT) {
+        /* The sound bench: BOOT is the person's go for its heard parts, then, held, their way
+         * to end them, and nothing else (the dot is the bench's, to say when to speak). */
+        livekit_trial_echo_bench_button(event->kind == INPUTS_BUTTON_LONG);
+        return;
+    }
+#endif
     if (button) {
-        /* BOOT, pressed or held: listening on or off. PWR held: a clean restart; pressed: the
-         * status card. All done by the main task. */
+        /* BOOT, pressed or held: listening on or off. PWR held: the device turns off, cleanly
+         * (held again, the power manager turns it on); pressed: the status card, or on with it.
+         * All done by the main task. */
         atomic_bool *asked = event->button == INPUTS_BUTTON_BOOT   ? &s_listening_asked
-                             : event->kind == INPUTS_BUTTON_LONG ? &s_restart_asked
+                             : event->kind == INPUTS_BUTTON_LONG ? &s_power_off_asked
                                                                  : &s_card_asked;
         atomic_store(asked, true);
         xTaskNotifyGive(s_main_task);
@@ -260,17 +277,17 @@ static void on_input(const inputs_event_t *event, void *ctx)
 static void on_finger(bool down, float x, float y, void *ctx)
 {
     (void)ctx;
-    static bool s_was_down; /* the sensing task's alone */
     knock_finger(&s_knock, (uint64_t)esp_timer_get_time(), down);
 #if APP_VOICE_ENABLED
     /* Half duplex: a finger landing on the eyes takes the turn from the agent, whatever gesture
      * it goes on to make (the owner's rule, 2026-12-18; nothing when the agent is not heard).
      * Not on the status card: its volume is set while the agent speaks. */
+    static bool s_was_down; /* the sensing task's alone */
     if (down && !s_was_down && !display_out_card_shown()) {
         companion_app_interrupt();
     }
-#endif
     s_was_down = down;
+#endif
     display_out_set_finger(down, x, y);
 }
 
@@ -328,11 +345,13 @@ static void on_posture(float x, float y, float z, void *ctx)
 }
 
 /* How the device turns: twirled, the eyes are flung outwards (a spin is also an event of its
- * own, which makes them dizzy). */
+ * own, which makes them dizzy). Its tipping, top edge away or coming, moves nothing of the face:
+ * the eyes keep their height (the owner, 2026-12-22). */
 static void on_turning(float tip_dps, float turn_dps, float spin_dps, void *ctx)
 {
+    (void)tip_dps;
     (void)ctx;
-    display_out_set_turning(tip_dps, turn_dps, spin_dps);
+    display_out_set_turning(turn_dps, spin_dps);
 }
 
 /* How the device lies, named in the log when it changes. */
@@ -351,6 +370,14 @@ static void on_gravity(float x, float y, float z, void *ctx)
 static void log_memory(const char *moment)
 {
     memory_census_log(TAG, moment);
+}
+
+/* What the deepest turn of this task so far left of its stack, the start included (the board,
+ * the network and the voice are made from it, and the flash is written from it): said with the
+ * minute's figures, as the drawing's and the sensing's are. */
+static void log_main_stack(void)
+{
+    ESP_LOGI(TAG, "main task: stack_left=%u", (unsigned)uxTaskGetStackHighWaterMark(NULL));
 }
 
 /* The figures of the display since the last line: how long frames take, how much is sent. */
@@ -383,6 +410,13 @@ static void log_display(uint32_t window_ms)
              (unsigned)(window_ms > 0 ? (uint64_t)stats.bytes * 1000u / window_ms / 1000u : 0),
              (unsigned)stats.dropped_commands, (unsigned)stats.transfer_errors,
              (unsigned)stats.stack_left);
+    /* The panel's scan: whether it is followed, and how many of the frames sent it crossed
+     * (torn for one redraw). */
+    const uint32_t scan_frames = stats.scan_frames > 0 ? stats.scan_frames : 1;
+    ESP_LOGI(TAG, "display scan: redraw_us=%u between_us=%u sent=%u crossed=%u waited_avg_us=%u",
+             (unsigned)stats.scan_period_us, (unsigned)stats.scan_blank_us,
+             (unsigned)stats.scan_frames, (unsigned)stats.scan_crossed,
+             (unsigned)(stats.scan_waited_us / scan_frames));
 }
 
 /* The figures of the sensing since the last line, and which way is up now. */
@@ -407,11 +441,24 @@ static void log_inputs(void)
              (int)stats.turn_peak_dps[1], (int)stats.turn_peak_dps[2], (unsigned)stats.stack_left);
 }
 
-/* Listening on or off. The eyes acknowledge the press; with the voice, the listening opens or
- * closes a Live direct session (companion_app: the dot, the notices and the eyes follow it);
- * without, the dot turns green or red, a notice says so, the eyes turn attentive or rest. In
- * the safe mode there is nothing to listen with: the notice says why. */
-/* Listening asked for: by BOOT (on, or off), or by a knock on the screen (on only). */
+#if !APP_VOICE_ENABLED && !APP_E1_ECHO_PROBE
+/* Without the voice, listening is a state of the screen alone: the dot green or red, a notice,
+ * the eyes attentive or at rest. */
+static void show_listening(bool on)
+{
+    s_listening = on;
+    ESP_LOGI(TAG, "listening %s", on ? "on" : "off");
+    display_out_set_listening(on);
+    display_out_show_notice(texts_get(on ? TEXT_LISTENING_ON : TEXT_LISTENING_OFF, s_language));
+    net_set_idle(!on);
+}
+#endif
+
+/* Listening on or off, asked by BOOT or by a knock on the screen. The eyes acknowledge it; with
+ * the voice, the listening opens or closes a Live direct session (companion_app: the dot, the
+ * notices and the eyes follow it); without, the dot turns green or red, a notice says so, the
+ * eyes turn attentive or rest. In the safe mode there is nothing to listen with: the notice says
+ * why. */
 static void ask_listening(bool knock)
 {
     const eyes_event_t pressed = {.kind = EYES_EV_BUTTON};
@@ -431,16 +478,15 @@ static void ask_listening(bool knock)
     } else {
         companion_app_button();
     }
+#elif APP_E1_ECHO_PROBE
+    /* The sound bench's build listens to nothing, and its screen is the bench's: a knock is told
+     * what this build is, rather than a listening that would not be one (the owner, 2026-12-22:
+     * « pourquoi le mode écoute active ne fonctionne plus »). */
+    (void)knock;
+    display_out_show_notice("Banc de mesure");
 #else
-    if (knock && s_listening) {
-        return;
-    }
-    s_listening = !s_listening;
-    ESP_LOGI(TAG, "listening %s", s_listening ? "on" : "off");
-    display_out_set_listening(s_listening);
-    display_out_show_notice(
-        texts_get(s_listening ? TEXT_LISTENING_ON : TEXT_LISTENING_OFF, s_language));
-    net_set_idle(!s_listening);
+    (void)knock;
+    show_listening(!s_listening);
 #endif
 }
 
@@ -464,18 +510,43 @@ static bool night_at(int minute)
     return minute >= 0 && daytime_within(s_night_start, s_night_end, minute);
 }
 
+/* The hour and the date at the top of the screen (display_out_set_wall), both read off one
+ * reading of the clock: while the time is known and it is not the night; neither otherwise.
+ * Kept out of its caller: folded into the main task's entry, what it holds (a broken-down time,
+ * two texts) would stand on that task's stack for the device's whole life, under its deepest
+ * turns (docs/technical/COMPANION_QUALITY.md, R37). */
+static NOINLINE_ATTR void tell_the_hour(void)
+{
+    char hour[LAYER_CLOCK_TEXT_BYTES] = "";
+    char date[LAYER_CLOCK_DATE_BYTES] = "";
+    net_status_t net;
+    net_get_status(&net);
+    if (net.clock_set) {
+        const time_t now = time(NULL);
+        struct tm local;
+        localtime_r(&now, &local);
+        const int minute = local.tm_hour * 60 + local.tm_min;
+        if (!night_at(minute)) {
+            layer_clock_format_hour(minute, hour, sizeof(hour));
+            texts_date(s_language, local.tm_mon + 1, local.tm_mday, date, sizeof(date));
+        }
+    }
+    display_out_set_wall(hour, date);
+}
+
 /* The face's state for the moment of the day: waking up while the device starts (« Initialisation…
  * »); attentive while listening; at night asleep, unless the person just touched, moved or
  * pressed something; at rest otherwise. */
 static void follow_the_day(void)
 {
     /* The face is told the hour when the minute changes (and that the clock is not set, once):
-     * its mood follows the day. */
+     * its mood follows the day, and the top of the screen says the hour. */
     static int s_minute_told = -2;
     const int minute = minute_of_day();
     if (minute != s_minute_told) {
         s_minute_told = minute;
         display_out_set_hour(minute >= 0 ? (float)minute / 60.0f : -1.0f);
+        tell_the_hour();
     }
     const bool night = night_at(minute);
     if (night != s_night) {
@@ -557,6 +628,34 @@ static void recall_the_bond(void)
              s_bond_mood_known ? ", the mood with them" : "");
 }
 
+/* Whether the bond's facts changed since the flash last took them. */
+static bool bond_facts_changed(void)
+{
+    return s_bond.days != s_bond_in_flash.days || s_bond.last_day != s_bond_in_flash.last_day ||
+           s_bond.surprise_day != s_bond_in_flash.surprise_day;
+}
+
+/* The bond's facts to the flash. */
+static void write_bond_facts(int64_t now)
+{
+    char text[BOND_TEXT_BYTES];
+    bond_write(&s_bond, text);
+    const esp_err_t err = store_set_str(STORE_KEY_BOND, text);
+    s_bond_flash_ms = now;
+    if (err == ESP_OK) {
+        s_bond_in_flash = s_bond;
+    }
+    ESP_LOGI(TAG, "bond: facts %s", err == ESP_OK ? "kept in the flash" : esp_err_to_name(err));
+}
+
+/* Something the face is told of that happened nowhere on the screen: someone came, the day's
+ * surprise, the battery. */
+static void tell_the_face(eyes_event_kind_t kind)
+{
+    const eyes_event_t event = {.kind = kind, .x = NAN, .y = NAN};
+    display_out_post_event(&event);
+}
+
 /* The days with the person, kept: a visit is counted and greeted, the face is told how warm it
  * is to them, the day may have its surprise; what a restart must find is noted at every turn,
  * and the facts go to the flash when they change. After follow_the_day: a touch at night has
@@ -579,12 +678,7 @@ static void keep_the_bond(void)
                      greeting == BOND_GREETING_REUNION ? "back after days away" : "first visit today",
                      (unsigned)s_bond.days, greeted ? "" : " (counted, not greeted)");
             if (greeted) {
-                const eyes_event_t comes = {
-                    .kind = greeting == BOND_GREETING_REUNION ? EYES_EV_REUNION : EYES_EV_HELLO,
-                    .x = NAN,
-                    .y = NAN,
-                };
-                display_out_post_event(&comes);
+                tell_the_face(greeting == BOND_GREETING_REUNION ? EYES_EV_REUNION : EYES_EV_HELLO);
             }
         }
     }
@@ -600,8 +694,7 @@ static void keep_the_bond(void)
             !face.asleep && face.reaction_scene == EYES_SCENE_NONE &&
             bond_surprise(&s_bond, today, esp_random())) {
             ESP_LOGI(TAG, "bond: the day's surprise");
-            const eyes_event_t surprise = {.kind = EYES_EV_SURPRISE, .x = NAN, .y = NAN};
-            display_out_post_event(&surprise);
+            tell_the_face(EYES_EV_SURPRISE);
         }
     }
     const float warmth = bond_warmth(&s_bond, today);
@@ -622,18 +715,9 @@ static void keep_the_bond(void)
     bond_keep(&s_bond_memory, &s_bond, s_bond_mood_known ? s_bond_mood : NULL);
     /* The facts to the flash when they changed, an hour apart at most (a write that failed is
      * asked again then, not at every turn). */
-    const bool changed = s_bond.days != s_bond_in_flash.days ||
-                         s_bond.last_day != s_bond_in_flash.last_day ||
-                         s_bond.surprise_day != s_bond_in_flash.surprise_day;
-    if (changed && (s_bond_flash_ms < 0 || now - s_bond_flash_ms >= APP_BOND_FLASH_EVERY_MS)) {
-        char text[BOND_TEXT_BYTES];
-        bond_write(&s_bond, text);
-        const esp_err_t err = store_set_str(STORE_KEY_BOND, text);
-        s_bond_flash_ms = now;
-        if (err == ESP_OK) {
-            s_bond_in_flash = s_bond;
-        }
-        ESP_LOGI(TAG, "bond: facts %s", err == ESP_OK ? "kept in the flash" : esp_err_to_name(err));
+    if (bond_facts_changed() &&
+        (s_bond_flash_ms < 0 || now - s_bond_flash_ms >= APP_BOND_FLASH_EVERY_MS)) {
+        write_bond_facts(now);
     }
 }
 
@@ -683,6 +767,45 @@ static void trial_joined(bool joined)
 }
 #endif
 
+#if APP_E1_ECHO_PROBE
+/* What the sound bench asks of the person, shown by the main task: the word itself, written on
+ * the screen again and again while it holds, and the dot's colour with it. The listening's own
+ * display said « listening » of a build that listens to nothing, and a dot's colour alone was
+ * missed (2026-12-22). Asked as a state, never as a change: a change lost on the way would turn
+ * every later one round, and the person would speak when the bench wants silence. The two words
+ * are the bench's, written here in its owner's language: an instrument's, not the device's
+ * texts. */
+#define BENCH_CUE_SAID_EVERY_MS 2500
+static atomic_int s_bench_asks = LIVEKIT_TRIAL_CUE_NONE;
+static atomic_bool s_bench_asked; /* a state to show came */
+
+static void bench_cue(livekit_trial_cue_t ask)
+{
+    atomic_store(&s_bench_asks, (int)ask);
+    atomic_store(&s_bench_asked, true);
+    xTaskNotifyGive(s_main_task);
+}
+
+static void show_bench_cue(void)
+{
+    static int64_t s_said_ms;
+    const int asks = atomic_load(&s_bench_asks);
+    const bool came = atomic_exchange(&s_bench_asked, false);
+    const int64_t now = now_ms();
+    if (came) {
+        ESP_LOGI(TAG, "sound bench asks: %s",
+                 asks == LIVEKIT_TRIAL_CUE_SPEAK     ? "speak"
+                 : asks == LIVEKIT_TRIAL_CUE_SILENCE ? "silence"
+                                                     : "nothing");
+        display_out_set_listening(asks == LIVEKIT_TRIAL_CUE_SPEAK);
+    }
+    if (asks != LIVEKIT_TRIAL_CUE_NONE && (came || now - s_said_ms >= BENCH_CUE_SAID_EVERY_MS)) {
+        display_out_show_notice(asks == LIVEKIT_TRIAL_CUE_SPEAK ? "Parlez" : "Silence");
+        s_said_ms = now;
+    }
+}
+#endif
+
 /* Once the network is up: ask LIA's public configuration twice on one connection, to know LIA
  * answers and how fast once the connection is open. Its own task: TLS needs a deep stack, and
  * the main task stays free for the buttons. */
@@ -707,7 +830,10 @@ static void check_lia(void *arg)
             ESP_LOGI(TAG, "lia: GET /config, %s: %s, status %d, %u bytes, %d ms",
                      attempt == 1 ? "new connection" : "same connection", esp_err_to_name(err),
                      status, (unsigned)length, (int)((esp_timer_get_time() - from_us) / 1000));
-            answered = answered || (err == ESP_OK && status == 200);
+            /* Only that LIA answers is asked here: its page read whole, or longer than this
+             * check keeps of it (the page grows with LIA; the door reads it in its own room). */
+            const bool came = err == ESP_OK || err == ESP_ERR_INVALID_SIZE;
+            answered = answered || (came && status == 200);
         }
         atomic_store(&s_lia_reach, answered ? LIA_REACHABLE : LIA_UNREACHABLE);
         free(body);
@@ -761,9 +887,46 @@ static void card_row(layer_card_row_t *row, text_id_t label, const char *value)
     snprintf(row->value, sizeof(row->value), "%s", value);
 }
 
+/** The status card's bars, in their order. */
+enum {
+    CARD_BAR_VOLUME = 0,
+    CARD_BAR_MIC,
+    CARD_BAR_LIGHT,
+    CARD_BAR_COUNT,
+};
+_Static_assert(CARD_BAR_COUNT <= LAYER_CARD_MAX_BARS, "the card holds every bar");
+
+/* A bar's name and how its value is written, in the person's language. */
+static void bar_texts(layer_card_bar_t *bar, text_id_t label)
+{
+    snprintf(bar->label, sizeof(bar->label), "%s", texts_get(label, s_language));
+    snprintf(bar->pattern, sizeof(bar->pattern), "%s", texts_get(TEXT_VOLUME_VALUE, s_language));
+}
+
+/* What powers the device, for the card: the mains alone; with a battery, what it does and its
+ * charge (« en charge 80 % », « chargée 100 % », on the battery « batterie 80 % »). */
+static void power_text(const board_power_t *supply, char *out, size_t size)
+{
+    if (!supply->battery) {
+        snprintf(out, size, "%s",
+                 texts_get(supply->external ? TEXT_POWER_MAINS : TEXT_NOT_YET, s_language));
+        return;
+    }
+    const text_id_t state = supply->charging  ? TEXT_POWER_CHARGING
+                            : supply->charged ? TEXT_POWER_CHARGED
+                            : supply->external ? TEXT_POWER_MAINS
+                                               : TEXT_POWER_BATTERY;
+    if (supply->battery_percent >= 0) {
+        snprintf(out, size, "%s %d %%", texts_get(state, s_language), supply->battery_percent);
+    } else {
+        snprintf(out, size, "%s", texts_get(state, s_language));
+    }
+}
+
 /* The status card: what the device is connected to, how its last session ended, what it runs
- * on. What is not known reads as a dash. */
-static void show_status_card(void)
+ * on. What is not known reads as a dash. Kept out of its caller, as tell_the_hour() is and for
+ * the same reason: its texts are for the time of a press, not for the main task's whole life. */
+static NOINLINE_ATTR void show_status_card(void)
 {
     static const text_id_t k_lia_texts[] = {
         [LIA_NOT_SET] = TEXT_NOT_SET,
@@ -773,7 +936,11 @@ static void show_status_card(void)
         [LIA_ADDRESS_REFUSED] = TEXT_ADDRESS_REFUSED,
     };
     const char *none = texts_get(TEXT_NOT_YET, s_language);
-    layer_card_row_t rows[5];
+    /* The card's rows and bars are the main task's alone, and kept off its stack: together they
+     * are more than what that stack has left at its deepest
+     * (docs/technical/COMPANION_QUALITY.md, R37). */
+    static layer_card_row_t rows[5];
+    static layer_card_bar_t bars[CARD_BAR_COUNT];
     net_status_t net;
     net_get_status(&net);
     const char *wifi = net.phase == NET_CONNECTED      ? net.ssid
@@ -793,50 +960,67 @@ static void show_status_card(void)
     const esp_err_t power_status = board_power_read(&supply);
     if (power_status != ESP_OK) {
         snprintf(power, sizeof(power), "%s", none);
-    } else if (supply.external) {
-        snprintf(power, sizeof(power), "%s", texts_get(TEXT_POWER_MAINS, s_language));
-    } else if (supply.battery_percent >= 0) {
-        snprintf(power, sizeof(power), "%s %d %%", texts_get(TEXT_POWER_BATTERY, s_language),
-                 supply.battery_percent);
     } else {
-        snprintf(power, sizeof(power), "%s", texts_get(TEXT_POWER_BATTERY, s_language));
+        power_text(&supply, power, sizeof(power));
     }
     card_row(&rows[3], TEXT_CARD_POWER, power);
     card_row(&rows[4], TEXT_CARD_VERSION, esp_app_get_description()->version);
-    layer_card_volume_t volume = {.value = s_volume};
-    snprintf(volume.label, sizeof(volume.label), "%s", texts_get(TEXT_CARD_VOLUME, s_language));
-    snprintf(volume.pattern, sizeof(volume.pattern), "%s",
-             texts_get(TEXT_VOLUME_VALUE, s_language));
+    /* Its bars, on the page after its rows (CARD_BAR_*): the loudspeaker's volume, the
+     * microphone's level, and the panel's light, from the least a person may choose to their
+     * ceiling. */
+    memset(bars, 0, sizeof(bars));
+    bars[CARD_BAR_VOLUME].value = s_volume;
+    bars[CARD_BAR_MIC].value = s_mic;
+    bars[CARD_BAR_LIGHT].value = s_light;
+    bars[CARD_BAR_LIGHT].lowest = DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT;
+    bars[CARD_BAR_LIGHT].highest = COMPANION_BRIGHTNESS_CEILING_PERCENT;
+    bar_texts(&bars[CARD_BAR_VOLUME], TEXT_CARD_VOLUME);
+    bar_texts(&bars[CARD_BAR_MIC], TEXT_CARD_MIC);
+    bar_texts(&bars[CARD_BAR_LIGHT], TEXT_CARD_LIGHT);
     if (power_status == ESP_OK) {
-        ESP_LOGI(TAG, "status card: external=%d battery=%d charging=%d percent=%d",
-                 supply.external, supply.battery, supply.charging, supply.battery_percent);
+        ESP_LOGI(TAG, "status card: external=%d battery=%d charging=%d charged=%d percent=%d",
+                 supply.external, supply.battery, supply.charging, supply.charged,
+                 supply.battery_percent);
     } else {
         ESP_LOGI(TAG, "status card: power unknown (%s)", esp_err_to_name(power_status));
     }
-    display_out_show_card(rows, 5, &volume);
+    display_out_show_card(rows, 5, bars, CARD_BAR_COUNT, CARD_BAR_LIGHT);
 }
 
-/* A volume set on the card: kept for the next start (and given to the sound, with the voice). */
-static void keep_volume(void)
+/* What the card's bars set: kept for the next start, and given to the sound (the volume to the
+ * voice, the microphone's level to the board's stage). The panel has followed its light bar while
+ * the finger moved it (display_out_show_card): its level is only kept here. */
+static void keep_the_bars(void)
 {
-    int volume = 0;
-    if (!display_out_take_volume(&volume) || volume == s_volume) {
-        return;
-    }
-    s_volume = volume;
+    int value = 0;
+    if (display_out_take_bar(CARD_BAR_VOLUME, &value) && value != s_volume) {
+        s_volume = value;
 #if APP_VOICE_ENABLED
-    companion_app_set_volume(volume);
+        companion_app_set_volume(value);
 #endif
-    const esp_err_t err = store_set_u8(STORE_KEY_VOLUME, (uint8_t)volume);
-    ESP_LOGI(TAG, "volume %d %% (%s)", volume, err == ESP_OK ? "kept" : esp_err_to_name(err));
+        const esp_err_t err = store_set_u8(STORE_KEY_VOLUME, (uint8_t)value);
+        ESP_LOGI(TAG, "volume %d %% (%s)", value, err == ESP_OK ? "kept" : esp_err_to_name(err));
+    }
+    if (display_out_take_bar(CARD_BAR_MIC, &value) && value != s_mic) {
+        s_mic = value;
+        const esp_err_t applied = board_audio_set_mic_level(value);
+        const esp_err_t err = store_set_u8(STORE_KEY_MIC, (uint8_t)value);
+        ESP_LOGI(TAG, "microphone %d %% (%s, %s)", value, esp_err_to_name(applied),
+                 err == ESP_OK ? "kept" : esp_err_to_name(err));
+    }
+    if (display_out_take_bar(CARD_BAR_LIGHT, &value) && value != s_light) {
+        s_light = value;
+        const esp_err_t err = store_set_u8(STORE_KEY_LIGHT, (uint8_t)value);
+        ESP_LOGI(TAG, "light %d %% (%s)", value, err == ESP_OK ? "kept" : esp_err_to_name(err));
+    }
 }
 
 /* Each core's largest tasks (sys/cpu_census_log.h): a first reading soon after the start, then
  * once a minute, every APP_CENSUS_SESSION_EVERY_MS while a session is under way (what can starve
- * the device). Never while the load probe takes them itself, at its phases' bounds. */
+ * the device). Never while a probe takes them itself, at its phases' bounds. */
 static void take_census(void)
 {
-#if !APP_T12_LOAD_PROBE
+#if !APP_T12_LOAD_PROBE && !APP_E0_AEC_COST_PROBE && !APP_E4_AFE_COST_PROBE
     static TickType_t s_from;
     static bool s_taken;
 #if APP_VOICE_ENABLED
@@ -966,26 +1150,270 @@ static void note_survival(void)
     }
 }
 
-/* The panel fades to dark, then the device restarts; the restart counts as no crash. `quiet`: an
- * upkeep restart, whose start shows nothing of its own. */
-static void fade_and_restart(bool quiet)
+/* The panel fades to dark while the face keeps moving: APP_RESTART_FADE_MAX_MS at most, the
+ * watchdog fed meanwhile. */
+static void fade_to_dark(void)
 {
     display_out_fade_out();
     for (int waited = 0; waited < APP_RESTART_FADE_MAX_MS && !display_out_is_dark();
          waited += DARK_POLL_MS) {
+        esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(DARK_POLL_MS));
     }
+}
+
+/* The panel fades to dark, then the device restarts; the restart counts as no crash. `quiet`: an
+ * upkeep restart, whose start shows nothing of its own. */
+static void fade_and_restart(bool quiet)
+{
+    fade_to_dark();
     crash_guard_clean_restart(&s_crash_memory, quiet);
     esp_restart();
 }
 
-/* The person asked it: the eyes say goodbye, the panel fades to dark, then the device restarts. */
-static void restart_cleanly(void)
+/* The power manager turns the device on when PWR is held: the cut waits for the finger to leave it
+ * (APP_POWER_OFF_RELEASE_WAIT_MS at most), so the press that turned it off never turns it on. */
+static void wait_for_pwr_released(void)
 {
-    ESP_LOGI(TAG, "restart asked: fading out");
+    if (!board_button_pressed(BOARD_BUTTON_PWR)) {
+        return;
+    }
+    ESP_LOGI(TAG, "power off: waiting for PWR to be released");
+    for (int waited = 0;
+         waited < APP_POWER_OFF_RELEASE_WAIT_MS && board_button_pressed(BOARD_BUTTON_PWR);
+         waited += DARK_POLL_MS) {
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(DARK_POLL_MS));
+    }
+}
+
+/* Whether a conversation runs (without the voice, the listening that stands for one). */
+static bool in_conversation(void)
+{
+#if APP_VOICE_ENABLED
+    return s_listening || companion_app_active();
+#else
+    return s_listening;
+#endif
+}
+
+/* The battery's journal starts: its rhythm, and what the flash keeps of it said in the log (on
+ * USB, a start is how the journal is read). Kept out of its caller, as journal_the_battery is. */
+static NOINLINE_ATTR void start_the_battery_journal(void)
+{
+    battery_journal_config_t cfg;
+    battery_journal_config_default(&cfg);
+#if APP_BATTERY_JOURNAL_PROBE
+    cfg.period_ms = 0; /* a line at every reading */
+    cfg.min_gap_ms = 0;
+#endif
+    battery_journal_init(&s_battery_journal, &cfg);
+    battery_journal_slept_init(&s_battery_slept);
+    s_battery_run = battery_journal_keep_start();
+}
+
+/*
+ * On its cell, its eyes asleep, the device sleeps too (sys/sleep_rule.h says when, sys/power.h
+ * how): the face is then drawn at its slow rate, and the processor sleeps between two things to
+ * do. Asked at each turn of the main task: a second at most after the eyes fell asleep or woke,
+ * at once after an event that wakes the task. Kept out of its caller (R37).
+ */
+static NOINLINE_ATTR void let_the_device_sleep(void)
+{
+    eyes_status_t face;
+    display_out_get_face(&face);
+    net_status_t net;
+    net_get_status(&net);
+    const sleep_rule_reading_t reading = {
+        .normal_mode = s_boot_mode == BOOT_NORMAL,
+        .on_battery = s_on_battery,
+        .eyes_asleep = face.asleep,
+        .in_conversation = in_conversation(),
+        .joining = net.phase == NET_SEARCHING || net.phase == NET_JOINING,
+    };
+    const bool may = sleep_rule_lets(&reading);
+    display_out_rest_slowly(s_on_battery);
+#if APP_BATTERY_JOURNAL_PROBE
+    /* On USB, what the rule says is only said. The chip refuses every sleep there, but each try
+     * switches off for a moment the clock the console's link runs on, and the link can be lost for
+     * it until the cable is pulled out and put back (2026-12-24). */
+    static bool s_said;
+    if (may != s_said) {
+        s_said = may;
+        ESP_LOGI(TAG, "sleep: the rule would %s", may ? "let it" : "hold it off");
+    }
+#else
+    power_let_sleep(may);
+#endif
+}
+
+/* What the sleep did since the start, each minute: on USB, where the log is read, the figures of
+ * the time spent off the cable are still there (the tick clock's lead: sys/power.h). */
+static void log_sleep(void)
+{
+    power_slept_t slept;
+    power_slept(&slept);
+    net_status_t net;
+    net_get_status(&net);
+    ESP_LOGI(TAG,
+             "sleep: %llu ms in %u sleeps (%u refused), ticks ahead by %d ms, network joins=%u",
+             (unsigned long long)(slept.slept_us / 1000u), (unsigned)slept.sleeps,
+             (unsigned)slept.refused, (int)slept.ticks_ahead_ms, (unsigned)net.joins);
+}
+
+/*
+ * The battery's journal (sys/battery_journal.h): what the gauge says, noted as the device runs on
+ * its cell and kept in the flash, to be read at a start on USB, each line with the share of the
+ * time since the line before that the processor slept. The flash is not written while a
+ * conversation runs: its lines wait for the end. `turning_off`: the last line on the battery,
+ * noted whatever the journal's rhythm and written at once. Nothing in the safe mode, which starts
+ * as little as it can. Kept out of its callers: what it holds must not stand on the main task's
+ * stack for the device's whole life (docs/technical/COMPANION_QUALITY.md, R37).
+ */
+static NOINLINE_ATTR void journal_the_battery(const board_power_t *supply, bool turning_off)
+{
+    if (s_boot_mode != BOOT_NORMAL) {
+        return;
+    }
+    const bool talking = in_conversation();
+    eyes_status_t face;
+    display_out_get_face(&face);
+    battery_journal_reading_t reading = {
+        .external = supply->external,
+        .battery = supply->battery,
+        .percent = supply->battery_percent,
+        .mv = supply->battery_mv,
+        .doing = turning_off   ? BATTERY_JOURNAL_TURNING_OFF
+                 : talking     ? BATTERY_JOURNAL_TALKING
+                 : face.asleep ? BATTERY_JOURNAL_ASLEEP
+                               : BATTERY_JOURNAL_AT_REST,
+        .light_percent = s_light,
+    };
+#if APP_BATTERY_JOURNAL_PROBE
+    reading.external = false; /* on USB, what only the battery notes */
+#endif
+    const int64_t now = now_ms();
+    const bool on_battery = reading.battery && !reading.external;
+    char line[BATTERY_JOURNAL_LINE_BYTES] = "";
+    if (turning_off ? on_battery : battery_journal_step(&s_battery_journal, now, &reading)) {
+        power_slept_t slept;
+        power_slept(&slept);
+        reading.slept_percent =
+            battery_journal_slept_percent(&s_battery_slept, now, slept.slept_us);
+        battery_journal_line(s_battery_run, now, minute_of_day(), &reading, line, sizeof(line));
+    }
+    battery_journal_keep(line[0] != '\0' ? line : NULL, turning_off || !talking);
+}
+
+/*
+ * The device turns off (PWR held, or the battery at its end): a conversation under way is ended at
+ * LIA first (waited for APP_POWER_OFF_END_WAIT_MS at most: otherwise the next start ends it), the
+ * bond's facts go to the flash and the battery's journal its last line, the eyes say goodbye and
+ * the panel fades to dark; then, the finger off PWR, the power manager cuts everything, and PWR
+ * held turns the device on again. Where it cannot, the device restarts instead.
+ */
+static void power_off_cleanly(const char *why)
+{
+    ESP_LOGI(TAG, "power off: %s", why);
     display_out_play_scene(EYES_SCENE_GOODBYE);
-    display_out_show_notice(texts_get(TEXT_RESTARTING, s_language));
-    fade_and_restart(false);
+    display_out_show_notice(texts_get(TEXT_POWERING_OFF, s_language));
+#if APP_VOICE_ENABLED
+    if (companion_app_active()) {
+        companion_app_button();
+        for (int waited = 0; waited < APP_POWER_OFF_END_WAIT_MS && companion_app_active();
+             waited += DARK_POLL_MS) {
+            esp_task_wdt_reset();
+            vTaskDelay(pdMS_TO_TICKS(DARK_POLL_MS));
+        }
+        ESP_LOGI(TAG, "power off: the conversation %s",
+                 companion_app_active() ? "left to the next start to end" : "ended");
+    }
+#endif
+    if (bond_facts_changed()) {
+        write_bond_facts(now_ms());
+    }
+    board_power_t supply;
+    if (board_power_read(&supply) == ESP_OK) {
+        journal_the_battery(&supply, true);
+    }
+    fade_to_dark();
+    wait_for_pwr_released();
+    const esp_err_t err = board_power_off();
+    for (int waited = 0; err == ESP_OK && waited < APP_POWER_OFF_CUT_WAIT_MS;
+         waited += DARK_POLL_MS) {
+        esp_task_wdt_reset(); /* the cut comes within moments */
+        vTaskDelay(pdMS_TO_TICKS(DARK_POLL_MS));
+    }
+    /* Only here when the power manager could not, or did not. */
+    ESP_LOGE(TAG, "power off: %s; restarting instead",
+             err == ESP_OK ? "not cut in time" : esp_err_to_name(err));
+    crash_guard_clean_restart(&s_crash_memory, false);
+    esp_restart();
+}
+
+/* How often the power manager is read: at every turn of the main task under the journal's probe,
+ * which notes a line at each reading (constants.h). */
+#if APP_BATTERY_JOURNAL_PROBE
+#define BATTERY_READ_MS APP_TICK_MS
+#else
+#define BATTERY_READ_MS BATTERY_READ_PERIOD_MS
+#endif
+
+/* The battery, every BATTERY_READ_MS: its journal (journal_the_battery); « battery low » once as
+ * it gets low, and the device turned off cleanly before the cell is empty (sys/battery_watch.h). */
+static void look_after_the_battery(void)
+{
+    static int64_t s_read_ms = -BATTERY_READ_MS;
+    const int64_t now = now_ms();
+    if (now - s_read_ms < BATTERY_READ_MS) {
+        return;
+    }
+    s_read_ms = now;
+    board_power_t supply;
+    if (board_power_read(&supply) != ESP_OK) {
+        s_on_battery = false; /* not known: as plugged in, where nothing is spared */
+        return;
+    }
+    s_on_battery = supply.battery && !supply.external;
+#if APP_BATTERY_JOURNAL_PROBE
+    s_on_battery = true; /* on USB, what only the battery does */
+#endif
+    journal_the_battery(&supply, false);
+    const battery_reading_t reading = {
+        .external = supply.external,
+        .battery = supply.battery,
+        .percent = supply.battery_percent,
+        .mv = supply.battery_mv,
+    };
+    switch (battery_watch_step(&s_battery_watch, &reading)) {
+    case BATTERY_WATCH_WARN_LOW:
+        ESP_LOGW(TAG, "battery low: %d %%, %d mV", supply.battery_percent, supply.battery_mv);
+        display_out_show_notice(texts_get(TEXT_BATTERY_LOW, s_language));
+        tell_the_face(EYES_EV_BATTERY_LOW); /* the joke comes beside the words, never alone */
+        break;
+    case BATTERY_WATCH_POWER_OFF:
+        ESP_LOGW(TAG, "battery empty: %d mV held, %d %%", supply.battery_mv,
+                 supply.battery_percent);
+        power_off_cleanly("the battery is empty");
+        break;
+    case BATTERY_WATCH_NOTHING:
+        break;
+    }
+}
+
+/* What powers the device, for the minute's log: the battery's voltage, charge and temperature. */
+static void log_power(void)
+{
+    board_power_t supply;
+    if (board_power_read(&supply) != ESP_OK || !supply.battery) {
+        return;
+    }
+    ESP_LOGI(TAG, "battery: %d %%, %d mV, %s, %.1f C", supply.battery_percent, supply.battery_mv,
+             supply.charging  ? "charging"
+             : supply.charged ? "charged"
+             : supply.external ? "on mains"
+                               : "discharging",
+             (double)supply.temperature_c);
 }
 
 /* The memory's floor counts the internal reserve this build sets aside. */
@@ -1016,10 +1444,7 @@ static void look_after_the_device(void)
         return;
     }
     s_read_at_ms = now;
-    bool busy = s_starting || s_listening;
-#if APP_VOICE_ENABLED
-    busy = busy || companion_app_active();
-#endif
+    const bool busy = s_starting || in_conversation();
     const upkeep_reading_t reading = {
         .uptime_ms = now,
         .at_rest = !busy,
@@ -1058,20 +1483,41 @@ void app_main(void)
     const esp_err_t store_status = store_init();
     const uint8_t kept_volume = store_get_u8(STORE_KEY_VOLUME, COMPANION_VOLUME_PERCENT);
     s_volume = kept_volume <= 100 ? kept_volume : COMPANION_VOLUME_PERCENT;
+    const uint8_t kept_mic = store_get_u8(STORE_KEY_MIC, COMPANION_MIC_GAIN_PERCENT);
+    s_mic = kept_mic <= 100 ? kept_mic : COMPANION_MIC_GAIN_PERCENT;
+    board_audio_set_mic_level(s_mic); /* kept until the audio starts, which applies it */
+    /* Nothing kept reads as no percentage: the template's level, under the person's ceiling. */
+    s_light = brightness_level_of(store_get_u8(STORE_KEY_LIGHT, UINT8_MAX),
+                                  COMPANION_BRIGHTNESS_CEILING_PERCENT);
+    display_out_set_light(s_light); /* kept until the display starts, which applies it */
     s_language = texts_language_of(COMPANION_LANGUAGE);
     s_night_start = daytime_parse(COMPANION_NIGHT_START);
     s_night_end = daytime_parse(COMPANION_NIGHT_END);
     atomic_store(&s_lia_reach, LIA_API_BASE_URL[0] != '\0' ? LIA_NOT_CHECKED : LIA_NOT_SET);
     const bool night_hours = s_night_start >= 0 && s_night_end >= 0 && s_night_start != s_night_end;
-    ESP_LOGI(TAG, "settings: %s, language %s, night hours %s, volume %d %% (memory: %s)",
+    ESP_LOGI(TAG,
+             "settings: %s, language %s, night hours %s, volume %d %%, microphone %d %%, "
+             "light %d %%, battery %d mAh (memory: %s)",
              USER_SETTINGS_WRITTEN ? "the person's" : "the template's", texts_code(s_language),
-             night_hours ? "set" : "none", s_volume, esp_err_to_name(store_status));
+             night_hours ? "set" : "none", s_volume, s_mic, s_light, COMPANION_BATTERY_MAH,
+             esp_err_to_name(store_status));
     board_caps_t caps;
     const esp_err_t board_status = board_init(&caps);
     log_memory("after board");
     if (board_status == ESP_OK) {
-        /* Started first, logged after: the line's time is when it ends. */
-        const esp_err_t display_status = display_out_start();
+        const esp_err_t power_status = board_power_configure(COMPANION_BATTERY_MAH);
+        ESP_LOGI(TAG, "power manager: %s", esp_err_to_name(power_status));
+    }
+    battery_watch_config_t battery_config;
+    battery_watch_config_default(&battery_config);
+    battery_watch_init(&s_battery_watch, &battery_config);
+    start_the_battery_journal();
+    if (board_status == ESP_OK) {
+        /* Started first, logged after: the line's time is when it ends. Its picture first, unless
+         * the device made this start on its own (nothing of its own shown then), and not in the
+         * safe mode, which starts as little as it can. */
+        const bool greet = !s_quiet_start && s_boot_mode == BOOT_NORMAL;
+        const esp_err_t display_status = display_out_start(greet);
         ESP_LOGI(TAG, "face started: %s", esp_err_to_name(display_status));
     }
     recall_the_bond();
@@ -1151,6 +1597,77 @@ void app_main(void)
         ESP_LOGW(TAG, "load probe: not started after this reset (%d)", (int)started_by);
     }
 #endif
+#if APP_E0_AEC_COST_PROBE
+    /* Not after a failure, as the load probe. */
+    const esp_reset_reason_t probed_after = esp_reset_reason();
+    if (s_boot_mode == BOOT_NORMAL &&
+        (probed_after == ESP_RST_POWERON || probed_after == ESP_RST_EXT ||
+         probed_after == ESP_RST_USB || probed_after == ESP_RST_JTAG)) {
+        livekit_trial_aec_cost_probe();
+    } else {
+        ESP_LOGW(TAG, "echo cost probe: not started after this reset (%d)", (int)probed_after);
+    }
+#endif
+#if APP_E3_OPUS_COST_PROBE
+    /* Not after a failure, as the load probe. */
+    const esp_reset_reason_t encoder_probed_after = esp_reset_reason();
+    if (s_boot_mode == BOOT_NORMAL &&
+        (encoder_probed_after == ESP_RST_POWERON || encoder_probed_after == ESP_RST_EXT ||
+         encoder_probed_after == ESP_RST_USB || encoder_probed_after == ESP_RST_JTAG)) {
+        livekit_trial_opus_cost_probe();
+    } else {
+        ESP_LOGW(TAG, "encoder cost probe: not started after this reset (%d)",
+                 (int)encoder_probed_after);
+    }
+#endif
+#if APP_E4_AFE_COST_PROBE
+    /* Not after a failure, as the load probe. */
+    const esp_reset_reason_t front_end_probed_after = esp_reset_reason();
+    if (s_boot_mode == BOOT_NORMAL &&
+        (front_end_probed_after == ESP_RST_POWERON || front_end_probed_after == ESP_RST_EXT ||
+         front_end_probed_after == ESP_RST_USB || front_end_probed_after == ESP_RST_JTAG)) {
+        livekit_trial_afe_cost_probe();
+    } else {
+        ESP_LOGW(TAG, "front end cost probe: not started after this reset (%d)",
+                 (int)front_end_probed_after);
+    }
+#endif
+#if APP_E7_CAPTURE_CYCLE_PROBE
+    /* Not after a failure, as the load probe. */
+    const esp_reset_reason_t cycles_probed_after = esp_reset_reason();
+    if (s_boot_mode == BOOT_NORMAL &&
+        (cycles_probed_after == ESP_RST_POWERON || cycles_probed_after == ESP_RST_EXT ||
+         cycles_probed_after == ESP_RST_USB || cycles_probed_after == ESP_RST_JTAG)) {
+        livekit_trial_capture_cycle_probe();
+    } else {
+        ESP_LOGW(TAG, "capture cycle probe: not started after this reset (%d)",
+                 (int)cycles_probed_after);
+    }
+#endif
+#if APP_E6_FRONT_END_COMPARE_PROBE
+    /* Not after a failure, as the load probe. */
+    const esp_reset_reason_t compared_after = esp_reset_reason();
+    if (s_boot_mode == BOOT_NORMAL &&
+        (compared_after == ESP_RST_POWERON || compared_after == ESP_RST_EXT ||
+         compared_after == ESP_RST_USB || compared_after == ESP_RST_JTAG)) {
+        livekit_trial_front_end_compare_probe();
+    } else {
+        ESP_LOGW(TAG, "front end comparison: not started after this reset (%d)",
+                 (int)compared_after);
+    }
+#endif
+#if APP_E1_ECHO_PROBE
+    /* Not after a failure, as the other probes: its heard parts wait for the person's BOOT in
+     * any case. */
+    const esp_reset_reason_t benched_after = esp_reset_reason();
+    if (s_boot_mode == BOOT_NORMAL &&
+        (benched_after == ESP_RST_POWERON || benched_after == ESP_RST_EXT ||
+         benched_after == ESP_RST_USB || benched_after == ESP_RST_JTAG)) {
+        livekit_trial_echo_bench(bench_cue);
+    } else {
+        ESP_LOGW(TAG, "sound bench: not started after this reset (%d)", (int)benched_after);
+    }
+#endif
 
     uint32_t window_ms = FIRST_STATS_AFTER_MS;
     TickType_t window_from = xTaskGetTickCount();
@@ -1174,9 +1691,15 @@ void app_main(void)
             abort();
         }
 #endif
+#if VOICE_FULL_DUPLEX_TRIAL
+        /* A trial's session may be short: its figures every few seconds (constants.h). */
+        if (companion_app_active() && window_ms > APP_TRIAL_STATS_PERIOD_MS) {
+            window_ms = APP_TRIAL_STATS_PERIOD_MS;
+        }
+#endif
         const TickType_t window = pdMS_TO_TICKS(window_ms);
-        if (atomic_load(&s_restart_asked)) {
-            restart_cleanly();
+        if (atomic_load(&s_power_off_asked)) {
+            power_off_cleanly("PWR held");
         }
         if (atomic_exchange(&s_listening_asked, false)) {
             ask_listening(false);
@@ -1184,21 +1707,44 @@ void app_main(void)
         if (atomic_exchange(&s_knock_asked, false)) {
             ask_listening(true);
         }
+#if APP_E1_ECHO_PROBE
+        show_bench_cue();
+#endif
         if (atomic_exchange(&s_card_asked, false)) {
-            show_status_card();
+            /* PWR, pressed: the status card, on its rows; while it is there, on to its bars, then
+             * away with it (the owner, 2026-12-23). */
+            if (display_out_card_shown()) {
+                display_out_next_card();
+            } else {
+                show_status_card();
+            }
         }
-        keep_volume();
+        keep_the_bars();
+        look_after_the_battery();
+        let_the_device_sleep();
         follow_the_day();
         keep_the_bond();
         check_lia_when_connected();
         look_after_the_device();
         if (xTaskGetTickCount() - window_from >= window) {
+#if VOICE_FULL_DUPLEX_TRIAL
+            /* The window a session shortened lasted what it lasted. */
+            log_display((uint32_t)pdTICKS_TO_MS(xTaskGetTickCount() - window_from));
+#else
             log_display(window_ms);
+#endif
             log_inputs();
             log_memory("alive");
+            log_main_stack();
             power_log();
+            log_sleep();
+            log_power();
             window_from = xTaskGetTickCount();
+#if VOICE_FULL_DUPLEX_TRIAL
+            window_ms = companion_app_active() ? APP_TRIAL_STATS_PERIOD_MS : DISPLAY_STATS_PERIOD_MS;
+#else
             window_ms = DISPLAY_STATS_PERIOD_MS;
+#endif
         }
         take_census();
     }

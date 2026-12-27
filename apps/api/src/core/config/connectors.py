@@ -15,7 +15,7 @@ Phase: PHASE 2.1 - Config Split
 Created: 2025-11-20
 """
 
-from pydantic import Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
@@ -69,7 +69,6 @@ from src.core.constants import (
     EMAILS_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
     EMAILS_TRIM_QUOTED_REPLIES_DEFAULT,
     EMAILS_URL_SHORTEN_THRESHOLD_DEFAULT,
-    GMAIL_DEFAULT_SEARCH_DAYS,
     GOOGLE_CONTACTS_DETAILS_CACHE_TTL,
     GOOGLE_CONTACTS_LIST_CACHE_TTL,
     GOOGLE_CONTACTS_SEARCH_CACHE_TTL,
@@ -102,7 +101,9 @@ from src.core.constants import (
     OAUTH_PROACTIVE_REFRESH_INTERVAL_MINUTES,
     OAUTH_PROACTIVE_REFRESH_MARGIN_SECONDS,
     OUTLOOK_MAIL_FOLDERS_WALK_MAX_DEFAULT,
-    PERPLEXITY_SEARCH_MODEL_DEFAULT,
+    PERPLEXITY_EFFORT_LEVELS,
+    PERPLEXITY_SEARCH_EFFORT_DEFAULT,
+    PERPLEXITY_SONAR_EFFORTS,
     PLACE_CAROUSEL_ENABLED_DEFAULT,
     PLACES_CACHE_TTL_SECONDS_DEFAULT,
     PLACES_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
@@ -487,10 +488,45 @@ class ConnectorsSettings(BaseSettings):
         gt=0,
         description="Perplexity API: max requests per second per user (default: 2)",
     )
-    perplexity_search_model: str = Field(
-        default=PERPLEXITY_SEARCH_MODEL_DEFAULT,
-        description="Perplexity API search model (sonar, sonar-pro, sonar-reasoning)",
+    perplexity_search_effort: str = Field(
+        default=PERPLEXITY_SEARCH_EFFORT_DEFAULT,
+        validation_alias=AliasChoices("PERPLEXITY_SEARCH_EFFORT", "PERPLEXITY_SEARCH_MODEL"),
+        description=(
+            "Perplexity search depth: an effort level of the vendor's Agent API (fast, low, "
+            "medium, high, xhigh, ultra; optionally pinned as level@version). The retired key "
+            "PERPLEXITY_SEARCH_MODEL is still read: a Sonar model id runs as the level the "
+            "vendor maps it to (default: fast)"
+        ),
     )
+
+    @field_validator("perplexity_search_effort", mode="before")
+    @classmethod
+    def _read_perplexity_effort(cls, value: object) -> object:
+        """Read what an instance names as the depth of a Perplexity search.
+
+        A Sonar model id — the retired key's vocabulary — runs as the level the vendor
+        maps it to, and one the vendor already removed as the default: an old value of a
+        search connector never stops an instance. An empty value is the default. Anything
+        else must be a level the vendor serves, or every search would be refused.
+
+        Raises:
+            ValueError: The value names no effort level.
+        """
+        if not isinstance(value, str):
+            return value
+        named = value.strip()
+        if not named:
+            return PERPLEXITY_SEARCH_EFFORT_DEFAULT
+        if named.startswith("sonar"):
+            return PERPLEXITY_SONAR_EFFORTS.get(named, PERPLEXITY_SEARCH_EFFORT_DEFAULT)
+        level, pinned, version = named.partition("@")
+        if level not in PERPLEXITY_EFFORT_LEVELS or (pinned and not version):
+            raise ValueError(
+                "PERPLEXITY_SEARCH_EFFORT must be one of "
+                f"{', '.join(PERPLEXITY_EFFORT_LEVELS)}, optionally pinned as level@version"
+            )
+        return named
+
     # Brave Search API (user connector - API key per user, like Perplexity)
     # Note: No global API key - each user configures their own via connector settings
     client_rate_limit_brave_search_per_second: float = Field(
@@ -867,17 +903,6 @@ class ConnectorsSettings(BaseSettings):
         ),
     )
 
-    # Gmail default search window (days)
-    gmail_default_search_days: int = Field(
-        default=GMAIL_DEFAULT_SEARCH_DAYS,
-        gt=0,
-        le=365,
-        description=(
-            "Default search window in days when user doesn't specify a date range. "
-            "Prevents token explosion from retrieving years of emails. Default: 90 days."
-        ),
-    )
-
     # ========================================================================
     # OAuth Proactive Token Refresh (Background Job)
     # ========================================================================
@@ -916,7 +941,7 @@ class ConnectorsSettings(BaseSettings):
         default=OAUTH_HEALTH_CRITICAL_COOLDOWN_HOURS_DEFAULT,
         ge=1,
         le=72,
-        description="Cooldown before re-notifying for ERROR connector (hours, default: 24)",
+        description="Cooldown before reminding again of an authorization to give (hours, default: 12)",
     )
     sse_connection_ttl_seconds: int = Field(
         default=SSE_CONNECTION_TTL_SECONDS_DEFAULT,

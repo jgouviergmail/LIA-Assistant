@@ -41,6 +41,7 @@ from src.core.constants import (
     ROUTINE_WATCH_MAX_ITEMS,
 )
 from src.core.exceptions import AuthorizationError, ResourceConflictError
+from src.domains.briefing.awaited_mail import AwaitedMail
 from src.domains.briefing.exceptions import ConnectorAccessError, ConnectorNotConfiguredError
 from src.domains.briefing.schemas import (
     AgendaData,
@@ -53,13 +54,12 @@ from src.domains.briefing.schemas import (
     HealthData,
     HealthKind,
     HealthSummaryItem,
-    MailItem,
-    MailsData,
     TaskItem,
     TasksData,
 )
 from src.domains.connectors.birthdays import BirthdayItem
 from src.domains.health_metrics.kinds import HEALTH_KINDS, AggregationMethod
+from src.domains.news.translation.schemas import NewsListedPart
 from src.domains.scheduled_actions.condition_schemas import HEALTH_CONDITION_METRICS
 from src.domains.scheduled_actions.models import CONDITION_TYPES
 from src.domains.shared.consultation_surfaces import CONSULTATION_SURFACES
@@ -70,14 +70,17 @@ from src.infrastructure.scheduler.condition_evaluators import (
     CONDITION_SECTIONS,
     CONSULTATION_SURFACE,
     ConditionVerdict,
+    _key,
     evaluate_condition,
 )
+from tests.helpers.news_lists import listed_article, listed_page
 
 pytestmark = pytest.mark.unit
 
 _MODULE = "src.infrastructure.scheduler.condition_evaluators"
 _FETCHERS = "src.domains.briefing.fetchers"
 _WEATHER_FETCHERS = "src.domains.briefing.weather_fetchers"
+_AWAITED_MAIL = "src.domains.briefing.awaited_mail.fetch_awaited_mail"
 #: The weather readers moved to their own module; every other source stays in ``fetchers``.
 _WEATHER_TARGETS = frozenset({"fetch_forecast_alert", "fetch_weather"})
 NOW = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
@@ -91,18 +94,6 @@ def _task(
     title: str, *, overdue: bool, task_id: str | None, days: int = -1, due: str | None = None
 ) -> TaskItem:
     return TaskItem(title=title, due_date_iso=due, days_until_due=days, overdue=overdue, id=task_id)
-
-
-def _mail(
-    subject: str, *, mail_id: str | None, sender: str = "Alice Martin", shown: str = "09:12"
-) -> MailItem:
-    return MailItem(
-        sender_name=sender,
-        sender_email="alice@example.com",
-        subject=subject,
-        received_local=shown,
-        id=mail_id,
-    )
 
 
 def _event(
@@ -376,44 +367,39 @@ class TestWeather:
 
 
 class TestMail:
-    async def test_subject_and_sender_match_case_insensitively(self) -> None:
-        mails = MailsData(items=[_mail("FACTURE mars", mail_id="m1")], total_unread_today=1)
-        fetch = AsyncMock(return_value=mails)
-        by_subject, _ = await _evaluate(
-            {"type": "mail_match", "query": "facture"}, fetch_mails=fetch
-        )
-        by_sender, _ = await _evaluate({"type": "mail_match", "query": "alice"}, fetch_mails=fetch)
-        miss, _ = await _evaluate({"type": "mail_match", "query": "licorne"}, fetch_mails=fetch)
+    """What matches is the reader's own subject (``briefing/test_awaited_mail.py``)."""
 
-        assert by_subject.met and by_sender.met
-        assert miss.met is False
-
-    async def test_two_mails_with_one_subject_are_two_facts(self) -> None:
-        mails = MailsData(
-            items=[_mail("Re: devis", mail_id="m1"), _mail("Re: devis", mail_id="m2")],
-            total_unread_today=2,
+    async def test_each_mail_awaited_is_a_fact_told_by_its_subject(self) -> None:
+        fetch = AsyncMock(
+            return_value=[
+                AwaitedMail(identity="m1", subject="Re: devis"),
+                AwaitedMail(identity="m2", subject="Re: devis"),
+            ]
         )
         verdict, _ = await _evaluate(
-            {"type": "mail_match", "query": "devis"}, fetch_mails=AsyncMock(return_value=mails)
+            {"type": "mail_match", "query": " devis "}, at={_AWAITED_MAIL: fetch}
         )
 
         assert len(verdict.keys) == 2
+        assert verdict.note_for(verdict.keys) == "Matching mails: Re: devis, Re: devis"
+        assert fetch.await_args.kwargs["query"] == "devis"
 
-    async def test_a_mail_with_no_id_is_never_keyed_on_its_display_time(self) -> None:
-        # « 09:12 » becomes « yesterday 09:12 »: the same unread mail must not
-        # read as new the next day.
-        today = MailsData(items=[_mail("Devis", mail_id=None)], total_unread_today=1)
-        tomorrow = MailsData(
-            items=[_mail("Devis", mail_id=None, shown="hier 09:12")], total_unread_today=1
-        )
-        one, _ = await _evaluate(
-            {"type": "mail_match", "query": "devis"}, fetch_mails=AsyncMock(return_value=today)
-        )
-        two, _ = await _evaluate(
-            {"type": "mail_match", "query": "devis"}, fetch_mails=AsyncMock(return_value=tomorrow)
+    async def test_a_mail_announced_before_the_folders_were_read_stays_announced(self) -> None:
+        """Its key is the one the inbox's reading gave it: an upgrade announces nothing twice."""
+        fetch = AsyncMock(return_value=[AwaitedMail(identity="m1", subject="Devis")])
+        verdict, _ = await _evaluate(
+            {"type": "mail_match", "query": "devis"}, at={_AWAITED_MAIL: fetch}
         )
 
-        assert one.keys == two.keys
+        assert list(verdict.keys) == [_key("mail", "m1")]
+
+    async def test_no_mail_awaited_is_no_fact(self) -> None:
+        verdict, _ = await _evaluate(
+            {"type": "mail_match", "query": "devis"}, at={_AWAITED_MAIL: AsyncMock(return_value=[])}
+        )
+
+        assert verdict.met is False
+        assert verdict.error is None
 
 
 class TestDocuments:
@@ -514,7 +500,7 @@ class TestTheRecord:
         refusal = AsyncMock(side_effect=ConnectorAccessError("email", "network", "down"))
         with capture_logs() as logs:
             verdict, recorder = await _evaluate(
-                {"type": "mail_match", "query": "devis"}, fetch_mails=refusal
+                {"type": "mail_match", "query": "devis"}, at={_AWAITED_MAIL: refusal}
             )
 
         assert verdict.error == "unavailable"
@@ -686,12 +672,14 @@ _SMS_SIGNAL = "src.domains.sms.summary.read_sms_signal"
 _BOARD_NEEDS = "src.domains.briefing.workboard_card.fetch_board_needs"
 
 
-def _news(*articles: tuple[str | None, str]) -> AsyncMock:
-    """The News door answering these (title, source) articles."""
+def _news(
+    *articles: tuple[str | None, str], to_check: tuple[NewsListedPart, ...] = ()
+) -> AsyncMock:
+    """The News door answering these (title, source) articles, with the parts in doubt."""
     return AsyncMock(
-        return_value=SimpleNamespace(
-            items=tuple(
-                SimpleNamespace(id=UUID(int=index), title=title, source_label=source)
+        return_value=listed_page(
+            *(
+                listed_article(title, source, figures_to_check=to_check, identity=UUID(int=index))
                 for index, (title, source) in enumerate(articles, start=1)
             )
         )
@@ -712,6 +700,21 @@ class TestNews:
         assert (asked["search"], asked["limit"]) == ("climat", ROUTINE_WATCH_MAX_ITEMS)
         assert asked["language"] == "fr"
         assert list(recorder.call_args.kwargs["opened"]) == ["news"]
+
+    async def test_a_title_whose_figure_is_in_doubt_is_noted_as_such(self) -> None:
+        config = {"type": "news_match", "query": "climat"}
+        title = ("Climat : 12 000 mesures", "Reuters")
+        doubtful, _ = await _evaluate(config, at={_NEWS_MATCHES: _news(title, to_check=("title",))})
+        # The note tells the title alone: a doubt in the lead concerns nothing it says.
+        lead, _ = await _evaluate(config, at={_NEWS_MATCHES: _news(title, to_check=("preview",))})
+
+        note = doubtful.note_for(doubtful.keys)
+        assert note is not None
+        assert note.startswith("New articles: Climat : 12 000 mesures (")
+        assert "not verified" in note
+        assert lead.note_for(lead.keys) == "New articles: Climat : 12 000 mesures"
+        # The doubt is no new fact: a watch that told the article does not tell it again.
+        assert doubtful.keys == lead.keys
 
     async def test_an_article_keeps_its_key_whatever_its_title_becomes(self) -> None:
         config = {"type": "news_match", "query": "climat"}

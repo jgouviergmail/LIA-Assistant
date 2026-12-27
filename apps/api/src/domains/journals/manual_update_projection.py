@@ -11,6 +11,7 @@ from src.domains.journals.evidence import (
     _invalidates_portrait,
     _retire_validation,
     effective_confidence,
+    starts_unproven,
 )
 from src.domains.journals.models import JournalEntry
 from src.domains.journals.schemas import JournalEntryResponse, JournalEntryUpdate
@@ -33,7 +34,7 @@ async def preview_manual_journal_update(
     if "content" in raw:
         raw["char_count"] = len(patch.content or "")
     values = _changed_values(current, raw)
-    replaced = any(name in values for name in ("content", "level", "theme"))
+    replaced = starts_unproven(values)
     certified = 0 if replaced else await _certified_evidence(db, current)
     if replaced:
         _retire_validation(current, values, None)

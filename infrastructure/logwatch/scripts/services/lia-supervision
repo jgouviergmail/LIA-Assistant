@@ -81,6 +81,9 @@ FULL_COVERAGE = 0.99
 BROKEN_RULES_SHOWN = 10
 SEVERITY_ORDER = {"critical": 0, "warning": 1}
 SEVERITY_LABEL = {"critical": "CRITIQUE", "warning": "WARNING"}
+#: The severity of the one rule that always fires (AlertingHeartbeat): it says
+#: that the alerting chain works, so the report never lists it as an alert.
+HEARTBEAT_SEVERITY = "none"
 
 INCIDENTS_SQL = (
     "SELECT severity, coalesce(alertname, correlation_key), title, "
@@ -315,11 +318,15 @@ def alert_episodes(series: list[dict[str, object]], window: Window) -> list[Epis
         window: The report window.
 
     Returns:
-        Episodes, the most severe first, then in time order.
+        Episodes, the most severe first, then in time order. The heartbeat
+        (``AlertingHeartbeat``, the one rule of severity ``none``) fires for as
+        long as the chain works: it is not an alert to report.
     """
     episodes: list[Episode] = []
     for sample in series:
         labels = _labels(sample)
+        if labels.get("severity") == HEARTBEAT_SEVERITY:
+            continue
         stamps = sorted(t for t, _ in _points(sample))
         if not stamps:
             continue
@@ -523,13 +530,16 @@ def render_active_alerts(fetch: Fetch, base_url: str) -> list[str]:
     """The alerts Alertmanager holds as active right now."""
     lines = ["", "  === ALERTES ACTIVES MAINTENANT (Alertmanager) ===", ""]
     payload = fetch(f"{base_url.rstrip('/')}/api/v2/alerts?active=true")
-    alerts = payload if isinstance(payload, list) else []
+    alerts = [
+        alert
+        for alert in (payload if isinstance(payload, list) else [])
+        if isinstance(alert, dict)
+        and _str_mapping(alert.get("labels")).get("severity") != HEARTBEAT_SEVERITY
+    ]
     if not alerts:
         lines.append("  Aucune.")
         return lines
     for alert in alerts:
-        if not isinstance(alert, dict):
-            continue
         labels = alert.get("labels") if isinstance(alert.get("labels"), dict) else {}
         status = alert.get("status") if isinstance(alert.get("status"), dict) else {}
         state = str(status.get("state", "?")) if isinstance(status, dict) else "?"

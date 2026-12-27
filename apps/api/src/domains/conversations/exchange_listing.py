@@ -7,10 +7,11 @@ readers, and they do read the switch (``exchange_recall``, ``discussion_search``
 
 One statement a page. The ordering ends on the row's identifier and resumes by a keyset,
 and a page says whether more follow, never a count it did not take (ADR-185). A search
-reads the words as the chat's own search does (``containing``: case- and
-accent-insensitive, wildcards literal). A long text is listed by a piece of itself —
-its beginning, or what surrounds the words searched — and the cut is said on each side;
-one exchange is read whole by its identifier, for its owner alone.
+reads the words as the chat's own search does (``containing_every_word``: every word of
+the search, in any order, case- and accent-insensitive, wildcards literal). A long text
+is listed by a piece of itself — its beginning, or what surrounds the first word found
+of those searched — and the cut is said on each side; one exchange is read whole by its
+identifier, for its owner alone.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Row, SQLColumnExpression, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.sql_search import containing
+from src.core.sql_search import containing_every_word, first_position
 from src.domains.conversations.exchange_history_models import ExchangeAuthor, ExchangeRecord
 from src.infrastructure.database.keyset import Keyset, older_than
 
@@ -86,13 +87,8 @@ def _piece(
         The piece, « text before it was left out », « text after it was left out ».
     """
     length = func.char_length(words)
-    # Where the words stand, read as the search reads them. The position is the folded
-    # text's — close enough to place a window, which is then cut in the text itself.
-    found = (
-        func.strpos(func.lower(func.unaccent(words)), func.lower(func.unaccent(search)))
-        if search is not None
-        else literal(0)
-    )
+    # Where the first word found stands, read as the search reads the words.
+    found = first_position(words, search) if search is not None else literal(0)
     # A share of the window before the words, the rest after; never past either end.
     begin = func.greatest(1, func.least(found - width // _LEAD_FRACTION, length - width + 1))
     return func.substr(words, begin, width), begin > 1, begin + width - 1 < length
@@ -102,7 +98,7 @@ def _of_owner(owner: UUID, search: str | None) -> list[ColumnElement[bool]]:
     """The ONE filter a page and its count read (ADR-185): the owner's, and the words."""
     clauses: list[ColumnElement[bool]] = [ExchangeRecord.user_id == owner]
     if search is not None:
-        clauses.append(containing(ExchangeRecord.words, search))
+        clauses.append(containing_every_word(search, ExchangeRecord.words))
     return clauses
 
 

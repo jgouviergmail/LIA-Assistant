@@ -23,6 +23,8 @@ export interface DiscoveryMatch {
   email_hint: string;
   /** Searcher's relationship to this match — 'none' also covers declined/removed history. */
   relationship: 'none' | 'pending' | 'connected';
+  /** An artificial intelligence runs this account, not a person. */
+  lived_in_by_a_model?: boolean;
 }
 
 export interface ShareItem {
@@ -37,6 +39,8 @@ export interface ConnectionView {
   peer_email_hint: string;
   /** The peer's real address — present only when they opted in AND we are connected. */
   peer_email: string | null;
+  /** An artificial intelligence runs the peer's account, not a person. */
+  lived_in_by_a_model?: boolean;
   status: 'pending' | 'accepted';
   direction: 'incoming' | 'outgoing' | null;
   requested_at: string;

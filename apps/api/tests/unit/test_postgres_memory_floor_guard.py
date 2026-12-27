@@ -70,6 +70,21 @@ def _env_ints(path: Path, keys: set[str]) -> dict[str, int]:
     return values
 
 
+def _as_compose_reads(value: str, env_profile: Path) -> str:
+    """``value`` with each ``${NAME:-default}`` resolved as compose does.
+
+    The sizes are the host's (``.env.prod.example`` section [88b]): the profile's value
+    when it states one, else the default written in the compose file.
+    """
+    stated: dict[str, str] = {}
+    for raw in env_profile.read_text(encoding="utf-8").splitlines():
+        key, _, rest = raw.strip().partition("=")
+        stated[key] = rest.split("#", 1)[0].strip()
+    return re.sub(
+        r"\$\{([A-Z0-9_]+):-([^}]*)\}", lambda found: stated.get(found[1]) or found[2], value
+    )
+
+
 def _code_defaults() -> dict[str, int]:
     """What a key ABSENT from a profile resolves to at boot: the code's default."""
     from src.core import constants
@@ -104,10 +119,11 @@ def postgres_floor(
     command = service["command"]
     if not isinstance(command, str):
         command = " ".join(command)
-    shared = re.search(r"shared_buffers=(\S+)", command)
+    shared = re.search(r"shared_buffers=(\S+)", _as_compose_reads(command, env_profile))
     assert shared, "postgres command must declare shared_buffers explicitly"
     shared_bytes = _bytes(shared.group(1))
-    limit_bytes = _bytes(service["deploy"]["resources"]["limits"]["memory"])
+    limit = service["deploy"]["resources"]["limits"]["memory"]
+    limit_bytes = _bytes(_as_compose_reads(limit, env_profile))
 
     values = _env_ints(env_profile, _ENV_KEYS)
     if fill_from_code_defaults:
@@ -197,6 +213,41 @@ class TestTheArithmeticReadsWhatItClaims:
         persistent_per_worker = 20 + 1 + 1 + WORKER_LIVENESS_CONNECTIONS
         assert floor == 512 * 1024**2 + 4 * persistent_per_worker * IDLE_BACKEND_BYTES
         assert floor > limit * FLOOR_SHARE
+
+    def test_a_larger_host_is_judged_on_the_sizes_its_env_states(self, tmp_path: Path) -> None:
+        """The compose default holds until the host's ``.env`` states another size."""
+        compose = tmp_path / "compose.yml"
+        compose.write_text(
+            "services:\n  postgres:\n"
+            "    command: postgres -c shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}\n"
+            "    deploy:\n      resources:\n        limits:\n"
+            "          memory: ${POSTGRES_MEMORY_LIMIT:-2G}\n",
+            encoding="utf-8",
+        )
+        env = tmp_path / "prod.env"
+        env.write_text("WEB_CONCURRENCY=1\n", encoding="utf-8")
+        _, limit, explanation = postgres_floor(compose, env, fill_from_code_defaults=True)
+        assert limit == 2 * 1024**3
+        assert "shared_buffers 512 MiB" in explanation
+
+        env.write_text(
+            "WEB_CONCURRENCY=1\nPOSTGRES_SHARED_BUFFERS=2GB  # a comment\n"
+            "POSTGRES_MEMORY_LIMIT=6G\n",
+            encoding="utf-8",
+        )
+        _, limit, explanation = postgres_floor(compose, env, fill_from_code_defaults=True)
+        assert limit == 6 * 1024**3
+        assert "shared_buffers 2048 MiB" in explanation
+
+    def test_the_server_opens_the_connections_the_budget_counts(self) -> None:
+        """One key for both: a budget raised alone would count connections nobody serves."""
+        compose = repo_root_or_skip() / "docker-compose.prod.yml"
+        if not compose.is_file():
+            pytest.skip("guard needs the full repository checkout.")
+        command = yaml.safe_load(compose.read_text(encoding="utf-8"))["services"]["postgres"][
+            "command"
+        ]
+        assert re.search(r"max_connections=\$\{DATABASE_MAX_CONNECTIONS:-\d+\}", command)
 
     def test_sizes_are_read_in_compose_and_postgres_spellings(self) -> None:
         assert _bytes("1G") == 1024**3

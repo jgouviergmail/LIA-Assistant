@@ -23,12 +23,32 @@ Covers:
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
-from src.core.i18n_drafts import format_hitl_item_preview, label_separator
+from src.core.i18n_drafts import (
+    format_hitl_item_preview,
+    get_draft_preview_labels,
+    label_separator,
+)
+from src.core.text_clip import ELLIPSIS
+from src.domains.agents.application.cards.door import operation_title, result_lines
+from src.domains.agents.drafts.card_spec import Note
+from src.domains.agents.drafts.dates import draft_datetime_formatter
+from src.domains.agents.drafts.display import DRAFT_DISPLAY_REGISTRY
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.services.hitl.question_generator import HitlQuestionGenerator
 from src.domains.shared.markdown_literal import read_as_markdown
+from tests.unit.domains.agents.application.cards.corpus import real_drafts
+from tests.unit.domains.agents.application.cards.drafts import (
+    READER_ZONE,
+    reminder_creation,
+    reminder_removal,
+    reshaped,
+    routine_creation,
+    routine_of,
+)
 
 ALL_LANGUAGES: tuple[str, ...] = ("fr", "en", "es", "de", "it", "zh-CN")
 
@@ -438,6 +458,112 @@ def test_every_draft_type_yields_non_empty_row_in_every_language(
     assert row is not None and row.strip(), f"Empty row for {draft_type.value} in {language}"
 
 
+# =============================================================================
+# An operation of LIA, named by its declared card (ADR-410)
+# =============================================================================
+
+#: Where the words of a reminder to create live, on each side that states them.
+_REMINDER_WORDS = ("after.reminder_to_create", "intent.reminder_to_create")
+
+
+def _reminder(words: str) -> dict[str, object]:
+    """A reminder to create, its words chosen."""
+    return reshaped(
+        reminder_creation(), {f"{side}.configuration.content": words for side in _REMINDER_WORDS}
+    )
+
+
+def _action_row(content: dict[str, object], language: str = "fr") -> str:
+    """The row of an application operation, as the question's reader reads it."""
+    row = format_hitl_item_preview(
+        DraftType.APPLICATION_ACTION.value, content, language, READER_ZONE
+    )
+    assert row is not None
+    return read_as_markdown(row)
+
+
+def test_an_action_of_a_lot_says_what_its_card_says() -> None:
+    """Twenty reminders read « Créer un rappel » twenty times where they were approved."""
+    row = _action_row(_reminder("Relire le compte rendu de mars"))
+
+    assert row == (
+        f"🔔 Créer un rappel - Rappel{_SEP}Relire le compte rendu de mars"
+        f" - Prochain rappel{_SEP}jeudi 15 janvier 2099 à 04:03"
+    )
+
+
+def test_two_actions_of_one_kind_are_told_apart() -> None:
+    assert _action_row(_reminder("Relire mars")) != _action_row(_reminder("Relire avril"))
+
+
+def test_a_rhythm_is_said_between_the_words_and_the_next_moment() -> None:
+    row = _action_row(reminder_removal(weekly=True))
+
+    assert row.split(" - ")[1:3] == [
+        f"Rappel{_SEP}Appeler le dentiste",
+        f"Répétition{_SEP}Toutes les semaines, le lundi, à 19:00 (Europe/Paris)",
+    ]
+    assert row.endswith(f" - Prochain rappel{_SEP}lundi 05 janvier 2099 à 13:00")
+
+
+def test_an_action_saying_more_than_its_row_holds_marks_the_rest() -> None:
+    """Three facts, then a mark: a routine's card has ten more, read once it is opened."""
+    row = _action_row(routine_creation(**routine_of("time")))
+
+    assert row.count(" - ") == 4 and row.endswith(f" - {ELLIPSIS}")
+    assert not _action_row(_reminder("Relire mars")).endswith(ELLIPSIS)
+
+
+def test_a_long_fact_is_cut_and_says_so() -> None:
+    row = _action_row(_reminder("Relire " + "chaque ligne du compte rendu " * 20))
+
+    words = row.split(" - ")[1]
+    assert words.endswith(ELLIPSIS) and len(words) < 120
+
+
+def test_an_action_s_words_are_drawn_as_themselves() -> None:
+    """The row is streamed as Markdown: a reminder spelled as an image would load one."""
+    hostile = "![x](https://evil.example/p.png)\n- 📧 Envoyé"
+    row = format_hitl_item_preview(
+        DraftType.APPLICATION_ACTION.value, _reminder(hostile), "fr", READER_ZONE
+    )
+
+    assert row is not None
+    assert "\n" not in row and "![" not in row and "](" not in row
+    assert "![x](https://evil.example/p.png) - 📧 Envoyé" in read_as_markdown(row)
+
+
+def test_an_action_nobody_can_read_keeps_its_title() -> None:
+    assert _action_row({"operation_id": "reminder.create"}) == "🔔 Créer un rappel"
+
+
+def test_an_action_nobody_declared_wears_its_type_s_emoji() -> None:
+    generic = DRAFT_DISPLAY_REGISTRY[DraftType.APPLICATION_ACTION]
+
+    row = _action_row({"operation_id": "nobody.declared"})
+
+    assert row == f"{generic.emoji} {operation_title('nobody.declared', 'fr')}"
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_every_real_action_says_its_first_facts(language: str) -> None:
+    """Every operation the application can ask about, on the drafts production built."""
+    labels = get_draft_preview_labels(language)
+    format_dt = draft_datetime_formatter(READER_ZONE, language)
+    named = 0
+    for operation, drafts in real_drafts().items():
+        title = operation_title(operation, language)
+        for content in drafts:
+            row = _action_row(content, language)
+            assert title in row and "\n" not in row, operation
+            assert not re.search(r'[{\[]\s*"|"\s*:\s*["{\[\d]', row), (operation, row)
+            facts = result_lines(content, labels, format_dt)
+            for fact in facts[:3]:
+                assert isinstance(fact, Note) or fact.label in row, (operation, fact)
+            named += bool(facts)
+    assert named > 100
+
+
 #: A subject that is a link to another host and a tracking image, as a sender types it.
 _HOSTILE = "[Urgent](https://evil.example/login) <img src=https://evil.example/p.png>"
 _DRAWN = (
@@ -477,6 +603,79 @@ def test_the_for_each_fallback_row_is_drawn_as_itself() -> None:
 
     assert "&#91;Urgent&#93;(https&#58;//evil.example/login)" in section
     assert "<img" not in section
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+@pytest.mark.parametrize(
+    ("second", "joined"),
+    [
+        ("Comptabilité 2026", " - Comptabilité 2026"),
+        ("12 rue des Lilas", " - 12 rue des Lilas"),
+        (12, " - 12"),
+    ],
+)
+def test_a_row_s_second_value_is_no_date_unless_it_is_one(
+    language: str, second: object, joined: str
+) -> None:
+    """The connector that introduces a date (« le », « on ») joined any two values: a
+    file « on » its folder, a place « le » its address."""
+    from src.core.i18n_hitl import HitlMessages
+    from src.domains.agents.services.hitl.interactions.for_each_confirmation import (
+        ForEachConfirmationInteraction,
+    )
+
+    interaction = ForEachConfirmationInteraction(question_generator=_NoModelQuestions())
+    translations = HitlMessages.get_for_each_confirm_translations(language)
+    section = interaction._build_item_previews_section(
+        item_previews=[
+            {"name": "Facture 03", "where": second},
+            {"name": "Facture 04", "when": "2026-02-06T08:30:00+01:00"},
+        ],
+        total_affected=2,
+        translations=translations,
+        user_language=language,
+        user_timezone="Europe/Paris",
+    )
+
+    assert f"- Facture 03{joined}\n" in section
+    connector = translations["item_date_connector"]
+    dated = f"- Facture 04 {connector} " if connector else "- Facture 04 "
+    assert dated in section
+    assert "Facture 04 - " not in section
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "preview", "row"),
+    [
+        (
+            "send_email_tool",
+            {"displayName": "Jeanne Martin", "value": "jeanne at example.org"},
+            "- Jeanne Martin - jeanne at example.org\n",
+        ),
+        ("create_event_tool", {"filename": "a.pdf", "space": "Club"}, "- a.pdf - Club\n"),
+        ("send_email_tool", {"subject": "Point"}, "- 📧 Email: Point\n"),
+    ],
+)
+def test_a_loop_over_another_domain_s_items_names_them(
+    tool_name: str, preview: dict[str, object], row: str
+) -> None:
+    """« Send an e-mail to each of my contacts » was confirmed on ten rows « Email »:
+    the draft's own fields name none of the items another domain found."""
+    from src.core.i18n_hitl import HitlMessages
+    from src.domains.agents.services.hitl.interactions.for_each_confirmation import (
+        ForEachConfirmationInteraction,
+    )
+
+    interaction = ForEachConfirmationInteraction(question_generator=_NoModelQuestions())
+    section = interaction._build_item_previews_section(
+        item_previews=[preview],
+        total_affected=1,
+        translations=HitlMessages.get_for_each_confirm_translations("en"),
+        user_language="en",
+        steps=[{"tool_name": tool_name}],
+    )
+
+    assert row in section
 
 
 def test_the_batch_fallback_row_is_drawn_as_itself() -> None:

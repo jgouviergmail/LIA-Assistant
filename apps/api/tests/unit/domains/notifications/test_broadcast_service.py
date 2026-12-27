@@ -11,10 +11,12 @@ Criterion: 0 LLM calls when reading an already-translated broadcast.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from src.core.constants import NTFY_BROADCAST_CONCURRENCY
 from src.core.i18n import _ as _i18n
@@ -23,6 +25,7 @@ from src.domains.notifications import broadcast_service as broadcast_module
 from src.domains.notifications.broadcast_service import BroadcastService
 from src.domains.notifications.ntfy_delivery import NtfyBatch
 from src.infrastructure.external.ntfy_client import NtfyOutcome
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 
 
 def _make_service() -> BroadcastService:
@@ -50,6 +53,32 @@ def _make_broadcast(
     broadcast.sender = None
     broadcast.created_at = datetime.now(UTC)
     return broadcast
+
+
+@pytest.mark.unit
+class TestTheTranslationIsAFinishedAnswer:
+    """A half translation, or none, would reach every reader of the language, and stay."""
+
+    @staticmethod
+    async def _translated(monkeypatch: pytest.MonkeyPatch, reply: AIMessage) -> dict[str, str]:
+        model = SimpleNamespace(model_name="synthetic", ainvoke=AsyncMock(return_value=reply))
+        monkeypatch.setattr(broadcast_module, "get_llm", lambda _slot: model)
+        monkeypatch.setattr(
+            broadcast_module, "is_instance_spend_blocked", AsyncMock(return_value=False)
+        )
+        monkeypatch.setattr(broadcast_module, "record_instance_llm_call", AsyncMock())
+        return await _make_service()._translate_to_languages("Bonjour à tous", "fr", ["en"])
+
+    async def test_its_words_are_sent(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        assert await self._translated(monkeypatch, in_blocks('"Hello, all"')) == {
+            "en": "Hello, all"
+        }
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    async def test_the_original_is_sent_in_its_place(
+        self, monkeypatch: pytest.MonkeyPatch, reply: AIMessage
+    ) -> None:
+        assert await self._translated(monkeypatch, reply) == {"en": "Bonjour à tous"}
 
 
 @pytest.mark.unit

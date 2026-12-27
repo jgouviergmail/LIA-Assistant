@@ -121,6 +121,6 @@ long conversation, not an outage — the share condition keeps them silent on a 
 
 - [LLMAPIFailureRateHigh](LLMAPIFailureRateHigh.md) — most model calls failing
 - [CheckpointOperationsFailing](CheckpointOperationsFailing.md) — the conversation's state failing
-- [SSELatencyP95High](AgentsTTFTViolation.md) — turns answering, but slowly
+- [ChatFirstAnswerSlow](AgentsTTFTViolation.md) — turns answering, but slowly
 - [ADR-263](../../architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md) — the decision register
 - [ADR-119](../../architecture/ADR-119-Alerting-Reactivation-Minimal-Core.md), amendment 2026-12-04 (b)

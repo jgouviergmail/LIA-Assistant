@@ -38,7 +38,6 @@ function trace(overrides: Partial<ExecutionTrace> = {}): ExecutionTrace {
       { emoji: '🧭', label: 'Analyse', category: 'system' },
       { emoji: '📧', label: 'Envoi email', category: 'tool' },
     ],
-    reasoning: '',
     durationMs: 4200,
     ...overrides,
   };
@@ -103,15 +102,6 @@ describe('ExecutionTraceDisclosure', () => {
     );
     // The label stops announcing work in progress once it says what it did.
     expect(details.parentElement).toHaveTextContent(/^Rechercheexecution\.outcome\.lead/);
-  });
-
-  it('shows the reasoning block when present (expanded)', async () => {
-    render(<ExecutionTraceDisclosure trace={trace({ reasoning: 'I weighed the options.' })} />);
-
-    await userEvent.click(screen.getByRole('button', { name: 'chat.trace.aria_toggle' }));
-
-    expect(screen.getByText('chat.trace.reasoning_title')).toBeInTheDocument();
-    expect(screen.getByText('I weighed the options.')).toBeInTheDocument();
   });
 
   it('states the TRUE total in the summary when steps were omitted (Lot C)', () => {

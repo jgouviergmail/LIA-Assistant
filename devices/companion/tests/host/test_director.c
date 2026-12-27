@@ -14,7 +14,7 @@
 #define SCREEN_H 448
 #define FRAME_US 16667u
 #define LEFT_EYE_X (0.5f * (float)SCREEN_W - 0.5f * EYES_SPACING_PX)
-#define EYES_Y EYES_CENTER_Y_PX
+#define EYES_Y (0.5f * (float)SCREEN_H - EYES_CENTER_ABOVE_MIDDLE_PX)
 
 static eyes_sprites_t s_sprites;
 static eyes_t s_eyes;
@@ -992,8 +992,11 @@ static void every_scene_plays_and_ends_on_two_open_eyes(void)
         eyes_play_scene(&s_eyes, (eyes_scene_id_t)scene);
         frame(&s_eyes, FRAME_US);
         CHECK(status(&s_eyes).reaction_scene == scene);
-        advance(&s_eyes, 10.0f);
+        for (int i = 0; i < 15 * 60 && status(&s_eyes).reaction_scene == scene; i++) {
+            frame(&s_eyes, FRAME_US);
+        }
         CHECK(status(&s_eyes).reaction_scene == EYES_SCENE_NONE);
+        advance(&s_eyes, 2.0f); /* the eyes come back to their places */
         CHECK(status(&s_eyes).sprite == EYES_SPRITE_NONE);
         CHECK(left_height(&s_eyes) > 50.0f);
         CHECK_NEAR(eyes_pose(&s_eyes)->eye[EYES_RIGHT].cx - eyes_pose(&s_eyes)->eye[EYES_LEFT].cx,
@@ -1228,20 +1231,17 @@ static float trace_spread(const float *values, int n)
     return (high - low) / low;
 }
 
-/* Breathing is seen in the eyes' size, in every waking state: they swell, taller more than wider,
- * then deflate. Seen: on this screen a few pixels are not (the owner, 17/12: no subtlety). */
+/* Breathing is seen in the eyes' size, at rest: they swell, taller more than wider, then deflate.
+ * Seen: on this screen a few pixels are not (the owner, 17/12: no subtlety). */
 static void the_eyes_swell_as_they_breathe(void)
 {
     static float hw[60 * 6];
     static float hh[60 * 6];
-    const eyes_state_t states[] = {EYES_IDLE, EYES_ATTENTIVE, EYES_SPEAKING};
-    for (unsigned s = 0; s < sizeof(states) / sizeof(states[0]); s++) {
-        const int n = breath_trace(states[s], 50u + s, 6.0f, hw, hh, 60 * 6);
-        const float taller = trace_spread(hh, n);
-        const float wider = trace_spread(hw, n);
-        CHECK(taller > 0.08f && taller < 0.16f); /* seen, and still a breath */
-        CHECK(wider > 0.045f && wider < taller);
-    }
+    const int n = breath_trace(EYES_IDLE, 50u, 6.0f, hw, hh, 60 * 6);
+    const float taller = trace_spread(hh, n);
+    const float wider = trace_spread(hw, n);
+    CHECK(taller > 0.08f && taller < 0.16f); /* seen, and still a breath */
+    CHECK(wider > 0.045f && wider < taller);
 }
 
 /* Mean, shortest and longest time between successive extrema, in milliseconds. */
@@ -1313,19 +1313,41 @@ static void breathing_in_is_quicker_than_breathing_out(void)
     CHECK(in_ms / (float)ins < 0.8f * (out_ms / (float)outs));
 }
 
-/* A conversation breathes faster than rest. */
-static void a_conversation_breathes_faster_than_rest(void)
+/* A conversation holds its breath (the owner's decision, 2026-12-22: the listening face held,
+ * still between two beats, where it breathed livelier than at rest until then): a pose that
+ * does not move sends nothing to the screen, and what moves in a conversation is what means
+ * something. The last breath dies away as the conversation starts; back at rest, it breathes. */
+static void a_conversation_holds_its_breath(void)
 {
     static float hw[60 * 30];
     static float hh[60 * 30];
-    int peaks[24];
-    const int n_rest = breath_trace(EYES_IDLE, 54, 30.0f, hw, hh, 60 * 30);
-    const breaths_t rest = breaths_of(peaks, breath_extrema(hh, n_rest, true, peaks, 24));
-    const int n_talk = breath_trace(EYES_ATTENTIVE, 54, 30.0f, hw, hh, 60 * 30);
-    const breaths_t talk = breaths_of(peaks, breath_extrema(hh, n_talk, true, peaks, 24));
-    CHECK(talk.mean_ms < 0.85f * rest.mean_ms);
-    const float lively_ms = EYES_BREATH_ACTIVE_PERIOD_MS;
-    CHECK(fabsf(talk.mean_ms - lively_ms) < 0.15f * lively_ms);
+    const int settled = 60 * 3; /* the last breath has died away */
+    /* The states whose face is otherwise still here (no sound is fed): one that plays a loop
+     * of its own, as thinking does, changes its eyes' size by that loop. */
+    const eyes_state_t held[] = {EYES_ATTENTIVE, EYES_HEARING, EYES_SPEAKING};
+    for (unsigned s = 0; s < sizeof(held) / sizeof(held[0]); s++) {
+        const int n = breath_trace(held[s], 54u + s, 30.0f, hw, hh, 60 * 30);
+        CHECK(trace_spread(hh + settled, n - settled) < 0.01f);
+        CHECK(trace_spread(hw + settled, n - settled) < 0.01f);
+    }
+    /* At rest, the same face breathes; and it breathes again once a conversation has ended. */
+    int n = breath_trace(EYES_IDLE, 54u, 30.0f, hw, hh, 60 * 30);
+    CHECK(trace_spread(hh, n) > 0.08f);
+    eyes_set_state(&s_eyes, EYES_ATTENTIVE);
+    advance(&s_eyes, 5.0f);
+    eyes_set_state(&s_eyes, EYES_IDLE);
+    const eyes_inputs_t ahead = {.finger_down = true, .finger_x = 184.0f, .finger_y = EYES_Y};
+    eyes_feed(&s_eyes, &ahead);
+    advance(&s_eyes, 4.0f);
+    n = 0;
+    for (int i = 0; i < 60 * 10; i++, n++) {
+        frame(&s_eyes, FRAME_US);
+        const eyes_status_t now = status(&s_eyes);
+        hh[i] = now.blinking[EYES_LEFT] || now.blinking[EYES_RIGHT]
+                    ? -1.0f
+                    : eyes_pose(&s_eyes)->eye[EYES_LEFT].hh;
+    }
+    CHECK(trace_spread(hh, n) > 0.08f);
 }
 
 static void the_posture_at_start_is_not_a_tilt(void)
@@ -1433,8 +1455,10 @@ static void a_push_leaves_the_eyes_behind_at_once(void)
     CHECK(fabsf(pair_x(&s_eyes) - pair_x(&s_other)) < 1.0f);
 }
 
-/* Lying flat, the screen is a tray: tilted any way, the eyes roll that way. */
-static void on_a_flat_tray_the_eyes_roll_every_way(void)
+/* Lying flat, the screen is a tray the eyes roll across, to the side that is low; whichever way
+ * it leans they keep their height (the owner, 2026-12-22: « sauf scène ou tête en bas, laisser
+ * les yeux bien centrés verticalement »). */
+static void on_a_flat_tray_the_eyes_roll_across_and_keep_their_height(void)
 {
     start_twins(90);
     const eyes_inputs_t flat = {.gravity_x = 0.0f, .gravity_y = 0.0f};
@@ -1447,7 +1471,93 @@ static void on_a_flat_tray_the_eyes_roll_every_way(void)
     advance(&s_eyes, 0.5f);
     advance(&s_other, 0.5f);
     CHECK(pair_x(&s_eyes) - pair_x(&s_other) > 10.0f);
-    CHECK(pair_y(&s_eyes) - pair_y(&s_other) > 8.0f);
+    CHECK(fabsf(pair_y(&s_eyes) - pair_y(&s_other)) < 1.0f);
+    /* The bottom edge alone low, then the top one (short of upside down): neither way. */
+    const float leans[] = {0.3f, -0.3f};
+    for (unsigned i = 0; i < sizeof(leans) / sizeof(leans[0]); i++) {
+        const eyes_inputs_t leaning = {.gravity_x = 0.0f, .gravity_y = leans[i]};
+        float most = 0.0f;
+        eyes_feed(&s_eyes, &leaning);
+        for (int f = 0; f < 90; f++) {
+            frame(&s_eyes, FRAME_US);
+            frame(&s_other, FRAME_US);
+            most = fmaxf(most, fabsf(pair_y(&s_eyes) - pair_y(&s_other)));
+        }
+        CHECK(most < 1.0f);
+    }
+}
+
+/* Taken in hand from the desk it lay on, held to be looked at, then put back: the eyes keep
+ * their height all the way (the owner, 2026-12-22: « notamment quand le device est posé à plat
+ * et que je le prends en main »). The postures are the ones the owner's device felt that day:
+ * on its desk, 0.13 g towards its top edge; in the hand, the bottom edge low by 0.80 g, a little
+ * to one side. A hand is no machine: the way up starts on a jerk, the hold trembles. They still
+ * roll across with the hand: it is their height that is kept, not the eyes that are frozen. */
+static void taken_in_hand_from_a_desk_the_eyes_keep_their_height(void)
+{
+    start_twins(101);
+    const eyes_inputs_t on_the_desk = {.gravity_x = -0.03f, .gravity_y = -0.134f};
+    const eyes_inputs_t upright = {.gravity_y = 1.0f};
+    eyes_feed(&s_eyes, &on_the_desk);
+    eyes_feed(&s_other, &upright);
+    advance(&s_eyes, 2.0f);
+    advance(&s_other, 2.0f);
+    CHECK(fabsf(pair_y(&s_eyes) - pair_y(&s_other)) < 1.0f); /* lying there, already */
+    float most_y = 0.0f;
+    float most_x = 0.0f;
+    for (int i = 0; i < 6 * 60; i++) {
+        const float t = (float)i / 60.0f;
+        /* How far into the hand: up over 0.8 s, held two seconds, back down over 0.8 s. */
+        const float up = t < 0.8f   ? t / 0.8f
+                         : t < 2.8f ? 1.0f
+                         : t < 3.6f ? (3.6f - t) / 0.8f
+                                    : 0.0f;
+        const float eased = up * up * (3.0f - 2.0f * up);
+        const float tremor = eased * 0.05f * sinf(2.0f * 3.14159265f * 3.0f * t);
+        const float jerk = t < 0.1f ? -0.15f : 0.0f; /* the hand's first pull, towards the top */
+        const eyes_inputs_t held = {
+            .gravity_x = -0.03f + eased * 0.158f + tremor,
+            .gravity_y = -0.134f + eased * 0.934f + jerk + tremor,
+        };
+        eyes_feed(&s_eyes, &held);
+        frame(&s_eyes, FRAME_US);
+        frame(&s_other, FRAME_US);
+        most_y = fmaxf(most_y, fabsf(pair_y(&s_eyes) - pair_y(&s_other)));
+        most_x = fmaxf(most_x, fabsf(pair_x(&s_eyes) - pair_x(&s_other)));
+    }
+    CHECK(most_y < 1.0f);
+    CHECK(most_x > 5.0f);
+}
+
+/* The eyes fall to the top edge once the device is well upside down, and not before: lying on a
+ * desk that leans towards its top edge is not upside down (the owner's, measured 2026-12-22:
+ * 0.13 g towards it). From there on, the further upside down, the higher, up to the top edge. */
+static void the_eyes_fall_to_the_top_only_once_well_upside_down(void)
+{
+    start_twins(102);
+    hold_twins(0.0f, 1.0f, 1.0f);
+    const float from = eyes_tunables(&s_eyes)->upside_down_from_g;
+    hold_twins(-0.03f, -0.134f, 5.0f);
+    CHECK(fabsf(pair_y(&s_eyes) - pair_y(&s_other)) < 1.0f);
+    hold_twins(0.0f, -0.9f * from, 5.0f);
+    CHECK(fabsf(pair_y(&s_eyes) - pair_y(&s_other)) < 1.0f);
+    float last = 0.0f;
+    for (int step = 1; step <= 4; step++) {
+        hold_twins(0.0f, -(from + (1.0f - from) * (float)step / 4.0f), 5.0f);
+        const float rise = pair_y(&s_other) - pair_y(&s_eyes);
+        CHECK(rise > last + 8.0f);
+        last = rise;
+    }
+    CHECK(last > 60.0f); /* on its head: against the top edge (the test before this one's) */
+    /* A setting off its range is brought back into it: on its head the device has its eyes at
+     * the top whatever was asked. */
+    const float off_range[] = {5.0f, 1.0f, -1.0f, nanf("")};
+    for (unsigned i = 0; i < sizeof(off_range) / sizeof(off_range[0]); i++) {
+        hold_twins(0.0f, 1.0f, 3.0f);
+        eyes_tunables(&s_eyes)->upside_down_from_g = off_range[i];
+        hold_twins(0.0f, -1.0f, 5.0f);
+        CHECK(pair_y(&s_other) - pair_y(&s_eyes) > 60.0f);
+    }
 }
 
 /* Moved about in the hand, the device does not settle: a tilt held while it moves keeps the eyes
@@ -1513,18 +1623,27 @@ static void twirled_the_eyes_are_flung_apart(void)
     }
 }
 
-/* Tipped round fast, the pair is flung away from the screen's middle, up or down. */
-static void tipped_round_the_pair_is_flung_from_the_middle(void)
+/* Twirled, the eyes are flung apart, across: the pair keeps its height, however fast the turn
+ * (it rests a little above the screen's middle, and a turn would fling it further from it). */
+static void twirled_the_pair_keeps_its_height(void)
 {
-    start_twins(99);
-    hold_twins(0.0f, 1.0f, 1.0f);
-    const eyes_inputs_t tipped = {.gravity_y = 1.0f, .tip_dps = 900.0f};
-    eyes_feed(&s_eyes, &tipped);
-    advance(&s_eyes, 1.0f);
-    advance(&s_other, 1.0f);
-    const float middle = 0.5f * (float)SCREEN_H;
-    const float outwards = EYES_CENTER_Y_PX < middle ? -1.0f : 1.0f;
-    CHECK((pair_y(&s_eyes) - pair_y(&s_other)) * outwards > 3.0f);
+    const eyes_inputs_t twirls[] = {
+        {.gravity_y = 1.0f, .spin_dps = 720.0f},
+        {.gravity_y = 1.0f, .spin_dps = -1500.0f},
+        {.gravity_y = 1.0f, .turn_dps = 900.0f},
+    };
+    for (unsigned t = 0; t < sizeof(twirls) / sizeof(twirls[0]); t++) {
+        start_twins(99u + t);
+        hold_twins(0.0f, 1.0f, 1.0f);
+        eyes_feed(&s_eyes, &twirls[t]);
+        float most = 0.0f;
+        for (int f = 0; f < 60; f++) {
+            frame(&s_eyes, FRAME_US);
+            frame(&s_other, FRAME_US);
+            most = fmaxf(most, fabsf(pair_y(&s_eyes) - pair_y(&s_other)));
+        }
+        CHECK(most < 1.0f);
+    }
 }
 
 /* However hard it is shaken, the two eyes stay on the screen, a dark space between them. */
@@ -1886,7 +2005,6 @@ static void inputs_that_are_not_numbers_never_reach_the_pose(void)
                 .gravity_x = bad[i],
                 .gravity_y = bad[i],
                 .turn_dps = bad[i],
-                .tip_dps = bad[i],
                 .spin_dps = bad[i],
             };
             eyes_feed(&s_eyes, &levels);
@@ -2504,7 +2622,7 @@ static float dipped(const eyes_t *eyes)
 {
     const eyes_pose_t *pose = eyes_pose(eyes);
     return 0.5f * (pose->eye[EYES_LEFT].cy + pose->eye[EYES_RIGHT].cy) -
-           status(eyes).look_y * EYES_GAZE_RANGE_Y_PX - EYES_CENTER_Y_PX;
+           status(eyes).look_y * EYES_GAZE_RANGE_Y_PX - EYES_Y;
 }
 
 /* How far to the right of its place it is, the gaze aside: what a shake or a tilt moves. */
@@ -2949,7 +3067,7 @@ static void the_gaze_lingers_where_a_finger_was_then_goes_back(void)
 static void every_state_is_of_a_conversation_or_is_not_knowingly(void)
 {
     /* What a conversation changes (no mood on the face, no ornament, a touch that yields, a
-     * livelier breath) holds for these states and for no other. Whoever adds a state says here
+     * breath held) holds for these states and for no other. Whoever adds a state says here
      * on which side it is: the tests of a conversation take their states from the engine. */
     static const bool converses[] = {
         [EYES_IDLE] = false,
@@ -3420,9 +3538,95 @@ static void the_same_seed_plays_the_same_film(void)
     CHECK(different > 0);
 }
 
+/* What moves at a pace of its own (each kind of spring, the eye that trails, the mood) has its
+ * step worked out when the time between two frames or a setting changes, not at every frame; and
+ * a face that kept its steps plays the very film of one that works them out anew each time. */
+static void the_same_step_is_worked_out_once(void)
+{
+    const options_t lively = {.scenes = true, .fast_scenes = true};
+    start(&s_eyes, 20261222u, lively);
+    advance(&s_eyes, 0.5f);
+    const uint32_t before = eyes_steps_worked_out(&s_eyes);
+    advance(&s_eyes, 20.0f);
+    CHECK(eyes_steps_worked_out(&s_eyes) == before);
+    /* Another time between frames: worked out once more, each part of it, then kept. */
+    frame(&s_eyes, 2u * FRAME_US);
+    const uint32_t after_a_long_frame = eyes_steps_worked_out(&s_eyes);
+    CHECK(after_a_long_frame > before);
+    frame(&s_eyes, 2u * FRAME_US);
+    CHECK(eyes_steps_worked_out(&s_eyes) == after_a_long_frame);
+    /* A setting changed while it runs (the simulator's sliders): followed at the next frame. */
+    eyes_tunables(&s_eyes)->shape_spring.frequency_hz *= 1.5f;
+    frame(&s_eyes, 2u * FRAME_US);
+    CHECK(eyes_steps_worked_out(&s_eyes) > after_a_long_frame);
+    const uint32_t after_a_setting = eyes_steps_worked_out(&s_eyes);
+    eyes_tunables(&s_eyes)->mood_settle_ms.pleasure *= 2.0f;
+    frame(&s_eyes, 2u * FRAME_US);
+    CHECK(eyes_steps_worked_out(&s_eyes) > after_a_setting);
+    const uint32_t after_the_mood = eyes_steps_worked_out(&s_eyes);
+    eyes_tunables(&s_eyes)->second_eye_lag_ms *= 2.0f;
+    frame(&s_eyes, 2u * FRAME_US);
+    CHECK(eyes_steps_worked_out(&s_eyes) > after_the_mood);
+
+    /* The same film: a face whose steps are forgotten before every frame is, bit for bit, the
+     * face that kept them, through scenes, blinks, a poke and a change of the frames' time. */
+    start(&s_eyes, 77u, lively);
+    start(&s_other, 77u, lively);
+    for (int i = 0; i < 1800; i++) {
+        const uint32_t dt_us = i % 7 == 3    ? 2u * FRAME_US
+                               : i % 11 == 5 ? FRAME_US + 400u
+                                             : FRAME_US;
+        if (i == 600) {
+            const eyes_event_t poke = {.kind = EYES_EV_TAP, .x = LEFT_EYE_X, .y = EYES_Y};
+            eyes_post_event(&s_eyes, &poke);
+            eyes_post_event(&s_other, &poke);
+        }
+        memset(&s_other.kept, 0, sizeof(s_other.kept)); /* forgotten: worked out anew */
+        frame(&s_eyes, dt_us);
+        frame(&s_other, dt_us);
+        CHECK(memcmp(eyes_pose(&s_eyes), eyes_pose(&s_other), sizeof(eyes_pose_t)) == 0);
+        eyes_mood_t kept_mood;
+        eyes_mood_t fresh_mood;
+        eyes_get_mood(&s_eyes, &kept_mood);
+        eyes_get_mood(&s_other, &fresh_mood);
+        CHECK(memcmp(&kept_mood, &fresh_mood, sizeof(kept_mood)) == 0);
+    }
+}
+
+/* What follows by a time of its own (the lids behind the gaze, the sound's envelopes, the
+ * posture's rest, the bands kept clear) keeps its share of a step too, whatever their number: one
+ * for each time in use, worked out when it is first met at that step, never again while the step
+ * lasts; and a time changed while it runs is a time met for the first time. */
+static void a_follower_s_share_is_worked_out_once_for_its_time(void)
+{
+    const options_t lively = {.scenes = true, .fast_scenes = true};
+    start(&s_eyes, 20261222u, lively);
+    advance(&s_eyes, 40.0f);
+    const uint32_t met = eyes_follows_worked_out(&s_eyes);
+    CHECK(met >= 2u && met <= EYES_KEPT_FOLLOWS); /* a few times, over 2 400 frames */
+    advance(&s_eyes, 40.0f);
+    CHECK(eyes_follows_worked_out(&s_eyes) - met <= 4u); /* one met late, at most */
+    /* Another time between frames: each share once more, then kept. */
+    const uint32_t before = eyes_follows_worked_out(&s_eyes);
+    for (int i = 0; i < 2400; i++) {
+        frame(&s_eyes, 2u * FRAME_US);
+    }
+    const uint32_t at_the_other_step = eyes_follows_worked_out(&s_eyes);
+    CHECK(at_the_other_step > before && at_the_other_step - before <= EYES_KEPT_FOLLOWS);
+    /* A follower's own time changed while it runs: worked out for the new time, once. */
+    eyes_tunables(&s_eyes)->gaze_lid_lag_ms *= 1.5f;
+    for (int i = 0; i < 1200; i++) {
+        frame(&s_eyes, 2u * FRAME_US);
+    }
+    const uint32_t after = eyes_follows_worked_out(&s_eyes);
+    CHECK(after > at_the_other_step && after - at_the_other_step <= 2u);
+}
+
 int main(void)
 {
     eyes_sprites_bake(&s_sprites, 1.0f);
+    RUN(the_same_step_is_worked_out_once);
+    RUN(a_follower_s_share_is_worked_out_once_for_its_time);
     RUN(a_new_face_opens_its_eyes);
     RUN(a_new_face_has_two_open_eyes_side_by_side);
     RUN(the_eyes_blink_every_two_to_six_seconds);
@@ -3471,18 +3675,20 @@ int main(void)
     RUN(the_eyes_swell_as_they_breathe);
     RUN(breathing_is_never_a_metronome);
     RUN(breathing_in_is_quicker_than_breathing_out);
-    RUN(a_conversation_breathes_faster_than_rest);
+    RUN(a_conversation_holds_its_breath);
     RUN(the_posture_at_start_is_not_a_tilt);
     RUN(turned_on_a_side_the_eyes_fall_to_the_low_edge_one_onto_the_other);
     RUN(upside_down_the_eyes_fall_to_the_top_edge_side_by_side);
     RUN(standing_upright_or_lying_flat_nothing_pulls_the_eyes);
     RUN(a_slight_tilt_rolls_them_at_once_then_the_face_settles);
     RUN(a_push_leaves_the_eyes_behind_at_once);
-    RUN(on_a_flat_tray_the_eyes_roll_every_way);
+    RUN(on_a_flat_tray_the_eyes_roll_across_and_keep_their_height);
+    RUN(taken_in_hand_from_a_desk_the_eyes_keep_their_height);
+    RUN(the_eyes_fall_to_the_top_only_once_well_upside_down);
     RUN(a_tilt_held_in_a_moving_hand_keeps_them_rolled);
     RUN(upright_a_lift_does_not_make_the_eyes_jump);
     RUN(twirled_the_eyes_are_flung_apart);
-    RUN(tipped_round_the_pair_is_flung_from_the_middle);
+    RUN(twirled_the_pair_keeps_its_height);
     RUN(shaken_hard_the_eyes_stay_on_the_screen_and_apart);
     RUN(a_still_device_keeps_still_eyes);
     RUN(lying_almost_flat_they_barely_move);

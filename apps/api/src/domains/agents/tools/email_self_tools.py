@@ -8,8 +8,12 @@ where a draft would be refused (« every morning, e-mail me the weather »).
 
 The recipient is never a parameter, so the tool cannot write to anyone else:
 
-- a connected mailbox sends to ITS OWN address, as its provider states it
-  (``get_own_address``, the three email clients alike);
+- while the account has a mailbox FOR LIA, the e-mail leaves from it, to the
+  account's verified address, which the mailbox's one send door reads itself
+  (``lia_mailbox.sending.send_to_owner``, spec 2026-12-23): LIA writes in its own
+  name, and the e-mail says what the turn had consumed when it left;
+- else a connected mailbox of the person's sends to ITS OWN address, as its
+  provider states it (``get_own_address``, the three email clients alike);
 - without one, LIA's own mail relay sends to the account's e-mail address —
   only when that address is VERIFIED, or an account opened with someone else's
   address would turn LIA into a relay aimed at that someone (owner decision
@@ -17,12 +21,17 @@ The recipient is never a parameter, so the tool cannot write to anyone else:
 - a mailbox that is connected but broken is not usable: the relay delivers,
   and the « Reconnect » notice says why the message did not come from it.
 
+A route that sent NOTHING hands over to the next and the outcome says so; a send
+whose outcome is unknown is never tried another way — it may have left, and the
+person would receive it twice (ADR-221).
+
 A failure is returned, never raised (ADR-303), and nothing reaches the model as
 « sent » unless a provider or the relay accepted it.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID
 
@@ -52,8 +61,28 @@ logger = structlog.get_logger(__name__)
 _TOOL_NAME: Final = "send_email_to_me_tool"
 _EMAIL_CATEGORY: Final = "email"
 
-#: Where the message went: the connected mailbox, or the account's address.
-SelfRoute = Literal["mailbox", "account_email"]
+#: Who carries the e-mail: LIA's own mailbox, the person's connected mailbox, or LIA's
+#: relay to the account's address.
+SelfRoute = Literal["lia_mailbox", "mailbox", "account_email"]
+#: Which of the person's own addresses received it: what the result says of where it went.
+OwnAddress = Literal["mailbox", "account_email"]
+
+_SENT_BY: Final[dict[SelfRoute, str]] = {
+    "lia_mailbox": "from LIA's own mailbox to the user's account address",
+    "mailbox": "to the user's own mailbox",
+    "account_email": "by LIA's mail relay to the user's account address",
+}
+_SENT_TO: Final[dict[SelfRoute, OwnAddress]] = {
+    "lia_mailbox": "account_email",
+    "mailbox": "mailbox",
+    "account_email": "account_email",
+}
+#: What an e-mail from LIA's own mailbox adds to its outcome: the send is the only proof there
+#: is, LIA's traffic being set aside from what the mail tools list (``shared/lia_own_mail``).
+_ITS_OWN_PROOF: Final = (
+    " The mail service accepted it. The mail tools never list what LIA sends: it has no id "
+    "there, and no search can show it."
+)
 
 
 def _refusal(message: str, code: ToolErrorCode) -> UnifiedToolOutput:
@@ -61,15 +90,82 @@ def _refusal(message: str, code: ToolErrorCode) -> UnifiedToolOutput:
 
 
 def _sent(route: SelfRoute, *, message_id: str | None = None, note: str = "") -> UnifiedToolOutput:
-    where = (
-        "to the user's own mailbox"
-        if route == "mailbox"
-        else "by LIA's mail relay to the user's account address"
-    )
+    """The outcome of an e-mail that left.
+
+    Its message says who carried it; its data says where it WENT, one of the person's own
+    addresses. A route read there as a destination: a model that read « sent_to:
+    lia_mailbox » doubted its own send and offered to send it again (2026-12-25).
+
+    Args:
+        route: Who carried it.
+        message_id: Its id in the person's OWN mailbox, which their tools open; None when
+            LIA sent it, whatever id it has where LIA keeps it.
+        note: What its outcome adds: what the routes tried before it did, or why nothing
+            else can confirm the send.
+    """
     logger.info("email_to_self_sent", route=route)
     return UnifiedToolOutput.action_success(
-        message=f"The e-mail was sent {where}.{note}",
-        structured_data={"sent_to": route, "message_id": message_id or None},
+        message=f"The e-mail was sent {_SENT_BY[route]}.{note}",
+        structured_data={"sent_to": _SENT_TO[route], "message_id": message_id or None},
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _HandedOver:
+    """LIA's own mailbox sent nothing: the next route takes over.
+
+    Attributes:
+        note: What the next route adds to its outcome — empty when the account has no
+            mailbox for LIA (nothing changes), the reason when that mailbox sent nothing.
+    """
+
+    note: str = ""
+
+
+async def _send_from_lia_mailbox(
+    runtime: ToolRuntime[LiaRuntimeContext, Any],
+    user_id: UUID,
+    content: EmailContent,
+    *,
+    is_html: bool,
+) -> UnifiedToolOutput | _HandedOver:
+    """Send from LIA's own mailbox, to the account's verified address.
+
+    Returns:
+        The outcome when the e-mail left — or may have, and nothing else is tried —;
+        else the handover to the next route.
+    """
+    from src.core.html_markdown import html_to_markdown
+    from src.core.run_config import run_id_of
+    from src.domains.lia_mailbox.capability import mailbox_offered
+    from src.domains.lia_mailbox.models import SentKind
+    from src.domains.lia_mailbox.sending import SendRefusal, SentMail, send_to_owner
+    from src.domains.lia_mailbox.usage_footer import footer_at_send
+
+    # A capability that is off costs the tool nothing, not even the read of its footer;
+    # the door asks again at the send, and its answer is the one that decides.
+    if not await mailbox_offered():
+        return _HandedOver()
+    sent = await send_to_owner(
+        user_id,
+        kind=SentKind.TOOL,
+        subject=content.subject,
+        markdown=html_to_markdown(content.body) if is_html else content.body,
+        footer=await footer_at_send(user_id),
+        run_id=run_id_of(runtime.config) or None,
+    )
+    if isinstance(sent, SentMail):
+        return _sent("lia_mailbox", note=_ITS_OWN_PROOF)
+    if sent in (SendRefusal.NOT_CONNECTED, SendRefusal.SWITCHED_OFF):
+        return _HandedOver()
+    if sent is SendRefusal.UNKNOWN:
+        return _refusal(
+            "LIA's own mailbox did not confirm the send: the e-mail may or may not have "
+            "left, and it was not sent another way.",
+            ToolErrorCode.EXTERNAL_API_ERROR,
+        )
+    return _HandedOver(
+        f" LIA's own mailbox did not send it ({sent.value}), so it did not come from it."
     )
 
 
@@ -99,8 +195,16 @@ async def _send_from_mailbox(
     content: EmailContent,
     *,
     is_html: bool,
+    note: str = "",
 ) -> UnifiedToolOutput | None:
     """Send through the connected mailbox, to its own address.
+
+    Args:
+        runtime: The tool's runtime.
+        user_id: The account.
+        content: The settled subject and body.
+        is_html: Whether the body is HTML.
+        note: What a route that sent nothing before this one adds to the outcome.
 
     Returns:
         The outcome, or None when no mailbox is ACTIVE (the relay takes over).
@@ -125,7 +229,7 @@ async def _send_from_mailbox(
     result = await client.send_email(
         to=own_address, subject=content.subject, body=content.body, is_html=is_html
     )
-    return _sent("mailbox", message_id=str(result.get("id") or ""))
+    return _sent("mailbox", message_id=str(result.get("id") or ""), note=note)
 
 
 async def _mailbox_needs_reconnecting(
@@ -147,13 +251,12 @@ async def _send_from_lia(
     user_id: UUID, content: EmailContent, *, is_html: bool, note: str = ""
 ) -> UnifiedToolOutput:
     """Send through LIA's own relay to the account's VERIFIED address."""
-    from src.domains.users.models import User
+    from src.domains.users.verified_address import verified_address_of
     from src.infrastructure.database.session import get_db_context
     from src.infrastructure.email.email_service import get_email_service
 
     async with get_db_context() as db:
-        user = await db.get(User, user_id)
-        address = user.email if user is not None and user.is_verified else None
+        address = await verified_address_of(db, user_id)
     if not address:
         return _refusal(
             "No mailbox is connected and the account's e-mail address is not verified: "
@@ -209,14 +312,24 @@ async def send_email_to_me_tool(
         return content
 
     try:
-        sent = await _send_from_mailbox(runtime, user_id, content, is_html=is_html)
+        from_lia = await _send_from_lia_mailbox(runtime, user_id, content, is_html=is_html)
+    # Its outcome is unknown — the e-mail may have left: classified, and no other route.
+    except Exception as e:  # noqa: BLE001 — returned, never raised (ADR-303)
+        return handle_tool_exception(e, _TOOL_NAME, {"route": "lia_mailbox"})
+    if isinstance(from_lia, UnifiedToolOutput):
+        return from_lia
+
+    try:
+        sent = await _send_from_mailbox(
+            runtime, user_id, content, is_html=is_html, note=from_lia.note
+        )
         if sent is not None:
             return sent
         broken = await _mailbox_needs_reconnecting(runtime, user_id)
     except Exception as e:  # noqa: BLE001 — classified and returned, never raised (ADR-303)
         return handle_tool_exception(e, _TOOL_NAME, {"route": "mailbox"})
 
-    note = (
+    note = from_lia.note + (
         " The connected mailbox needs to be reconnected, so it did not come from it."
         if broken
         else ""

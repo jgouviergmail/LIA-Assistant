@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "constants.h"
 
@@ -61,10 +62,34 @@ static void keep_in_bounds(const eyes_t *e, eyes_mood_t *mood)
     mood->engagement = into(mood->engagement, 0.0f, 1.0f, rest->engagement);
 }
 
-/* One axis, `dt_ms` closer to its rest: exact at any step, so the same at any frame rate. */
-static float lean(float value, float rest, float dt_ms, float settle_ms)
+/* The share of its way to its rest an axis keeps over `dt_ms`: exact at any step, so the same at
+ * any frame rate. */
+static float keeps(float dt_ms, float settle_ms)
 {
-    return rest + (value - rest) * expf(-dt_ms / settle_ms);
+    return expf(-dt_ms / settle_ms);
+}
+
+/* The five axes' shares for this step: worked out when the time between two frames or a settling
+ * time changed, kept otherwise (eyes_kept_steps_t). */
+static const eyes_mood_t *keeps_for(eyes_t *e, float dt_ms)
+{
+    const eyes_mood_t *settle = &e->cfg.mood_settle_ms;
+    eyes_kept_steps_t *kept = &e->kept;
+    if (kept->mood_dt_ms == dt_ms &&
+        memcmp(&kept->mood_settle_ms, settle, sizeof(*settle)) == 0) {
+        return &kept->mood_keeps;
+    }
+    kept->mood_dt_ms = dt_ms;
+    kept->mood_settle_ms = *settle;
+    kept->mood_keeps = (eyes_mood_t){
+        .pleasure = keeps(dt_ms, settle->pleasure),
+        .arousal = keeps(dt_ms, settle->arousal),
+        .dominance = keeps(dt_ms, settle->dominance),
+        .curiosity = keeps(dt_ms, settle->curiosity),
+        .engagement = keeps(dt_ms, settle->engagement),
+    };
+    kept->worked_out++;
+    return &kept->mood_keeps;
 }
 
 void eyes_mood_reset(eyes_t *e)
@@ -106,7 +131,7 @@ void eyes_mood_update(eyes_t *e, float dt_ms)
     if (!(dt_ms > 0.0f)) {
         return;
     }
-    const eyes_mood_t *settle = &e->cfg.mood_settle_ms;
+    const eyes_mood_t *keep = keeps_for(e, dt_ms);
     eyes_mood_t *mood = &e->mood;
     /* Where each axis leans to now: its rest, moved by the hour, by the bond and by a
      * conversation. */
@@ -121,11 +146,11 @@ void eyes_mood_update(eyes_t *e, float dt_ms)
         rest.engagement += 0.01f * (float)k_conversing.engagement;
     }
     keep_in_bounds(e, &rest);
-    mood->pleasure = lean(mood->pleasure, rest.pleasure, dt_ms, settle->pleasure);
-    mood->arousal = lean(mood->arousal, rest.arousal, dt_ms, settle->arousal);
-    mood->dominance = lean(mood->dominance, rest.dominance, dt_ms, settle->dominance);
-    mood->curiosity = lean(mood->curiosity, rest.curiosity, dt_ms, settle->curiosity);
-    mood->engagement = lean(mood->engagement, rest.engagement, dt_ms, settle->engagement);
+    mood->pleasure = rest.pleasure + (mood->pleasure - rest.pleasure) * keep->pleasure;
+    mood->arousal = rest.arousal + (mood->arousal - rest.arousal) * keep->arousal;
+    mood->dominance = rest.dominance + (mood->dominance - rest.dominance) * keep->dominance;
+    mood->curiosity = rest.curiosity + (mood->curiosity - rest.curiosity) * keep->curiosity;
+    mood->engagement = rest.engagement + (mood->engagement - rest.engagement) * keep->engagement;
     keep_in_bounds(e, mood);
 }
 

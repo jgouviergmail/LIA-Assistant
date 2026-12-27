@@ -6,6 +6,7 @@ for display and response generation.
 """
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ from src.domains.agents.utils.registry_filtering import (
     build_registry_payload_index,
     filter_registry_by_current_turn,
     filter_registry_by_relevant_ids,
+    log_narrowed_counted_listings,
     parse_relevant_ids_from_response,
     relevant_ids_declared_in,
     select_registry_in_declared_order,
@@ -916,3 +918,62 @@ class TestTheVoiceReadsTheRecordsTheCardsKeep:
         with patch("src.domains.agents.utils.registry_filtering.logger") as log:
             select_registry_in_declared_order(DECLARED_REGISTRY, ["place_aaa111"])
         assert log.method_calls == []
+
+
+# ============================================================================
+# A listing that served the number asked, narrowed by the answer, is said
+# ============================================================================
+
+
+def _listed(step: str, tool: str = "get_emails_tool") -> dict[str, Any]:
+    return {"type": "EMAIL", "payload": {}, "meta": {"step_id": step, "tool_name": tool}}
+
+
+def _plan(**asked: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        steps=[
+            SimpleNamespace(step_id=step, parameters={"max_results": count})
+            for step, count in asked.items()
+        ]
+    )
+
+
+class TestCountedListingNarrowed:
+    """« My 5 latest received e-mails » showed 4 (2026-12-26): the step served five, the
+    answer kept four, and no line said so. The person's rule is « 5 asked, 5 shown »."""
+
+    def _narrowed(self, before: dict[str, Any], after: dict[str, Any], plan: Any) -> list[Any]:
+        with patch("src.domains.agents.utils.registry_filtering.logger") as log:
+            log_narrowed_counted_listings("run", before, after, plan)
+        return [
+            call for call in log.info.call_args_list if call.args == ("counted_listing_narrowed",)
+        ]
+
+    def test_a_listing_the_answer_narrowed_is_said(self) -> None:
+        before = {f"email_{rank}": _listed("step_1") for rank in range(5)}
+        after = dict(list(before.items())[:4])
+
+        calls = self._narrowed(before, after, _plan(step_1=5))
+
+        assert len(calls) == 1
+        assert calls[0].kwargs == {
+            "run_id": "run",
+            "tool_name": "get_emails_tool",
+            "asked": 5,
+            "served": 5,
+            "kept": 4,
+        }
+
+    def test_a_listing_kept_whole_or_short_of_the_number_is_not(self) -> None:
+        whole = {f"email_{rank}": _listed("step_1") for rank in range(5)}
+        short = {f"email_{rank}": _listed("step_2") for rank in range(3)}
+
+        assert self._narrowed(whole, dict(whole), _plan(step_1=5)) == []
+        assert self._narrowed(short, dict(list(short.items())[:2]), _plan(step_2=5)) == []
+
+    def test_without_a_plan_or_a_count_nothing_is_said(self) -> None:
+        before = {f"email_{rank}": _listed("step_1") for rank in range(5)}
+        after = dict(list(before.items())[:1])
+
+        assert self._narrowed(before, after, None) == []
+        assert self._narrowed(before, after, SimpleNamespace(steps=[])) == []

@@ -206,7 +206,9 @@ class TestPortraitSources:
     ) -> None:
         from src.domains.journals.portrait_sources import PortraitSourceBundle
 
-        user = await _make_user(async_session, journal_last_consolidated_at=None)
+        user = await _make_user(
+            async_session, journal_last_consolidated_at=None, timezone="Pacific/Auckland"
+        )
         await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
         bundle = PortraitSourceBundle(
             sections={
@@ -281,6 +283,8 @@ class TestPortraitSources:
         assert len(prompts) == 1  # one generation; no semantic review any more
         assert "## LONG-TERM MEMORIES (2 of 2)" in prompts[0]
         assert "## LEARNED HABITS" in prompts[0]
+        # Its present, on the clock that stamps the exchange it reads (ADR-381).
+        assert "(Pacific/Auckland)" in prompts[0]
         assert "## INTERESTS" not in prompts[0] and "## RELATIONSHIP DEBRIEFS" not in prompts[0]
         await async_session.refresh(user)
         # Each format is written from its own claims: the `full` one, the `brief` one.
@@ -1248,7 +1252,13 @@ class TestWhatThePersonSaidAgainIsEvidence:
         return entry
 
     @staticmethod
-    def _said(user: User, words: str, *, hours_ago: float, author=ExchangeAuthor.PERSON):
+    def _said(
+        user: User,
+        words: str,
+        *,
+        hours_ago: float,
+        author: ExchangeAuthor = ExchangeAuthor.PERSON,
+    ) -> ExchangeRecord:
         return ExchangeRecord(
             user_id=user.id,
             message_id=uuid.uuid4(),
@@ -1311,11 +1321,15 @@ class TestWhatThePersonSaidAgainIsEvidence:
             [(f"exchange:{first.id}", "evidence"), (f"exchange:{second.id}", "evidence")]
         )
 
-        # Cited again by a later pass, the same exchanges count for nothing more.
-        user.journal_last_attempted_at = None
-        await async_session.flush()
+        # Cited again by a later pass, the same exchanges count for nothing more. The row
+        # is read again first: one session serves every phase here, and the lease the
+        # first pass released would otherwise read as held — the second pass then never
+        # ran, and this half of the test proved nothing (found 2026-12-22).
+        await async_session.refresh(user)
         await self._consolidate(user)
         await async_session.refresh(rule)
+        await async_session.refresh(user)
+        assert user.journal_last_attempt_status == "no_op"
         assert rule.evidence_count == 2
 
     @pytest.mark.usefixtures("_redirect_db_context")
@@ -1397,6 +1411,86 @@ class TestWhatThePersonSaidAgainIsEvidence:
         assert await self._events(async_session, rule) == []
 
     @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_rule_a_pass_reclassifies_keeps_the_exchanges_that_proved_it(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured 2026-12-22: the reclassification the prompt asks for took a rule's
+        two confirmations away, in four runs of eight, and « high » fell back to « medium ».
+
+        The same words say the same thing under another theme: the proof is theirs.
+        """
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        async_session.add_all(
+            [
+                self._said(user, "Numbers first, please.", hours_ago=5),
+                self._said(user, "Again: the figures, then the reasons.", hours_ago=2),
+            ]
+        )
+        await async_session.flush()
+        said_again = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1", "x2"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[said_again])
+        )
+        assert await self._consolidate(user) == 1
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (2, "high")
+        proved_at = rule.revision
+
+        moved = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "theme": JournalTheme.SELF_REFLECTION.value,
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[moved])
+        )
+        await async_session.refresh(user)
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        assert (rule.theme, rule.revision) == (JournalTheme.SELF_REFLECTION.value, proved_at)
+        assert (rule.evidence_count, rule.confidence) == (2, "high")
+        assert len(await self._events(async_session, rule)) == 2
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_later_line_cited_beside_the_lines_a_rule_came_from_is_recorded(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured 2026-12-22: the refusal of the earlier lines lost the later one too.
+
+        A pass confirmed a note by citing its new line beside the lines the note was
+        written from. The earlier lines prove nothing and are left out; the later one is
+        a recurrence, and it is recorded.
+        """
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=3)
+        origin = self._said(user, "Numbers first, please.", hours_ago=5)
+        later = self._said(user, "Again: the figures, then the reasons.", hours_ago=1)
+        async_session.add_all([origin, later])
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1", "x2"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        assert rule.evidence_count == 1
+        assert await self._events(async_session, rule) == [(f"exchange:{later.id}", "evidence")]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
     async def test_a_line_the_block_did_not_show_drops_the_action_alone(
         self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1446,3 +1540,956 @@ class TestWhatThePersonSaidAgainIsEvidence:
 
         await async_session.refresh(rule)
         assert rule.evidence_count == 0
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_two_exchanges_carry_a_rule_to_high_without_anyone_asking(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Counted in production on 2026-12-22: six rules at two confirmations, none high.
+
+        « High » was granted to a model that thought of asking for it. The confirmation
+        itself now carries the confidence its certified evidence holds.
+        """
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        async_session.add_all(
+            [
+                self._said(user, "Numbers first, please.", hours_ago=5),
+                self._said(user, "Again: the figures, then the reasons.", hours_ago=2),
+            ]
+        )
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1", "x2"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (2, "high")
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_confirmation_of_a_later_pass_completes_the_first(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        async_session.add(self._said(user, "Numbers first, please.", hours_ago=5))
+        await async_session.flush()
+
+        def cite(ref: str) -> dict[str, Any]:
+            return {
+                "action": "update",
+                "entry_id": str(rule.id),
+                "recurrence_outcome": "evidence",
+                "recurrence_refs": [ref],
+            }
+
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cite("x1")])
+        )
+        await self._consolidate(user)
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (1, "medium")
+
+        async_session.add(self._said(user, "The figure first, as always.", hours_ago=0.01))
+        await async_session.flush()
+        # One session serves every phase here: the lease the first pass released is read
+        # again from the row, as a pass of its own reads it in production.
+        await async_session.refresh(user)
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cite("x2")])
+        )
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (2, "high")
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_rule_left_at_medium_is_raised_when_its_evidence_is_cited_again(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The rules production holds: two recorded confirmations, still « medium ».
+
+        Citing an exchange already recorded counts for nothing more, and it is enough for
+        the rule to take the confidence its evidence has carried all along.
+        """
+        from src.domains.journals.evidence_models import JournalEvidenceEvent
+
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        first = self._said(user, "Numbers first, please.", hours_ago=5)
+        second = self._said(user, "Again: the figures, then the reasons.", hours_ago=2)
+        async_session.add_all([first, second])
+        await async_session.flush()
+        async_session.add_all(
+            [
+                JournalEvidenceEvent(
+                    user_id=user.id,
+                    journal_entry_id=rule.id,
+                    rule_revision=rule.revision,
+                    event_key=f"exchange:{said.id}",
+                    outcome="evidence",
+                )
+                for said in (first, second)
+            ]
+        )
+        rule.evidence_count = 2
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        await self._consolidate(user)
+
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (2, "high")
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_lower_confidence_the_action_names_is_kept(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Doubting a rule stays the consolidation's right, whatever was said again."""
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        async_session.add_all(
+            [
+                self._said(user, "Numbers first, please.", hours_ago=5),
+                self._said(user, "Again: the figures, then the reasons.", hours_ago=2),
+            ]
+        )
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "confidence": "low",
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1", "x2"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        await self._consolidate(user)
+
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (2, "low")
+
+
+class TestTheColdReviewNotesWhatWasSaid:
+    """The consolidation writes what the turns left unwritten, as cited observations.
+
+    ADR-079 amendment 2026-12-22. The references are the block's own; a line is new when
+    it was said since the account's last consolidation, and a note needs one new line.
+    """
+
+    # The person's lines and the manual pass are those of the recurrence tests above.
+    _said = staticmethod(TestWhatThePersonSaidAgainIsEvidence._said)
+    _consolidate = staticmethod(TestWhatThePersonSaidAgainIsEvidence._consolidate)
+
+    @staticmethod
+    def _note(*refs: str, title: str = "Tables for comparisons", **fields: Any) -> dict[str, Any]:
+        return {
+            "action": "create",
+            "theme": JournalTheme.USER_OBSERVATIONS.value,
+            "title": title,
+            "content": "Observed: asked again for the comparison as a table (two discussions).",
+            "level": "L0",
+            "observed_in": list(refs),
+            **fields,
+        }
+
+    @staticmethod
+    async def _notes(session: AsyncSession, user: User) -> list[tuple[str, str, str]]:
+        rows = (
+            await session.execute(
+                select(JournalEntry.title, JournalEntry.level, JournalEntry.source)
+                .where(JournalEntry.user_id == user.id, JournalEntry.source == "consolidation")
+                .order_by(JournalEntry.title)
+            )
+        ).all()
+        return [(title, level, source) for title, level, source in rows]
+
+    @staticmethod
+    def _recording_llm(actions: list[dict[str, Any]], prompts: list[str]) -> Any:
+        payload = json.dumps({"actions": actions, "portrait_claims": None})
+
+        async def _call(**kwargs: Any) -> AIMessage:
+            prompts.append(str(kwargs["messages"]))
+            return AIMessage(content=payload)
+
+        return _call
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_finding_is_written_as_an_observation_whatever_level_it_asked(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured 2026-12-22: left alone, the consolidation wrote directives."""
+        user = await _make_user(async_session)
+        async_session.add_all(
+            [
+                self._said(user, "Put that in a table.", hours_ago=30),
+                self._said(user, "Here it is.", hours_ago=29.9, author=ExchangeAuthor.LIA),
+                self._said(user, "A table again, please.", hours_ago=3),
+            ]
+        )
+        await async_session.flush()
+        asked_as_a_directive = self._note(
+            "x1", "x2", level="L1", content="WHEN comparing -> DO draw a table BECAUSE asked twice."
+        )
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[asked_as_a_directive]),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == [
+            ("Tables for comparisons", "L0", "consolidation")
+        ]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_an_answer_wrapped_in_a_markdown_fence_is_applied_like_any_other(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured 2026-12-22: one model of three wrapped its answer in a fence in four
+        passes of twenty-two, and the service refused the whole paid pass each time."""
+        user = await _make_user(async_session)
+        async_session.add(self._said(user, "A table again, please.", hours_ago=3))
+        await async_session.flush()
+        payload = json.dumps({"actions": [self._note("x1")], "portrait_claims": None}, indent=2)
+
+        async def _fenced(**kwargs: Any) -> AIMessage:
+            return AIMessage(content=f"```json\n{payload}\n```")
+
+        monkeypatch.setattr(consolidation_service, "invoke_with_instrumentation", _fenced)
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(user)
+        assert user.journal_last_attempt_status == "success"
+        assert await self._notes(async_session, user) == [
+            ("Tables for comparisons", "L0", "consolidation")
+        ]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_rule_written_from_nowhere_is_dropped_and_the_rest_applied(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add(self._said(user, "Put that in a table.", hours_ago=3))
+        await async_session.flush()
+        actions = [
+            {
+                "action": "create",
+                "theme": JournalTheme.USER_OBSERVATIONS.value,
+                "title": "Tables",
+                "content": "WHEN comparing -> DO draw a table BECAUSE asked.",
+                "level": "L1",
+            },
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=actions)
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(other)
+        assert other.title == "A clearer title"
+        assert await self._notes(async_session, user) == []
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_the_same_week_read_again_is_not_noted_again(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A line grounds a note in ONE pass: the next reads it as already reviewed."""
+        user = await _make_user(async_session)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add_all(
+            [
+                self._said(user, "Put that in a table.", hours_ago=30),
+                self._said(user, "A table again, please.", hours_ago=3),
+            ]
+        )
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._note("x1", "x2")]),
+        )
+        assert await self._consolidate(user) == 1
+
+        # The same answer again: the same lines, none of them said since the first pass.
+        await async_session.refresh(user)
+        again = [
+            self._note("x1", "x2", title="Tables, noted twice"),
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=again)
+        )
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == [
+            ("Tables for comparisons", "L0", "consolidation")
+        ]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_line_said_since_makes_the_older_ones_citable_beside_it(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A pattern is noted with the line that shows it again, and rests on them all."""
+        user = await _make_user(
+            async_session, journal_last_consolidated_at=datetime.now(UTC) - timedelta(hours=10)
+        )
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add_all(
+            [
+                self._said(user, "Send it by mail, I read on the train.", hours_ago=40),
+                self._said(user, "By mail for the train, as before.", hours_ago=20),
+            ]
+        )
+        await async_session.flush()
+        keep_valid = {"action": "update", "entry_id": str(other.id), "title": "A clearer title"}
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._note("x1", "x2", title="Reads on the train"), keep_valid]),
+        )
+        assert await self._consolidate(user) == 1
+        assert await self._notes(async_session, user) == []
+
+        # Said just after the instant the first pass read at: new to the second.
+        await async_session.refresh(user)
+        again = self._said(user, "The usual copy by mail.", hours_ago=0)
+        again.written_at = user.journal_last_consolidated_at + timedelta(milliseconds=1)
+        async_session.add(again)
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._note("x1", "x2", "x3", title="Reads on the train")]),
+        )
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == [
+            ("Reads on the train", "L0", "consolidation")
+        ]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_what_lia_said_grounds_nothing(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """LIA's line carries no reference: its claim about the person cannot be cited."""
+        user = await _make_user(
+            async_session, journal_last_consolidated_at=datetime.now(UTC) - timedelta(hours=10)
+        )
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add_all(
+            [
+                self._said(user, "Explain the two schemes.", hours_ago=20),
+                self._said(
+                    user,
+                    "As you always want every detail, here is the full version.",
+                    hours_ago=3,
+                    author=ExchangeAuthor.LIA,
+                ),
+            ]
+        )
+        await async_session.flush()
+        prompts: list[str] = []
+        actions = [
+            self._note("x1", title="Wants every detail"),
+            self._note("x2", title="Wants every detail, again"),
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            self._recording_llm(actions, prompts),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == []
+        [prompt] = prompts
+        # Nothing the PERSON said is new: the block marks no line, the prompt has no step.
+        assert "LIA: As you always want every detail" in prompt
+        assert "(new)" not in prompt and "STEP 4b" not in prompt
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_the_step_is_in_the_prompt_when_the_person_said_something_since(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(
+            async_session, journal_last_consolidated_at=datetime.now(UTC) - timedelta(hours=10)
+        )
+        async_session.add_all(
+            [
+                self._said(user, "Put that in a table.", hours_ago=30),
+                self._said(user, "A table again, please.", hours_ago=3),
+            ]
+        )
+        await async_session.flush()
+        prompts: list[str] = []
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            self._recording_llm([self._note("x1", "x2")], prompts),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        [prompt] = prompts
+        assert "PERSON [x1]: Put that in a table." in prompt
+        assert "PERSON [x2] (new): A table again, please." in prompt
+        limit = consolidation_service.settings.journal_consolidation_observations_max
+        step = " ".join(prompt.split("### STEP 4b", 1)[1].split("### STEP 5", 1)[0].split())
+        assert f"At most {limit} notes in this pass" in step
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_pass_writes_no_more_notes_than_the_setting(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            consolidation_service.settings, "journal_consolidation_observations_max", 1
+        )
+        user = await _make_user(async_session)
+        async_session.add_all(
+            [
+                self._said(user, "Put that in a table.", hours_ago=5),
+                self._said(user, "I am away until Friday.", hours_ago=3),
+            ]
+        )
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._note("x1", title="First"), self._note("x2", title="Second")]),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == [("First", "L0", "consolidation")]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_switched_off_the_pass_notes_nothing_and_is_asked_nothing(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            consolidation_service.settings, "journal_consolidation_observations_max", 0
+        )
+        user = await _make_user(async_session)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add(self._said(user, "Put that in a table.", hours_ago=3))
+        await async_session.flush()
+        prompts: list[str] = []
+        actions = [
+            self._note("x1"),
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            self._recording_llm(actions, prompts),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == []
+        [prompt] = prompts
+        assert "PERSON [x1]: Put that in a table." in prompt
+        assert "(new)" not in prompt and "STEP 4b" not in prompt and "observed_in" not in prompt
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_without_the_history_nothing_can_be_noted(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session, journal_consolidation_with_history=False)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add(self._said(user, "Put that in a table.", hours_ago=3))
+        await async_session.flush()
+        actions = [
+            self._note("x1"),
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=actions)
+        )
+
+        assert await self._consolidate(user) == 1
+
+        assert await self._notes(async_session, user) == []
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_line_said_after_the_pass_started_is_left_to_the_next_pass(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The pass settles « read up to » at its own instant: the block ends there."""
+        user = await _make_user(async_session)
+        async_session.add_all(
+            [
+                self._said(user, "Put that in a table.", hours_ago=3),
+                self._said(user, "Said while the pass runs.", hours_ago=-1),
+            ]
+        )
+        await async_session.flush()
+        prompts: list[str] = []
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            self._recording_llm([self._note("x1")], prompts),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        [prompt] = prompts
+        assert "Put that in a table." in prompt and "Said while the pass runs." not in prompt
+        await async_session.refresh(user)
+        later = (
+            await async_session.execute(
+                select(ExchangeRecord.written_at).where(
+                    ExchangeRecord.user_id == user.id,
+                    ExchangeRecord.written_at > user.journal_last_consolidated_at,
+                )
+            )
+        ).all()
+        assert len(later) == 1  # still new to the next pass
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_note_alone_leaves_a_portrait_this_pass_compiled_settled(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An observation is no support of a portrait: it owes it no second paid pass."""
+        user = await _make_user(async_session)
+        async_session.add(self._said(user, "Put that in a table.", hours_ago=3))
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._note("x1")], portrait_claims=[]),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(user)
+        assert user.journal_last_attempt_status == "success"
+        assert user.journal_portrait_sources["portrait_pending"] is False
+        assert user.journal_portrait_sources["journal_revision"] == user.journal_revision
+        assert await consolidation_lifecycle.consolidation_needed(async_session, user) is False
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_note_beside_another_change_still_owes_the_portrait_a_pass(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add(self._said(user, "Put that in a table.", hours_ago=3))
+        await async_session.flush()
+        actions = [
+            self._note("x1"),
+            {"action": "update", "entry_id": str(other.id), "content": "A rewritten rule."},
+        ]
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=actions, portrait_claims=[]),
+        )
+
+        assert await self._consolidate(user) == 2
+
+        await async_session.refresh(user)
+        assert user.journal_portrait_sources["portrait_pending"] is True
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_note_with_no_portrait_compiled_keeps_the_rule_of_any_change(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The journal moved and nothing was compiled: the words read stale until a pass.
+
+        The portrait is CURRENT before the note (a first pass compiled it and owes
+        nothing): only the note, written by a pass that compiled nothing, can owe it one.
+        """
+        user = await _make_user(async_session)
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(portrait_claims=[])
+        )
+        await self._consolidate(user)
+        await async_session.refresh(user)
+        assert user.journal_portrait_sources["portrait_pending"] is False
+        assert await consolidation_lifecycle.consolidation_needed(async_session, user) is False
+
+        said = self._said(user, "Put that in a table.", hours_ago=0)
+        said.written_at = user.journal_last_consolidated_at + timedelta(milliseconds=1)
+        async_session.add(said)
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._note("x1")]),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(user)
+        assert user.journal_portrait_sources["portrait_pending"] is True
+        assert await consolidation_lifecycle.consolidation_needed(async_session, user) is True
+
+
+class TestAnObservationIsPromotedOnRecordedEvidence:
+    """The consolidation promotes an observation only as far as its evidence carries it.
+
+    ADR-079 amendment 2026-12-22 (b). Measured that day with the real consolidation: one
+    pass after writing three notes it promoted two of them to directives, one with no
+    new line of the person. The bar reads the certified confirmations of the
+    observation's CURRENT words, on PostgreSQL, through the real service.
+    """
+
+    _DIRECTIVE = "WHEN comparing options -> DO draw a table BECAUSE the person asked again."
+    _OBSERVED = "Observed: asked for the comparison as a table (two discussions)."
+
+    _said = staticmethod(TestWhatThePersonSaidAgainIsEvidence._said)
+    _consolidate = staticmethod(TestWhatThePersonSaidAgainIsEvidence._consolidate)
+
+    @classmethod
+    async def _note(
+        cls, session: AsyncSession, user: User, *, source: str = "consolidation"
+    ) -> JournalEntry:
+        entry = JournalEntry(
+            user_id=user.id,
+            theme=JournalTheme.USER_OBSERVATIONS.value,
+            title="Tables for comparisons",
+            content=cls._OBSERVED,
+            mood="reflective",
+            status="active",
+            source=source,
+            char_count=len(cls._OBSERVED),
+            level="L0",
+            confidence="medium",
+            created_at=datetime.now(UTC) - timedelta(hours=48),
+        )
+        session.add(entry)
+        await session.flush()
+        return entry
+
+    @classmethod
+    def _promotion(cls, note: JournalEntry) -> dict[str, Any]:
+        return {
+            "action": "update",
+            "entry_id": str(note.id),
+            "level": "L1",
+            "title": "Tables when comparing",
+            "content": cls._DIRECTIVE,
+        }
+
+    @staticmethod
+    def _confirmation(note: JournalEntry, key: str, *, revision: int | None = None) -> Any:
+        from src.domains.journals.evidence_models import JournalEvidenceEvent
+
+        return JournalEvidenceEvent(
+            user_id=note.user_id,
+            journal_entry_id=note.id,
+            rule_revision=note.revision if revision is None else revision,
+            event_key=key,
+            outcome="evidence",
+        )
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_an_observation_nobody_confirmed_stays_one_and_the_rest_applies(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        actions = [
+            self._promotion(note),
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=actions)
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(note)
+        await async_session.refresh(other)
+        assert (note.level, note.content, note.title) == (
+            "L0",
+            self._OBSERVED,
+            "Tables for comparisons",
+        )
+        assert other.title == "A clearer title"
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_directive_words_written_without_the_level_leave_the_observation_whole(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured 2026-12-22 on three models: a pass rewrote unconfirmed notes as
+        `WHEN -> DO` directives and left their level alone. The words are a promotion
+        that did not say its name: they wait for it, and the rest of the batch applies."""
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        before = (note.revision, note.confidence)
+        actions = [
+            {
+                "action": "update",
+                "entry_id": str(note.id),
+                "title": "Tables when comparing",
+                "content": self._DIRECTIVE,
+                "mood": "curious",
+            },
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=actions)
+        )
+
+        assert await self._consolidate(user) == 2
+
+        await async_session.refresh(note)
+        await async_session.refresh(other)
+        assert (note.level, note.content, note.title) == (
+            "L0",
+            self._OBSERVED,
+            "Tables for comparisons",
+        )
+        assert (note.revision, note.confidence) == before
+        # What the action asked beside the words is the model's to ask: it applied.
+        assert note.mood == "curious"
+        assert other.title == "A clearer title"
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_words_kept_keep_the_evidence_a_later_promotion_rests_on(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A rewrite would have started new words with no evidence: the confirmation the
+        note had earned stays its own, and the promotion asked at the next pass applies."""
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        async_session.add(self._confirmation(note, f"exchange:{uuid.uuid4()}"))
+        await async_session.flush()
+        rewrite = {"action": "update", "entry_id": str(note.id), "content": self._DIRECTIVE}
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[rewrite])
+        )
+
+        assert await self._consolidate(user) == 0
+
+        await async_session.refresh(note)
+        assert (note.level, note.content) == ("L0", self._OBSERVED)
+
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._promotion(note)]),
+        )
+        await async_session.refresh(user)
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(note)
+        assert (note.level, note.content) == ("L1", self._DIRECTIVE)
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_held_promotion_alone_writes_nothing(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        revision_before = note.revision
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._promotion(note)]),
+        )
+
+        assert await self._consolidate(user) == 0
+
+        await async_session.refresh(note)
+        await async_session.refresh(user)
+        assert (note.level, note.revision) == ("L0", revision_before)
+        assert user.journal_last_attempt_status == "no_op"
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_recurrence_recorded_by_one_pass_lets_the_next_pass_promote(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The ladder: seen again (recorded, certified), then promoted — two passes."""
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        async_session.add(self._said(user, "A table again, please.", hours_ago=5))
+        await async_session.flush()
+        seen_again = {
+            "action": "update",
+            "entry_id": str(note.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[seen_again])
+        )
+        assert await self._consolidate(user) == 1
+        await async_session.refresh(note)
+        assert (note.level, note.evidence_count) == ("L0", 1)
+
+        # One session serves every phase here: the released lease is read from the row.
+        await async_session.refresh(user)
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._promotion(note)]),
+        )
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(note)
+        assert (note.level, note.content) == ("L1", self._DIRECTIVE)
+        # New words start unproven: the directive earns its own confirmations.
+        assert (note.evidence_count, note.confidence) == (0, "medium")
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_confirmation_of_older_words_carries_no_promotion(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        async_session.add(self._confirmation(note, f"exchange:{uuid.uuid4()}"))
+        # The note was reworded since: its confirmation spoke of the words before.
+        note.revision += 1
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._promotion(note)]),
+        )
+
+        assert await self._consolidate(user) == 0
+
+        await async_session.refresh(note)
+        assert note.level == "L0"
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_liked_answer_carries_no_promotion(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A whole answer liked certifies no rule: the bar reads what « high » reads."""
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        async_session.add(self._confirmation(note, f"response:{uuid.uuid4()}"))
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._promotion(note)]),
+        )
+
+        assert await self._consolidate(user) == 0
+
+        await async_session.refresh(note)
+        assert note.level == "L0"
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_one_certified_confirmation_of_the_current_words_is_enough(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        async_session.add(self._confirmation(note, f"exchange:{uuid.uuid4()}"))
+        await async_session.flush()
+        monkeypatch.setattr(
+            consolidation_service,
+            "invoke_with_instrumentation",
+            _fake_llm(actions=[self._promotion(note)]),
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(note)
+        assert (note.level, note.content) == ("L1", self._DIRECTIVE)
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_the_persons_own_correction_is_promoted_at_once(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What the person wrote themselves is its own ground: no recurrence is owed."""
+        user = await _make_user(async_session)
+        correction = await self._note(async_session, user, source="user_correction")
+        prompts: list[str] = []
+        payload = json.dumps({"actions": [self._promotion(correction)], "portrait_claims": None})
+
+        async def _call(**kwargs: Any) -> AIMessage:
+            prompts.append(str(kwargs["messages"]))
+            return AIMessage(content=payload)
+
+        monkeypatch.setattr(consolidation_service, "invoke_with_instrumentation", _call)
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(correction)
+        assert (correction.level, correction.content) == ("L1", self._DIRECTIVE)
+        # The model was told which observation is the person's own.
+        [prompt] = prompts
+        assert f"[id={correction.id}" in prompt and "| source=user_correction]" in prompt
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_the_exchange_that_carried_a_promotion_is_no_proof_of_the_directive(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Measured on a second model: one pass after the promotion, the same line was
+        cited again as the first proof of the directive. An exchange counts once for an
+        entry, whatever its later versions: new words wait for new exchanges.
+        """
+        user = await _make_user(async_session)
+        note = await self._note(async_session, user)
+        async_session.add(self._said(user, "A table again, please.", hours_ago=5))
+        await async_session.flush()
+
+        def seen_again(ref: str) -> dict[str, Any]:
+            return {
+                "action": "update",
+                "entry_id": str(note.id),
+                "recurrence_outcome": "evidence",
+                "recurrence_refs": [ref],
+            }
+
+        async def a_pass(actions: list[dict[str, Any]]) -> int:
+            # One session serves every phase here: the released lease is read from the row.
+            await async_session.refresh(user)
+            monkeypatch.setattr(
+                consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=actions)
+            )
+            return await self._consolidate(user)
+
+        assert await a_pass([seen_again("x1")]) == 1
+        assert await a_pass([self._promotion(note)]) == 1
+        await async_session.refresh(note)
+        assert (note.level, note.evidence_count) == ("L1", 0)
+
+        # The line that carried the promotion is cited again: it proves nothing more.
+        assert await a_pass([seen_again("x1")]) == 0
+        await async_session.refresh(note)
+        assert (note.evidence_count, note.confidence) == (0, "medium")
+
+        # The person does it again, after the directive was written: that one counts.
+        await async_session.refresh(user)
+        again = self._said(user, "And the table, as always.", hours_ago=0)
+        again.written_at = user.journal_last_consolidated_at + timedelta(milliseconds=1)
+        async_session.add(again)
+        await async_session.flush()
+        assert await a_pass([seen_again("x2")]) == 1
+        await async_session.refresh(note)
+        assert note.evidence_count == 1

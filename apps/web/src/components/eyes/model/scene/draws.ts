@@ -4,7 +4,7 @@
  */
 import { compose, identity, multiply, poseAtRest, type Matrix } from '../matrix';
 
-/** Every prop of the file (`build` in `scripts/assets/bip3d/props.py`). */
+/** What the weather and the feelings bring (`scripts/assets/props/weather.py`). */
 export const PROP_NAMES = [
   'umbrella-canopy',
   'umbrella-mast',
@@ -32,7 +32,28 @@ export const PROP_NAMES = [
   'mark-dot',
   'card',
 ] as const;
-export type PropName = (typeof PROP_NAMES)[number];
+/** Every prop of the theatre, in a file of its own (`scripts/assets/props/theatre.py`). */
+export const THEATRE_PROP_NAMES = [
+  'chip',
+  'chip-legs',
+  'chip-eye',
+  'mug',
+  'straw',
+  'brow',
+  'paper-plane',
+  'note',
+  'heart',
+  'heart-line',
+  'barbell',
+  'flower',
+  'battery',
+  'can',
+  'rainbow',
+  'tie',
+  'puff',
+  'confetti',
+] as const;
+export type PropName = (typeof PROP_NAMES)[number] | (typeof THEATRE_PROP_NAMES)[number];
 
 /** Solid things hide each other; clear ones are laid over them, in the order given. */
 export type Layer = 'solid' | 'clear';

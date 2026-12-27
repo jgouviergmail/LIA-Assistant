@@ -1,11 +1,10 @@
 /**
  * Every movement the rig knows reaches a 3D companion (owner decision, 2026-12-19: « all the
  * base movements are kept »). Each channel is moved alone and something of what is shown must
- * change: a bone, the face, what surrounds it, what the page does to the body. A channel that
- * only shapes a drawing is named below, with its reason.
+ * change: a bone, the face, what surrounds it, what the page does to the picture. A channel that
+ * only shapes a drawing is named below, with its reason, and the screens show those.
  */
 import { describe, expect, it } from 'vitest';
-import { createBodyStageWriter } from '../../rig/body-stage-writer';
 import {
   CHANNEL_KEYS,
   restChannelValues,
@@ -13,12 +12,14 @@ import {
   type ChannelValues,
   type EyeChannelBase,
 } from '../../rig/channels';
-import { MODELS } from '../catalogue';
+import { castOf, type Wearer } from '../cast';
 import { createComposer } from '../composer';
 import { BODY_FRAMING } from '../framing';
+import { createTravel } from '../travel';
 import { MODEL_CSS_CHANNELS } from '../writer';
-import { publishedBody } from './published';
+import { BIP, publishedBody, publishedGarments } from './published';
 
+/** What BIP does not show, because only a drawing has it: the screens do. */
 const PER_EYE: Partial<Record<EyeChannelBase, string>> = {
   strokeArc: 'the contour of the two stroke skins',
   strokeRound: 'the contour of the two stroke skins',
@@ -31,13 +32,20 @@ const PER_EYE: Partial<Record<EyeChannelBase, string>> = {
   rvTop: 'the corner of a drawn eye',
   rvBot: 'the corner of a drawn eye',
 };
-const UNREAD = new Map<string, string>([
-  ...Object.entries(PER_EYE).flatMap(([base, reason]): [string, string][] => [
+const DRAWN = new Map<string, string>(
+  Object.entries(PER_EYE).flatMap(([base, reason]): [string, string][] => [
     [`${base}L`, reason],
     [`${base}R`, reason],
-  ]),
+  ])
+);
+const UNREAD = new Map<string, string>([
   ['mouthArc', 'the size of mouthCurve, which is read with its sign'],
   ['ambientPulse', 'a swell the sheet reads for a still drop; the bead here runs on ambientFall'],
+  ['bodySupport', 'a drawing is kept on its ground by it; the puppet stands on its own soles'],
+  ['bodySupportSide', 'the foot a drawing leans on; the puppet shifts its own weight'],
+  ['bodyShadowX', 'the shade is where the feet really are (`travel.ts`)'],
+  ['bodyShadowScale', 'the shade is as wide as the body really stands high (`travel.ts`)'],
+  ['bodyShadowOpacity', 'the shade pales as the feet really leave the ground (`travel.ts`)'],
 ]);
 
 /** Weathers under which the phases and the trail have something to move. */
@@ -48,12 +56,17 @@ const WEATHERS: readonly Partial<ChannelValues>[] = [
 ];
 
 /** Everything a frame shows, as text. */
-function shown(values: ChannelValues): string {
+function shown(values: ChannelValues, wearer: Wearer = BIP): string {
   const root = document.createElement('span');
-  const stage = createBodyStageWriter(root, MODELS.bip3d.soles);
-  stage.write(values);
-  const composer = createComposer(publishedBody().header);
-  composer.compose({ values, stage: stage.drawn(), mark: null, accessory: null }, true);
+  const travel = createTravel(root);
+  const composer = createComposer(publishedBody(wearer), castOf(wearer));
+  const { knot, ends, band } = publishedGarments(wearer).header.places;
+  composer.wear({ knot, ends, band });
+  composer.compose(
+    { values, travel: travel.write(values), mark: null, accessory: null, elapsed: 400 },
+    true
+  );
+  travel.shade(composer.theatre.actor.footing);
   const { bones, face, daylight, props } = composer.picture(435, 435, BODY_FRAMING);
   const round = (part: ArrayLike<number>) => Array.from(part, v => v.toFixed(4)).join(' ');
   return [
@@ -80,7 +93,7 @@ function nudged(key: ChannelKey, rest: number): number {
 }
 
 describe('a 3D companion plays the whole rig', () => {
-  it.each(CHANNEL_KEYS.filter(key => !UNREAD.has(key)))('shows %s', key => {
+  it.each(CHANNEL_KEYS.filter(key => !UNREAD.has(key) && !DRAWN.has(key)))('shows %s', key => {
     const visible = WEATHERS.some(weather => {
       // A foot pressed on the ground, a squashed eye or a fast look give the quiet ones a hold.
       const values: ChannelValues = {
@@ -99,8 +112,21 @@ describe('a 3D companion plays the whole rig', () => {
     expect(visible, `${key} moves nothing on a 3D companion`).toBe(true);
   });
 
-  it('leaves unread only what shapes a drawing, and still knows every name it lists', () => {
-    for (const [key, reason] of UNREAD) {
+  it.each(CHANNEL_KEYS.filter(key => DRAWN.has(key)))('a screen shows %s', key => {
+    const rest = { ...restChannelValues(), strokeRoundL: 0.5, strokeRoundR: 0.5 };
+    const nudge = { ...rest, [key]: nudged(key, rest[key]) };
+    const screens = ['cozmo3d', 'traits3d'] as const;
+    expect(
+      screens.some(character => {
+        const wearer = { character, variant: 'male' } as const;
+        return shown(nudge, wearer) !== shown(rest, wearer);
+      }),
+      `${key} moves nothing on a screen`
+    ).toBe(true);
+  });
+
+  it('leaves unread only what another number says, and still knows every name it lists', () => {
+    for (const [key, reason] of [...UNREAD, ...DRAWN]) {
       expect(CHANNEL_KEYS).toContain(key);
       expect(reason.length).toBeGreaterThan(10);
     }

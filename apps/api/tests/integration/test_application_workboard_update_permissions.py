@@ -93,7 +93,7 @@ async def test_native_source_ownership_and_peer_prerequisites(
         from src.domains.workboard.schemas import TicketUpdate
 
         holder = await async_session.get(User, holder_id)
-        await WorkboardService(async_session, assignment_notices=[]).update(
+        await WorkboardService(async_session, ticket_notices=[]).update(
             holder, identity, TicketUpdate.model_validate({"assignee_user_id": None})
         )
         await async_session.commit()

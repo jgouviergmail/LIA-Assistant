@@ -1,0 +1,21 @@
+# One-line scaffolds of the transcription of documents into records
+# (rag_spaces/datasets/prompting.py), `key|template` per line; blank lines and #-comments are
+# ignored (ADR-284: prose never lives in a .py). str.format templates.
+
+# What opens each document's extract, when a set's record type is decided: the model is told
+# how much of the document it is NOT shown.
+extract|--- extract of a document ({chars} characters in all) ---
+
+# What opens the lines a repair is asked about, after the document's text.
+missing_lines|Lines your answer does not hold:
+
+# One of those lines, with the number the answer names it by when it is page furniture.
+listed_line|[{number}] {line}
+
+# What the writer of an artefact is told of a dataset it reads by reference
+# (rag_spaces/datasets/material.py). The record type opens it; a small dataset follows
+# whole, a large one by a sample and one line per document.
+material_type|The record type of the data (what one record is, and the meaning of every field):
+material_whole|THE DATA, whole ({documents} document(s), {records} record(s), {remarks} remark(s)):
+material_sample|SAMPLE: one document of the data with its first {shown} record(s). The data holds {documents} document(s), {records} record(s) and {remarks} remark(s) in all, every one of this form:
+material_index|EVERY DOCUMENT OF THE DATA ({documents}), each with its fields (a long value is cut here with …, never in the data) and how many records and remarks it holds:

@@ -108,33 +108,6 @@ def seconds_to_next_local_midnight(user_tz: ZoneInfo, *, cap_seconds: int = 8640
     return max(1, min(seconds, cap_seconds))
 
 
-def get_prompt_datetime_formatted() -> str:
-    """
-    Get current datetime formatted for agent prompt injection.
-
-    Uses centralized settings for timezone and format configuration.
-    This function replaces the duplicated _get_current_datetime_formatted()
-    functions that were copied across 10+ agent builder files.
-
-    Returns:
-        Formatted datetime string based on settings.prompt_datetime_format
-        in settings.prompt_timezone
-
-    Example:
-        >>> get_prompt_datetime_formatted()
-        "dimanche 07 décembre 2025, 18:30"
-
-    Used by:
-        - All agent builders via create_agent_config_from_settings()
-        - ChatPromptTemplate.partial(current_datetime=get_prompt_datetime_formatted)
-    """
-    from src.core.config import get_settings
-
-    settings = get_settings()
-    tz = ZoneInfo(settings.prompt_timezone)
-    return datetime.now(tz).strftime(settings.prompt_datetime_format)
-
-
 def calculate_cache_age_seconds(cached_at: str) -> int:
     """
     Calculate cache age in seconds from ISO 8601 timestamp (UTC).
@@ -174,7 +147,7 @@ def calculate_cache_age_seconds(cached_at: str) -> int:
         return 0  # Fail-safe: assume fresh data
 
 
-def get_current_datetime_context(timezone_str: str = "UTC", language: str | None = None) -> str:
+def get_current_datetime_context(timezone_str: str, language: str | None = None) -> str:
     """
     Get current datetime formatted for LLM context.
 
@@ -182,7 +155,8 @@ def get_current_datetime_context(timezone_str: str = "UTC", language: str | None
     (fr, en, es, de, it, zh-CN).
 
     Args:
-        timezone_str: Timezone string (e.g., "Europe/Paris", "UTC")
+        timezone_str: The person's IANA zone. Required: a caller that forgot it
+            would tell the model somebody else's hour (ADR-381).
         language: Language code (e.g., "fr", "en", "es", "de", "it", "zh-CN")
 
     Returns:

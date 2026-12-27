@@ -22,6 +22,8 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { withoutComments } from './css-text';
+
 const STYLES = resolve(__dirname, '..');
 
 interface Rule {
@@ -43,8 +45,7 @@ function declarations(body: string): Map<string, string> {
 
 /** Every style rule of a sheet, with the conditional groups it sits in. */
 function rules(css: string): Rule[] {
-  const plain = css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+  const plain = withoutComments(css)
     // A brace inside a string (`@source '../**/*.{ts,tsx}'`) opens no block.
     .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, quoted => quoted.replace(/[{}]/g, ' '));
   const found: Rule[] = [];

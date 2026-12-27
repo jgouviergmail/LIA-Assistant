@@ -388,6 +388,17 @@ KNOWLEDGE_DOCUMENT = SemanticType(
     properties={"identifier": "knowledge_document_id"},
 )
 
+DOCUMENT_DATASET = SemanticType(
+    name="DocumentDataset",
+    parent="Intangible",
+    category=TypeCategory.CONTENT,
+    description=(
+        "What a set of the person's documents gives, transcribed into records and kept "
+        "under a reference for the artefacts built on it"
+    ),
+    properties={"identifier": "document_dataset_id"},
+)
+
 #: Every class this module adds, in registration order (a class before its user).
 CARD_ENTITY_TYPES: tuple[SemanticType, ...] = (
     TASK,
@@ -423,6 +434,7 @@ CARD_ENTITY_TYPES: tuple[SemanticType, ...] = (
     PLATFORM_INCIDENT,
     ROUTINE,
     KNOWLEDGE_DOCUMENT,
+    DOCUMENT_DATASET,
 )
 
 

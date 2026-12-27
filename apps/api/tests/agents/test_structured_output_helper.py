@@ -351,7 +351,7 @@ async def test_invalid_json_raises_error(invalid_json: str):
             )
 
         # Verify error details
-        assert "Failed to parse JSON" in str(exc_info.value)
+        assert "text not valid JSON" in str(exc_info.value)
         assert exc_info.value.provider == "ollama"
         assert exc_info.value.schema_name == "SimpleDecision"
         assert exc_info.value.raw_output == invalid_json
@@ -374,8 +374,8 @@ async def test_schema_mismatch_raises_error(mismatched_schema_json: str):
                 llm=mock_llm, messages=messages, schema=SimpleDecision, provider="ollama"
             )
 
-        # Verify error mentions Pydantic validation
-        assert "Pydantic validation failed" in str(exc_info.value)
+        # The paths the schema refused, never a value
+        assert "text rejected by schema (2 errors: action, confidence)" in str(exc_info.value)
         assert exc_info.value.provider == "ollama"
 
 
@@ -515,7 +515,7 @@ async def test_json_mode_reraises_structured_output_error(invalid_json: str):
 
         # Verify that the original StructuredOutputError was re-raised
         # (not wrapped in another exception)
-        assert "Failed to parse JSON" in str(exc_info.value)
+        assert "text not valid JSON" in str(exc_info.value)
         assert exc_info.value.provider == "ollama"
         assert exc_info.value.schema_name == "SimpleDecision"
         assert exc_info.value.raw_output == invalid_json

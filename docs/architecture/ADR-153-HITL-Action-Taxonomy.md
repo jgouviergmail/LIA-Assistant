@@ -98,6 +98,14 @@ d'exception brut : il nomme le **type** d'échec, parce que cette chaîne est
 résumée dans le prompt du nœud de réponse (règle #18 — pas de charge brute vers
 un LLM) ; le message complet reste dans le log structuré.
 
+*(Amendement 2026-12-22 : `_parse_result` n'existe plus, ni la seconde demande
+brute qui s'en servait. Elle partait après tout échec de la première : une réponse
+que le fournisseur avait déclinée y valait « confirmer », et l'appel passait outre
+les plafonds de dépense. La réponse de la personne est lue par la seule porte
+structurée, au plus `HITL_REPLY_READINGS_MAX` fois ; ce qui ne se lit pas lève
+`UnreadReplyError`, un `ValueError`, et aucun des appelants n'en fait un accord :
+le brouillon est remontré, l'outil n'est pas lancé, le plan est refusé.)*
+
 ## Ce qui rendait le défaut invisible
 
 Dix fichiers de test portaient un `pytestmark = pytest.mark.skipif(not

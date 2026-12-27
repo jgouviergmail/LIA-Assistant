@@ -214,7 +214,6 @@ _PERPLEXITY_DATA = {
     "query": "quelle est la capitale du Portugal",
     "answer": "Lisbonne.",
     "citations": [{"url": "https://example.org/pt", "title": "Portugal"}],
-    "related_questions": ["Quelle est la population de Lisbonne ?"],
     "model": "sonar",
 }
 _HUE_LIGHTS_DATA = {

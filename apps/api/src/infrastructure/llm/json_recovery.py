@@ -9,7 +9,8 @@ are how each new model quirk gets fixed in one place and stays broken in the
 other; ``test_json_recovery.py`` carries the shared corpus.
 
 Doctrine boundary: this module repairs what is mechanically repairable
-(fences, balanced-slice extraction, truncation closure, trailing commas). It
+(fences, balanced-slice extraction, truncation closure, trailing commas, a line
+break written as it is inside a string). It
 never invents content — a repair that yields an empty object or array from an
 incomplete slice is rejected, because "nothing" recovered from garbage is a
 claim, not a repair.
@@ -21,6 +22,9 @@ Two readings serve a tool call's arguments rather than a text answer (ADR-388):
 values — never inside a string — so the caller can put back what the model
 wrote after it. Neither runs on an answer the provider cut: the
 structured-output door consults ADR-275's truncation verdict first.
+
+Every reading takes a line break written as it is inside a string (``strict=False``), as
+every adapter does in the calls it accepts: it is never what a call was refused for.
 """
 
 from __future__ import annotations
@@ -28,10 +32,17 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from typing import Final
 
 _FENCED_BLOCK = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
 _OPENERS = "{["
 _CLOSER_FOR = {"{": "}", "[": "]"}
+
+#: A structure nested deeper than this is a model that loops, never an answer: the deepest
+#: schema LIA asks for has 7 levels (2026-12-22). The bound keeps the scan linear, since every
+#: opener is a candidate start and each used to read the rest of the text (6.7 s on the event
+#: loop for 8 000 braces), and keeps a nest within what the parser itself can follow.
+_DEEPEST_NESTING: Final = 64
 
 
 def extract_json_payload(text: str) -> str | None:
@@ -84,15 +95,24 @@ def _scan_source(source: str) -> str | None:
         payload, was_repaired = candidate
         payload = _strip_trailing_commas(payload)
         try:
-            parsed = json.loads(payload)
+            parsed = json.loads(payload, strict=False)
         except json.JSONDecodeError:
             continue
         # An incomplete slice repaired down to an empty container recovered
         # nothing: "][", a lone "[", a dangling "{" must all stay None.
         if was_repaired and parsed in ({}, []):
             continue
-        return payload
+        return _spelled(payload, parsed)
     return None
+
+
+def _spelled(payload: str, parsed: object) -> str:
+    """The payload as it was written, or respelled where only a tolerant parser reads it."""
+    try:
+        json.loads(payload)
+    except json.JSONDecodeError:
+        return json.dumps(parsed, ensure_ascii=False)
+    return payload
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +131,7 @@ class _Scan:
 
 
 def _scan_structure(source: str, start: int) -> _Scan | None:
-    """Walk the structure opened at ``start``; ``None`` on a mismatched nesting.
+    """Walk the structure opened at ``start``; ``None`` when it is mismatched or endless.
 
     String boundaries and escapes are tracked, so a brace inside a string value
     never counts.
@@ -134,6 +154,8 @@ def _scan_structure(source: str, start: int) -> _Scan | None:
             in_string = True
         elif char in _OPENERS:
             stack.append(_CLOSER_FOR[char])
+            if len(stack) > _DEEPEST_NESTING:
+                return None
         elif char in "}]":
             if not stack or stack[-1] != char:
                 return None  # mismatched nesting — not a JSON structure
@@ -151,7 +173,7 @@ def _balanced_slice(source: str, start: int) -> tuple[str, bool] | None:
     so degenerate recoveries can be rejected.
 
     Returns:
-        ``(slice, was_repaired)``, or ``None`` on a malformed nesting.
+        ``(slice, was_repaired)``, or ``None`` on a nesting that is no answer.
     """
     scan = _scan_structure(source, start)
     if scan is None:
@@ -178,8 +200,8 @@ def close_cut_structure(text: str) -> tuple[str, int] | None:
         text: A value a model wrote as text where a structure belongs.
 
     Returns:
-        ``(json_text, depth)`` — valid JSON and how many containers the text
-        left open (0 when it was whole) — or ``None``.
+        ``(json_text, depth)`` — JSON to read with ``strict=False`` and how many
+        containers the text left open (0 when it was whole) — or ``None``.
     """
     stripped = text.strip()
     if not stripped or stripped[0] not in _OPENERS:
@@ -189,7 +211,7 @@ def close_cut_structure(text: str) -> tuple[str, int] | None:
         return None
     closed = stripped + "".join(reversed(scan.owed))
     try:
-        json.loads(closed)
+        json.loads(closed, strict=False)
     except json.JSONDecodeError:
         return None
     return closed, len(scan.owed)
@@ -211,8 +233,8 @@ def drop_trailing_closers(text: str) -> tuple[str, int]:
     """
     start = len(text) - len(text.lstrip())
     try:
-        _value, end = json.JSONDecoder().raw_decode(text, start)
-    except json.JSONDecodeError:
+        _value, end = json.JSONDecoder(strict=False).raw_decode(text, start)
+    except json.JSONDecodeError, RecursionError:
         return text, 0
     rest = "".join(text[end:].split())
     if not rest or set(rest) - set("}]"):

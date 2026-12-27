@@ -41,6 +41,12 @@ url_verdict_t url_policy_check(const char *url, bool allow_plain_on_lan, url_par
  * @brief Whether a host is on the local network: a private or link-local IPv4 address, or a
  * name the local network gives (a single word, or one ending in .local, .lan, .home.arpa,
  * .internal).
+ *
+ * An address is read in one spelling only: four decimal numbers, none with a zero before another
+ * digit. The network stack reads more (010.1.1.1 as 8.1.1.1, an octal; 0x08080808 as 8.8.8.8;
+ * 127.1 as 127.0.0.1): whatever it may read as a number and this does not read the same way is
+ * never local, so that no spelling is judged as one host and reached as another. A name made of
+ * such numbers alone (« 1e3 », « 0cafe ») is refused with them.
  */
 bool url_host_is_local(const char *host);
 

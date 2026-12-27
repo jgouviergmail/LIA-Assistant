@@ -2,10 +2,11 @@ import { fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
 import { NEWS_LAYOUTS } from '@/lib/news/presentation';
-import type { NewsItem } from '@/types/news';
+import type { NewsItem, NewsListedPart, NewsPageData } from '@/types/news';
 import { NewsFeed } from '../NewsFeed';
 import { NewsBlocks } from '../NewsBlocks';
 import { item, pageData, article } from './fixtures';
+import { screenWidth } from './screen-width';
 
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'owner', timezone: 'Europe/Paris' } }),
@@ -258,6 +259,68 @@ describe('the News feed and safe reading surface', () => {
     );
   });
 
+  describe('a figure its translation could not vouch for', () => {
+    const SIGN = 'news.article.figures_to_check';
+    const holding = (...figures_to_check: NewsListedPart[]): NewsPageData => ({
+      ...pageData,
+      items: [{ ...item, figures_to_check }],
+    });
+
+    it.each(NEWS_LAYOUTS)('is said beside the title that holds it, in %s', layout => {
+      renderWithProviders(<NewsFeed page={holding('title')} lng="fr" layout={layout} />);
+      // Its words stay what is shown: the sign stands beside them, once.
+      const card = screen.getByRole('article', { name: TITLE });
+      expect(within(card).getByRole('heading')).toHaveTextContent(TITLE);
+      expect(within(card).getAllByText(SIGN)).toHaveLength(1);
+      expect(within(card).getByText(SIGN)).toBeVisible();
+    });
+
+    it.each(NEWS_LAYOUTS)('is said of the lead shown under a title without one, in %s', layout => {
+      renderWithProviders(<NewsFeed page={holding('preview')} lng="fr" layout={layout} />);
+      expect(screen.getByText(item.preview ?? '')).toBeVisible();
+      expect(screen.getByText(SIGN)).toBeVisible();
+    });
+
+    it.each(NEWS_LAYOUTS)(
+      'is said once when the title and the lead both hold one, in %s',
+      layout => {
+        renderWithProviders(
+          <NewsFeed page={holding('title', 'preview')} lng="fr" layout={layout} />
+        );
+        expect(screen.getAllByText(SIGN)).toHaveLength(1);
+      }
+    );
+
+    it.each(NEWS_LAYOUTS)(
+      'says nothing of an article whose figures were all found, in %s',
+      layout => {
+        renderWithProviders(<NewsFeed page={holding()} lng="fr" layout={layout} />);
+        expect(screen.queryByText(SIGN)).not.toBeInTheDocument();
+      }
+    );
+
+    it.each(NEWS_LAYOUTS)('hides no article of an older API that never says it, in %s', layout => {
+      const older = { ...pageData, items: [{ ...item, figures_to_check: undefined }] };
+      renderWithProviders(<NewsFeed page={older} lng="fr" layout={layout} />);
+      expect(screen.getByRole('link', { name: new RegExp(TITLE) })).toBeVisible();
+      expect(screen.queryByText(SIGN)).not.toBeInTheDocument();
+    });
+
+    it('says nothing, on a phone, of a lead its row does not show', () => {
+      const phone = screenWidth(390);
+      try {
+        const { rerender } = renderWithProviders(
+          <NewsFeed page={holding('preview')} lng="fr" layout="list" />
+        );
+        expect(screen.queryByText(SIGN)).not.toBeInTheDocument();
+        rerender(<NewsFeed page={holding('title')} lng="fr" layout="list" />);
+        expect(screen.getByText(SIGN)).toBeVisible();
+      } finally {
+        phone.restore();
+      }
+    });
+  });
+
   it('sets an article without a picture on a plate in the magazine, never on the neutral cover', () => {
     // Seven articles fill the front: the bare lead, then a pictured side story.
     const [bare, pictured, ...others] = manyItems();
@@ -306,7 +369,9 @@ describe('the News feed and safe reading surface', () => {
   );
 
   it('renders hostile markup as literal text with the supplied native block meaning', () => {
-    const { container } = renderWithProviders(<NewsBlocks view={article.body!} lng="fr" />);
+    const { container } = renderWithProviders(
+      <NewsBlocks view={article.body!} lng="fr" sourceLanguage={article.source_language} />
+    );
     expect(container.querySelector('script')).toBeNull();
     expect(screen.getByText('<script>hostile()</script>Texte complet disponible.')).toBeVisible();
     expect(container.querySelector('p')).not.toBeNull();

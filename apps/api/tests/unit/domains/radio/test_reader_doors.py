@@ -15,6 +15,7 @@ from src.domains.connectors.active_client import ActiveClient, ClientUnavailable
 from src.domains.connectors.calendar_access import CalendarAccess
 from src.domains.radio.personal import MAX_PER_SOURCE, PersonalSource
 from src.domains.radio.readers import agenda, sent_mail, tasks
+from tests.helpers.lia_own_mail import LIA_MAILBOX, install_lia_addresses, to_lia_alone
 
 pytestmark = pytest.mark.unit
 
@@ -77,6 +78,8 @@ class TasksClient:
 
 
 class MailClient:
+    SEARCH_HITS_ARE_WHOLE = True
+
     def __init__(self, messages: list[dict[str, Any]]) -> None:
         self.messages = messages
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -353,3 +356,42 @@ async def test_lia_s_own_sms_command_email_is_no_mail_the_listener_sent(
     drafts = await sent_mail.read_sent_mail(USER, now=NOW, tz=TZ)
 
     assert [d.key for d in drafts] == ["done:email:m1"]
+
+
+async def test_what_the_listener_wrote_to_lia_is_no_mail_they_sent_today(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-12-23, § 10: a request the listener sent LIA by e-mail is a conversation
+    LIA already had; its own journal would tell it back as news of the day."""
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    today = "Sat, 26 Sep 2026 10:12:00 +0200"
+    client = MailClient(
+        [
+            to_lia_alone({"id": "request", "subject": "Rappel", "date": today}),
+            {
+                "id": "shared",
+                "labelIds": ["SENT"],
+                "to": f"{LIA_MAILBOX}, Sam <sam@example.net>",
+                "subject": "Quote",
+                "date": today,
+            },
+        ]
+    )
+    opened = ActiveClient(client=client, connector_type="google", preferred_name=None)
+    monkeypatch.setattr(sent_mail, "open_active_client", _door(opened))
+
+    drafts = await sent_mail.read_sent_mail(USER, now=NOW, tz=TZ)
+
+    # What also reached Sam is mail the listener sent him: told.
+    assert [d.key for d in drafts] == ["done:email:shared"]
+    assert asked == [USER]
+
+
+async def test_a_listener_with_no_mailbox_to_read_asks_nobody_s_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    monkeypatch.setattr(sent_mail, "open_active_client", _door(ClientUnavailable.NO_CONNECTOR))
+
+    assert await sent_mail.read_sent_mail(USER, now=NOW, tz=TZ) == []
+    assert asked == []

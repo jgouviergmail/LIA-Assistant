@@ -25,13 +25,6 @@ llm_capability_mismatch_total = Counter(
 )
 
 
-llm_agent_unmapped_total = Counter(
-    "llm_agent_unmapped_total",
-    "Agent built with no llm_type mapping (its calls fall back to another slot)",
-    ["agent_name"],
-)
-
-
 # ============================================================================
 # REASONING COERCION (ADR-245)
 # ============================================================================

@@ -53,8 +53,10 @@ __all__ = [
     "answered",
     "back_to_work",
     "built_ticket_drafts",
+    "created_in_a_lane",
     "created_with_every_field",
     "filed",
+    "filed_in_a_lane",
     "followed",
     "handed_back",
     "handed_to_lia",
@@ -62,6 +64,7 @@ __all__ = [
     "left_unanswered",
     "reworded",
     "run_now",
+    "taken_out_of_a_lane",
     "ticket_created",
     "ticket_row",
     "ticket_update",
@@ -229,7 +232,12 @@ def ticket_created(
     holder = request.assignee_user_id
     selection = WorkboardCreateSelection(
         request=request,
-        assignee_kind="lia" if request.assignee == "lia" else "human",
+        # A built-in lane decides the holder, as the service does (``feedback_lanes``).
+        assignee_kind=(
+            "admin"
+            if request.feedback_lane is not None
+            else "lia" if request.assignee == "lia" else "human"
+        ),
         holder_id=holder,
         holder_name=holder_name if holder is not None else None,
         parent_title=None,
@@ -296,6 +304,11 @@ def created_with_every_field() -> dict[str, object]:
         },
         category_name="Maison",
     )
+
+
+def created_in_a_lane() -> dict[str, object]:
+    """A ticket filed in « Bugs »: the administration holds it, its author follows it."""
+    return ticket_created({"feedback_lane": "bugs", "follow": True})
 
 
 def reworded() -> dict[str, object]:
@@ -374,6 +387,33 @@ def filed(*, taken_out: bool = False) -> dict[str, object]:
     )
 
 
+def filed_in_a_lane() -> dict[str, object]:
+    """The owner files their ticket in « Idées »: the administration takes it, both sides follow."""
+    return ticket_update(
+        {"feedback_lane": "ideas"},
+        {
+            "feedback_lane": "ideas",
+            "assignee_kind": "admin",
+            "follow_owner": True,
+            "follow_assignee": True,
+        },
+    )
+
+
+def taken_out_of_a_lane() -> dict[str, object]:
+    """A ticket of « Bugs » taken back to the unfiled lane: its owner holds it again."""
+    return ticket_update(
+        {"clear_category": True},
+        {"feedback_lane": None, "assignee_kind": "human", "follow_assignee": False},
+        was={
+            "feedback_lane": "bugs",
+            "assignee_kind": "admin",
+            "follow_owner": True,
+            "follow_assignee": True,
+        },
+    )
+
+
 def followed() -> dict[str, object]:
     """The owner asks to be told of the ticket's progress in the chat."""
     return ticket_update({"follow": True}, {"follow_owner": True})
@@ -405,7 +445,7 @@ def left_unanswered() -> dict[str, object]:
 def built_ticket_drafts() -> dict[str, list[dict[str, object]]]:
     """Every ticket draft no test records: each field a card reads, each effect it states."""
     return {
-        "workboard_ticket.create": [created_with_every_field()],
+        "workboard_ticket.create": [created_with_every_field(), created_in_a_lane()],
         "workboard_ticket.update": [
             reworded(),
             handed_to_lia(),
@@ -416,6 +456,8 @@ def built_ticket_drafts() -> dict[str, list[dict[str, object]]]:
             run_now(),
             filed(),
             filed(taken_out=True),
+            filed_in_a_lane(),
+            taken_out_of_a_lane(),
             followed(),
             answered(Answer.APPROVE),
             answered(Answer.AMEND),

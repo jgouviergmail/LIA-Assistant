@@ -4,8 +4,8 @@ import { ScopedTranslations } from '@/components/ScopedTranslations';
 import { validateLanguage } from '@/i18n';
 
 /**
- * Demo interaction labels are not part of the shared public catalogue, nor
- * is the product demonstration it replays from the home page.
+ * The demo page's one browser reader of a route-scoped subtree: the demonstrator's capability
+ * lists (`showroom.live_invitation`). Every other text of the page is rendered on the server.
  */
 export default async function DemoLayout({
   children,
@@ -16,7 +16,7 @@ export default async function DemoLayout({
 }) {
   const lng = validateLanguage((await params).lng);
   return (
-    <ScopedTranslations lng={lng} scopes={['showroom', 'execution', 'landing.product_demo']}>
+    <ScopedTranslations lng={lng} scopes={[{ root: 'showroom', keys: ['live_invitation'] }]}>
       {children}
     </ScopedTranslations>
   );

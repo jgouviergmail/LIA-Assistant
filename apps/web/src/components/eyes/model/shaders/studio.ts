@@ -3,18 +3,20 @@
  * floor, one large soft box up on the viewer's right and what a glossy surface reflects of
  * them. Nothing is looked up in a picture, so a turning head keeps its light in the room.
  */
+import { VIEWER } from '../framing';
 
 /**
  * The camera, shared by every vertex: `uView` is the centre of the framing in model units,
- * then one over its half width and half height. The viewer stands ten units away, at the
- * height of the eyes, and the plane of the body (y = 0) is drawn at its true size.
+ * then one over its half width and half height. The viewer stands where `framing.ts` says, and
+ * the plane of the body (y = 0) is drawn at its true size. Five units are seen before it and
+ * behind it: a companion may come right up to the glass.
  */
 export const CAMERA = `
-const float DISTANCE = 10., EYE_LEVEL = 1.31;
+const float DISTANCE = ${VIEWER.far.toFixed(2)}, EYE_LEVEL = ${VIEWER.eye.toFixed(2)};
 uniform vec4 uView;
 vec4 seen(vec3 w) {
   float k = (DISTANCE + w.y) / DISTANCE;
-  return vec4((w.x - uView.x * k) * uView.z, (w.z - EYE_LEVEL + (EYE_LEVEL - uView.y) * k) * uView.w, w.y * .35 * k, k);
+  return vec4((w.x - uView.x * k) * uView.z, (w.z - EYE_LEVEL + (EYE_LEVEL - uView.y) * k) * uView.w, w.y * .2 * k, k);
 }
 vec3 towardsViewer(vec3 w) { return vec3(-w.x, -DISTANCE - w.y, EYE_LEVEL - w.z); }`;
 

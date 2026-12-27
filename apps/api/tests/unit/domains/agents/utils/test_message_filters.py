@@ -21,7 +21,6 @@ from src.domains.agents.utils.message_filters import (
     _extract_text_before_html,
     current_turn_responses,
     drop_current_turn_responses,
-    enforce_tool_message_pairing,
     extract_system_messages,
     filter_by_message_types,
     filter_conversational_messages,
@@ -34,6 +33,7 @@ from src.domains.agents.utils.message_filters import (
 from src.infrastructure.observability.metrics_langgraph import (
     langgraph_history_repairs_total,
 )
+from tests.helpers.debug_observation import ObservationProbe, observing
 
 # ============================================================================
 # Test fixtures
@@ -1635,69 +1635,6 @@ class TestCurrentTurnResponses:
         assert current_turn_responses([]) == []
 
 
-class TestEnforceToolMessagePairing:
-    """Both directions of the provider tool-pairing contract (audit N-179b)."""
-
-    def test_orphan_tool_message_removed(self):
-        """Direction 1: a ToolMessage without its carrier AIMessage is dropped."""
-        messages = [
-            HumanMessage(content="hi"),
-            ToolMessage(content="result", tool_call_id="lost_1"),
-            AIMessage(content="done"),
-        ]
-
-        result = enforce_tool_message_pairing(messages)
-
-        assert [type(m) for m in result] == [HumanMessage, AIMessage]
-
-    def test_unanswered_carrier_removed(self):
-        """Direction 2: an AIMessage with unanswered tool_calls is dropped."""
-        messages = [
-            HumanMessage(content="hi"),
-            AIMessage(
-                content="",
-                tool_calls=[
-                    {"id": "c1", "name": "t", "args": {}, "type": "tool_call"},
-                    {"id": "c2", "name": "t", "args": {}, "type": "tool_call"},
-                ],
-            ),
-            ToolMessage(content="only c1", tool_call_id="c1"),
-        ]
-
-        result = enforce_tool_message_pairing(messages)
-
-        # Dropping the carrier orphans its answered ToolMessage, which the
-        # second pass removes too.
-        assert [type(m) for m in result] == [HumanMessage]
-
-    def test_complete_pairs_are_untouched(self):
-        """A fully paired history passes through identically."""
-        messages = [
-            HumanMessage(content="hi"),
-            AIMessage(
-                content="",
-                tool_calls=[{"id": "c1", "name": "t", "args": {}, "type": "tool_call"}],
-            ),
-            ToolMessage(content="result", tool_call_id="c1"),
-            AIMessage(content="done"),
-        ]
-
-        result = enforce_tool_message_pairing(messages)
-
-        assert result == messages
-
-    def test_empty_list(self):
-        assert enforce_tool_message_pairing([]) == []
-
-    def test_plain_conversation_untouched(self):
-        messages = [
-            SystemMessage(content="sys"),
-            HumanMessage(content="hi"),
-            AIMessage(content="hello"),
-        ]
-        assert enforce_tool_message_pairing(messages) == messages
-
-
 # =============================================================================
 # ADR-117 Lot 3 — stale dangling tool_calls sanitation (cancellation aftermath)
 # =============================================================================
@@ -1804,7 +1741,9 @@ class TestSanitizeStaleDanglingToolCalls:
         # cannot repair safely — leave it and let the provider error surface
         # (never silently corrupt).
         messages = [
-            AIMessage(content="", tool_calls=[{"name": "x", "args": {}, "id": "call_dead"}])
+            AIMessage(
+                content="", id=None, tool_calls=[{"name": "x", "args": {}, "id": "call_dead"}]
+            )
         ]
         assert sanitize_stale_dangling_tool_calls(messages) == []
 
@@ -2033,64 +1972,6 @@ class TestSanitizeDanglingCallBlocks:
         assert ops[0].tool_calls == []
 
 
-class TestEnforcePairingSeesCallBlocks:
-    """The pairing helper feeds sub-agent LLM calls (message_history middleware).
-
-    Its docstring promises the contract in BOTH directions; measured on
-    2026-09-02 it was blind to call blocks carried inside list-shaped content,
-    so a poisoned history walked straight through it to the provider.
-    """
-
-    def test_orphan_block_is_purged_from_a_message_it_keeps(self):
-        messages = [
-            HumanMessage(content="q"),
-            AIMessage(
-                content=[{"type": "text", "text": "ok"}, _call_block("call_dead")],
-                tool_calls=[],
-            ),
-        ]
-
-        out = enforce_tool_message_pairing(messages)
-
-        assert len(out) == 2
-        assert out[1].content == [{"type": "text", "text": "ok"}]
-
-    def test_answered_block_survives(self):
-        messages = [
-            HumanMessage(content="q"),
-            AIMessage(
-                content=[{"type": "text", "text": "ok"}, _call_block("call_ok")],
-                tool_calls=[{"name": "t", "args": {}, "id": "call_ok"}],
-            ),
-            ToolMessage(content="result", tool_call_id="call_ok"),
-        ]
-
-        assert enforce_tool_message_pairing(messages) == messages
-
-    def test_message_left_with_nothing_is_dropped(self):
-        messages = [
-            HumanMessage(content="q"),
-            AIMessage(content=[_call_block("call_dead")], tool_calls=[]),
-        ]
-
-        out = enforce_tool_message_pairing(messages)
-
-        assert len(out) == 1
-        assert isinstance(out[0], HumanMessage)
-
-    def test_string_content_path_is_unchanged(self):
-        """The historical carrier-drop behaviour must not move."""
-        messages = [
-            HumanMessage(content="q"),
-            AIMessage(content="text", tool_calls=[{"name": "t", "args": {}, "id": "call_dead"}]),
-        ]
-
-        out = enforce_tool_message_pairing(messages)
-
-        assert len(out) == 1
-        assert isinstance(out[0], HumanMessage)
-
-
 class TestHistoryRepairMetric:
     """A repair nobody counts is a repair nobody notices.
 
@@ -2176,23 +2057,77 @@ class TestHistoryRepairMetric:
         )
         assert after == before
 
-    def test_pairing_helper_counts_its_own_repairs(self):
-        before_purge = self._count("call_block", "replacement")
-        before_drop = self._count("tool_calls", "removal")
 
-        enforce_tool_message_pairing(
-            [
-                HumanMessage(content="q"),
-                AIMessage(
-                    content=[{"type": "text", "text": "ok"}, _call_block("call_dead")],
-                    tool_calls=[],
-                ),
-                AIMessage(content="x", tool_calls=[{"name": "t", "args": {}, "id": "call_gone"}]),
+class TestAHistoryRepairIsSaid:
+    """A repair the counter sees is a repair the debug panel is told.
+
+    Measured on 2026-12-22: the ``history_repaired`` verdict was noted by a pairing
+    helper nothing called, and the turn-start repairs only counted. Production counted
+    three repairs in the seven days Prometheus keeps, and nothing could tell the panel
+    of any (ADR-107 amendment 2026-12-23).
+    """
+
+    @staticmethod
+    def _said(observer: ObservationProbe) -> list[tuple[str, object]]:
+        return [(event.phase, event.data) for event in observer.events]
+
+    @staticmethod
+    def _dangling_call_beside_text() -> list[HumanMessage | AIMessage]:
+        return [
+            HumanMessage(content="q", id="h1"),
+            AIMessage(
+                content="text",
+                id="a1",
+                tool_calls=[{"name": "t", "args": {}, "id": "call_dead"}],
+            ),
+        ]
+
+    def test_a_call_cut_from_a_message_that_keeps_its_text_is_said(self) -> None:
+        with observing() as observer:
+            sanitize_stale_dangling_tool_calls(self._dangling_call_beside_text())
+
+            assert self._said(observer) == [
+                ("history_repaired", {"detail": "tool_calls:replacement"})
             ]
-        )
 
-        assert self._count("call_block", "replacement") == before_purge + 1
-        assert self._count("tool_calls", "removal") == before_drop + 1
+    def test_a_message_removed_for_its_orphan_block_is_said(self) -> None:
+        with observing() as observer:
+            sanitize_stale_dangling_tool_calls(
+                [
+                    HumanMessage(content="q", id="h1"),
+                    AIMessage(content=[_call_block("call_dead")], id="a1", tool_calls=[]),
+                ]
+            )
+
+            assert self._said(observer) == [("history_repaired", {"detail": "call_block:removal"})]
+
+    def test_a_healthy_history_says_nothing(self) -> None:
+        with observing() as observer:
+            sanitize_stale_dangling_tool_calls(
+                [
+                    HumanMessage(content="q", id="h1"),
+                    AIMessage(
+                        content="",
+                        id="a1",
+                        tool_calls=[{"name": "t", "args": {}, "id": "call_ok"}],
+                    ),
+                    ToolMessage(content="result", tool_call_id="call_ok", id="t1"),
+                ]
+            )
+
+            assert self._said(observer) == []
+
+    def test_a_repair_nobody_watches_is_counted_all_the_same(self) -> None:
+        """The panel is optional, the counter is not: a hidden discussion is told nothing."""
+        series = langgraph_history_repairs_total.labels(shape="tool_calls", action="replacement")
+        before = series._value.get()
+
+        with observing() as observer:
+            observer.visible = False
+            sanitize_stale_dangling_tool_calls(self._dangling_call_beside_text())
+
+            assert observer.events == []
+        assert series._value.get() == before + 1
 
 
 class TestADraftCardKeepsItsWordsForTheModel:

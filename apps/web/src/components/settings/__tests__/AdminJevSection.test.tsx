@@ -18,7 +18,7 @@ function usage(name: JevUsage, over: Partial<JevUsageStatus> = {}): JevUsageStat
     enabled: false,
     effective: false,
     readiness: 'ready',
-    observes: name.startsWith('observe_'),
+    observes: false,
     gates: [],
     qualified: true,
     ...over,
@@ -133,7 +133,7 @@ describe('Jev administration', () => {
     serveReads(
       settings({
         usages: [
-          usage('observe_memory'),
+          usage('story_repeat', { observes: true }),
           usage('meeting_template'),
           usage('execution_mode'),
           usage('memory_pin'),
@@ -202,7 +202,7 @@ describe('Jev administration', () => {
 
   it('holds what a usage does, its thresholds and its statistics behind one fold', async () => {
     serveReads(
-      settings({ usages: [emailUsage(), usage('observe_memory')] }),
+      settings({ usages: [emailUsage(), usage('story_repeat', { observes: true })] }),
       statistics({
         usages: [
           {
@@ -213,8 +213,8 @@ describe('Jev administration', () => {
             outcomes: {},
             operations: 0,
             concluded: 0,
+            tallies: {},
             gates: [],
-            agreement: null,
           },
         ],
       })
@@ -235,9 +235,9 @@ describe('Jev administration', () => {
     expect(
       within(email).getByRole('heading', { name: 'settings.admin.jev.details.statistics' })
     ).toBeVisible();
-    // An observer decides nothing: its fold holds no threshold.
+    // A usage listed with no gate draws no thresholds block.
     const observer = screen.getByRole('group', {
-      name: 'settings.admin.jev.usages.observe_memory',
+      name: 'settings.admin.jev.usages.story_repeat',
     });
     await user.click(within(observer).getByText(foldTitle));
     expect(

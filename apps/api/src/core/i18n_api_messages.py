@@ -32,6 +32,7 @@ Design Principles:
   the declared language when absent, the instance default when unsupported
 """
 
+from collections.abc import Sequence
 from datetime import date as date_type
 
 from src.core.i18n import resolve_language
@@ -167,7 +168,7 @@ class APIMessages:
         return {
             "en": "LIA is waiting for your answer to its question in this discussion. Answer it first, or withdraw this message.",
             "fr": "LIA attend ta réponse à sa question dans cette discussion. Réponds-y d'abord, ou retire ce message.",
-            "de": "LIA wartet in dieser Diskussion auf deine Antwort auf ihre Frage. Beantworte sie zuerst oder zieh diese Nachricht zurück.",
+            "de": "LIA wartet in dieser Diskussion auf deine Antwort auf eine Frage. Beantworte sie zuerst oder zieh diese Nachricht zurück.",
             "es": "LIA espera tu respuesta a su pregunta en esta conversación. Respóndela primero o retira este mensaje.",
             "it": "LIA aspetta la tua risposta alla sua domanda in questa conversazione. Rispondi prima, oppure ritira questo messaggio.",
             "zh-CN": "LIA 正在等待你回答它在此对话中提出的问题。请先回答，或撤回这条消息。",
@@ -179,7 +180,7 @@ class APIMessages:
         return {
             "en": "LIA is finishing its answer: your message will be sent right after it.",
             "fr": "LIA termine sa réponse : ton message partira juste après.",
-            "de": "LIA beendet gerade ihre Antwort: Deine Nachricht wird direkt danach gesendet.",
+            "de": "LIA beendet gerade die Antwort: Deine Nachricht wird direkt danach gesendet.",
             "es": "LIA está terminando su respuesta: tu mensaje se enviará justo después.",
             "it": "LIA sta finendo la sua risposta: il tuo messaggio partirà subito dopo.",
             "zh-CN": "LIA 正在完成回答：你的消息将在之后立即发送。",
@@ -3138,17 +3139,28 @@ class APIMessages:
 
     @staticmethod
     def oauth_health_critical_body(
-        connector_name: str, language: SupportedLanguage | None = None
+        connector_names: Sequence[str], language: SupportedLanguage | None = None
     ) -> str:
-        """Body for push notification when OAuth connector has ERROR status."""
-        messages = {
-            "fr": f"{connector_name} nécessite une reconnexion manuelle.",
-            "en": f"{connector_name} requires manual reconnection.",
-            "es": f"{connector_name} requiere reconexión manual.",
-            "de": f"{connector_name} erfordert manuelle Wiederverbindung.",
-            "it": f"{connector_name} richiede riconnessione manuale.",
-            "zh-CN": f"{connector_name} 需要手动重新连接。",
-        }
+        """Body of the reminder: the services in error that one reconnection repairs."""
+        names = ", ".join(connector_names)
+        if len(connector_names) > 1:
+            messages = {
+                "fr": f"Une seule reconnexion manuelle rétablit tous ces services : {names}.",
+                "en": f"A single manual reconnection restores all of these services: {names}.",
+                "es": f"Una sola reconexión manual restablece todos estos servicios: {names}.",
+                "de": f"Eine einzige manuelle Wiederverbindung stellt alle diese Dienste wieder her: {names}.",
+                "it": f"Una sola riconnessione manuale ripristina tutti questi servizi: {names}.",
+                "zh-CN": f"只需手动重新连接一次，即可恢复以下所有服务：{'、'.join(connector_names)}。",
+            }
+        else:
+            messages = {
+                "fr": f"{names} nécessite une reconnexion manuelle.",
+                "en": f"{names} requires manual reconnection.",
+                "es": f"{names} requiere reconexión manual.",
+                "de": f"{names} erfordert manuelle Wiederverbindung.",
+                "it": f"{names} richiede riconnessione manuale.",
+                "zh-CN": f"{names} 需要手动重新连接。",
+            }
         return messages.get(resolve_language(language), messages["en"])
 
     # =========================================================================

@@ -13,9 +13,27 @@ from src.domains.agents.display.components.base import (
     render_chip_row,
     render_d_item,
 )
-from src.domains.agents.display.ticket_labels import ticket_status_label
+from src.domains.agents.display.ticket_labels import (
+    ticket_administration_label,
+    ticket_filed_by_label,
+    ticket_lane_label,
+    ticket_status_label,
+)
 from src.domains.agents.display.values import scalar_text
-from src.domains.workboard.constants import AssigneeKind, TicketPriority, TicketStatus
+from src.domains.workboard.constants import (
+    AssigneeKind,
+    FeedbackLane,
+    TicketPriority,
+    TicketStatus,
+)
+
+
+def _holder_chip(assignee: str, ctx: RenderContext) -> str:
+    """Who holds the ticket: LIA, the administration (a role), or a person."""
+    if assignee == AssigneeKind.ADMIN:
+        return render_chip(ticket_administration_label(ctx.language), "indigo", "shield")
+    label = "LIA" if assignee == AssigneeKind.LIA else card_label("person", ctx.language)
+    return render_chip(label, "indigo", "person")
 
 
 def ticket_core_fields(data: dict[str, Any], ctx: RenderContext) -> str:
@@ -48,19 +66,23 @@ def ticket_core_fields(data: dict[str, Any], ctx: RenderContext) -> str:
         )
     assignee = scalar_text(data.get("assignee_kind"))
     if assignee in AssigneeKind:
-        chips.append(
-            render_chip(
-                "LIA" if assignee == AssigneeKind.LIA else card_label("person", ctx.language),
-                "indigo",
-                "person",
-            )
-        )
+        chips.append(_holder_chip(assignee, ctx))
+    author = scalar_text(data.get("filed_by"))
+    if author:
+        # Read by an administrator alone: whose ticket of a built-in lane it is.
+        chips.append(render_chip(ticket_filed_by_label(author, ctx.language), "indigo", "person"))
     category = scalar_text(data.get("category"))
     if category:
         # The lane the ticket is filed under, by its NAME: off the board there
         # is no lane to say it. No colour of its own — categories are told
         # apart by their name, never by a hue each (owner, 2026-11-11).
         chips.append(render_chip(category, "indigo", "label"))
+    lane = scalar_text(data.get("lane"))
+    if lane in FeedbackLane:
+        # A built-in lane takes the category's place, under the board's name for it.
+        chips.append(
+            render_chip(ticket_lane_label(FeedbackLane(lane), ctx.language), "indigo", "label")
+        )
     dates = ""
     date_fields: tuple[tuple[str, CardLabel], ...] = (("start_at", "start"), ("due_at", "due"))
     for key, label_key in date_fields:

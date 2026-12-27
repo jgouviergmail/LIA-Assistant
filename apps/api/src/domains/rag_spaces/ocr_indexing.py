@@ -46,7 +46,7 @@ PERMANENT_REFUSALS: Final[dict[ReadingRefusal, tuple[str, RAGDocumentErrorCode]]
         RAGDocumentErrorCode.OCR_TOO_MANY_PAGES,
     ),
     ReadingRefusal.OCR_REFUSED: (
-        "OCR answered no page: every answer was cut or empty",
+        "OCR answered no page: every answer was cut, declined or empty",
         RAGDocumentErrorCode.OCR_UNREADABLE,
     ),
 }

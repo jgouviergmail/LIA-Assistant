@@ -100,6 +100,18 @@ WRAPPERS: dict[str, tuple[str, ...]] = {
         "src.domains.media.ai.answers:WorkWhy",
         "src.domains.media.ai.answers:TranslatedText",
     ),
+    # The record type by name, a transcription in a schema built from it on this base:
+    # neither holds a bound (a built field is a text with no limit).
+    "domains/rag_spaces/datasets/transcription.py": (
+        "src.domains.rag_spaces.datasets.record_type:RecordType",
+        "src.domains.rag_spaces.datasets.record_type:TranscriptAnswer",
+    ),
+    # The initiative's decision, with its suggestion's provider category only in a turn in
+    # which some category is unserved (ADR-062 amendment 2026-12-26 (b)): no bound in either.
+    "domains/agents/nodes/initiative_node.py": (
+        "src.domains.agents.nodes.initiative_schemas:InitiativeDecision",
+        "src.domains.agents.nodes.initiative_schemas:InitiativeDecisionWithCategory",
+    ),
     "infrastructure/proactive/discussion_llm.py": (
         "src.domains.proactive_discussions.llm_contracts:ContextInterpretation",
         "src.domains.proactive_discussions.rule_controls:RuleCompilation",

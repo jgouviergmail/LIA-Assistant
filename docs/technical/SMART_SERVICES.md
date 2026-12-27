@@ -311,7 +311,7 @@ STEP 2: Generate Plan
          │ Single domain: _plan_single_domain()
          │ Multi domain: _plan_multi_domain() → delegates to _build_prompt(is_multi_domain=True)
          v
-STEP 3: PANIC MODE (if failure)
+STEP 3: PANIC MODE (if failure, on a known outcome)
          │ Retry with expanded catalogue (all tools)
          v
 Return PlanningResult
@@ -339,7 +339,12 @@ Normal Flow:
                     Return Plan (or final failure)
 ```
 
-**Important**: PANIC MODE is ONE-TIME ONLY per request (prevents infinite loops).
+**Important**: PANIC MODE is ONE-TIME ONLY per request (prevents infinite loops), and it
+follows a **known** outcome alone: a plan cut, declined, empty or in prose, a request the
+provider refused. After a call the provider may have run, or a 429/5xx whose retries are
+spent, the planning fails and is said: a second generation would be bought beside the first
+(`planner/plan_answer.failed_planning`, [ADR-221](../architecture/ADR-221-Timeout-Par-Emplacement-Applique.md)
+amendment 2026-10-28, extended 2026-12-22).
 
 Both catalogues seat each domain's tools through `catalogue/seats.py::seat_tools`
 ([ADR-293](../architecture/ADR-293-React-Tools-Bound-By-Relevance.md), amendments
@@ -550,6 +555,7 @@ class PlanningResult:
     used_panic_mode: bool = False
     used_generative: bool = False  # Multi-domain generative
     filtered_catalogue: FilteredCatalogue | None = None  # For debug panel
+    may_widen: bool = True  # False after a call the provider may have run (no panic mode)
 ```
 
 ---
@@ -635,8 +641,10 @@ Propriétés : **un** fournisseur par type requis (croissance mesurée +1, born�
 +2), départage déterministe (même domaine → meilleur score → nom), le score ne
 sert plus qu'à *classer* entre fournisseurs et jamais à n'en garder aucun.
 L'arbitrage de `max_tools` évince le remplissage le moins bien noté, **jamais**
-l'unique outil d'un domaine, et journalise (`catalogue_closure_capped`) tout
-ajout abandonné. Toute exception dégrade le catalogue, ne casse jamais la requête.
+l'unique outil d'un domaine ; quand aucun outil ne peut partir, le fournisseur
+s'assied au-delà du plafond et l'excédent est journalisé
+(`catalogue_closure_applied`, champ `over_cap`). Toute exception dégrade le
+catalogue, ne casse jamais la requête.
 
 **Limite énoncée** : la clôture garantit qu'une source est *déclarée*, pas qu'un
 ordre d'exécution existe (deux outils exigeant mutuellement ce que l'autre

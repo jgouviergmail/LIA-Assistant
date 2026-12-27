@@ -37,6 +37,8 @@ export const CONNECTOR_TYPES = [
   'google_contacts',
   'google_tasks',
   'google_places',
+  // LIA's own mailbox (spec 2026-12-23): a Gmail account that is the assistant's
+  'google_lia_mailbox',
   // Google API Key connectors (global key, not per-user)
   'google_routes',
   'google_weather',
@@ -102,6 +104,7 @@ export const CONNECTOR_LABELS: Record<ConnectorType, string> = {
   google_contacts: 'Google Contacts',
   google_tasks: 'Google Tasks',
   google_places: 'Google Places',
+  google_lia_mailbox: 'Gmail for LIA',
   // Apple iCloud connectors
   apple_email: 'Apple Mail',
   apple_calendar: 'Apple Calendar',
@@ -160,6 +163,7 @@ export const CONNECTOR_CATEGORIES = {
     'google_contacts',
     'google_tasks',
     'google_places',
+    'google_lia_mailbox',
     'google_routes',
     'google_weather',
     'google_environment',

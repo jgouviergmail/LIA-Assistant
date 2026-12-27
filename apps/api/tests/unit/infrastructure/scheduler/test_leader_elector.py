@@ -11,6 +11,7 @@ Target: 90%+ coverage for infrastructure/scheduler/leader_elector.py
 """
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
@@ -573,3 +574,83 @@ class TestAShutdownStartsNothing:
         assert live_scheduler.state == STATE_STOPPED
         assert any("DEL" in script for script in _scripts(mock_redis))
         await elector.shutdown()
+
+
+class TestANewLeaderRunsWhatWasDue:
+    """A first run scheduled at boot belongs to the leader's start, never to a skip.
+
+    Production, 2026-12-26: a worker elected hours after its boot found its jobs'
+    ``next_run_time=now + delay`` hours old; APScheduler skipped each one older than its
+    grace time (« was missed by 5:53:26 ») and the push channels' renewal then waited a
+    whole six-hour interval.
+    """
+
+    @pytest.mark.asyncio
+    async def test_a_first_run_scheduled_at_boot_runs_when_a_late_election_comes(
+        self, mock_redis: AsyncMock, live_scheduler: Any
+    ) -> None:
+        ran: list[str] = []
+
+        async def renew_channels() -> None:
+            ran.append("renewed")
+
+        live_scheduler.add_job(
+            renew_channels,
+            trigger="interval",
+            hours=6,
+            id="push_renewal",
+            next_run_time=datetime.now(UTC) - timedelta(hours=5, minutes=53),
+        )
+        elector = SchedulerLeaderElector(mock_redis, live_scheduler)
+
+        await elector.start()
+        await _until(lambda: bool(ran))
+
+        assert ran == ["renewed"]
+        await elector.shutdown()
+
+    @pytest.mark.asyncio
+    async def test_a_scheduler_resumed_after_a_lost_lease_keeps_the_misfire_rules(
+        self, mock_redis: AsyncMock, live_scheduler: Any
+    ) -> None:
+        """The other leader may have run a job while this one was paused: an overdue run
+        is not replayed on resume (ADR-046 amendment 2026-10-13), only a FIRST start
+        re-anchors one."""
+        ran: list[str] = []
+
+        async def daily_report() -> None:
+            ran.append("sent")
+
+        elector = SchedulerLeaderElector(mock_redis, live_scheduler)
+        await elector.start()
+        live_scheduler.pause()
+        live_scheduler.add_job(
+            daily_report,
+            trigger="interval",
+            minutes=2,
+            id="daily_report",
+            next_run_time=datetime.now(UTC) - timedelta(minutes=9),
+        )
+
+        await elector._become_leader()
+        await asyncio.sleep(0.3)
+
+        assert ran == []
+        assert live_scheduler.get_job("daily_report").next_run_time > datetime.now(UTC)
+        await elector.shutdown()
+
+    def test_nothing_due_is_left_as_it_is(self, mock_scheduler: MagicMock) -> None:
+        later = MagicMock(id="later", next_run_time=datetime.now(UTC) + timedelta(minutes=5))
+        mock_scheduler.get_jobs = MagicMock(return_value=[later])
+        elector = SchedulerLeaderElector(None, mock_scheduler)
+
+        elector._rearm_overdue_runs()
+
+        mock_scheduler.modify_job.assert_not_called()
+
+
+async def _until(condition: Any, *, seconds: float = 2.0) -> None:
+    """Let the loop run until ``condition()`` holds, within a bound."""
+    deadline = asyncio.get_running_loop().time() + seconds
+    while not condition() and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.02)

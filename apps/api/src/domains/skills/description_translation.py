@@ -37,6 +37,7 @@ async def _translate_description_all_langs(
         record_instance_llm_call,
     )
     from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
+    from src.infrastructure.llm.answer_text import answered_text
     from src.infrastructure.llm.factory import get_llm
     from src.infrastructure.llm.token_capture import TokenCaptureHandler
     from src.infrastructure.llm.usage_metadata import model_name_of
@@ -70,12 +71,14 @@ async def _translate_description_all_langs(
             pricing_snapshot=pricing_snapshot,
             capture=capture,
         )
-    content = response.content if hasattr(response, "content") else str(response)
     # Central parser handles fences, trailing commas and // comments. Callers
     # catch (json.JSONDecodeError, ValueError) together, so raising ValueError
-    # on a parse failure is transparent to them.
+    # on a parse failure is transparent to them. An answer its provider did not
+    # finish holds no words, and fails there too.
     parse_result = extract_json_from_llm_response(
-        str(content), expected_type=dict, context="skill_description_translation"
+        answered_text(response),
+        expected_type=dict,
+        context="skill_description_translation",
     )
     if not parse_result.success or not isinstance(parse_result.data, dict):
         raise ValueError("LLM returned invalid translation format")

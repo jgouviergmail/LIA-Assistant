@@ -117,6 +117,14 @@ correction diffère selon l'agent :
   référence `$steps.step_N.pythons` que rien ne peut produire. C'est la même
   échappatoire que les domaines MCP dynamiques, pour la même raison.
 
+> **Correction du 25/12/2026** : l'impact était nul pour cet index seulement. Le
+> pipeline lisait le domaine d'un agent d'une autre façon, que ce garde ne regardait
+> pas, et les quatre outils d'autodiagnostic n'ont été proposés à aucun plan jusqu'à ce
+> jour. Il n'y a plus qu'une lecture, `domain_taxonomy.home_domain` : le garde la lit, et
+> refuse qu'un module en rouvre une autre
+> ([ADR-404](ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md),
+> amendement du 25/12/2026 (b)).
+
 Ce garde est un test **CI**, délibérément pas un assert au démarrage : ici un
 assert ferait planter la production le jour où quelqu'un ajoute un agent nommé
 hors convention. Un build rouge protège autant, sans la panne.

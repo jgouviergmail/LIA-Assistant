@@ -1,4 +1,8 @@
-"""The same visible board as the UI, projected as record state, never personal completion."""
+"""The person's own tickets, projected as record state, never personal completion.
+
+Owned, or held in their own name: what another account filed in a built-in lane
+is on an administrator's board and never opens a discussion with them.
+"""
 
 from uuid import UUID
 
@@ -19,7 +23,7 @@ from src.domains.shared.discussion_sources import (
 )
 from src.domains.shared.discussion_sql import native_discussion_page, native_page_snapshot
 from src.domains.users.active_reader import require_active_owner_read
-from src.domains.workboard.board_queries import visible_predicate
+from src.domains.workboard.board_queries import personal_predicate
 from src.domains.workboard.constants import AssigneeKind, TicketPriority, TicketStatus
 from src.domains.workboard.models import WorkboardTicket
 from src.infrastructure.database.session import get_db_context
@@ -57,7 +61,7 @@ def _query(request: SourceReadRequest) -> Select[tuple[object, ...]]:
         row.due_at,
         row.status_changed_at,
         row.description,
-    ).where(visible_predicate(request.owner_id))
+    ).where(personal_predicate(request.owner_id))
     if request.request.reference is not None:
         prefix, identifier = request.request.reference.split(":", 1)
         if prefix != SourceKey.WORKBOARD.value:

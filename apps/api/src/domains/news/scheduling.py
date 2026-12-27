@@ -21,10 +21,15 @@ async def claim_due_jobs(
 ) -> tuple[NewsJobClaim, ...]:
     """Claim bounded work under one instance lock; each call retains its own account fence.
 
+    ``limit`` bounds the INSTANCE, not the pass: jobs other passes hold (running, claim
+    still fresh) take their places first. Passes may overlap (a pass waits for its own
+    calls, never for another's, ADR-402 amendment 2026-12-26), and this count, read under
+    the same lock as the claim, keeps the model calls in flight within the setting.
+
     Args:
         db: Caller transaction; commit before any model or other external work.
         now: Aware scheduling instant.
-        limit: Maximum distinct accounts served by this pass.
+        limit: Maximum jobs running at once across the instance.
 
     Returns:
         Committed-intent claims, ordered by the last service of each account and then ID.
@@ -34,6 +39,15 @@ async def claim_due_jobs(
     if now.tzinfo is None:
         raise ValueError("news_aware_instant_required")
     await hold_owner_lock(db, NEWS_SPEND_LOCK_SCOPE, INSTANCE_OWNER)
+    fresh_claim = NewsJob.claimed_at > now - timedelta(seconds=settings.news_claim_seconds)
+    held = await db.scalar(
+        select(func.count())
+        .select_from(NewsJob)
+        .where(NewsJob.state == NewsJobState.RUNNING, fresh_claim)
+    )
+    limit -= int(held or 0)
+    if limit <= 0:
+        return ()
     busy_job = aliased(NewsJob)
     busy_owner = exists().where(
         busy_job.user_id == NewsJob.user_id,

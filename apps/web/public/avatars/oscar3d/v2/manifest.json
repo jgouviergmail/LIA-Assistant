@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "oscar3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 1308608,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90952,
+      "sha256": "6804d19e1e024bebe43cf99412ff7282a97dd4492b12524f71cd9eed509d6c78"
+    },
+    "female.bin": {
+      "bytes": 569273,
+      "sha256": "a164509fdf5b9e798328c39f5ba4211e1e6ce877fa7df4c9a4dc0c01ad46f4f3"
+    },
+    "female.webp": {
+      "bytes": 20176,
+      "sha256": "26c58b69e26ceae13cbc9b6570e60cc4d44a44e42dbea0c1dafe1d97fe3ee07a"
+    },
+    "male-garments.bin": {
+      "bytes": 90952,
+      "sha256": "43d1ac1dbb7aa4d02d95647080f719aac01c7f863a9a294db65f47ca308bbbd9"
+    },
+    "male.bin": {
+      "bytes": 518439,
+      "sha256": "4f4f39b60def88c23717dc866e6a4a3af70969f04b2993cc2eae3a08bc6f1241"
+    },
+    "male.webp": {
+      "bytes": 18816,
+      "sha256": "6fb8fc02fab58783384d8eea837ae69b4cbe4235150caece0b5e11f2417f37c3"
+    }
+  }
+}

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
@@ -255,6 +256,8 @@ class TestRouterResetsTheReactTurn:
             "react_recovery_passes": [{"anchor_id": "t9", "draft": "old", "unresolved": ["A"]}],
             # ADR-275: a cut output of the previous turn would end this one at once.
             "react_output_truncated": True,
+            # ADR-310 (amended): so would a call the provider declined.
+            "react_output_refused": True,
             # ADR-327: a skill the previous turn activated would skip this turn's runner.
             "react_activated_skills": ["skill-generator"],
             # ADR-385: a note of the previous turn would be shown again in this one.
@@ -644,6 +647,53 @@ class TestTheRouterSettlesTheEngine:
             "auto",
             "open_ended",
         )
+
+    @pytest.mark.parametrize(("requested", "engine"), [("auto", "react"), ("pipeline", "pipeline")])
+    async def test_the_documents_a_turn_found_reach_its_plan_and_its_engine(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        analyzer: MagicMock,
+        requested: str,
+        engine: str,
+    ) -> None:
+        """ADR-428: they join the analysis BEFORE the engine is settled and the tools are
+        scored, so « auto » hands the request to the loop and a plan is offered them."""
+        from src.core.context import request_tool_manifests_ctx
+        from src.domains.agents.interactive_page.catalogue_manifests import (
+            generate_interactive_page_catalogue_manifest,
+        )
+        from tests.helpers.runtime_context import installed_runtime_context
+
+        self._analysis_taking_a_beat(
+            analyzer, domains=["interactive_page"], primary_domain="interactive_page"
+        )
+
+        async def found(turn: QueryIntelligence, run_id: str) -> QueryIntelligence:
+            assert run_id == "run-test"
+            return replace(turn, domains=[*turn.domains, "document"])
+
+        router = "src.domains.agents.nodes.router_node_v3"
+        monkeypatch.setattr(f"{router}.with_found_documents", found)
+        scored = AsyncMock(return_value=None)
+        monkeypatch.setattr(f"{router}.score_tools_for_turn", scored)
+        # The rule reads the analysis alone: an « auto » turn never waits for the judgement.
+        cancelled = self._judgement_that_never_answers(monkeypatch)
+        token = request_tool_manifests_ctx.set([generate_interactive_page_catalogue_manifest])
+        try:
+            with installed_runtime_context(requested_execution_mode=requested):
+                async with asyncio.timeout(5):
+                    update = await router_node_v3(
+                        _state(HumanMessage(content="une page de mes relevés")), _config()
+                    )
+        finally:
+            request_tool_manifests_ctx.reset(token)
+
+        assert update["execution_mode"] == engine
+        assert update[STATE_KEY_ROUTING_HISTORY][0].domains == ["interactive_page", "document"]
+        assert scored.await_args is not None
+        assert scored.await_args.args[0].domains == ["interactive_page", "document"]
+        assert self._judgements_still_running() == []
+        assert cancelled.is_set() is (requested == "auto")
 
     async def test_a_conversation_turn_settles_no_engine(self, analyzer: MagicMock) -> None:
         """No engine plans a conversation: the state keeps what was asked."""

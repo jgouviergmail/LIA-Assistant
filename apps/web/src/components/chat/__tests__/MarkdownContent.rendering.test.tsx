@@ -56,19 +56,6 @@ beforeEach(() => {
 });
 
 describe('MarkdownContent — sentinel dispatch', () => {
-  it('turns a reasoning block into its own scrolling container', () => {
-    const { container } = render('<div class="lia-reasoning">Je réfléchis…</div>');
-
-    expect(screen.getByText('Je réfléchis…')).toBeInTheDocument();
-    // ReasoningScroll keeps `lia-reasoning` (it is its own styling hook) and
-    // adds the bounded scroll box. That box has no ARIA identity, so in jsdom
-    // its class is the only observable that tells the dispatch apart from the
-    // default `<div className={className}>` branch — which would render the
-    // original class alone and let the streamed thoughts push the page down.
-    const block = container.querySelector('div.lia-reasoning');
-    expect(block?.className).toContain('overflow-y-auto');
-  });
-
   it('mounts the MCP widget for its registry id', async () => {
     render('<div class="lia-mcp-app" data-registry-id="app-42"></div>');
 

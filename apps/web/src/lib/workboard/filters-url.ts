@@ -12,6 +12,7 @@
  * router drops every second keystroke.
  */
 import {
+  FEEDBACK_LANES,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type BoardFilters,
@@ -42,6 +43,7 @@ const FILTER_KEYS = [
   'q',
   'category',
   'uncategorized',
+  'feedback_lane',
 ] as const;
 
 /**
@@ -71,6 +73,11 @@ function isPriority(value: string): boolean {
   return (TICKET_PRIORITIES as readonly string[]).includes(value);
 }
 
+/** A built-in lane the board has: a hand-typed `?feedback_lane=praise` would answer 422. */
+function isLane(value: string): boolean {
+  return (FEEDBACK_LANES as readonly string[]).includes(value);
+}
+
 /**
  * Read the filters a URL carries.
  *
@@ -84,6 +91,7 @@ export function filtersFromParams(params: URLSearchParams): BoardFilters {
   const statuses = params.getAll('status').filter(isStatus);
   const priorities = params.getAll('priority').filter(isPriority);
   const categories = params.getAll('category').filter(value => CATEGORY_ID.test(value));
+  const lanes = params.getAll('feedback_lane').filter(isLane);
   const assignee = params.get('assignee');
   const sort = params.get('sort');
   const q = params.get('q');
@@ -96,6 +104,7 @@ export function filtersFromParams(params: URLSearchParams): BoardFilters {
     ...(q?.trim() ? { q: q.slice(0, SEARCH_MAX_CHARS) } : {}),
     ...(categories.length > 0 ? { category: categories } : {}),
     ...(params.get('uncategorized') === '1' ? { uncategorized: true } : {}),
+    ...(lanes.length > 0 ? { feedback_lane: lanes } : {}),
   };
 }
 
@@ -124,6 +133,7 @@ export function writeFilters(params: URLSearchParams, filters: BoardFilters): UR
   appendEach(next, 'status', filters.status);
   appendEach(next, 'priority', filters.priority);
   appendEach(next, 'category', filters.category);
+  appendEach(next, 'feedback_lane', filters.feedback_lane);
   if (filters.assignee && filters.assignee !== 'all') next.set('assignee', filters.assignee);
   if (filters.sort && filters.sort !== 'position') next.set('sort', filters.sort);
   if (filters.overdue) next.set('overdue', '1');

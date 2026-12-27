@@ -6,7 +6,7 @@ Scoped guidance for the Next.js frontend. The root `CLAUDE.md` (including its Sy
 
 - Next.js 16 (App Router), React 19, TypeScript strict, Tailwind, react-i18next, vitest.
 - Tests: `task test:frontend` (or `pnpm test` from `apps/web/`). Lint/format: `task lint:frontend` / `task format:frontend`.
-- **Never validate runtime behavior with a local `pnpm build`/`pnpm dev` outside the workflow** — runtime validation goes through the Docker dev container (`lia-web-dev`). Static validation uses `task lint:frontend`; when types, tests, `tsconfig`, or generated declarations change, also run the clean host check `pnpm exec tsc --noEmit --incremental false` so a stale incremental cache cannot mask diagnostics. The pre-commit hook runs `eslint`, `tsc` and the i18n parity check from the host.
+- **Never validate runtime behavior with a local `pnpm build`/`pnpm dev` outside the workflow** — runtime validation goes through the Docker dev container (`lia-web-dev`). Static validation uses `task lint:frontend`; when types, tests, `tsconfig`, or generated declarations change, also run the clean host check `pnpm type-check` (non-incremental, so a stale cache cannot mask diagnostics; it declares a 6 GB heap, the whole tree measuring over Node's default since 2026-12-20). The pre-commit hook runs `eslint`, `tsc` and the i18n parity check from the host.
 - Change dependencies on the host: development mounts the root workspace inputs read-only and its entrypoint repairs stale packages with a frozen install (root `CLAUDE.md` → Dev Container Pitfalls #1). `task lint:frontend` refuses a host `node_modules` that differs from the lockfile (`pnpm lockfile:installed`); `pnpm install --frozen-lockfile` from the root re-aligns it.
 
 ## Audit quality gates (security excluded)
@@ -31,7 +31,7 @@ From the repository root, run the complete local frontend gate after any behavio
 ```bash
 task lint:frontend
 cd apps/web
-pnpm exec tsc --noEmit --incremental false
+pnpm type-check
 pnpm test:coverage
 pnpm a11y:ratchet && pnpm react-hooks:ratchet && pnpm cc:ratchet && pnpm double-cast:ratchet
 ```

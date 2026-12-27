@@ -5,7 +5,8 @@ person: FORGETTING (a passing fact nothing recalled for its owner's count of day
 and MAINTENANCE (a correction, a retirement, a merge of near-duplicates). The pin
 answers the first alone: an unpinned fact has a day to fade whatever its category, a
 pinned memory has none. A directive is always pinned (ADR-415), so it never fades;
-pinned or not, every memory is corrected, retired and merged like any other.
+pinned or not, every memory is corrected, retired and merged like any other. No
+maintenance removes a pin; a correction or a merge may give one.
 
 This replaces the 2026-09-10 arbitration's category shield and the "user-locked"
 reading of the pin (ADR-235, ADR-236 amendment of 2026-10-05).
@@ -60,8 +61,8 @@ def _service(monkeypatch: pytest.MonkeyPatch) -> MemoryService:
 
 
 class TestThePinIsDeclaredOnce:
-    def test_the_policy_declares_the_birth_pin_and_no_lock(self) -> None:
-        """The pin at birth and who is a directive (ADR-415); no lock predicate survives.
+    def test_the_policy_declares_who_gives_a_pin_and_no_lock(self) -> None:
+        """The pin at birth and after a correction, and who is a directive (ADR-415).
 
         Maintenance still reaches every memory: nothing here keeps an automated
         correction, retirement or merge off a pinned row or a directive.
@@ -70,8 +71,10 @@ class TestThePinIsDeclaredOnce:
             "FACT_CATEGORIES",
             "PINNED_AT_CREATION",
             "is_directive",
+            "pin_after_correction",
             "pin_at_birth",
             "pin_for",
+            "stated_lasting",
         ]
         assert not hasattr(protection, "automated_edit_refusal")
 

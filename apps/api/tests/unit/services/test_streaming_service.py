@@ -5,13 +5,24 @@ Tests SSE formatting logic without requiring full graph execution.
 """
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import anthropic
+import httpx
 import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 
+from src.domains.agents.services.hitl.interactions.clarification import (
+    ClarificationInteraction,
+)
+from src.domains.agents.services.hitl.interactions.tool_confirmation import (
+    ToolConfirmationInteraction,
+)
+from src.domains.agents.services.hitl.question_generator import HitlQuestionGenerator
 from src.domains.agents.services.streaming.service import StreamingService
 from tests.fixtures.conversation_cases import streaming_target
+from tests.helpers.model_answers import REASONING
 
 
 @pytest.fixture
@@ -1015,8 +1026,6 @@ def test_checkpoint_values_are_never_copied_for_diagnostics(streaming_service):
 
 def _make_interrupt_chunk(interrupt_id: str | None) -> dict:
     """Build a graph chunk carrying a single HITL interrupt."""
-    from types import SimpleNamespace
-
     interrupt_kwargs = {
         "value": {
             "action_requests": [{"type": "draft_critique", "draft_id": "draft_x"}],
@@ -1087,3 +1096,117 @@ async def test_hitl_message_id_fallback_without_interrupt_id(
     )
 
     assert message_id == f"hitl_{conversation_id}_{run_id}"
+
+
+# ============================================================================
+# The question of a confirmation — whatever the model does, one is asked
+# ============================================================================
+
+
+#: What a provider's SDK raises: its own class, none of Python's built-in errors.
+PROVIDER_DOWN = anthropic.APIConnectionError(
+    request=httpx.Request("POST", "https://provider.invalid/v1/messages")
+)
+TOOL_REQUEST = {"type": "tool_confirmation", "tool_name": "run_it", "tool_args": {}}
+
+
+async def _asked(
+    service, conversation_id, run_id, *chunks, error=None, request=TOOL_REQUEST
+) -> list:
+    """The SSE chunks of an interrupt whose question a model would stream as ``chunks``."""
+
+    async def astream(_prompt, config=None):
+        for chunk in chunks:
+            yield chunk
+        if error is not None:
+            raise error
+
+    with patch(
+        "src.domains.agents.services.hitl.question_generator.get_llm",
+        return_value=SimpleNamespace(astream=astream),
+    ):
+        generator = HitlQuestionGenerator()
+    interrupt = SimpleNamespace(
+        id="interrupt-asked",
+        value={
+            "action_requests": [request],
+            "generate_question_streaming": True,
+            "user_language": "fr",
+        },
+    )
+    with patch(
+        "src.domains.agents.services.streaming.service._get_hitl_question_generator",
+        return_value=generator,
+    ):
+        return [
+            chunk
+            async for chunk in service._handle_hitl_interrupt(
+                {"__interrupt__": [interrupt], "messages": []},
+                streaming_target(conversation_id),
+                run_id,
+            )
+        ]
+
+
+def _shown(chunks: list) -> str:
+    return "".join(chunk.content for chunk in chunks if chunk.type == "hitl_question_token")
+
+
+async def test_the_models_question_is_the_one_asked(streaming_service, conversation_id, run_id):
+    chunks = await _asked(
+        streaming_service,
+        conversation_id,
+        run_id,
+        AIMessageChunk([REASONING]),
+        AIMessageChunk("Je lance "),
+        AIMessageChunk("la commande ?"),
+    )
+
+    assert "hitl_streaming_fallback" not in [chunk.type for chunk in chunks]
+    assert _shown(chunks) == "Je lance la commande ?"
+    assert streaming_service.hitl_generated_question == "Je lance la commande ?"
+
+
+@pytest.mark.parametrize(
+    ("chunks", "error", "before"),
+    [
+        ((), None, ""),
+        ((AIMessageChunk([REASONING]),), None, ""),
+        ((AIMessageChunk("", response_metadata={"stop_reason": "refusal"}),), None, ""),
+        (
+            (AIMessageChunk("Je lance", response_metadata={"stop_reason": "max_tokens"}),),
+            None,
+            "Je lance\n\n",
+        ),
+        ((), PROVIDER_DOWN, ""),
+        ((AIMessageChunk("Je lance"),), PROVIDER_DOWN, "Je lance\n\n"),
+    ],
+    ids=["nothing", "reasoning-alone", "declined", "cut", "unreachable", "lost-halfway"],
+)
+async def test_a_question_the_model_did_not_finish_is_asked_in_written_words(
+    streaming_service, conversation_id, run_id, chunks, error, before
+):
+    """A bubble with nothing in it, or half a sentence, over a decision to take; and what the
+    conversation kept of the question was that."""
+    written = ToolConfirmationInteraction(MagicMock()).get_fallback_question("fr")
+
+    sent = await _asked(streaming_service, conversation_id, run_id, *chunks, error=error)
+
+    assert [chunk.type for chunk in sent].count("hitl_streaming_fallback") == 1
+    assert _shown(sent).startswith(before)
+    assert _shown(sent).split() == f"{before}{written}".split()
+    assert sent[-1].metadata["generated_question"] == written
+    assert streaming_service.hitl_generated_question == written
+
+
+async def test_a_clarification_that_holds_no_question_is_asked_in_written_words(
+    streaming_service, conversation_id, run_id
+):
+    """Its question was written by the model that judged the plan: it may be blank as well."""
+    request = {"type": "clarification", "clarification_questions": [" "], "semantic_issues": []}
+
+    sent = await _asked(streaming_service, conversation_id, run_id, request=request)
+
+    written = ClarificationInteraction(question_generator=MagicMock()).get_fallback_question("fr")
+    assert _shown(sent).split() == written.split()
+    assert streaming_service.hitl_generated_question == written

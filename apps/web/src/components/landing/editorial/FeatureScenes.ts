@@ -10,6 +10,7 @@ export type FeatureScene =
   | 'diagram'
   | 'home'
   | 'world'
+  | 'avatars'
   | 'memory'
   | 'radio'
   | 'briefing'
@@ -65,7 +66,10 @@ export const FEATURE_SCENES: Readonly<Record<string, FeatureScene>> = {
   sms_archive: 'people',
   psyche: 'memory',
   personalities: 'memory',
-  mood_face: 'memory',
+  mood_face: 'avatars',
+  avatar_company: 'avatars',
+  avatar_scenes: 'avatars',
+  avatar_hand: 'avatars',
   personal_radio: 'radio',
   briefing: 'briefing',
   rich_responses: 'briefing',
@@ -120,6 +124,11 @@ export const FEATURE_SCENES: Readonly<Record<string, FeatureScene>> = {
   multichannel: 'devices',
   external_access: 'devices',
   feed: 'briefing',
+  lia_mailbox: 'control',
+  whole_documents: 'document',
+  proactive_work: 'automation',
+  guided_tour: 'avatars',
+  user_guide: 'knowledge',
   companion_device: 'devices',
   companion_conversation: 'devices',
   companion_touch: 'devices',

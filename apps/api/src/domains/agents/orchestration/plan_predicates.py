@@ -130,6 +130,26 @@ def tool_has_known_write(tool_name: str) -> bool:
     return any(pattern in tool_name.lower() for pattern in MUTATION_TOOL_PATTERNS)
 
 
+def tool_makes_an_artefact(tool_name: str) -> bool:
+    """Whether the tool makes something FOR the person: a page, an image, a document.
+
+    Its policy says so (``mutation_policy="artefact"``, ADR-263), never its name: an
+    artefact changes no record of the person and reaches nobody. It stays a write for the
+    net that asks before running an unconverged plan (``tool_is_mutation``, ADR-256 §C);
+    it is not an act on the person's data that an intent to mutate has to authorise.
+    """
+    from src.domains.agents.registry import get_global_registry
+    from src.domains.agents.registry.catalogue import ToolManifestNotFound
+
+    manifest = available_manifest(tool_name)
+    if manifest is None:
+        try:
+            manifest = get_global_registry().get_tool_manifest(tool_name)
+        except ToolManifestNotFound:
+            return False
+    return manifest.mutation_policy == "artefact"
+
+
 def tool_is_mutation(tool_name: str) -> bool:
     """Whether admission must protect against a possible mutation.
 
@@ -200,6 +220,13 @@ def plan_writes_without_write_intent(plan: Any, query_intelligence: Any) -> list
       whose name carries no CRUD verb — ``place_phone_call_tool`` — is still
       recognised as a write.
 
+    An artefact is never one of them (``tool_makes_an_artefact``). The analysis defines
+    its flag as creating, updating, deleting or sending DATA, and reads « make me a page »
+    or « generate an image » without it: measured 2026-12-24, dev and production alike,
+    eighteen such plans of eighteen were refused as a write nobody asked for, so the
+    pipeline could make no page, image or document at all. The flag does not judge what
+    changes no record and reaches nobody.
+
     Args:
         plan: ExecutionPlan, its dict form, or None.
         query_intelligence: QueryIntelligence or its dict form, or None.
@@ -220,7 +247,53 @@ def plan_writes_without_write_intent(plan: Any, query_intelligence: Any) -> list
         verdict = getattr(query_intelligence, "is_mutation_intent", _ABSENT)
     if verdict is _ABSENT or verdict:
         return []
-    return [tool for tool in _iter_plan_tools(plan) if tool_has_known_write(tool)]
+    return [
+        tool
+        for tool in _iter_plan_tools(plan)
+        if tool_has_known_write(tool) and not tool_makes_an_artefact(tool)
+    ]
+
+
+def _handed_whole(value: object, collections: Collection[str]) -> bool:
+    """Whether a parameter's value IS one of these collections, at any depth."""
+    if isinstance(value, str):
+        return value.strip() in collections
+    if isinstance(value, Mapping):
+        return any(_handed_whole(inner, collections) for inner in value.values())
+    if isinstance(value, list | tuple):
+        return any(_handed_whole(inner, collections) for inner in value)
+    return False
+
+
+def whole_collection_read(plan: ExecutionPlan) -> bool:
+    """Whether a plan that acts on no record hands one of its collections WHOLE to a read.
+
+    A request about « each » item is owed a ``for_each`` so that no item is dropped, as
+    by a plan that reads ``documents[0]`` alone. A read tool handed the whole collection
+    (``document_ids: $steps.step_1.document_ids``) drops none: it answers for every item
+    in one call.
+
+    Narrow on purpose, since one act on all is not one act for each: the plan may hold
+    nothing but declared reads and artefacts (a tool of unknown or undeclared effect keeps
+    the demand: standing a safety net down takes proof, never ignorance), and the
+    collection must be handed to a READ.
+
+    Args:
+        plan: The plan whose steps are inspected.
+
+    Returns:
+        True when the plan covers each item of a collection it produces without iterating.
+    """
+    collections = frozenset(iterable_collections_of(plan))
+    read_whole = False
+    for step in plan.steps:
+        if not step.tool_name:
+            continue
+        if _declared_tool_effect(step.tool_name) == "read":
+            read_whole = read_whole or _handed_whole(step.parameters, collections)
+        elif not tool_makes_an_artefact(step.tool_name):
+            return False
+    return read_whole
 
 
 def plan_covers_domain(plan: Any, domain: str) -> bool:
@@ -312,17 +385,12 @@ _FREE_TEXT_PARAM_NAMES = frozenset(
 )
 
 
+#: The collection of a step whose tool declares nothing: it could be any.
+UNDECLARED_COLLECTION = "<collection>"
+
+
 def iterable_collections_of(plan: ExecutionPlan) -> list[str]:
     """The ``$steps.<id>.<collection>`` references a ``for_each`` could actually walk.
-
-    Reads the catalogue manifests, which ADR-194 made truthful about what an
-    execution actually produces — the same source the planner is shown. This is
-    what makes the difference between telling the planner to iterate over
-    something real and sending it after a key nobody returns.
-
-    Conservative by design, and the asymmetry is the point: a tool with NO
-    manifest yields a wildcard entry, because standing a safety net down requires
-    proof of absence, never mere ignorance.
 
     Args:
         plan: The plan whose steps are inspected.
@@ -332,33 +400,43 @@ def iterable_collections_of(plan: ExecutionPlan) -> list[str]:
         ``["$steps.step_1.results"]``. Empty when nothing in the plan can be
         iterated over — in which case demanding a ``for_each`` is unsatisfiable.
     """
+    return [reference for step in plan.steps for reference in iterable_collections_of_step(step)]
+
+
+def iterable_collections_of_step(step: ExecutionStep) -> list[str]:
+    """The references a ``for_each`` could walk among what one step produces.
+
+    Reads the catalogue manifests, which ADR-194 made truthful about what an
+    execution actually produces — the same source the planner is shown. This is
+    what makes the difference between telling the planner to iterate over
+    something real and sending it after a key nobody returns.
+
+    Conservative by design, and the asymmetry is the point: a tool with NO
+    manifest yields a wildcard entry (``UNDECLARED_COLLECTION``), because standing
+    a safety net down requires proof of absence, never mere ignorance.
+
+    Args:
+        step: The step whose tool's declared outputs are read.
+
+    Returns:
+        Its collections, fully qualified, in the manifest's order.
+    """
     from src.domains.agents.registry import get_global_registry
     from src.domains.agents.registry.catalogue import ToolManifestNotFound
 
-    registry = get_global_registry()
-    references: list[str] = []
-    for step in plan.steps:
-        if not step.tool_name:
-            continue
-        try:
-            manifest = registry.get_tool_manifest(step.tool_name)
-        except ToolManifestNotFound:
-            # Unknown shape: assume it could iterate rather than disarm the rule.
-            references.append(f"$steps.{step.step_id}.<collection>")
-            continue
-        seen: set[str] = set()
-        for output in manifest.outputs or []:
-            if output.type != "array":
-                continue
-            # Keep the path DOWN TO the array, only trimming anything below it:
-            # `get_route_tool` publishes `route.steps` (an array) under `route`
-            # (an object). Reducing to the root would suggest iterating over an
-            # object — the very kind of unreachable advice this exists to stop.
-            path = output.path.split("[")[0]
-            if path and path not in seen:
-                seen.add(path)
-                references.append(f"$steps.{step.step_id}.{path}")
-    return references
+    if not step.tool_name:
+        return []
+    try:
+        manifest = get_global_registry().get_tool_manifest(step.tool_name)
+    except ToolManifestNotFound:
+        # Unknown shape: assume it could iterate rather than disarm the rule.
+        return [f"$steps.{step.step_id}.{UNDECLARED_COLLECTION}"]
+    # Keep the path DOWN TO the array, only trimming anything below it:
+    # `get_route_tool` publishes `route.steps` (an array) under `route` (an object).
+    # Reducing to the root would suggest iterating over an object — the very kind of
+    # unreachable advice this exists to stop.
+    paths = (output.path.split("[")[0] for output in manifest.outputs if output.type == "array")
+    return [f"$steps.{step.step_id}.{path}" for path in dict.fromkeys(paths) if path]
 
 
 def _iter_param_strings(value: Any) -> Iterator[str]:
@@ -584,4 +662,6 @@ __all__ = [
     "plan_writes_without_write_intent",
     "plan_covers_domain",
     "tool_is_mutation",
+    "tool_makes_an_artefact",
+    "whole_collection_read",
 ]

@@ -429,7 +429,7 @@ groups:
         expr: |
           sum(rate(conversation_abandonment_total[24h]))
           /
-          sum(rate(conversation_created_total[24h]))
+          (sum(rate(conversation_created_total[24h])) > 0)
 
       # Average conversation cost (rolling 1h)
       # Usage: Cost efficiency SLO
@@ -605,17 +605,6 @@ groups:
               rate(langgraph_state_size_bytes_bucket[5m])
             )
           ) / 1024
-
-      # LangGraph SubGraph Duration by Agent - P95
-      # Complexity: 75 | Frequency: 1 | Score: 51.99
-      # Used in: 11-langgraph-framework.json (SubGraph Duration by Agent)
-      - record: agent_name:langgraph_subgraph_duration:p95_rate5m
-        expr: |
-          histogram_quantile(0.95,
-            sum by (le, agent_name) (
-              rate(langgraph_subgraph_duration_seconds_bucket[5m])
-            )
-          )
 
       # LangGraph Graph P95 Latency
       # Complexity: 40 | Frequency: 2 | Score: 43.94

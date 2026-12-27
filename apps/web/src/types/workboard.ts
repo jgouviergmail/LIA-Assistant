@@ -59,11 +59,25 @@ export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
  */
 export const CLOSED_STATUSES: readonly TicketStatus[] = ['done'];
 
-/** Who holds a ticket: a person, or LIA running it out of turn. */
-export type AssigneeKind = 'human' | 'lia';
+/**
+ * The board's two built-in lanes, in board order (mirrors `FeedbackLane`). A
+ * ticket filed in one is held by the administration; the locales name them.
+ */
+export const FEEDBACK_LANES = ['ideas', 'bugs'] as const;
 
-/** Who wrote a row: the account, LIA, or the connected peer. */
-export type ActorKind = 'user' | 'lia' | 'peer';
+export type FeedbackLane = (typeof FEEDBACK_LANES)[number];
+
+/**
+ * Who holds a ticket: a person, LIA running it out of turn, or the
+ * administration — a role, held with every administrator of the instance.
+ */
+export type AssigneeKind = 'human' | 'lia' | 'admin';
+
+/**
+ * Who wrote a row: the account, LIA, the connected peer, or an administrator
+ * acting on a ticket the administration holds.
+ */
+export type ActorKind = 'user' | 'lia' | 'peer' | 'admin';
 
 /** How a run ended, as the ticket records it. */
 export type RunOutcome =
@@ -178,23 +192,33 @@ export interface TicketRow {
    * category list, never on every row.
    */
   category_id: string | null;
+  /**
+   * The built-in lane it is filed in (`ideas` | `bugs`), or null. Such a ticket
+   * has no category and is held by the administration (`assignee_kind` is
+   * `admin`): every administrator of the instance reads it.
+   */
+  feedback_lane: string | null;
   created_at: string;
   updated_at: string;
 }
 
 /**
- * One lane of the board: a category, and its EXACT count per column over the
- * page's own filter (ADR-185).
+ * One lane of the board, and its EXACT count per column over the page's own
+ * filter (ADR-185).
  *
- * `category_id` is null for the lane of tickets filed under nothing. A lane
- * whose `owner_user_id` is not the reader is somebody else's category, on the
+ * Three kinds, told apart by two fields: a CATEGORY (`category_id`), a BUILT-IN
+ * lane (`feedback_lane`), and the lane of tickets filed nowhere (neither). A
+ * category whose `owner_user_id` is not the reader is somebody else's, on the
  * reader's board because they hold a ticket filed under it: they read it, and
- * cannot manage it.
+ * cannot manage it. A built-in lane belongs to no account and has no stored
+ * name: the locales name it, and nobody renames, reorders or deletes it.
  */
 export interface LaneRow {
   category_id: string | null;
   name: string | null;
   owner_user_id: string | null;
+  /** The built-in lane (`ideas` | `bugs`); absent or null for the two other kinds. */
+  feedback_lane?: string | null;
   counts_by_status: Record<string, number>;
 }
 
@@ -205,15 +229,20 @@ export interface LaneRow {
  * count from the rows on the page, which under-reports the moment the board
  * outgrows one page.
  *
- * `lanes` is EMPTY for a reader with no category in sight: the board then draws
- * what it drew before categories existed. Otherwise the unfiled lane leads,
- * then the reader's own categories in their order, then the others'.
+ * `lanes` leads with the unfiled lane, then the reader's own categories in
+ * their order, then the others', then the two built-in lanes.
  */
 export interface BoardPage {
   tickets: TicketRow[];
   total: number;
   counts_by_status: Record<string, number>;
   lanes: LaneRow[];
+  /**
+   * Name of each account whose ticket the reader sees as an ADMINISTRATOR (a
+   * ticket the administration holds), by account id. Empty for every other
+   * reader: a peer's name comes from the reader's own connections.
+   */
+  authors?: Record<string, string>;
   /**
    * How many OPEN tickets each ticket of the page comes after, by ticket id —
    * an exact aggregate; a ticket absent from it waits on nothing. Absent from
@@ -341,6 +370,12 @@ export interface TicketDetail {
   children: TicketRow[];
   comments: CommentRow[];
   events: EventRow[];
+  /**
+   * For an ADMINISTRATOR reading a ticket the administration holds: the name
+   * of the account that wrote it and of those who acted on it, by account id.
+   * Empty for every other reader.
+   */
+  authors?: Record<string, string>;
   /** The order around it; absent from an API that predates it. */
   links?: TicketLinks;
 }
@@ -422,6 +457,8 @@ export interface BoardFilters {
   category?: readonly string[];
   /** Also keep the tickets filed under nothing — it WIDENS `category`. */
   uncategorized?: boolean;
+  /** Built-in lanes to keep (`ideas` | `bugs`) — it widens the two above. */
+  feedback_lane?: readonly string[];
 }
 
 /** The body of `POST /workboard/tickets`. */
@@ -449,6 +486,11 @@ export interface TicketCreateBody {
   follow?: boolean;
   /** One of the caller's OWN categories; omitted, a step takes its parent's. */
   category_id?: string | null;
+  /**
+   * File it in a built-in lane instead: the administration then holds it, so
+   * the body names neither a category nor another holder.
+   */
+  feedback_lane?: FeedbackLane;
 }
 
 /**
@@ -482,8 +524,10 @@ export interface TicketUpdateBody {
   follow?: boolean;
   /** File it under this category of the owner's (owner only). */
   category_id?: string;
-  /** Take it out of its category (owner only). */
+  /** Take it out of its category, or out of a built-in lane (owner only). */
   clear_category?: boolean;
+  /** File it in a built-in lane (owner only): the administration then holds it. */
+  feedback_lane?: FeedbackLane;
 }
 
 /**
@@ -498,4 +542,5 @@ export interface MoveBody {
   position: number;
   category_id?: string;
   clear_category?: boolean;
+  feedback_lane?: FeedbackLane;
 }

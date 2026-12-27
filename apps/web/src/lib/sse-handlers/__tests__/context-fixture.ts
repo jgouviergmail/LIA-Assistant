@@ -73,9 +73,7 @@ export function buildHandlerContext(options: FixtureOptions = {}): HandlerFixtur
     executionStepsRef: { current: [] },
     emittedStepKeysRef: { current: new Set<string>() },
     stepTalliesRef: { current: new Map() },
-    reasoningBufRef: { current: '' },
     traceStepsRef: { current: [] },
-    traceReasoningRef: { current: '' },
     assistantMessageId: 'assistant-1',
     get progressMessageId() {
       return state.progressMessageId;

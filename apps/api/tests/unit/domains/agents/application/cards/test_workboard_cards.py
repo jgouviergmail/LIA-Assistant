@@ -17,8 +17,10 @@ from tests.unit.domains.agents.application.cards.corpus_tickets import (
     TITLE,
     answered,
     back_to_work,
+    created_in_a_lane,
     created_with_every_field,
     filed,
+    filed_in_a_lane,
     followed,
     handed_back,
     handed_to_lia,
@@ -26,6 +28,7 @@ from tests.unit.domains.agents.application.cards.corpus_tickets import (
     left_unanswered,
     reworded,
     run_now,
+    taken_out_of_a_lane,
     tickets_deleted,
 )
 from tests.unit.domains.agents.application.cards.drafts import SOMETHING, recorded
@@ -54,6 +57,7 @@ LIA_MAY_RUN = (
     "chaque exécution compte dans ton usage."
 )
 LIA_RESUMES = "LIA reprend le ticket ; chaque exécution compte dans ton usage."
+ADMINISTRATORS_READ = "Les administrateurs de l’instance liront ce ticket."
 _CREATE = "workboard_ticket.create"
 OPERATIONS = (
     _CREATE,
@@ -93,6 +97,20 @@ class TestCreation:
             ("Détenu par", "Moi"),
         ]
         assert warned(spec) == []
+
+    def test_a_ticket_filed_in_a_lane_says_its_lane_its_holder_and_who_reads_it(self) -> None:
+        """A lane is no category of the account: it is said under its own word,
+        and what no row shows is said — every administrator reads the ticket."""
+        spec = card(created_in_a_lane())
+        assert facts(spec) == [
+            ("Titre", TITLE),
+            ("Priorité", "Moyenne"),
+            ("Couloir", "Bugs"),
+            ("Colonne", "À faire"),
+            ("Détenu par", "L'administration"),
+            ("Notifier l’avancement dans le chat", "Oui"),
+        ]
+        assert warned(spec) == [ADMINISTRATORS_READ]
 
     def test_a_peer_is_named_and_a_step_names_its_parent_and_its_order(self) -> None:
         held = dict(facts(card(recorded(_CREATE, {"after.workboard_create.holder_name": "Alice"}))))
@@ -166,6 +184,26 @@ class TestUpdate:
     def test_its_lane_is_named_as_the_request_files_it(self, taken_out: bool, said: str) -> None:
         spec = card(filed(taken_out=taken_out))
         assert facts(spec) == [("Titre", TITLE), ("Catégorie", said)]
+
+    def test_filing_it_in_a_lane_hands_it_to_the_administration(self) -> None:
+        spec = card(filed_in_a_lane())
+        assert facts(spec) == [
+            ("Titre", TITLE),
+            ("Couloir", "Idées"),
+            ("Détenu par", "Moi → L'administration"),
+            ("Notifier l’avancement dans le chat", "Non → Oui"),
+        ]
+        assert warned(spec) == [ADMINISTRATORS_READ]
+
+    def test_taking_it_out_of_a_lane_gives_it_back_to_its_owner(self) -> None:
+        """Nothing is promised of readers any more: the ticket is the owner's alone."""
+        spec = card(taken_out_of_a_lane())
+        assert facts(spec) == [
+            ("Titre", TITLE),
+            ("Catégorie", "À catégoriser"),
+            ("Détenu par", "L'administration → Moi"),
+        ]
+        assert warned(spec) == []
 
     def test_following_it_is_the_reader_s_own_switch(self) -> None:
         spec = card(followed())

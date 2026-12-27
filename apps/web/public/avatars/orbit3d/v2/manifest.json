@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "orbit3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 745707,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "e9b29745111007d3f40bd1d285752e93f30dc03a0419fb66b17b5bfebeef2560"
+    },
+    "female.bin": {
+      "bytes": 260118,
+      "sha256": "33159ab821e1e31971bf2ae140475d9d9818f39c3710fb914bd448317219f66e"
+    },
+    "female.webp": {
+      "bytes": 17082,
+      "sha256": "22eff630c455d7f998de0a4b0166ae423ef48f13ae7f4a5ae651797309801d6e"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "0209c5f4c470a338c8b55d018307bc543cbe6f996e8ff95e33908ead02a90d4e"
+    },
+    "male.bin": {
+      "bytes": 269175,
+      "sha256": "ee0a78be8bdcb077069ddc139b833d287ab55386cfa68d1b8cc8d9a6bbff5b15"
+    },
+    "male.webp": {
+      "bytes": 17436,
+      "sha256": "f5cc036dca50aec23080de0504b00de2adf9f18c665cf7c244846f825d8c2f2c"
+    }
+  }
+}

@@ -29,7 +29,7 @@
 
 ### Objectif
 
-Le state management dans LIA repose sur **LangGraph 1.2.14** avec un schema `MessagesState` personnalise et un systeme de **PostgreSQL checkpointing** pour la persistence.
+Le state management dans LIA repose sur **LangGraph 1.3.0** avec un schema `MessagesState` personnalise et un systeme de **PostgreSQL checkpointing** pour la persistence.
 
 Ce système permet:
 - **Conversations multi-tours** avec historique persistant
@@ -1055,7 +1055,7 @@ pool = AsyncConnectionPool(
 )
 await pool.open(wait=True, timeout=settings.database_pool_timeout)  # fail-fast boot
 
-# Instrumented checkpointer (Prometheus metrics + pool-aware _cursor override)
+# Instrumented checkpointer (Prometheus metrics, conversation write fence)
 # with msgpack allowlist for custom types
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
@@ -1071,12 +1071,13 @@ graph = StateGraph(MessagesState)
 compiled = graph.compile(checkpointer=checkpointer)
 ```
 
-> **⚠️ Verrou amont (ADR-111)**: en `langgraph-checkpoint-postgres==3.1.0`, le
-> `_cursor` d'`AsyncPostgresSaver` tient son lock d'instance même avec un pool
-> ([langchain-ai/langgraph#7259](https://github.com/langchain-ai/langgraph/issues/7259)) —
-> sans l'override pool-aware d'`InstrumentedAsyncPostgresSaver`, le pool
-> n'apporterait aucune concurrence au checkpointer. Un test canari ordonne le
-> retrait de l'override dès que le fix amont est livré. Le store
+> **Verrou amont levé (ADR-111, amendement 2026-12-23)**: jusqu'à
+> `langgraph-checkpoint-postgres` 3.1, le `_cursor` d'`AsyncPostgresSaver` tenait son
+> verrou d'instance même avec un pool
+> ([langchain-ai/langgraph#7259](https://github.com/langchain-ai/langgraph/issues/7259)),
+> et `InstrumentedAsyncPostgresSaver` le surchargeait. La version 3.2.1 le corrige : la
+> surcharge et son test canari sont retirés, le comportement reste tenu par
+> `test_checkpointer_pool.py::TestCursorConcurrency`. Le store
 > (`AsyncPostgresStore`, [store.py](../../apps/api/src/domains/agents/context/store.py))
 > est nativement pool-aware et suit le même pattern de factory.
 
@@ -1280,6 +1281,69 @@ result = await graph.ainvoke(
 # State restored from checkpoint + plan_approved updated
 # Execution continues from approval_gate_node
 ```
+
+### 4. Élagage de l'historique (ADR-022, amendement 2026-12-23)
+
+Chaque étape de chaque tour enregistre un point de contrôle, et un tour ne lit que le
+dernier de son fil. Les autres forment un historique que rien ne lit : avant
+l'amendement, seule la réinitialisation d'une discussion les retirait.
+
+Le leader du planificateur élague donc les discussions **au repos** à leur dernier point
+de contrôle (travail `checkpoint_prune`,
+[checkpoint_prune.py](../../apps/api/src/infrastructure/scheduler/checkpoint_prune.py)).
+
+**Ce qu'un élagage garde** : le dernier point de chaque espace de noms du fil, ses
+écritures en attente et les valeurs qu'il référence. Une question posée à la personne
+reste posée, et le tour suivant repart du même état.
+
+**Une seule porte** :
+[checkpoint_pruning.py](../../apps/api/src/domains/conversations/checkpoint_pruning.py)
+(`prune_idle_runtime`) est le seul appelant d'`aprune`, tenu par
+`test_checkpoint_prune_door_guard.py`. Elle rend ce qu'il est advenu du fil :
+
+| Issue | Sens | Suite |
+|---|---|---|
+| `pruned` | l'historique est retiré | rien |
+| `in_use` | une exécution est ouverte sur la discussion | réessayé une fois le tour fini |
+| `retired` | la discussion a été réinitialisée ou supprimée | son nettoyage retire le fil entier |
+| `contended` | un retrait tient la discussion, ou le fil a bougé | réessayé au passage suivant |
+
+**La barrière** (`runtime_persistence.idle_runtime_snapshot`) partage UNE transaction et
+UNE connexion avec l'élagage, comme la barrière d'écriture avec une écriture (ADR-378) :
+
+- la transaction est en `REPEATABLE READ` : « aucune exécution ouverte » est lu dans
+  l'instantané que l'élagage lit. Ce qu'un tour admis ensuite enregistre n'est ni vu ni
+  retiré ;
+- elle tient la **clé** de la discussion (`FOR KEY SHARE NOWAIT`), jamais sa ligne : une
+  réinitialisation attend la fin d'un élagage comme elle attend une écriture, les colonnes
+  ordinaires restent libres (rien de ce qu'un tour écrit sur sa discussion n'attend), et un
+  retrait en cours n'est jamais attendu.
+
+**Réglages** (`core/config/conversations.py`) : `CHECKPOINT_PRUNE_ENABLED`,
+`CHECKPOINT_PRUNE_INTERVAL_SECONDS`, `CHECKPOINT_PRUNE_BATCH_SIZE`. Chaque fil traité est
+compté sur `checkpoint_operations_total{operation="prune"}` (`success`, `skipped`,
+`error`), et le passage écrit `checkpoint_prune_sweep` avec le compte de chaque issue.
+
+**À savoir pour l'exploitation** :
+
+- les états intermédiaires des tours passés ne se relisent plus dans les tables : pour
+  enquêter sur un tour par ses points de contrôle, couper l'élagage
+  (`CHECKPOINT_PRUNE_ENABLED=false`) **avant** de le reproduire ;
+- le premier passage après une mise à jour retire tout l'arriéré, une transaction par fil :
+  sur une instance ancienne, celle du fil principal peut durer et charger le disque. Mesuré
+  le 2026-12-23 sur un poste de développement (PostgreSQL 16) : 2,1 Go retirés d'un fil en
+  une transaction, soit 4 s et 2,1 Go de journal d'écriture, chaque page touchée y étant
+  écrite entière. Pendant ce temps la discussion reste utilisable : seule sa
+  réinitialisation attend ;
+- l'espace est libéré **dans** les tables ; seul un `VACUUM FULL` de `checkpoint_blobs`,
+  `checkpoint_writes` et `checkpoints`, à un moment calme, le rend au système de fichiers ;
+- un fil qu'aucune discussion ne nomme (sous-boucles d'avant août 2026, fils antérieurs à
+  ADR-378) n'est vu par aucune porte : ni élagué, ni nettoyé. Le code d'aujourd'hui ne peut
+  plus en écrire (`runtime_identity.checkpoint_identity` refuse tout fil qui n'est pas le
+  runtime d'une identité déclarée), et ceux qui restaient partent une fois, par la migration
+  `53508c84d3c1` : tout fil qui n'est ni le runtime d'une discussion, supprimée ou non, ni
+  celui qu'une opération de nettoyage doit encore, quitte les trois tables (ADR-022,
+  amendement (b) du 2026-12-23). Rien n'est sauvegardé d'abord : rien ne les lisait.
 
 ---
 

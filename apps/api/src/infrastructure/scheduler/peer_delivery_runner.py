@@ -11,7 +11,11 @@ from src.core.constants import PEERS_DELIVERY_CANCELLATION_GRACE_ATTEMPTS
 from src.core.i18n_proactive import ProactiveMessages
 from src.core.security.utils import decrypt_data
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
-from src.domains.peers.constants import PEER_CONNECTION_TASK_TYPE, PEER_MESSAGE_TASK_TYPE
+from src.domains.peers.constants import (
+    PEER_CONNECTION_TASK_TYPE,
+    PEER_MESSAGE_TASK_TYPE,
+    PEER_UNKNOWN_DISPLAY_NAME,
+)
 from src.domains.peers.delivery_repository import (
     DeliveryClaim,
     DeliveryLeaseLost,
@@ -21,6 +25,8 @@ from src.domains.peers.delivery_repository import (
 from src.domains.peers.message_authority import lock_message_authority
 from src.domains.peers.models import PeerMessage
 from src.domains.peers.repository import PeersRepository
+from src.domains.resident.authority import lived_in
+from src.domains.shared.markdown_literal import markdown_data_literal
 from src.domains.usage_limits.service import UsageLimitService
 from src.domains.users.models import User
 from src.infrastructure.async_utils import write_through_cancellation
@@ -76,17 +82,32 @@ async def _admit(message: PeerMessage, claim: DeliveryClaim) -> tuple[User, User
         return people[0], people[1], count
 
 
+def _said_of_the_sender(sender: User, recipient: User) -> str:
+    """What the recipient reads under words of an account a model lives in.
+
+    The recipient's own assistant wrote those words: the ordinary signature, which speaks of
+    « this account », would name nobody there.
+    """
+    name = markdown_data_literal(sender.full_name or PEER_UNKNOWN_DISPLAY_NAME)
+    return ProactiveMessages.peer_message_written_by_a_model(name, recipient.language)
+
+
 async def _prepare(
     message: PeerMessage, claim: DeliveryClaim, people: tuple[User, User, int], generate: Generate
 ) -> str:
     if message.prepared_text_encrypted is not None:
         return decrypt_data(message.prepared_text_encrypted)
     async with get_db_context() as db:
+        # Read before anything is bought: nothing is written for a sender nobody could tell
+        # the holder of.
+        by_a_model = await lived_in(db, message.sender_id)
         if not await PeerDeliveryRepository(db).start_generation(claim):
             raise DeliveryLeaseLost("Cannot start a generation without the live claim")
     text = await generate(message, *people)
     if not text.strip():
         raise ValueError("Peer rendition is empty")
+    if by_a_model:
+        text = f"{text}\n\n{_said_of_the_sender(*people[:2])}"
     async with get_db_context() as db:
         if not await PeerDeliveryRepository(db).store_prepared(claim, text):
             raise DeliveryLeaseLost("Cannot retain a generation under a lost claim")

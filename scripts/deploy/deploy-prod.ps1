@@ -37,9 +37,16 @@ $ErrorActionPreference = "Stop"
 #   $SshHost = "10.0.0.100"
 #   $SshPort = 22
 #   $SshUser = "deploy"
+$typedTarget = @{} + $PSBoundParameters
 $localConfig = Join-Path $PSScriptRoot "deploy.local.ps1"
 if (Test-Path $localConfig) {
     . $localConfig
+}
+# What the operator TYPED wins over the file, which is sourced after parameter
+# binding: without this, `-SshHost X` was replaced without a word and the act
+# reached the file's host.
+foreach ($name in "SshHost", "SshPort", "SshUser", "RemoteDir") {
+    if ($typedTarget.ContainsKey($name)) { Set-Variable -Name $name -Value $typedTarget[$name] }
 }
 
 # ADR-250: la regle "255 ne dit rien du distant" vit dans UNE bibliotheque,

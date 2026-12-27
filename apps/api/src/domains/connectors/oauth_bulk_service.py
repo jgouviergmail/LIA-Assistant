@@ -1,4 +1,12 @@
-"""Atomic activation of several logical connectors from one provider grant."""
+"""Atomic activation of several logical connectors from one provider grant.
+
+Three journeys share one return address, told apart by the mode their state carries:
+``reconnect`` and ``connect`` put the person's own services on ONE of their provider
+accounts; ``lia_mailbox`` connects the mailbox the assistant owns, which is another
+account, alone on a grant of its own (``lia_mailbox_connection``). The two kinds of
+account never meet: a grant that serves the assistant serves none of the person's
+services.
+"""
 
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -13,6 +21,13 @@ from src.core.config import settings
 from src.core.oauth import GoogleOAuthProvider, MicrosoftOAuthProvider, OAuthFlowHandler
 from src.core.oauth.flow_handler import OAuthTokenResponse
 from src.core.security import encrypt_data
+from src.domains.connectors.lia_mailbox_connection import (
+    activate_lia_mailbox,
+    mark_instance,
+    observe_mailbox,
+    read_owner_gmail,
+    reconnection_address,
+)
 from src.domains.connectors.models import (
     Connector,
     ConnectorGlobalConfig,
@@ -23,10 +38,12 @@ from src.domains.connectors.models import (
 from src.domains.connectors.oauth_bulk import (
     ReconnectionPlan,
     connectable_provider_types,
+    dedicated_account_scopes,
     plan_connection,
     plan_reconnection,
     scopes_cover_connector,
     scopes_for_connector,
+    serves_assistant,
 )
 from src.domains.connectors.oauth_identity import (
     ProviderIdentity,
@@ -39,9 +56,17 @@ from src.infrastructure.cache.redis import SessionService, get_redis_cache, get_
 
 logger = structlog.get_logger(__name__)
 
+#: The journey of the mailbox the assistant owns, beside the two of the person's services.
+_MAILBOX_MODE = "lia_mailbox"
+_SERVICE_MODES = frozenset({"connect", "reconnect"})
+
 
 class OAuthAccountMismatchError(ValueError):
     """The signed provider identity differs from the selected known account."""
+
+
+class AssistantAccountError(ValueError):
+    """The provider account chosen for the person's services is the assistant's own."""
 
 
 def _bulk_provider(
@@ -70,6 +95,8 @@ class BulkReconnectResult:
     denied: tuple[ConnectorType, ...]
     grant_id: UUID | None
     mode: str = "reconnect"
+    #: The connector a single-connector journey stored (the assistant's mailbox).
+    connector_id: UUID | None = None
 
 
 class BulkOAuthService:
@@ -106,6 +133,51 @@ class BulkOAuthService:
         selected = list(connectable_provider_types(provider, rows, disabled=disabled))
         plan = plan_connection(provider, rows, selected, expected_grant_id=grant_id)
         return await self._initiate(user_id, provider, plan, rows, mode="connect")
+
+    async def initiate_lia_mailbox(
+        self, user_id: UUID, *, acknowledge_existing_mail: bool
+    ) -> ConnectorOAuthInitiate:
+        """Issue the PKCE URL of the mailbox the assistant owns: its own account, alone.
+
+        Google is asked WHICH account — it would otherwise propose the one the person is
+        signed in with, their own. A reconnection names the account it must be instead.
+
+        Args:
+            user_id: The account connecting the mailbox.
+            acknowledge_existing_mail: Whether the person confirmed connecting a mailbox
+                that already holds messages; read again when the provider returns.
+
+        Returns:
+            The authorization URL and its one-time state.
+        """
+        mailbox = ConnectorType.GOOGLE_LIA_MAILBOX
+        await ConnectorService(self.db)._check_connector_enabled(mailbox)
+        known_address = await reconnection_address(self.db, user_id)
+        nonce = token_urlsafe(24)
+        params = {
+            "prompt": "consent" if known_address else "select_account consent",
+            "nonce": nonce,
+            "access_type": "offline",
+        }
+        if known_address:
+            params["login_hint"] = known_address
+        redis = await get_redis_session()
+        flow = OAuthFlowHandler(
+            _bulk_provider("google", dedicated_account_scopes(mailbox)), SessionService(redis)
+        )
+        url, state = await flow.initiate_flow(
+            additional_params=params,
+            metadata={
+                "bulk_provider": "google",
+                "user_id": str(user_id),
+                "connector_types": mailbox.value,
+                "expected_grant_id": "",
+                "nonce": nonce,
+                "bulk_mode": _MAILBOX_MODE,
+                "acknowledged": "1" if acknowledge_existing_mail else "0",
+            },
+        )
+        return ConnectorOAuthInitiate(authorization_url=url, state=state)
 
     async def _initiate(
         self,
@@ -163,6 +235,8 @@ class BulkOAuthService:
         )
         if grant is None or grant.client_id != _bulk_provider(provider, ()).client_id:
             raise ValueError("Selected account grant is missing")
+        if serves_assistant(grant.id, rows):
+            raise AssistantAccountError("Selected account is the assistant's own")
         for row in rows:
             if row.oauth_grant_id == grant.id and row.status == ConnectorStatus.ACTIVE:
                 scopes.extend(scopes_for_connector(row.connector_type))
@@ -182,7 +256,7 @@ class BulkOAuthService:
             expected = stored["expected_grant_id"]
             nonce = stored["nonce"]
             mode = stored.get("bulk_mode", "reconnect")
-            if mode not in {"connect", "reconnect"}:
+            if mode not in _SERVICE_MODES and mode != _MAILBOX_MODE:
                 raise ValueError("Unknown OAuth bulk mode")
             expected_id = UUID(expected) if expected else None
         except (KeyError, ValueError) as error:
@@ -197,6 +271,14 @@ class BulkOAuthService:
             nonce=nonce,
             access_token=tokens.access_token,
         )
+        if mode == _MAILBOX_MODE:
+            return await self._complete_lia_mailbox(
+                user_id,
+                account,
+                tokens,
+                oauth_provider.client_id,
+                acknowledged=stored.get("acknowledged") == "1",
+            )
         rows = list(
             (await self.db.scalars(select(Connector).where(Connector.user_id == user_id))).all()
         )
@@ -211,14 +293,58 @@ class BulkOAuthService:
             user_id, provider, plan, account, tokens, oauth_provider.client_id, mode=mode
         )
         if result.activated:
-            try:
-                cache = await get_redis_cache()
-                await cache.delete(f"user_connectors:{user_id}")
-            except Exception as error:
-                logger.warning(
-                    "bulk_oauth_cache_invalidation_failed", error_type=type(error).__name__
-                )
+            await self._forget_connector_list(user_id)
         return result
+
+    async def _complete_lia_mailbox(
+        self,
+        user_id: UUID,
+        account: ProviderIdentity,
+        tokens: OAuthTokenResponse,
+        client_id: str,
+        *,
+        acknowledged: bool,
+    ) -> BulkReconnectResult:
+        """Connect the assistant's mailbox: the provider is read first, then one transaction.
+
+        Three provider calls, at a connection only: the mailbox's profile and labels on
+        the tokens just received, and the person's own Gmail settings through their own
+        connector. Nothing was read on this session before them and its transaction is
+        committed before the marker is written, so none waits on Google (ADR-304).
+
+        Raises:
+            ConnectionRefused: The account authorised may not be the assistant's mailbox.
+        """
+        observation = await observe_mailbox(user_id, tokens)
+        owner_gmail = await read_owner_gmail(user_id)
+        connector = await activate_lia_mailbox(
+            self.db,
+            user_id,
+            account,
+            tokens,
+            client_id,
+            observation=observation,
+            owner_gmail=owner_gmail,
+            acknowledged=acknowledged,
+        )
+        if not observation.has_own_marker:
+            await mark_instance(user_id)
+        await self._forget_connector_list(user_id)
+        return BulkReconnectResult(
+            activated=(connector.connector_type,),
+            denied=(),
+            grant_id=connector.oauth_grant_id,
+            mode=_MAILBOX_MODE,
+            connector_id=connector.id,
+        )
+
+    async def _forget_connector_list(self, user_id: UUID) -> None:
+        """Drop the cached list of the account's connectors; a failure only delays it."""
+        try:
+            cache = await get_redis_cache()
+            await cache.delete(f"user_connectors:{user_id}")
+        except Exception as error:
+            logger.warning("bulk_oauth_cache_invalidation_failed", error_type=type(error).__name__)
 
     async def activate_from_tokens(
         self,
@@ -238,7 +364,7 @@ class BulkOAuthService:
             raise ValueError("Provider did not disclose granted scopes")
         if provider not in {"google", "microsoft"}:
             raise ValueError("Unsupported OAuth provider")
-        if mode not in {"connect", "reconnect"}:
+        if mode not in _SERVICE_MODES:
             raise ValueError("Unsupported bulk OAuth mode")
 
         actual_scopes = set(tokens.scope.split())
@@ -369,6 +495,8 @@ class BulkOAuthService:
                 )
             ).all()
         )
+        if grant is not None and serves_assistant(grant.id, rows):
+            raise AssistantAccountError("This provider account is the assistant's own")
         current_plan = (
             plan_connection(
                 provider, rows, list(plan.connector_types), expected_grant_id=plan.expected_grant_id

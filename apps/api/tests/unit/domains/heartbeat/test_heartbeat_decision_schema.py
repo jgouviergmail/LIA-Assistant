@@ -99,7 +99,6 @@ class TestExtendedDecision:
             llm=_AnswersWithAToolCall(responses=[raw]),
             messages=[],
             schema=HeartbeatDecision,
-            reasoning_emit=None,
             provider="anthropic",
         )
 

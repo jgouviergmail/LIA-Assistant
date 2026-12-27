@@ -191,7 +191,8 @@ function JournalRow({ entry, when }: JournalRowProps) {
 /**
  * How an act that ran without its card was approved (ADR-418): the person's standing
  * permission, their own words, or one of their Complete external-access keys (ADR-420).
- * `null` for every other act — its card was answered.
+ * And who answered the card of an autonomous account: its model, whose confirmation
+ * never reads as a person's. `null` for every other act — a person answered its card.
  */
 function approvalNote(entry: EffectEntry, t: TFunction): string | null {
   if (entry.approval_kind === 'standing_authorization') {
@@ -199,6 +200,9 @@ function approvalNote(entry: EffectEntry, t: TFunction): string | null {
   }
   if (entry.approval_kind === 'external_key_authorization') {
     return t('effects.journal.approval.external_key_authorization');
+  }
+  if (entry.approval_kind === 'resident_confirmation') {
+    return t('effects.journal.approval.resident_confirmation');
   }
   if (entry.approval_kind === 'message_waiver' && entry.approval_words) {
     return t('effects.journal.approval.message_waiver', { words: entry.approval_words });

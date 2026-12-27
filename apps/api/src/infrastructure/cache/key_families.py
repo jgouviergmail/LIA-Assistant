@@ -119,6 +119,9 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     # A heartbeat notification left within the reply window: whether a message
     # may answer one (``heartbeat/engagement``), for the window's length.
     "heartbeat:replyable": KeyScope.USER_CACHE,
+    # The subjects a heartbeat work found nothing worth telling about (``heartbeat/work``),
+    # shown to the next decisions for a few hours so a pass does not work them again.
+    "heartbeat:worked": KeyScope.USER_CACHE,
     "moments:agenda": KeyScope.USER_CACHE,
     # When an account's calendar is next read to detect moments (``moments/cadence``): a
     # clock, kept through a reset like a rate limit.
@@ -263,6 +266,8 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "fishaudio:capacity": KeyScope.GLOBAL,
     # The Fish Audio voices an account offers (its own, licensed, pinned): a vendor cache.
     "fishaudio:voices": KeyScope.GLOBAL,
+    # A pinned voice the vendor no longer serves, per catalogue revision: a vendor fact.
+    "fishaudio:pin_gone": KeyScope.GLOBAL,
     # The voices a speech model of the instance's Ollama server names: a server cache.
     "ollama:voices": KeyScope.GLOBAL,
     # Designed voices waiting to be saved into the instance's library (ADR-345).

@@ -130,7 +130,7 @@ function MissionSources({
   );
 }
 
-/** Planning findings plus the reasoning-free storyboard trace. */
+/** Planning findings plus the storyboard trace. */
 function MissionPlanning({
   t,
   def,

@@ -1,6 +1,7 @@
 /**
  * The current animated identity is decorative. One smaller opposite portrait
- * selects the shared gender preference, with no extra fetch or audio owner.
+ * selects the shared gender preference, with no extra fetch or audio owner: a
+ * drawn portrait reads nothing over the network, a 3D one reads its model once.
  * Greeting output remains inert and its synthesis subtree stays mounted.
  */
 
@@ -12,6 +13,8 @@ import {
   SpiritIntersectionObserver,
 } from '@/components/spirit/__tests__/browser';
 import { activeFrameSubscribers } from '@/components/eyes/rig/scheduler';
+import { publishedBytes } from '@/components/eyes/model/__tests__/published';
+import { modelAssets } from '@/components/eyes/model/catalogue';
 import { useEyesWidgetStore } from '@/stores/eyesWidgetStore';
 import { useLiaGender } from '@/hooks/useLiaGender';
 
@@ -71,6 +74,12 @@ function makeGreeting(text: string): TextSection {
   return { text, generated_at: '2026-07-03T08:00:00Z', usage: null };
 }
 
+/** The portraits these tests swap are drawn ones: the default is the 3D companion,
+ * whose model file is a read of its own (tested apart). */
+function chooseDrawnBip() {
+  useEyesWidgetStore.getState().setStyle('bip');
+}
+
 /** The floating avatar reads this same real hook and change event. */
 function OtherMountedIdentity() {
   const { isMale } = useLiaGender();
@@ -123,6 +132,7 @@ describe('HeroLiaCard — one opposite portrait selects the identity', () => {
   });
 
   it('swaps both native portraits in either direction with a click and synchronizes other mounted consumers', async () => {
+    chooseDrawnBip();
     const user = userEvent.setup();
     const { getByRole, getByLabelText } = render(
       <>
@@ -173,6 +183,7 @@ describe('HeroLiaCard — one opposite portrait selects the identity', () => {
   });
 
   it('reads an existing masculine preference and offers the feminine identity beneath it', async () => {
+    chooseDrawnBip();
     document.cookie = 'lia_gender=male; path=/';
     const { getByRole } = render(<HeroLiaCard />);
     expect(await portrait(getByRole('img', { name: MALE }))).toHaveAttribute(
@@ -187,6 +198,7 @@ describe('HeroLiaCard — one opposite portrait selects the identity', () => {
   });
 
   it('follows the same style and external gender change for both portraits without a fetch', async () => {
+    chooseDrawnBip();
     const { getByRole } = render(<HeroLiaCard />);
     const main = getByRole('img', { name: FEMALE });
     const mainFace = await portrait(main);
@@ -204,6 +216,28 @@ describe('HeroLiaCard — one opposite portrait selects the identity', () => {
     expect(getByRole('img', { name: MALE })).toBe(main);
     expect(getByRole('button', { name: FEMALE })).toBe(swap);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads the body of each 3D portrait once, and a swap fetches nothing more', async () => {
+    useEyesWidgetStore.getState().setStyle('bip3d');
+    fetchMock.mockImplementation(async url => new Response(publishedBytes(String(url))));
+    const user = userEvent.setup();
+    const { getByRole } = render(<HeroLiaCard />);
+    const mainFace = await portrait(getByRole('img', { name: FEMALE }));
+    const swap = getByRole('button', { name: MALE });
+    const smallFace = await portrait(swap);
+    expect(mainFace).toHaveAttribute('data-companion-portrait', 'bip3d');
+    expect(smallFace).toHaveAttribute('data-companion-portrait', 'bip3d');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(new Set(fetchMock.mock.calls.map(([url]) => url))).toEqual(
+      new Set([modelAssets('bip3d', 'female').body, modelAssets('bip3d', 'male').body])
+    );
+
+    await user.click(swap);
+    expect(mainFace).toHaveAttribute('data-portrait-variant', 'male');
+    expect(smallFace).toHaveAttribute('data-portrait-variant', 'female');
+    expect(document.cookie).toContain('lia_gender=male');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 

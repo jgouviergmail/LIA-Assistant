@@ -5,7 +5,7 @@
 **Version**: 4.1 (2026-07-17)
 **Status**: Production-Ready
 **Architecture**: Prometheus + Grafana + Loki + Tempo + AlertManager
-**Total Metrics**: 715 definitions in the backend's metric modules
+**Total Metrics**: 730 definitions in the backend's metric modules
 **Dashboards**: one JSON per dashboard in `infrastructure/observability/grafana/dashboards/`, catalogued with their panels in [GRAFANA_DASHBOARDS.md](../technical/GRAFANA_DASHBOARDS.md)
 **Alert Rules**: the active core set, `alerts-core.yml` (ADR-119; legacy set pending recalibration)
 **Recording Rules**: 86 optimized rules
@@ -47,7 +47,7 @@ Observability is the ability to measure the internal states of a system by exami
 
 | Component | Purpose | Metrics | Retention | Port |
 |-----------|---------|---------|-----------|------|
-| **Prometheus** | Metrics collection & storage | 715 custom metrics (scraped from :9091) | 15 days (dev), 7 (prod) | 9090 |
+| **Prometheus** | Metrics collection & storage | 730 custom metrics (scraped from :9091) | 15 days (dev), 7 (prod) | 9090 |
 | **Grafana** | Visualization & dashboards | catalogued in [GRAFANA_DASHBOARDS.md](../technical/GRAFANA_DASHBOARDS.md) | N/A (queries only) | 3000 |
 | **Loki** | Log aggregation & storage | N/A (logs, not metrics) | 7 days | 3100 |
 | **Tempo** | Distributed tracing | Trace spans | 7 days | 3200 |
@@ -733,6 +733,10 @@ metrics_generator:
         send_exemplars: true
   traces_storage:
     path: /var/tempo/generator/traces
+  processor:
+    local_blocks:
+      filter_server_spans: false
+      flush_to_storage: true
 
 overrides:
   defaults:
@@ -740,6 +744,7 @@ overrides:
       processors:
         - service-graphs
         - span-metrics
+        - local-blocks
 ```
 
 **Key Features**:
@@ -748,6 +753,7 @@ overrides:
 - **Metrics Generator**: Generates RED metrics (Rate, Errors, Duration) from traces
 - **Service Graphs**: Automatic service dependency mapping
 - **Exemplars**: Trace samples attached to metrics (metrics → traces correlation)
+- **TraceQL metrics** (`{} | rate()`, Grafana's Traces Drilldown): computed by the `local-blocks` processor on every span (`filter_server_spans: false`), over the whole retention (`flush_to_storage: true`), at most 3 hours per query (Tempo's default `query_frontend.metrics.max_duration`). They start when the processor does: older traces stay readable, without metrics
 
 #### Trace Attributes
 
@@ -810,6 +816,7 @@ FastAPI's own request telemetry (0.142 and later) is switched off in `main.py` (
 **Disk Usage Estimation**:
 - ~100MB per day for typical trace volume
 - 7 days retention = ~700MB total
+- `local-blocks` flushes a second copy of the spans for TraceQL metrics: plan for up to twice that
 
 ---
 

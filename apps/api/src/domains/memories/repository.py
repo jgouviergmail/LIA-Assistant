@@ -26,12 +26,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, delete, distinct, func, or_, select, update
+from sqlalchemy import Select, and_, delete, distinct, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, defer
 from sqlalchemy.sql.elements import ColumnElement
 
-from src.core.sql_search import containing
+from src.core.sql_search import containing, containing_every_word
 from src.domains.memories.models import Memory, MemoryCategory, MemoryPart
 from src.infrastructure.database.keyset import Keyset, older_than
 from src.infrastructure.observability.logging import get_logger
@@ -80,7 +80,9 @@ def _mentions(name: str) -> ColumnElement[bool] | None:
     """A memory mentions ``name``: case- and accent-insensitive substring; None when blank.
 
     ONE match for the 360° card and the relationship timeline, so the two can
-    never disagree about which memories are this person's.
+    never disagree about which memories are this person's. A name is ONE string,
+    never its words apart as a search reads them (``containing_every_word``): two
+    other people sharing its two words are not this person.
     """
     needle = name.strip()
     if not needle:
@@ -600,10 +602,11 @@ class MemoryRepository:
     ) -> tuple[list[Memory], int]:
         """A page of one part's live memories that contain the words, and their exact count.
 
-        The words are read where the memory's row shows them — its text, its nuance, its
-        topic — as every search over the person's records reads them (``core.sql_search``).
-        The page is the newest first, its order ending on the primary key; the count is an
-        aggregate over the part's whole set (ADR-185). The vectors stay in the database.
+        Every word, in any order, read where the memory's row shows them — its text, its
+        nuance, its topic, as one text — as every search over the person's records reads
+        them (``core.sql_search.containing_every_word``). The page is the newest first,
+        its order ending on the primary key; the count is an aggregate over the part's
+        whole set (ADR-185). The vectors stay in the database.
 
         Args:
             user_id: User UUID.
@@ -624,11 +627,7 @@ class MemoryRepository:
             Memory.user_id == user_id,
             _active(),
             part_of_screen(part),
-            or_(
-                containing(Memory.content, words),
-                containing(Memory.usage_nuance, words),
-                containing(Memory.trigger_topic, words),
-            ),
+            containing_every_word(words, Memory.content, Memory.usage_nuance, Memory.trigger_topic),
         )
         total = await self.db.scalar(select(func.count(Memory.id)).where(matched))
         page = await self.db.scalars(

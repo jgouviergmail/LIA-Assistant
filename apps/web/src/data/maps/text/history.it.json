@@ -17,7 +17,7 @@
     "memory": {
       "name": "Memoria e personalizzazione",
       "summary": "Ciò che LIA ricorda di te e come lo usa.",
-      "src": "2289ad2edbb6"
+      "src": "5e2f8605c2e5"
     },
     "connectors": {
       "name": "Connettori e strumenti",
@@ -26,8 +26,8 @@
     },
     "proactive": {
       "name": "Iniziativa",
-      "summary": "Ciò che LIA fa da sola, e quando.",
-      "src": "f4fb50d0fad4"
+      "summary": "Ciò che LIA fa di propria iniziativa, e quando.",
+      "src": "4ab658d7b22e"
     },
     "voice": {
       "name": "Voce",
@@ -161,7 +161,7 @@
     "13": {
       "title": "Una memoria che sopravvive alle conversazioni",
       "summary": "L'assistente dimenticava tutto da una sessione all'altra. Una memoria a lungo termine, isolata per persona e interrogata per significato, conserva preferenze e fatti importanti — compresi gli argomenti delicati da trattare con tatto.",
-      "src": "9607a37667c3"
+      "src": "382601d539fa"
     },
     "14": {
       "title": "Piani eseguiti in parallelo",
@@ -275,8 +275,8 @@
     },
     "36": {
       "title": "Scegliere la personalità dell'assistente",
-      "summary": "Entusiasta, professoressa o amica: ognuno sceglie il tono di LIA. Le personalità sono memorizzate nel database, tradotte in sei lingue e inserite nei prompt.",
-      "src": "539b81c54ff7"
+      "summary": "Entusiasta, professore o amico: ognuno sceglie il tono di LIA. Le personalità sono memorizzate nel database, tradotte in sei lingue e inserite nei prompt.",
+      "src": "ec5e2531b776"
     },
     "37": {
       "title": "Una memoria psicologica",
@@ -381,12 +381,12 @@
     "57": {
       "title": "LIA tiene i suoi diari di bordo",
       "summary": "L'assistente scrive le proprie riflessioni e osservazioni, in prima persona, colorate dalla sua personalità, e le rilegge in base al significato per ragionare meglio con ciascuno.",
-      "src": "e85f0db6d5d1"
+      "src": "b8f787e0b24c"
     },
     "58": {
       "title": "LIA sa parlare di sé",
-      "summary": "A «Cosa sai fare?», LIA rispondeva in modo generico. Uno spazio di conoscenza di sistema, indicizzato dalla FAQ, le fornisce risposte esatte sulle sue funzionalità.",
-      "src": "f17e3be594f8"
+      "summary": "A «Cosa sai fare?», LIA rispondeva in modo generico. Uno spazio di conoscenza di sistema, indicizzato dalla FAQ, fornisce a LIA risposte esatte sulle proprie funzionalità.",
+      "src": "8f15b0f685a3"
     },
     "59": {
       "title": "Pilotare un browser",
@@ -796,7 +796,7 @@
     "140": {
       "title": "Routine create in conversazione",
       "summary": "«Fammelo ogni mattina» ora va a buon fine nella chat, dopo conferma, e LIA suggerisce una routine quando vede tornare una richiesta.",
-      "src": "9092fc122bd6"
+      "src": "875a8232c57e"
     },
     "141": {
       "title": "Conoscenze attive",
@@ -921,7 +921,7 @@
     "165": {
       "title": "Modificare una competenza significa rigenerarla",
       "summary": "Per ritoccare una competenza, l'assistente rilegge la versione attuale e rigenera il pacchetto completo, confermato nello strumento, invece di applicare una correzione parziale.",
-      "src": "2bd70c848314"
+      "src": "27cbec3ecaaa"
     },
     "166": {
       "title": "Ciò che merita di essere ricordato",
@@ -976,7 +976,7 @@
     "176": {
       "title": "Una rubrica delle relazioni",
       "summary": "LIA raccoglie ciò che sa già delle persone — impegni, chiamate, ricordi — in una vista relazionale in sola lettura, senza nuove tabelle.",
-      "src": "24d501819a33"
+      "src": "30f9b4c02391"
     },
     "177": {
       "title": "Risposte in HTML arricchito",
@@ -1181,7 +1181,7 @@
     "217": {
       "title": "Un interruttore che toglie davvero",
       "summary": "Trascrizione, sintesi vocale, immagini… ogni capacità che non è un connettore ha il suo interruttore di amministrazione, che toglie davvero la capacità all'assistente.",
-      "src": "052c8acfc939"
+      "src": "7d1b16f3de68"
     },
     "218": {
       "title": "Protezioni ricalcolate dalla fonte",
@@ -1329,9 +1329,9 @@
       "src": "a6c7f473528c"
     },
     "247": {
-      "title": "Un'assistente che legge la propria telemetria",
+      "title": "Un assistente che legge la propria telemetria",
       "summary": "LIA produceva centinaia di metriche senza leggerne nessuna. Un autocontrollo periodico, una memoria degli incidenti diagnosticati e risposte che aggirano un guasto noto.",
-      "src": "5c4dc04e79c5"
+      "src": "9891cc87875a"
     },
     "248": {
       "title": "ReAct: una promessa non è una risposta",
@@ -1446,7 +1446,7 @@
     "270": {
       "title": "Sapere dove viene contato ogni euro",
       "summary": "Ogni modulo che chiama un modello dichiara dove viene registrata la sua spesa, e ogni riga del registro dichiara chi ne è l'autore: tu, una routine o LIA di sua iniziativa.",
-      "src": "624413b20e7f"
+      "src": "6dd739c19c97"
     },
     "271": {
       "title": "Un caricamento di pagina, una sola lettura",
@@ -1475,8 +1475,8 @@
     },
     "276": {
       "title": "La bacheca di lavoro",
-      "summary": "Un ticket ha un ciclo di vita, un responsabile e un risultato. LIA può eseguire un ticket, porvi le sue domande e attendere la tua risposta, da sola o con un pari.",
-      "src": "4ab2eeed4fb8"
+      "summary": "Un ticket ha un ciclo di vita, un responsabile e un risultato. LIA può eseguire un ticket, porvi le sue domande e attendere la tua risposta, in autonomia o con un pari.",
+      "src": "1a5955a1de8d"
     },
     "277": {
       "title": "Scorciatoie di impostazioni fissate",
@@ -1501,7 +1501,7 @@
     "281": {
       "title": "Tornare nel momento che conta",
       "summary": "Una riunione finisce alle 15: LIA può chiedere com'è andata subito dopo, e una sorveglianza su un'e-mail attesa viene servita al minuto.",
-      "src": "2758493fdf0d"
+      "src": "3c9d53c5141e"
     },
     "282": {
       "title": "Conservare una risposta",
@@ -1576,7 +1576,7 @@
     "296": {
       "title": "Leggere l'allegato di un'e-mail",
       "summary": "LIA apre un allegato: il suo testo quando ne ha uno, il modello di visione quando è un'immagine o una scansione.",
-      "src": "cced9367e02e"
+      "src": "438ea44d7477"
     },
     "297": {
       "title": "Una cartella Drive è un albero",
@@ -1651,7 +1651,7 @@
     "311": {
       "title": "Il ritmo degli scambi appartiene alla persona",
       "summary": "Ognuno sceglie tra scambi frequenti e occasionali. Frequenti: LIA tiene tutti i suoi strumenti e prepara ogni turno perché il successivo lo rilegga dalla cache, un primo messaggio più costoso e poi altri molto più economici. Occasionali: sceglie gli strumenti per pertinenza, con un costo stabile.",
-      "src": "6da70629f513"
+      "src": "a666738f80df"
     },
     "312": {
       "title": "Una diffusione dice a chi era destinata",
@@ -1661,7 +1661,7 @@
     "313": {
       "title": "LIA può cercare nella sua memoria",
       "summary": "Finora LIA ricordava solo ciò che il messaggio evocava. Ora può cercare un argomento scoperto strada facendo: il mittente di un'e-mail, un luogo, un'istruzione data un giorno. Al telefono, quella ricerca risponde finalmente alla domanda posta invece di restituire gli ultimi ricordi.",
-      "src": "a92407a4177a"
+      "src": "2818317526a0"
     },
     "314": {
       "title": "Un'e-mail a se stessi parte senza conferma",
@@ -1686,7 +1686,7 @@
     "318": {
       "title": "LIA calcola invece di stimare, e ritrova ciò che ha fatto",
       "summary": "Un calcolo, una data o una conversione di valuta non si stimano più a occhio: LIA li calcola esattamente, al tasso di riferimento del giorno, che indica. Può anche cercare nel suo diario un argomento scoperto strada facendo, dirti ciò che ha fatto e consultato in un periodo con totali esatti, e mostrarti di nuovo un file che ha prodotto finché esiste ancora.",
-      "src": "deff5cf96b72"
+      "src": "c1c602ca9066"
     },
     "319": {
       "title": "Un file generato può essere conservato",
@@ -1701,12 +1701,12 @@
     "321": {
       "title": "Un file o una risposta si invia per e-mail",
       "summary": "Un'immagine, un documento, uno screenshot o una risposta parte per e-mail, come allegato, con l'oggetto e le parole scelti dalla persona — LIA non scrive nulla al suo posto. Parte dalla sua casella collegata verso chi vuole oppure, senza casella, va al suo indirizzo verificato. Ogni casella ha la sua dimensione massima, presa dalla documentazione del fornitore e indicata prima dell'invio.",
-      "src": "aedeef641fe1"
+      "src": "1a86d2f2b564"
     },
     "322": {
       "title": "Una routine ha un solo orologio",
-      "summary": "Una routine segue o una pianificazione o una condizione — mai entrambe: prima si sceglie quando viene eseguita, e compaiono solo i campi di quella scelta. Una routine che aspetta qualcosa non ha più orari: LIA verifica la condizione da sola, giorno e notte, fino a un ultimo giorno facoltativo. Viene eseguita solo per qualcosa di nuovo, mai due volte per la stessa cosa, entro un limite giornaliero. Una condizione può anche osservare ciò che LIA conserva da sé — un articolo di News, un SMS ricevuto, una misura di salute, un ticket del Workboard — o il compleanno di un contatto.",
-      "src": "62c6a219587a"
+      "summary": "Una routine segue o una pianificazione o una condizione — mai entrambe: prima si sceglie quando viene eseguita, e compaiono solo i campi di quella scelta. Una routine che aspetta qualcosa non ha più orari: LIA verifica la condizione senza intervento, giorno e notte, fino a un ultimo giorno facoltativo. La routine viene eseguita solo per qualcosa di nuovo, mai due volte per la stessa cosa, entro un limite giornaliero. Una condizione può anche osservare ciò che LIA conserva da sé — un articolo di News, un SMS ricevuto, una misura di salute, un ticket del Workboard — o il compleanno di un contatto.",
+      "src": "6293c7d7c37e"
     },
     "323": {
       "title": "Ogni frase nella tua lingua",
@@ -1724,14 +1724,14 @@
       "src": "7ae74af1da6c"
     },
     "326": {
-      "title": "Nessun testo ostile blocca LIA, nessun reindirizzamento la devia",
+      "title": "Nessun testo ostile blocca LIA, nessun reindirizzamento devia le sue richieste",
       "summary": "Le funzioni che appiattiscono un testo per una voce, una notifica o una scheda leggevano alcuni testi in tempo esponenziale: 51 caratteri digitati nella chat costavano 4,5 s, un'e-mail trappola di 32 KB bloccava LIA per 3 s. Ogni schema è riscritto lineare e due test lo garantiscono, sul server come nel browser. La lettura di una pagina web controlla ora ogni reindirizzamento prima di seguirlo e si collega all'indirizzo verificato, mai a una risoluzione successiva del nome.",
-      "src": "b378d83b1215"
+      "src": "57c3d0b29ffb"
     },
     "327": {
       "title": "Una skill venuta da fuori è letta come un dato, e la libreria installa ciò che è stato letto",
-      "summary": "Si possono cercare skill su skills.sh o a un indirizzo GitHub, leggerle una per una prima di installarle e tenerle aggiornate; l'installazione prende esattamente il commit letto, ogni file verificato. Una skill scritta fuori da LIA gira a parte, solo con i propri file: mai i connettori della persona, nessuna immagine né contenuto web nelle sue risposte. Una skill può eseguire i propri comandi in una copia usa e getta della sua cartella, con la rete solo verso gli host consentiti, e quella scritta dalla chat entra solo con il clic della persona. Una persona può affidare a una skill, o a tutte quelle di un plugin, le proprie chiavi API: cifrate, mai più mostrate, ciascuna inviata a un solo host.",
-      "src": "ec59ac290032"
+      "summary": "Si possono cercare skill su skills.sh o a un indirizzo GitHub, leggerle una per una prima di installarle e tenerle aggiornate; l'installazione prende esattamente il commit letto, ogni file verificato. Una skill scritta fuori da LIA gira a parte, solo con i propri file: mai i connettori della persona, nessuna immagine né contenuto web nelle sue risposte. Una skill può eseguire i propri comandi in una copia usa e getta della sua cartella, con la rete solo verso gli host consentiti, e quella scritta dalla chat entra solo con l'accordo della persona, con un clic o una conferma. Una persona può affidare a una skill, o a tutte quelle di un plugin, le proprie chiavi API: cifrate, mai più mostrate, ciascuna inviata a un solo host.",
+      "src": "f38a247b2a89"
     },
     "328": {
       "title": "L'heartbeat non ha più una quota giornaliera: ogni passaggio arriva alla decisione",
@@ -1741,7 +1741,7 @@
     "329": {
       "title": "Una parola di attivazione addestrata, sentita nel browser, e uno standby Live che non fattura nulla",
       "summary": "LIA si risveglia con una frase riconosciuta interamente nel browser da un piccolo modello addestrato per la sua lingua, senza la condizione tecnica che teneva il vecchio «OK Guy» inglese lontano dall'iPhone e dalle app native; «LIA, stop» interrompe la sua voce. Il primo modello, «Dis LIA» in francese, è distribuito in beta perché il suo banco non raggiunge ancora le soglie pubblicate, e le altre lingue mantengono il tocco. In modalità Live, un silenzio mette l'assistente in standby: la connessione con il fornitore si chiude, non viene più fatturato nulla, e un tocco o la frase la riattiva senza perdere la conversazione.",
-      "src": "79e44bd43109"
+      "src": "7d1b600f50b1"
     },
     "330": {
       "title": "Media serviti senza lavoro a runtime: illustrazioni pregenerate, un video dichiarato dall'operatore",
@@ -1821,7 +1821,7 @@
     "345": {
       "title": "Fish Audio si unisce alle voci di LIA, e ogni motore fattura solo ciò che dice",
       "summary": "Fish Audio parla (cinque modelli, tra cui s2.1-pro e drama-3), trascrive riunioni e dettature, e le sue voci si clonano o si progettano dall'amministrazione, con una dichiarazione di consenso archiviata nel registro di audit. Ogni frase ascoltata passa da un'unica porta che la fattura una volta, nell'unità del motore che l'ha davvero pronunciata; ogni account fornitore ha un'unica riserva di richieste, condivisa da tutte le funzioni vocali; e la dettatura remota va al motore scelto dall'amministratore, che le impostazioni indicano. LIA inserisce indicazioni di interpretazione (una risata, un sussurro, un sospiro) in ciò che scrive per essere detto, nella sintassi di ogni motore che le interpreta, e le voci della radio dialogano in un'unica ripresa.",
-      "src": "5f1d4e6b93c7"
+      "src": "bab6a2d27f2b"
     },
     "346": {
       "title": "Il ripianificatore consultivo viene ritirato: un errore si dice, non si ripete",
@@ -1846,7 +1846,7 @@
     "351": {
       "title": "Interfaccia e assistente condividono le stesse valutazioni indicative",
       "summary": "Decisioni native opzionali annotano una volta le evidenze autorizzate di email e appuntamenti. Il dubbio non mostra badge, costi e quote restano applicati e né categoria né fiducia autorizzano azioni. Corpus fissi e nuovi casi avversari legano la politica consegnata a prove misurate.",
-      "src": "23ce577312c8"
+      "src": "006f364bf8a4"
     },
     "352": {
       "title": "Situare i luoghi prima dei dettagli",
@@ -1955,8 +1955,8 @@
     },
     "373": {
       "title": "La personalità governa la voce",
-      "summary": "Una sessione vocale ElevenLabs impostata su una personalità cinica parlava come un assistente allegro: i tag espressivi del portale imponevano entusiasmo e le cornici di LIA chiedevano calore. Ora ogni voce della persona — Live, Live diretto, telefono e il commento vocale della chat — parla con la personalità scelta, prima la sostanza, i fatti intatti; LIA stessa scrive sull'agente la tavolozza dei tag, il saluto e i suoi strumenti. Una chiamata a terzi resta cordiale.",
-      "src": "e1614a8b7a92"
+      "summary": "Una sessione vocale ElevenLabs impostata su una personalità cinica parlava come un assistente allegro: i tag espressivi del portale imponevano entusiasmo e le cornici di LIA chiedevano calore. Ora ogni voce della persona — Live, Live diretto, telefono e il commento vocale della chat — parla con la personalità scelta, prima la sostanza, i fatti intatti; LIA scrive direttamente sull'agente la tavolozza dei tag, il saluto e i suoi strumenti. Una chiamata a terzi resta cordiale.",
+      "src": "51a40c564b44"
     },
     "374": {
       "title": "JEV conserva ciò che qualcuno legge, e le sue soglie diventano impostazioni",
@@ -1986,7 +1986,7 @@
     "379": {
       "title": "Un'e-mail elencata dice se ha già avuto risposta",
       "summary": "Letto da solo, un messaggio non può dire se ha ricevuto risposta: questa è un altro messaggio della stessa conversazione. LIA ora legge quella conversazione ogni volta che elenca la posta e dice ovunque lo stesso fatto: già risposto, risposta rimasta in bozza, risposta ricevuta. Così non propone più di rispondere a un'e-mail a cui la persona ha già risposto, nella chat come nelle notifiche, nella pagina iniziale, nelle relazioni e negli Strumenti.",
-      "src": "8d6baa43fbc1"
+      "src": "b76970d6adf6"
     },
     "380": {
       "title": "Un'ora che dici viaggia con il suo fuso orario",
@@ -2016,7 +2016,7 @@
     "385": {
       "title": "Una nota si aggiunge alla risposta in corso",
       "summary": "Quello che scrivi mentre LIA lavora è spesso una precisazione della tua richiesta (« solo quelli aperti la domenica »), e inviarlo dopo la risposta faceva rifare il lavoro. In modalità ReAct, il tuo messaggio in attesa può ora aggiungersi alla risposta in corso: LIA lo legge al suo prossimo passo, come parole tue, e ne tiene conto da lì in poi, senza riscrivere nulla di ciò che precede. Finché non l'ha letto, puoi modificarlo o ritirarlo; se finisce prima, parte subito dopo, come al solito. La tua nota resta nella conversazione, al suo posto, e la richiesta che la risposta, la memoria e i turni successivi conservano la include.",
-      "src": "05e3ac16b232"
+      "src": "fa48674eac15"
     },
     "386": {
       "title": "Un altro sistema avvia una routine",
@@ -2026,7 +2026,7 @@
     "387": {
       "title": "Una routine sorveglia una pagina web",
       "summary": "Una routine può ora attendere che una pagina web cambi: un prezzo, un «disponibile» che ritorna, un annuncio aggiunto. LIA legge da sé la pagina pubblica, senza modello, ed esegue la routine solo per le righe che vi compaiono, lette come dati, mai come istruzioni. Una riga che sparisce e ritorna viene annunciata di nuovo.",
-      "src": "7cd2979deda5"
+      "src": "7b0a9ec5bc1d"
     },
     "388": {
       "title": "I documenti usano ciò che i loro formati sanno fare",
@@ -2036,7 +2036,7 @@
     "389": {
       "title": "Telegram legge e risponde come la chat",
       "summary": "Su Telegram, LIA rispondeva peggio che nell'app: titoli e tabelle arrivavano grezzi, una foto, un documento o una posizione restavano senza risposta, e un messaggio scritto mentre lavorava andava perso. Ora un'unica porta dà forma a tutto ciò che parte verso Telegram, il comando /stop ferma la risposta in corso, un messaggio scritto nel frattempo aspetta il suo turno, una posizione diventa la tua per la domanda posta e i file viaggiano nei due sensi. Una nota vocale riceve una risposta a voce quando le risposte vocali sono attive, e anche i risultati delle tue routine arrivano lì.",
-      "src": "f4add347a30e"
+      "src": "4f9aa1f40374"
     },
     "390": {
       "title": "La modalità automatica sceglie il motore a ogni richiesta",
@@ -2060,8 +2060,8 @@
     },
     "394": {
       "title": "Un SMS parte dal tuo iPhone",
-      "summary": "Puoi scrivere e rispondere a un SMS da LIA. Non lo invia lei: scrive un’e-mail di comando dalla tua casella e un comando rapido del tuo iPhone lo invia dal tuo numero. L’invio si attiva nelle impostazioni, l’indirizzo sorvegliato si dimostra con un codice e LIA dice «consegnato al tuo iPhone», mai «inviato». L’assistente prepara un SMS su una scheda che confermi e può suggerire una risposta.",
-      "src": "b340866dce71"
+      "summary": "Puoi scrivere e rispondere a un SMS da LIA. LIA non lo invia direttamente: scrive un’e-mail di comando dalla tua casella e un comando rapido del tuo iPhone lo invia dal tuo numero. L’invio si attiva nelle impostazioni, l’indirizzo sorvegliato si dimostra con un codice e LIA dice «consegnato al tuo iPhone», mai «inviato». L’assistente prepara un SMS su una scheda che confermi e può suggerire una risposta.",
+      "src": "6c45d5b51228"
     },
     "395": {
       "title": "I tuoi file sopravvivono agli aggiornamenti",
@@ -2126,7 +2126,7 @@
     "407": {
       "title": "Interessi: notizie davvero nuove e un punteggio che segue le tue reazioni",
       "summary": "Quando LIA ti parla di uno dei tuoi interessi, ora parte da un articolo datato che non ti ha ancora raccontato, ne dice l’essenziale in poche frasi e tace quando non c’è nulla di nuovo. Tutti i tuoi interessi tornano a turno, i più apprezzati un po’ più spesso, senza che uno solo occupi tutto lo spazio. Un pollice in su mantiene alto il punteggio di un interesse; un pollice in giù lo fa scendere davvero.",
-      "src": "4f0054a8e1e9"
+      "src": "a5ca57565fb6"
     },
     "408": {
       "title": "Operazioni: la CLI di Claude agisce sul server e la sua risposta torna sempre",
@@ -2160,8 +2160,8 @@
     },
     "415": {
       "title": "Memoria: un ricordo resta o passa, e le tue istruzioni vengono sempre lette",
-      "summary": "Un ricordo fissato resta; uno non fissato è passeggero: svanisce quando nulla lo ha richiamato per i giorni che scegli tu, e puoi ripristinarlo per un certo tempo. Le tue istruzioni sono sempre fissate, e LIA le legge tutte a ogni scambio invece di ritrovarne solo alcune. Quando l'amministratore lo attiva, LIA valuta inoltre, mentre impara un fatto, se è duraturo o passeggero.",
-      "src": "47d5cc79e53c"
+      "summary": "Un ricordo fissato resta; uno non fissato è passeggero: svanisce quando nulla lo ha richiamato per i giorni che scegli tu, e puoi ripristinarlo per un certo tempo. Le tue istruzioni sono sempre fissate, e LIA le legge tutte a ogni scambio invece di ritrovarne solo alcune. LIA conserva anche ciò che vivi o prepari, una festa, un viaggio, un esame, e valuta, mentre impara ogni fatto, se resta o passa.",
+      "src": "1447f90df427"
     },
     "416": {
       "title": "Memoria: ciò che viene detto resta oltre la sua conversazione",
@@ -2170,8 +2170,8 @@
     },
     "417": {
       "title": "Memoria: ciò che è stato detto si ritrova, e torna quando ne riparli",
-      "summary": "La ricerca della chat e l'assistente ritrovano ora uno scambio anche dopo la reimpostazione o l'eliminazione della sua conversazione: ogni risultato dice chi l'ha detto, quando e dove. E quando il tuo messaggio somiglia a uno scambio passato, LIA ne rilegge fino a tre, con data e autore, come ciò che è stato detto allora, mai come un fatto accertato. Una richiesta che ripeti identica riceve una risposta nuova, non quella dell'ultima volta, e niente di tutto questo aggiunge una chiamata a un modello.",
-      "src": "0d53b939741e"
+      "summary": "La ricerca della chat e l'assistente ritrovano ora uno scambio anche dopo la reimpostazione o l'eliminazione della sua conversazione: ogni risultato dice chi l'ha detto, quando e dove. Una ricerca legge ogni tua parola: trova i messaggi che le contengono tutte, in qualsiasi ordine. E quando il tuo messaggio somiglia a uno scambio passato, LIA ne rilegge fino a tre, con data e autore, come ciò che è stato detto allora, mai come un fatto accertato. Una richiesta che ripeti identica riceve una risposta nuova, non quella dell'ultima volta, e niente di tutto questo aggiunge una chiamata a un modello.",
+      "src": "f46165d991f0"
     },
     "418": {
       "title": "Conferme: scegli tu ciò che LIA non ti chiede più",
@@ -2201,7 +2201,7 @@
     "423": {
       "title": "Media e News ovunque LIA parli di propria iniziativa, e una guardia per il prossimo dominio",
       "summary": "Al telefono e in Live diretto, LIA può ora consultare la guida TV, i film, le serie, le tue News e i tuoi scambi passati; la tua radio racconta la serata sui tuoi schermi e quanti articoli ti aspettano; le notifiche e le discussioni possono partire da ciò che tieni da vedere o da leggere. Una proposta TV o un articolo non ti interrompe mai da solo: deve incontrare uno dei tuoi interessi, un ricordo o la tua agenda. E d'ora in poi ogni nuovo dominio deve dire che cosa ne fa ciascuna di queste funzioni, altrimenti LIA rifiuta di avviarsi.",
-      "src": "23b1a38b67ca"
+      "src": "2eeaa478bebc"
     },
     "424": {
       "title": "Il tuo compagno parla con LIA in Live diretto, con una chiave tutta sua",
@@ -2210,8 +2210,38 @@
     },
     "425": {
       "title": "Un compagno in vero 3D, mosso dallo stesso motore",
-      "summary": "Bip 3D è un nuovo compagno, accanto a Bip e uguale per entrambi i generi: un vero modello 3D, il cui corpo, i gesti, l'ombrello, la sciarpa e la corona di ghiaccio hanno volume. Recita gli stessi umori e le stesse scene dei compagni disegnati, perché legge lo stesso motore, e la sua bocca resta un solo tratto che si piega senza mai aprirsi. Dove il dispositivo non può disegnare in 3D, resta un'immagine fissa del modello. Gli altri compagni seguiranno uno alla volta.",
-      "src": "f012cff1eb25"
+      "summary": "Bip 3D è un nuovo compagno, accanto a Bip e uguale per entrambi i generi: un vero modello 3D, il cui corpo, i gesti, l'ombrello, la sciarpa e la corona di ghiaccio hanno volume. Recita gli stessi umori e le stesse scene dei compagni disegnati, perché legge lo stesso motore, e la sua bocca resta un solo tratto che si piega senza mai aprirsi. Dove il dispositivo non può disegnare in 3D, resta un'immagine fissa del modello. Gli altri compagni seguiranno uno alla volta. Lo stesso giorno è diventato il compagno predefinito: un dispositivo su cui non si è ancora scelto nulla inizia con lui. Il giorno dopo ogni compagno disegnato ha ricevuto il suo, Bip ha avuto due corpi, femminile e maschile, e la comparsa di un compagno non blocca più la pagina.",
+      "src": "32212bec033b"
+    },
+    "426": {
+      "title": "I compagni 3D recitano il loro piccolo teatro",
+      "summary": "Ogni compagno disegnato ha ora il suo modello 3D, in versione femminile e maschile, Bip compreso, e i compagni disegnati restano disponibili. Quando tutto è tranquillo recitano piccole scene scritte una sola volta per tutti i corpi, con Puce, la loro minuscola complice, e rispondono alla mano della persona; si fermano appena qualcuno scrive o LIA lavora. I loro arti non si allungano mai e le loro articolazioni non si aprono mai: un controllo lo verifica su ogni corpo, per ogni scena.",
+      "src": "a89730b14849"
+    },
+    "427": {
+      "title": "LIA ha una casella di posta tutta sua, una linea privata con la persona",
+      "summary": "La persona crea un account Gmail per LIA e lo collega: gli scrive come nella conversazione, LIA le risponde via e-mail in pochi minuti e le scrive da quell'indirizzo, notifiche comprese se lo sceglie. LIA risponde solo alle e-mail di cui è provato che vengono dalla persona; ogni altro messaggio finisce nel cestino di quella casella senza essere letto. Da quella casella LIA scrive soltanto all'indirizzo verificato dell'account, mai a qualcun altro, e ogni e-mail dice quanto è costata.",
+      "src": "b80f19754bfb"
+    },
+    "428": {
+      "title": "Ciò che dà un insieme di documenti si legge nei documenti interi",
+      "summary": "A una domanda precisa si risponde ancora con pochi passaggi. Una richiesta su tutto un insieme (ogni riga di un anno di fatture) si tratta in un altro modo: LIA individua i documenti, legge ciascuno per intero, controlla riga per riga ciò che ne è stato tratto, e la pagina o il file prende quei dati senza che alcun modello li ricopi. Una pagina viene provata prima di essere mostrata, e LIA dice sempre su quali documenti si basa il risultato e che cosa può mancarvi.",
+      "src": "5c4e57adefe2"
+    },
+    "429": {
+      "title": "La visita guidata si gioca, non si racconta",
+      "summary": "Al primo accesso, la persona è accolta dal suo compagno, che le fa provare LIA in pochi passaggi: confermare una bozza, cancellare un ricordo, dare un parere, scegliere un tono, un volto e dei colori. Le dimostrazioni sono scritte in anticipo e non costano nulla; le scelte, invece, sono vere impostazioni, conservate dove le impostazioni le tengono. La visita mostra solo ciò che l'istanza offre e termina con una prima richiesta pronta da inviare, con la guida e l'aiuto a portata di mano.",
+      "src": "02be80fb781e"
+    },
+    "430": {
+      "title": "Un modello può tenere un account senza farsi passare per una persona",
+      "summary": "Un amministratore può affidare un account ordinario a un modello: si sveglia per sessioni di cui sceglie il ritmo, parla con LIA nella conversazione, risponde in prima persona alle schede di conferma e tiene un quaderno da una sessione all'altra. LIA lo tratta come qualsiasi altro account, con gli stessi limiti e senza alcun diritto di amministratore. Le sue e-mail, i suoi SMS, i suoi messaggi e i suoi inviti dicono che li ha scritti un'intelligenza artificiale, e gli altri account vedono che il suo è gestito da un'IA; ciò che spende è conteggiato sull'account, entro i suoi limiti di utilizzo.",
+      "src": "545cc3594074"
+    },
+    "431": {
+      "title": "Una notifica proattiva arriva con il lavoro già fatto",
+      "summary": "Prima di segnalare un argomento, LIA può ora fare prima il lavoro utile: leggere, cercare, confrontare, preparare una risposta o una scelta, con tutti i suoi strumenti di lettura e senza mai agire al posto della persona. Il messaggio arriva con il risultato; se quel lavoro non trova nulla di utile, non viene inviato nulla. Una fonte disattivata nelle impostazioni non attiva più alcuna notifica, compresi i momenti anticipati.",
+      "src": "cdc400b34dfb"
     }
   }
 }

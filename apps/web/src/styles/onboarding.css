@@ -1,0 +1,1670 @@
+/* =============================================================================
+   The guided tour (components/onboarding), loaded with it alone.
+
+   Layout idea: LIA speaks on one side (its companion, a line, a title, what to
+   choose) and a stage beside it plays what is being said in LIA's own
+   interface. On a narrow frame the words come first, the stage under them, then
+   the choices.
+
+   Everything follows the FRAME's width, never the window's: the tour is a
+   dialogue, and a dialogue is narrower than the window that holds it.
+
+   Theme tokens only. One curve, three durations (150, 250, 350 ms), and only
+   opacity and transform move. At rest everything is in place and visible: that
+   is what a reader who asked for less motion sees; the motion is added on top,
+   for the others only.
+
+   A size of text is multiplied by the reader's own factor (`--lia-text-scale`,
+   Settings › Personalization › Font size), as every text utility of the
+   application is: a bare size would stay put while the rest of the text grows.
+   ============================================================================= */
+
+/* Measured both ways: a short frame tightens what it holds. Its size never depends on what
+   it holds (the dialogue gives it one), which is what `size` containment asks. */
+.tour-frame {
+  container: tour / size;
+}
+
+/* While the tour is open the companion is its host: the floating one, which would show a
+   second companion from under the veil, waits unseen and is back when the tour closes. Its
+   own preferences (shown or not, where, how large) are not touched.
+   Opacity, not `visibility`: the layers of a 3D model set their own `visibility: visible`
+   (`eyes.css`), which a hidden parent does not take back (seen at the image: the model's
+   feet under the dialogue once it had loaded). */
+body:has(.tour-frame) .lia-eyes-widget {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- the frame */
+
+.tour-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tour-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tour-mark {
+  flex: none;
+  border-radius: 0.375rem;
+}
+
+/* Three acts, each as wide as the steps it holds. */
+.tour-acts {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 1.125rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-act {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.tour-act-name {
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+  transition: color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tour-act[data-state='now'] .tour-act-name {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.tour-act[data-state='done'] .tour-act-name {
+  color: var(--color-foreground);
+}
+
+.tour-act-bars {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.tour-step-bar {
+  width: 2.125rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.tour-step-bar::after {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.tour-step-bar[data-state='done']::after,
+.tour-step-bar[data-state='now']::after {
+  transform: scaleX(1);
+}
+
+/* The body alone scrolls: a frame too short for a step scrolls it, a scene is never squeezed. */
+.tour-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tour-nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.tour-nav > :first-child {
+  justify-self: start;
+}
+
+.tour-nav > :last-child {
+  justify-self: end;
+}
+
+.tour-count {
+  margin: 0;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------- a step */
+
+/* Three parts, in the order they are read: what LIA says, the stage that shows it, what the
+   person can choose. One column by default: the narrow frame is the first one written. */
+.tour-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'intro' 'stage' 'extra';
+  align-content: start;
+  gap: 1rem;
+  min-height: 100%;
+  padding: 1rem;
+}
+
+.tour-intro,
+.tour-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.tour-intro {
+  grid-area: intro;
+}
+
+.tour-extra {
+  grid-area: extra;
+}
+
+/* The title takes the focus on a new step so that a screen reader starts there; it is no control. */
+.tour-title:focus,
+.tour-title:focus-visible {
+  outline: none;
+}
+
+.tour-title {
+  margin: 0;
+  font-size: calc(1.4375rem * var(--lia-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.tour-lede {
+  margin: 0;
+  max-width: 54ch;
+  font-size: calc(0.9375rem * var(--lia-text-scale, 1));
+  line-height: 1.55;
+  color: var(--color-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* ------------------------------------------------- the host: LIA speaking */
+
+.tour-host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.25rem;
+}
+
+/* LIA's side of the chat: on the right, its squared corner towards the companion. The line's
+   room is kept by its own words, unseen, so nothing moves while it is written. */
+.tour-say {
+  display: grid;
+  justify-self: end;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 1.625rem;
+  padding: 0.6875rem 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  border-bottom-right-radius: 0;
+  background: var(--color-card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 1px 3px rgb(0 0 0 / 0.07);
+  font-size: calc(0.9375rem * var(--lia-text-scale, 1));
+  line-height: 1.4;
+}
+
+.tour-say-ghost,
+.tour-say-text {
+  grid-area: 1 / 1;
+}
+
+.tour-say-ghost {
+  visibility: hidden;
+}
+
+.tour-say-text[data-writing]::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--color-primary);
+}
+
+/* The companion sizes itself (its preset is its scale, `styles/eyes.css`). Until its renderer
+   arrives, a model's still picture holds the same place: a model stands in a frame of 2.6em and
+   its picture is 3.4em across, centred on it (`.lia-model`, `.lia-model-layer`). */
+.tour-figure {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.tour-figure-still {
+  width: 3.4em;
+  max-width: none;
+  height: 3.4em;
+  margin: -0.4em;
+  object-fit: contain;
+}
+
+/* -------------------------------------------------------------- the stage */
+
+/* LIA's interface in miniature, on dotted ground. No clipping on a stage: a box that clips has
+   no content minimum, and a short frame would squeeze it instead of scrolling. */
+.tour-stage {
+  position: relative;
+  display: grid;
+  grid-area: stage;
+  align-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background-color: color-mix(in oklab, var(--color-muted) 45%, var(--color-background));
+  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.tour-replay {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  z-index: 1;
+}
+
+.tour-stage-note {
+  margin: 0;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* --------------------------------------------- pieces several steps share */
+
+/* A glyph in its tinted square: an act of the programme, a page of the plan, a first request. */
+.tour-tile-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+}
+
+.tour-tile-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* A sentence under the choices: what happens next, where to change one's mind. */
+.tour-fineprint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+  text-wrap: pretty;
+}
+
+.tour-fineprint svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  color: var(--color-primary);
+}
+
+/* ---------------------------------------------------- step 1: the welcome */
+
+/* LIA has not spoken yet: its bubble's room is taken, its bubble is not drawn. */
+.tour-say[data-silent] {
+  visibility: hidden;
+}
+
+.tour-programme {
+  display: grid;
+  gap: 0.625rem;
+  width: min(100%, 27.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-programme-act {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 1px 3px rgb(0 0 0 / 0.07);
+}
+
+/* ------------------------------------------------------- step 2: the loop */
+
+/* The three gestures of every request. Beside the stage: a list, each with its sentence. */
+.tour-gestures,
+.tour-gesture-bar {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-gesture {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-card);
+  font-size: calc(0.875rem * var(--lia-text-scale, 1));
+  transition: border-color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Not reached yet: a dashed edge, as what waits is drawn elsewhere in the tour (an erased
+   memory, the next steps). Its words keep their ink: dimmed with their box, its name read at
+   3.4 and its sentence at 2.4 in the light theme while the scene played (measured from the
+   tokens; `onboarding-sheet.guard.test.ts` holds that no box of words is dimmed). */
+.tour-gesture[data-state='todo'] {
+  border-style: dashed;
+}
+
+.tour-gesture[data-state='now'] {
+  border-color: var(--color-primary);
+}
+
+.tour-gesture-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  font-weight: 600;
+}
+
+.tour-gesture-mark svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.tour-gesture[data-state='now'] .tour-gesture-mark {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+.tour-gesture[data-state='done'] .tour-gesture-mark {
+  background: color-mix(in oklab, var(--color-success) 15%, transparent);
+  color: var(--color-success);
+}
+
+/* Above the stage on a narrow frame: the same three, on one line. Each is as wide as its words
+   ask (`auto`), never narrower than its longest one: three equal thirds cut « entscheidest »
+   and « demandes » at their chip's edge (measured at 390 and 320 px). A name takes a second
+   line between its words, and a word breaks only where nothing else can give. */
+.tour-gesture-bar {
+  grid-template-columns: repeat(3, auto);
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.tour-gesture-bar .tour-gesture {
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.3125rem 0.25rem;
+  border-radius: 0.5rem;
+  font-size: calc(0.71875rem * var(--lia-text-scale, 1));
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.tour-gesture-bar .tour-gesture-mark {
+  width: 1.125rem;
+  height: 1.125rem;
+  font-size: calc(0.6875rem * var(--lia-text-scale, 1));
+}
+
+/* The chat in miniature. */
+.tour-chat {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  width: min(100%, 28.75rem);
+}
+
+.tour-chat-window {
+  display: grid;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-background);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.tour-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: calc(0.875rem * var(--lia-text-scale, 1));
+}
+
+/* « Démonstration »: what is played is said to be played. */
+.tour-tag {
+  margin-left: auto;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 20%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-primary) 8%, transparent);
+  color: var(--color-primary);
+  font-size: calc(0.6875rem * var(--lia-text-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tour-thread {
+  display: grid;
+  align-content: start;
+  gap: 0.625rem;
+  min-height: 12.5rem;
+  padding: 0.75rem;
+}
+
+/* What LIA reads, on its side of the chat. */
+.tour-work {
+  display: grid;
+  gap: 0.375rem;
+  justify-self: end;
+  width: fit-content;
+  min-width: 9.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+  list-style: none;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+.tour-work li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The draft that waits: a card of the chat, its answers under it. */
+.tour-draft {
+  justify-self: end;
+  width: min(100%, 22rem);
+  padding: 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 1px 3px rgb(0 0 0 / 0.07);
+}
+
+/* Three answers on one line; where they no longer fit with their padding they wrap, never
+   squeeze (measured at 320 px on the mock-up: « Confirmer » touched the edges of its button). */
+.tour-draft-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.tour-draft-answers > * {
+  flex: 1 1 auto;
+}
+
+.tour-outcome {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+  color: var(--color-muted-foreground);
+  font-size: calc(0.875rem * var(--lia-text-scale, 1));
+  font-weight: 500;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 1px 3px rgb(0 0 0 / 0.07);
+}
+
+/* A composer nobody types in: it says where a request is written. */
+.tour-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+  font-size: calc(0.875rem * var(--lia-text-scale, 1));
+}
+
+.tour-composer-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.375rem;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+/* ----------------------------------------------------- step 3: the memory */
+
+.tour-memory {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 26.25rem);
+}
+
+/* The answer, and the room of the answer it is not: every child stands in the one cell, which
+   takes the height of the taller, so that the answer changing moves nothing under it. */
+.tour-answer-slot {
+  display: grid;
+}
+
+.tour-answer-slot > * {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.tour-answer-room {
+  visibility: hidden;
+}
+
+/* « Three weeks later »: a line across the thread, its words in the middle. */
+.tour-later {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0.125rem 0;
+  font-size: calc(0.6875rem * var(--lia-text-scale, 1));
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+}
+
+.tour-later::before,
+.tour-later::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.tour-memory-panel {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-card);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.tour-fact {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 30%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--color-primary) 8%, transparent);
+}
+
+.tour-fact[data-state='erased'] {
+  border-style: dashed;
+  border-color: var(--color-border);
+  background: transparent;
+}
+
+/* What a memory is the person's to do: three words, on one line where they fit. */
+.tour-trio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-trio li {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------ step 4: the signal */
+
+.tour-day {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 27.5rem);
+}
+
+/* Morning, noon, evening: the part of the day the newest notice belongs to is lit. */
+.tour-day-rail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+  list-style: none;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+.tour-day-rail li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  transition: color 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tour-day-rail svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  opacity: 0.5;
+}
+
+.tour-day-rail li[data-state='now'] {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.tour-day-rail li[data-state='now'] svg {
+  opacity: 1;
+}
+
+.tour-notices {
+  display: grid;
+  gap: 0.5rem;
+  min-height: 4.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A notice: its glyph, its kind and its hour on one line; its words, then the chat's verdicts,
+   under them and as wide as the notice allows (the hour takes no room from the words). */
+.tour-notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.125rem 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-card);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.tour-notice-icon {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+}
+
+.tour-notice-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.tour-notice-text {
+  grid-column: 2 / -1;
+  margin: 0;
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+.tour-notice-verdicts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* The notifications of this device: what they give, then the application's own button. */
+.tour-ask-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  /* The accent is on the edge and on the bell, the ground is a card's: on a wash of the accent
+     the secondary words fell under the contrast a small text needs (axe: 4.41 for 4.5). */
+  border: 1px solid color-mix(in oklab, var(--color-primary) 30%, transparent);
+  border-radius: var(--radius-surface);
+  background: var(--color-card);
+}
+
+.tour-ask-text {
+  margin: 0.125rem 0 0;
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+.tour-ask-button {
+  justify-self: start;
+}
+
+.tour-ask-hint {
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+/* -------------------------------------------------------- step 5: the tone */
+
+.tour-tone {
+  display: grid;
+  gap: 0.875rem;
+  width: min(100%, 26.25rem);
+}
+
+/* The answer is written letter by letter over the room of its whole text (`TypedLine`). */
+.tour-typed {
+  display: grid;
+}
+
+/* Which tone speaks, above its answer and on LIA's side: its edge is the bubble's, the mark of
+   LIA beside the bubble apart (24 px and its gap). */
+.tour-tone-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 2rem 0 0;
+}
+
+/* A fact of the answer: the same in every tone, and the one thing an answer marks. The ink is
+   the text's own, on a wash of the accent: a mark is read, it is not a link. */
+.tour-fact-mark {
+  padding: 0.0625rem 0.1875rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--color-primary) 18%, transparent);
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The tones: the settings' own cards, two by two. */
+.tour-tones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+/* -------------------------------------------------------- step 6: the look */
+
+/* The home page in miniature: its header, LIA's word and the panels of a day, the companion. */
+.tour-home {
+  display: grid;
+  width: min(100%, 26.25rem);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-background);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.tour-home-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+
+/* The glyphs give way before the tag does: on a small phone the tag was cut at the miniature's
+   edge (seen at 320 px, « Démonstratio »). One that does not fit goes to a second line, which
+   the row's height hides: a glyph is drawn whole or not at all. */
+.tour-home-glyphs {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
+  min-width: 0;
+  height: 0.9375rem;
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+}
+
+.tour-home-bar > img,
+.tour-home-bar > .tour-tag {
+  flex: none;
+}
+
+.tour-home-glyphs svg {
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.tour-home-glyphs svg[data-state='here'] {
+  color: var(--color-primary);
+}
+
+.tour-home-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem;
+}
+
+.tour-home-word {
+  margin: 0;
+  font-size: calc(0.875rem * var(--lia-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.tour-home-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.875rem;
+  border-top: 1px solid var(--color-border);
+  background: color-mix(in oklab, var(--color-primary) 6%, transparent);
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+.tour-home-companion {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  object-fit: contain;
+}
+
+/* A choice of the step: its title, then what is chosen among. */
+.tour-picker {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tour-picker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: calc(0.875rem * var(--lia-text-scale, 1));
+  font-weight: 600;
+}
+
+/* Where the choice is kept, or which one it is: said beside the title, in plain words. */
+.tour-picker-title em {
+  margin-left: auto;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  font-style: normal;
+  font-weight: 400;
+  color: var(--color-muted-foreground);
+}
+
+/* The companions, four by four. */
+.tour-cast {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+/* A choice drawn as a picture above its name (`ChoiceTile`): a companion, a tone on a narrow
+   frame. Its edge, its ground and its check are the option card's, written on the tile. */
+.tour-tile {
+  gap: 0.125rem;
+  padding: 0.375rem 0.25rem;
+}
+
+.tour-tile-picture {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+}
+
+.tour-tile-picture img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* A name is read whole, on the tile's whole width: a long one takes a second line (« Esprit de
+   LIA 3D » on a phone), broken between its words, and the tiles of its row grow with it. A
+   single word wider than its tile (a name an administrator wrote) is cut at a syllable where
+   the browser knows the language, and anywhere rather than past the tile's edge. */
+.tour-tile-name {
+  max-width: 100%;
+  font-size: calc(0.6875rem * var(--lia-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+/* The accents, then light or dark, on one row where they fit. */
+.tour-colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A swatch is its accent (`--tour-swatch`, written by the step): a circle that is something
+   keeps its shape. The check on it is drawn in the accent's own foreground. */
+.tour-swatch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--color-card);
+  border-radius: 999px;
+  background: var(--tour-swatch);
+  box-shadow: 0 0 0 1px var(--color-border);
+  color: var(--color-primary-foreground);
+  cursor: pointer;
+}
+
+.tour-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--tour-swatch);
+}
+
+.tour-swatch svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.tour-modes {
+  display: flex;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+/* -------------------------------------------------------- step 7: the plan */
+
+/* The map: its sections, the page being shown, and the invitation to touch. A column of a flex
+   container, not of a grid: a part of it may stay in sight while the rest scrolls, and a grid
+   item sticks inside its own cell, which is itself. */
+.tour-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  width: min(100%, 28.75rem);
+}
+
+.tour-plan-group {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.tour-plan-name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: calc(0.6875rem * var(--lia-text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+}
+
+.tour-plan-name svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  color: var(--color-primary);
+}
+
+.tour-plan-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* The sections after the first, and the page being shown under them: what that card may stand
+   over on a narrow frame. The first section is outside it, so the top of the map is never
+   covered. */
+.tour-plan-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+/* The page being shown takes the room of the longest one: every page of the map is laid out in
+   the same cell, unseen, so that walking from one page to the next moves nothing of the map,
+   whatever the language and the width (a height counted in lines held for two of them). */
+.tour-plan-room {
+  display: grid;
+}
+
+.tour-plan-room > * {
+  grid-area: 1 / 1;
+}
+
+.tour-plan-room > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
+.tour-plan-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 25%, transparent);
+  border-radius: var(--radius-surface);
+  background: var(--color-card);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.tour-plan-sentence {
+  margin: 0.125rem 0 0;
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  line-height: 1.45;
+  color: var(--color-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* The first pages, named beside the map. */
+.tour-doors {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-door {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+}
+
+/* ------------------------------------------------------- step 8: the start */
+
+.tour-start {
+  display: grid;
+  gap: 0.875rem;
+  width: min(100%, 27.5rem);
+}
+
+.tour-starters {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* What the home page holds for afterwards: its list's title, then its first steps. */
+.tour-next {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-surface);
+  background: color-mix(in oklab, var(--color-card) 70%, transparent);
+}
+
+.tour-next-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.tour-next-title svg {
+  margin-top: 0.125rem;
+}
+
+.tour-next-steps {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  color: var(--color-muted-foreground);
+}
+
+.tour-next-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.tour-next-steps svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: 0.1875rem;
+}
+
+/* The two ways out towards what teaches more. */
+.tour-doors-out {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tour-door-text {
+  display: block;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  font-weight: 400;
+  color: var(--color-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* ----------------------------------------------------------- the wide frame */
+
+@container tour (min-width: 860px) {
+  .tour-top {
+    padding: 0.875rem 1.75rem;
+  }
+
+  .tour-step-bar {
+    width: 2.75rem;
+  }
+
+  /* The words stand as one block, centred beside the stage. */
+  .tour-step {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr);
+    grid-template-areas:
+      '. stage'
+      'intro stage'
+      'extra stage'
+      '. stage';
+    align-content: stretch;
+    column-gap: 2.25rem;
+    row-gap: 0;
+    padding: 1.75rem 2rem;
+  }
+
+  /* The tones' cards carry a sentence each, two by two: this step gives its words the larger
+     column, and its stage, which plays one exchange, the smaller. In the common proportions the
+     cards stood on four lines each and the step was taller than a laptop's frame (measured at
+     1440 × 900: 45 px in German, 2 px in French). */
+  .tour-step:has(.tour-tones) {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  }
+
+  /* A step with nothing to play (what it shows did not come) is one column, in the middle. */
+  .tour-step:not(:has(> .tour-stage)) {
+    grid-template-columns: minmax(0, 34rem);
+    grid-template-areas:
+      '.'
+      'intro'
+      'extra'
+      '.';
+    justify-content: center;
+  }
+
+  .tour-intro {
+    gap: 1rem;
+  }
+
+  .tour-extra {
+    gap: 0.875rem;
+    margin-top: 1.25rem;
+  }
+
+  .tour-title {
+    font-size: calc(1.875rem * var(--lia-text-scale, 1));
+  }
+
+  /* As tall as the frame, and taller when a scene needs it: then the body scrolls, and no scene
+     is squeezed (an item stretched across flexible rows would be cut to them). */
+  .tour-stage {
+    align-self: start;
+    min-height: 100%;
+    padding: 1.5rem;
+  }
+
+  .tour-nav {
+    padding: 0.875rem 1.75rem;
+  }
+}
+
+/* A laptop's height (the frame is 765 px tall in a 900 px window): the same page, drawn
+   tighter, before it has to scroll. Measured there on the second step: 16 px too tall. */
+@container tour (min-width: 860px) and (max-height: 800px) {
+  .tour-step {
+    padding: 1.25rem 1.75rem;
+  }
+
+  .tour-intro {
+    gap: 0.75rem;
+  }
+
+  .tour-extra {
+    gap: 0.625rem;
+    margin-top: 0.875rem;
+  }
+
+  .tour-gestures {
+    gap: 0.375rem;
+  }
+
+  .tour-gesture {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .tour-title {
+    font-size: calc(1.625rem * var(--lia-text-scale, 1));
+  }
+
+  .tour-say {
+    margin-bottom: 1.25rem;
+  }
+
+  .tour-stage {
+    padding: 1rem;
+  }
+}
+
+/* --------------------------------------------------------- the narrow frame */
+
+@container tour (max-width: 859px) {
+  /* One line: the mark, the act being read, the steps, the way out. A name above its own bars
+     is wider than two of them and pushed the whole frame wider than a phone (measured at
+     390 px on the mock-up). */
+  .tour-top {
+    gap: 0.75rem;
+    padding: 0.25rem 0.5rem 0.25rem 1rem;
+  }
+
+  /* A finger's target, in a row that stays as low as before. */
+  .tour-skip {
+    min-height: 2.75rem;
+  }
+
+  .tour-brand-name {
+    font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+    color: var(--color-primary);
+  }
+
+  .tour-acts {
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .tour-act {
+    flex: var(--tour-act-steps) 1 0;
+  }
+
+  .tour-act-bars {
+    gap: 0.1875rem;
+  }
+
+  .tour-step-bar {
+    flex: 1;
+    width: auto;
+    min-width: 0.375rem;
+  }
+
+  /* The way back is its arrow, the way on takes the rest of the row. */
+  .tour-nav {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .tour-nav > :first-child:empty {
+    display: none;
+  }
+
+  .tour-nav:has(> :first-child:empty) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tour-nav > :last-child {
+    justify-self: stretch;
+  }
+
+  .tour-nav-button {
+    min-height: 2.75rem;
+  }
+
+  /* Tighter, so that a step's last line is reached with less scrolling. */
+  .tour-say {
+    margin-bottom: 1rem;
+  }
+
+  .tour-stage {
+    padding: 0.75rem;
+  }
+
+  .tour-programme {
+    gap: 0.5rem;
+  }
+
+  .tour-programme-act {
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+  }
+
+  /* « Rejouer » stands under the scene: pinned to its corner it covered the third gesture
+     (seen at 390 px). Under a finger it takes the height of a button, not of a small one. */
+  .tour-replay {
+    position: static;
+    order: 1;
+    justify-self: end;
+    min-height: 2.5rem;
+  }
+
+  /* The chat's thread is as tall as what it holds, and its composer, which nobody types in,
+     gives its room to the scene. */
+  .tour-thread {
+    min-height: 0;
+  }
+
+  .tour-composer {
+    display: none;
+  }
+
+  /* The answer that commits stands alone, the two others share the row under it: three on one
+     line fit in no language at this width. */
+  .tour-draft-answers > :first-child {
+    flex-basis: 100%;
+  }
+
+  /* A companion is drawn on layers wider than itself (their margin is where it moves): on a
+     narrow frame that margin stood past the frame's edge, which cut it (measured in the browser:
+     9 px at 320 px). The figure keeps it inside, at whatever size it is drawn. */
+  .tour-figure {
+    margin-inline-end: 0.4em;
+  }
+
+  /* The tones are tiles, three by three: a name has the tile's width, and is larger than a
+     companion's, there being fewer of them. */
+  .tour-tones {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tour-tones .tour-tile {
+    gap: 0.25rem;
+    padding: 0.5rem 0.25rem;
+  }
+
+  .tour-tones .tour-tile-name {
+    font-size: calc(0.8125rem * var(--lia-text-scale, 1));
+  }
+
+  /* The page being shown stays in sight, above the way on, while the map is read: left under
+     the map, a page touched answered below the fold (seen at 390 px). It is held inside the
+     sections that follow the first: on a frame too small for both (320 × 640 in German) it
+     stood over the first pages, and now waits under them until a touch brings it into sight
+     (`PlanStep`). It has the room of its own words there, the longest page's would cover the
+     map; growing, it moves nothing. */
+  .tour-plan-room {
+    position: sticky;
+    bottom: 0.5rem;
+    z-index: 1;
+  }
+
+  .tour-plan-room > [aria-hidden='true'] {
+    display: none;
+  }
+
+  /* The page's glyph is on its chip, lit: the card gives its width to the words. */
+  .tour-plan-room .tour-tile-icon {
+    display: none;
+  }
+
+  /* A page reached with the keyboard stops above that card, never under it. */
+  .tour-plan-pages > * {
+    scroll-margin-bottom: calc(8rem * var(--lia-text-scale, 1));
+  }
+
+  /* The invitation to touch is read before the map: under it, it stood below the fold too. */
+  .tour-plan > .tour-stage-note {
+    order: -1;
+    text-align: start;
+  }
+
+  /* Under a finger a swatch is a target of its own, and light or dark has its row. */
+  .tour-swatch {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .tour-modes {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  /* The request for notifications: what it gives is said by its title, then its button, as
+     wide as the card. A button beside its title left the words a column too narrow to read. */
+  .tour-ask-text,
+  .tour-ask-hint {
+    display: none;
+  }
+
+  /* Its words take a second line where one does not hold them: on one line, the German button
+     was wider than its card, and the whole step with it (measured at 320 px: 15 px). */
+  .tour-ask-button {
+    justify-self: stretch;
+    height: auto;
+    min-height: 2.75rem;
+    padding-block: 0.5rem;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+/* The narrowest frames (a 320 px phone): the act's name no longer fits beside the bars in every
+   language, so the bars and the way out stand alone. Measured at 320 px on the mock-up: 2 px
+   too wide with the longest French name, and German is longer. */
+@container tour (max-width: 359px) {
+  .tour-brand-name {
+    display: none;
+  }
+
+  .tour-top {
+    gap: 0.5rem;
+  }
+
+  /* A gesture's mark stands above its name: beside it, the three names did not fit in German
+     (measured at 320 px: the bar was 25 px wider than its stage). */
+  .tour-gesture-bar .tour-gesture {
+    flex-direction: column;
+  }
+
+  /* An act's count of steps stands under its words: beside them, their column was narrower
+     than « Personnaliser » (measured at 320 px: 5 px). */
+  .tour-programme-act {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.25rem 0.625rem;
+  }
+
+  .tour-programme-act > :first-child {
+    grid-row: span 2;
+  }
+
+  .tour-programme-act > :last-child {
+    grid-column: 2;
+  }
+
+  /* The tones are two by two: a third of this frame is narrower than « Enthousiaste »
+     (measured at 320 px: 10 px). */
+  .tour-tones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The panels of the home page stand one under the other, as they do on a phone this narrow:
+     two by two, a panel was narrower than « Aufgaben » (measured at 320 px: 9 px). */
+  .tour-home-body > ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------- motion */
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-step-bar::after {
+    transition: transform 350ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* The parts of the step that arrives rise one after the other, from the side the reader
+     comes from. `backwards`: once arrived a part holds no transform, which would make it the
+     containing block of what it draws. */
+  .tour-intro > *,
+  .tour-stage,
+  .tour-extra {
+    animation: tour-part-in 350ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+  }
+
+  .tour-intro > :nth-child(2) {
+    animation-delay: 70ms;
+  }
+
+  .tour-intro > :nth-child(3),
+  .tour-stage {
+    animation-delay: 140ms;
+  }
+
+  .tour-extra {
+    animation-delay: 210ms;
+  }
+
+  .tour-body[data-direction='back'] {
+    --tour-from-x: -0.875rem;
+  }
+
+  /* A moment of a scene: it enters once, as a message enters the chat, and stays. */
+  .tour-moment {
+    animation: tour-moment-in 250ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+  }
+
+  /* The bubble opens when LIA starts to speak. */
+  .tour-say:not([data-silent]) {
+    animation: tour-moment-in 250ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+  }
+
+  /* The acts of the programme are read one after the other, once LIA has said hello. */
+  .tour-programme-act {
+    animation: tour-moment-in 350ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+    animation-delay: 1900ms;
+  }
+
+  .tour-programme-act:nth-child(2) {
+    animation-delay: 2050ms;
+  }
+
+  .tour-programme-act:nth-child(3) {
+    animation-delay: 2200ms;
+  }
+}
+
+@keyframes tour-part-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--tour-from-x, 0.875rem), 0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes tour-moment-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

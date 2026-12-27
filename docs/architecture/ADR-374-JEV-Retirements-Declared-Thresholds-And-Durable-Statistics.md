@@ -246,6 +246,55 @@ reading what a position would conclude WROTE that position, and a reading ended 
 - **« Restore default » stays one explicit act on the stored value**, decided before: it writes
   the default at once and drops a simulation.
 
+## Amendment 2026-12-23 — what a usage counts of its own work is kept too
+
+The owner's rule for a new decision
+([ADR-325](ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md)
+amendment 2026-12-23): it is switched on and analysed after the fact, not observed
+beforehand. The outcomes say how an operation ENDED; what the operations DID lived in a log
+line kept for days, which no analysis made weeks later could read.
+
+- **A usage declares its sums.** `JevUsageSpec.tallies` names what a usage counts of its own
+  work: lowercase words of the registry, never user content. One door adds to them,
+  `jev_statistics_sink.count_jev_tally(usage, tally, amount)` — an amount, not an event. A
+  name the entry does not declare is refused and logged; an amount of zero writes no row.
+- **A fifth daily counter.** `jev_tally_daily (day, usage, tally, count)` is written by the
+  sorted UPSERT of decision 6, after the four others in the one global order, and flushed by
+  the same per-worker flusher: no deadlock, no lost update, at most one interval lost.
+  Instance-wide like the others: registry words and sums, no user column.
+- **The read answers zero, not an absence.** The statistics read gains one grouped statement
+  (seven in all). Each usage answers the sums it declares, in its order, zero where nothing
+  was counted; a name its entry no longer declares is not read back. The screen draws them in
+  the usage's fold, each under its name in six languages, the server's figures
+  (`components/settings/JevUsageStatisticsPanel.tsx`).
+
+First user: the memory selection (`added_facts`, `passing_facts_recalled`, `safety_alerts`).
+Proven on PostgreSQL: eight workers flushing the same keys at once sum exactly
+(`apps/api/tests/integration/domains/llm_config/test_jev_statistics_upsert.py`), and a window
+reads its own days alone (`test_jev_statistics_read.py`, beside it).
+
+## Amendment 2026-12-23 (b) — the observers' agreement leaves with the observers
+
+Decision 7 measured the extraction observers' agreement without acting on it, and waited
+for an amendment to read it. It was read once, the day the owner retired the four observers
+([ADR-325](ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md)
+amendment 2026-12-23 (b), with the figures): no confident « empty » contradicted on the
+development instance, nothing observed in production since October, and a gain too small
+to build a skip on.
+
+- **The counter leaves.** `jev_observer_agreement_daily`, its door
+  (`record_observer_agreement`), its grouped statement and the screen's table are removed;
+  the revision that drops the table also deletes the four switches, the rows stored for
+  their slots and the counts filed under their names. The statistics hold four counters:
+  judgements, outcomes, what LIA decided of an unapplied answer, a usage's own sums.
+- **The read is six statements again**, and a usage's answer no longer carries an
+  `agreement`: what an observing usage compares is read gate by gate, as amendment
+  2026-12-15 (b) files it.
+- **No usage is without a gate.** The boot rule « a usage stores thresholds exactly when it
+  declares gates » (`jev_gates.assert_jev_gates_complete`) becomes « every usage declares
+  gates »: the thresholds row is required in the registry, and the write path no longer
+  answers `no_gate`.
+
 ## Alternatives considered
 
 - **Keep the initiative JEV gate with another question.** It could not discriminate on the

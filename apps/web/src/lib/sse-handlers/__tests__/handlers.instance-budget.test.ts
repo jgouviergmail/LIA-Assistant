@@ -1,10 +1,12 @@
 /**
- * sse-handlers — the instance spend ceiling is not the visitor's quota.
+ * sse-handlers — a spend ceiling's refusal is read in the reader's language.
  *
- * A personal limit says "you reached your quota, contact your administrator".
- * When the whole deployment paused until the next UTC day, that sentence is
- * wrong on both counts, so the pause carries its own error code and its own
- * localized message.
+ * The server names a ceiling by its code and sends technical English beside it
+ * (the limit's name): the page words the refusal from the code, in the toast
+ * and in the thread alike, as a refused POST says it. The instance's pause is
+ * not the visitor's quota: a personal limit says "you reached your quota,
+ * contact your administrator", which is wrong twice when the whole deployment
+ * paused until the next UTC day, so each ceiling has its own sentence.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -12,7 +14,7 @@ import { toast } from 'sonner';
 
 import { handleError } from '@/lib/sse-handlers/handlers';
 import type { ChatStreamChunk } from '@/types/chat';
-import { buildHandlerContext, dispatchedOfType } from './context-fixture';
+import { buildHandlerContext, dispatchedOfType, testTranslator } from './context-fixture';
 
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
@@ -32,67 +34,85 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+/** The instance's pause, as the server sends it: a technical sentence, English only. */
+const instancePause: ChatStreamChunk = {
+  type: 'error',
+  content: 'Instance daily budget exhausted',
+  metadata: { error_code: 'instance_budget_exhausted', limit: 'instance_daily_budget' },
+};
+
+/** The account's limit, as the server sends it: the limit's name in English. */
+const accountLimit: ChatStreamChunk = {
+  type: 'error',
+  content: 'Usage limit exceeded: absolute_cost',
+  metadata: { error_code: 'usage_limit_exceeded', limit: 'absolute_cost' },
+};
+
 describe('instance budget exhausted', () => {
   it('shows the localized instance message, never the raw backend string', () => {
     const { context } = buildHandlerContext();
 
-    handleError(
-      {
-        type: 'error',
-        content: 'Instance daily budget exhausted',
-        metadata: { error_code: 'instance_budget_exhausted' },
-      } as ChatStreamChunk,
-      context
-    );
+    handleError(instancePause, context);
 
-    // The backend sentence is technical and English-only; the visitor reads
+    // The backend content is technical and English-only; the visitor reads
     // the translated key instead.
-    expect(toast.error).toHaveBeenCalledWith('errors.chat.instance_budget_exhausted');
-    expect(toast.error).not.toHaveBeenCalledWith('Instance daily budget exhausted');
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors.chat.instance_budget_exhausted');
   });
 
-  it('still records the stream error so the conversation shows the failure', () => {
+  it('says the same sentence in the thread, never the code', () => {
     const { context, dispatch } = buildHandlerContext();
 
-    handleError(
-      {
-        type: 'error',
-        content: 'Instance daily budget exhausted',
-        metadata: { error_code: 'instance_budget_exhausted' },
-      } as ChatStreamChunk,
-      context
-    );
+    handleError(instancePause, context);
 
-    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toHaveLength(1);
+    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toEqual([
+      { error: 'errors.chat.instance_budget_exhausted' },
+    ]);
   });
 
   it('stays silent on replay, like every other already-seen error', () => {
-    const { context } = buildHandlerContext();
+    const { context, dispatch } = buildHandlerContext({ isReplay: true });
 
-    handleError(
-      {
-        type: 'error',
-        content: 'Instance daily budget exhausted',
-        metadata: { error_code: 'instance_budget_exhausted' },
-      } as ChatStreamChunk,
-      { ...context, isReplay: true }
-    );
+    handleError(instancePause, context);
 
     expect(toast.error).not.toHaveBeenCalled();
+    // The thread is rebuilt by the replay: it still reads the translated sentence.
+    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toEqual([
+      { error: 'errors.chat.instance_budget_exhausted' },
+    ]);
+  });
+});
+
+describe('account usage limit reached', () => {
+  it('says the limit in the reader’s language, in the toast and in the thread', () => {
+    const t = testTranslator({
+      translation: { errors: { chat: { usage_limit_exceeded: 'Tu as atteint ta limite.' } } },
+    });
+    const { context, dispatch } = buildHandlerContext({ t });
+
+    handleError(accountLimit, context);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Tu as atteint ta limite.');
+    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toEqual([
+      { error: 'Tu as atteint ta limite.' },
+    ]);
   });
 
-  it('leaves the personal-limit toast untouched', () => {
+  it('never shows the limit’s technical name', () => {
+    const { context, dispatch } = buildHandlerContext();
+
+    handleError(accountLimit, context);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors.chat.usage_limit_exceeded');
+    expect(JSON.stringify(dispatchedOfType(dispatch, 'STREAM_ERROR'))).not.toContain(
+      'absolute_cost'
+    );
+  });
+
+  it('is not the instance’s pause', () => {
     const { context } = buildHandlerContext();
 
-    handleError(
-      {
-        type: 'error',
-        content: 'Daily limit reached',
-        metadata: { error_code: 'usage_limit_exceeded' },
-      } as ChatStreamChunk,
-      context
-    );
+    handleError(accountLimit, context);
 
-    expect(toast.error).toHaveBeenCalledWith('Daily limit reached');
+    expect(toast.error).not.toHaveBeenCalledWith('errors.chat.instance_budget_exhausted');
   });
 });

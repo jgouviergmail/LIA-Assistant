@@ -136,7 +136,7 @@ async function film(language) {
     const dtMs = STEP_US / 1000;
     engine.sim_levels(inputs.mic ? mic(now, dtMs) : 0, inputs.voice ? voice(now, dtMs) : 0);
     engine.sim_gravity(inputs.gravity[0], inputs.gravity[1]);
-    engine.sim_turning(0, 0, inputs.spin);
+    engine.sim_turning(0, inputs.spin);
     if (inputs.finger) engine.sim_finger(1, inputs.finger.x, inputs.finger.y);
     engine.sim_frame(STEP_US);
     for (const field of [STATUS.restScene, STATUS.reactionScene]) {
@@ -308,11 +308,11 @@ async function film(language) {
   engine.sim_scene(index(scenes, 'huff'));
   await settle(2.5, 6);
 
-  // Every scene not seen yet, each at its own pace.
+  // Every scene not seen yet, each at its own pace and to its end (the longest takes 13 seconds).
   for (let scene = 0; scene < scenes.length; scene++) {
     if (seen.has(scene) || scenes[scene] === 'good_night') continue;
     engine.sim_scene(scene);
-    await settle(1, 5);
+    await settle(1, 14);
     await hold(0.4);
   }
 
@@ -344,7 +344,7 @@ async function film(language) {
     still.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))));
     still.stdin.end(poster);
   });
-  const unseen = scenes.filter((_, scene) => !seen.has(scene));
+  const unseen = scenes.filter((name, scene) => !seen.has(scene));
   return { frames, seconds: frames / FPS, width, height, unseen };
 }
 

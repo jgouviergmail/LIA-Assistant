@@ -1,6 +1,6 @@
 {
   "name": "@lia-assistant/web",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "description": "LIA Assistant - Frontend application",
   "license": "AGPL-3.0-or-later",
   "author": "LIA Contributors",
@@ -22,7 +22,7 @@
     "cc:ratchet": "node scripts/check-cc-ratchet.mjs",
     "double-cast:ratchet": "node scripts/check-double-cast-ratchet.mjs",
     "lockfile:installed": "node scripts/check-installed-lockfile.mjs",
-    "type-check": "tsc --noEmit --incremental false",
+    "type-check": "node --max-old-space-size=6144 node_modules/typescript/lib/tsc.js --noEmit --incremental false",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
@@ -59,7 +59,7 @@
     "docx-preview": "0.4.1",
     "firebase": "^12.19.0",
     "geist": "^1.7.2",
-    "i18next": "^27.2.13",
+    "i18next": "^27.2.17",
     "i18next-resources-to-backend": "^1.2.3",
     "katex": "0.18.10",
     "libphonenumber-js": "^1.13.15",

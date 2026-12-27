@@ -84,8 +84,8 @@ Les URI sont construites à partir des clés **existantes** `API_URL` et
 
 | Environnement | Fournisseur | URI exacte actuelle |
 |---|---|---|
-| Docker dev (`.env`) | Google | `https://192.168.0.29.nip.io:8000/api/v1/connectors/oauth-bulk/google/callback` |
-| Docker dev (`.env`) | Microsoft | `https://192.168.0.29.nip.io:8000/api/v1/connectors/oauth-bulk/microsoft/callback` |
+| Docker dev (`.env`) | Google | `https://<DEV_LAN_IP>.nip.io:8000/api/v1/connectors/oauth-bulk/google/callback` |
+| Docker dev (`.env`) | Microsoft | `https://<DEV_LAN_IP>.nip.io:8000/api/v1/connectors/oauth-bulk/microsoft/callback` |
 | Docker prod (`.env.prod`) | Google | `https://lia-back.jeyswork.com/api/v1/connectors/oauth-bulk/google/callback` |
 | Docker prod (`.env.prod`) | Microsoft | `https://lia-back.jeyswork.com/api/v1/connectors/oauth-bulk/microsoft/callback` |
 

@@ -8,9 +8,10 @@ discussions no longer does.
 
 What a period carries:
 
-- the exchanges said since an instant, in the order they were said, each with who said
-  it, when, where (a discussion's own exchanges read as one dialogue) and what LIA
-  said on its own (``kind``);
+- the exchanges said since an instant — and no later than another, when the reader
+  names the instant it reads at — in the order they were said, each with who said it,
+  when, where (a discussion's own exchanges read as one dialogue) and what LIA said on
+  its own (``kind``);
 - the turns a routine replayed are LEFT OUT, the instruction and the answer its run
   gave: an automatism is no behaviour of the person's. They are counted, exactly;
 - at most ``limit`` exchanges, the NEWEST, with the period's exact size beside them
@@ -75,13 +76,24 @@ class ExchangePeriod:
     replayed: int
 
 
-def _in_period(owner: UUID, since: datetime | None) -> ColumnElement[bool]:
-    """The account's exchanges said after ``since``; every one of them when it is None."""
-    held = ExchangeRecord.user_id == owner
-    return held if since is None else and_(held, ExchangeRecord.written_at > since)
+def _in_period(
+    owner: UUID, since: datetime | None, until: datetime | None = None
+) -> ColumnElement[bool]:
+    """The account's exchanges said after ``since`` and no later than ``until``.
+
+    A bound that is None bounds nothing: every exchange before, or every one after.
+    """
+    bounds = [ExchangeRecord.user_id == owner]
+    if since is not None:
+        bounds.append(ExchangeRecord.written_at > since)
+    if until is not None:
+        bounds.append(ExchangeRecord.written_at <= until)
+    return and_(*bounds)
 
 
-def _replayed(owner: UUID, since: datetime | None) -> ColumnElement[bool]:
+def _replayed(
+    owner: UUID, since: datetime | None, until: datetime | None = None
+) -> ColumnElement[bool]:
     """An exchange of a routine's turn: the replayed instruction, or its run's answer.
 
     A turn with no run named joins nothing: ``NULL IN (…)`` would be unknown, and an
@@ -89,9 +101,13 @@ def _replayed(owner: UUID, since: datetime | None) -> ColumnElement[bool]:
     """
     # Its own reading of the table: the runs are the period's, whatever row is tested.
     replay = aliased(ExchangeRecord)
-    held = replay.user_id == owner
+    bounds = [replay.user_id == owner]
+    if since is not None:
+        bounds.append(replay.written_at > since)
+    if until is not None:
+        bounds.append(replay.written_at <= until)
     routine_runs = select(replay.run_id).where(
-        held if since is None else and_(held, replay.written_at > since),
+        and_(*bounds),
         replay.automated.is_(True),
         replay.run_id.is_not(None),
     )
@@ -129,7 +145,13 @@ async def said_since(db: AsyncSession, owner: UUID, *, since: datetime | None) -
 
 
 async def read_period(
-    db: AsyncSession, owner: UUID, *, since: datetime, limit: int, words_max_chars: int
+    db: AsyncSession,
+    owner: UUID,
+    *,
+    since: datetime,
+    limit: int,
+    words_max_chars: int,
+    until: datetime | None = None,
 ) -> ExchangePeriod | None:
     """Read what an account's history holds since an instant, as one block.
 
@@ -144,14 +166,17 @@ async def read_period(
         since: The instant the period starts after.
         limit: The most exchanges read; the newest are kept.
         words_max_chars: The most characters read of one text.
+        until: The instant the period ends at, itself included; None reads up to now.
+            A reader that marks what it read by an instant names it here, so that what
+            is said meanwhile belongs to its next read, whole, and to no other.
 
     Returns:
         The period, or None when the account does not keep what is said.
     """
     if not await exchange_history_enabled(db, owner):
         return None
-    in_period = _in_period(owner, since)
-    replayed = _replayed(owner, since)
+    in_period = _in_period(owner, since, until)
+    replayed = _replayed(owner, since, until)
     counts = (
         select(
             func.count().filter(~replayed).label("total"),

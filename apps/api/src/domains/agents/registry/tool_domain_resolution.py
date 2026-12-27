@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from src.domains.agents.registry.domain_taxonomy import home_domain
+
 if TYPE_CHECKING:
     from src.domains.agents.registry.catalogue import ToolManifest
 
@@ -91,7 +93,7 @@ def tool_serves_domain(tool_name: str, domain: str) -> bool | None:
     manifest = _manifest_or_none(tool_name)
     if manifest is None:
         return None
-    home = (manifest.agent or "").removesuffix("_agent")
+    home = home_domain(manifest.agent or "")
     return home == domain or domain in (manifest.serves_domains or [])
 
 

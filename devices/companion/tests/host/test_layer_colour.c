@@ -14,6 +14,8 @@
 
 #define W 368
 #define H 448
+/* The device's bands on this screen: as many pixels, in full lines. */
+#define BAND_LINES (DISPLAY_BAND_PIXELS / W)
 #define GAMMA 2.2f
 
 static const frame_plan_ink_t k_ink = {DISPLAY_INK_RED, DISPLAY_INK_GREEN, DISPLAY_INK_BLUE};
@@ -369,8 +371,8 @@ static void band_by_band_it_is_the_same_as_the_whole(void)
     static uint16_t whole[W * H];
     memcpy(whole, s_pixels, sizeof(whole));
     convert();
-    static uint8_t band_coverage[W * DISPLAY_BAND_LINES];
-    static uint16_t band_pixels[W * DISPLAY_BAND_LINES + 8];
+    static uint8_t band_coverage[W * BAND_LINES];
+    static uint16_t band_pixels[W * BAND_LINES + 8];
     int different = 0;
     int spilled = 0;
     /* Bands of the device's height, and rectangles narrower than the screen. */
@@ -379,8 +381,8 @@ static void band_by_band_it_is_the_same_as_the_whole(void)
         const int w = widths[k];
         for (int x0 = 0; x0 < W; x0 += w) {
             const int bw = x0 + w <= W ? w : W - x0;
-            for (int y0 = 0; y0 < H; y0 += DISPLAY_BAND_LINES) {
-                const int bh = y0 + DISPLAY_BAND_LINES <= H ? DISPLAY_BAND_LINES : H - y0;
+            for (int y0 = 0; y0 < H; y0 += BAND_LINES) {
+                const int bh = y0 + BAND_LINES <= H ? BAND_LINES : H - y0;
                 for (int r = 0; r < bh; r++) {
                     for (int c = 0; c < bw; c++) {
                         band_coverage[r * bw + c] = s_coverage[(y0 + r) * W + x0 + c];
@@ -647,8 +649,8 @@ static void the_hearts_band_by_band_are_the_same_as_the_whole(void)
     colour_whole(shapes, 2);
     static uint16_t whole[W * H];
     memcpy(whole, s_pixels, sizeof(whole));
-    static uint8_t band_coverage[W * DISPLAY_BAND_LINES];
-    static uint16_t band_pixels[W * DISPLAY_BAND_LINES + 8];
+    static uint8_t band_coverage[W * BAND_LINES];
+    static uint16_t band_pixels[W * BAND_LINES + 8];
     int different = 0;
     int spilled = 0;
     const int widths[] = {W, 37};
@@ -656,8 +658,8 @@ static void the_hearts_band_by_band_are_the_same_as_the_whole(void)
         const int w = widths[k];
         for (int x0 = 0; x0 < W; x0 += w) {
             const int bw = x0 + w <= W ? w : W - x0;
-            for (int y0 = 0; y0 < H; y0 += DISPLAY_BAND_LINES) {
-                const int bh = y0 + DISPLAY_BAND_LINES <= H ? DISPLAY_BAND_LINES : H - y0;
+            for (int y0 = 0; y0 < H; y0 += BAND_LINES) {
+                const int bh = y0 + BAND_LINES <= H ? BAND_LINES : H - y0;
                 for (int r = 0; r < bh; r++) {
                     for (int c = 0; c < bw; c++) {
                         band_coverage[r * bw + c] = s_coverage[(y0 + r) * W + x0 + c];

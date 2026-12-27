@@ -51,7 +51,9 @@ def _patched(by_query: dict[str, list[dict]] | None = None):
     async def _search(query: str, **kwargs):
         return {"messages": (by_query or {}).get(query, [])}
 
-    client = SimpleNamespace(search_emails=AsyncMock(side_effect=_search))
+    client = SimpleNamespace(
+        SEARCH_HITS_ARE_WHOLE=True, search_emails=AsyncMock(side_effect=_search)
+    )
 
     @contextlib.asynccontextmanager
     async def _open(category, user_id):
@@ -142,13 +144,14 @@ class TestMerging:
         assert [email.id for email in found] == ["dup"]
 
     async def test_the_cap_keeps_the_newest(self) -> None:
+        """Each search answers its own latest; the exchange keeps the latest of them all."""
         found, _ = await _fetch(
             {
                 "from:a@x.com after:2025/07/30": [
-                    _message("old", offset_minutes=0),
-                    _message("mid", offset_minutes=30),
                     _message("new", offset_minutes=60),
-                ]
+                    _message("old", offset_minutes=0),
+                ],
+                "in:sent to:a@x.com after:2025/07/30": [_message("mid", offset_minutes=30)],
             },
             addresses=("a@x.com",),
             limit=2,
@@ -198,7 +201,9 @@ class TestBoundaries:
                 raise MaxRetriesExceededError("search_emails", 3)
             return {"messages": [_message("r1")] if query.startswith("from:") else []}
 
-        client = SimpleNamespace(search_emails=AsyncMock(side_effect=_search))
+        client = SimpleNamespace(
+            SEARCH_HITS_ARE_WHOLE=True, search_emails=AsyncMock(side_effect=_search)
+        )
 
         @contextlib.asynccontextmanager
         async def _open(category, user_id):
@@ -220,7 +225,9 @@ class TestBoundaries:
                 raise TimeoutError("provider said no")
             return {"messages": [_message("r1")] if query.startswith("from:") else []}
 
-        client = SimpleNamespace(search_emails=AsyncMock(side_effect=_search))
+        client = SimpleNamespace(
+            SEARCH_HITS_ARE_WHOLE=True, search_emails=AsyncMock(side_effect=_search)
+        )
 
         @contextlib.asynccontextmanager
         async def _open(category, user_id):

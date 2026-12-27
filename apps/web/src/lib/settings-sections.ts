@@ -314,6 +314,13 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'journals',
     declaredIn: 'components/settings/JournalsSettings.tsx',
   },
+  // The notebook of the model that lives in the account (spec 2026-12-22), offered to such an
+  // account alone.
+  'resident-notebook': {
+    tab: 'features',
+    accordionValue: 'resident-notebook',
+    declaredIn: 'components/settings/ResidentNotebookSettings.tsx',
+  },
   memories: {
     tab: 'features',
     accordionValue: 'memories',
@@ -451,6 +458,12 @@ export const SETTINGS_SECTIONS = {
     tab: 'administration',
     accordionValue: 'admin-users',
     declaredIn: 'components/settings/AdminUsersSection.tsx',
+  },
+  // The accounts a model lives in (spec 2026-12-22), declared from the users' table above.
+  'admin-residents': {
+    tab: 'administration',
+    accordionValue: 'admin-residents',
+    declaredIn: 'components/settings/AdminResidentsSection.tsx',
   },
   'admin-usage-limits': {
     tab: 'administration',

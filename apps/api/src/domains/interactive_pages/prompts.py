@@ -14,6 +14,8 @@ from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 
 PAGE_PROMPT_NAME = "interactive_page_prompt"
 PAGE_LINES_NAME = "interactive_page_lines"
+PAGE_DATA_PROMPT_NAME = "interactive_page_data_prompt"
+PAGE_RUN_LINES_NAME = "interactive_page_run_lines"
 
 
 def load_page_prompt() -> str:
@@ -26,6 +28,34 @@ def load_page_prompt() -> str:
         PromptFileError: When the file does not exist or cannot be read.
     """
     return read_prompt_file(PAGE_PROMPT_NAME, "v1")
+
+
+def load_page_data_prompt() -> str:
+    """Load what a writer is told when its page is built on data the host holds.
+
+    One instruction per context, emitted only when the content exists (ADR-284): a page
+    with no data is told nothing of a data element.
+
+    Returns:
+        The section's text, a ``str.format`` template.
+
+    Raises:
+        PromptFileError: When the file does not exist or cannot be read.
+    """
+    return read_prompt_file(PAGE_DATA_PROMPT_NAME, "v1")
+
+
+@lru_cache(maxsize=1)
+def load_page_run_lines() -> dict[str, str]:
+    """Load the one-line scaffolds of what a page's run tells its writer, by key.
+
+    Returns:
+        ``{key: template}``, as the lines file declares them.
+
+    Raises:
+        PromptFileError: When the file does not exist or cannot be read.
+    """
+    return dict(parse_prompt_sections(read_prompt_file(PAGE_RUN_LINES_NAME, "v1"), 2))
 
 
 @lru_cache(maxsize=1)

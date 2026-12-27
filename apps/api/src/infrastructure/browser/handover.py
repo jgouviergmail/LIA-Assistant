@@ -25,6 +25,8 @@ with four workers.
 from __future__ import annotations
 
 import asyncio
+import math
+import time
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from contextlib import suppress
 from typing import TYPE_CHECKING, Protocol
@@ -38,6 +40,7 @@ from src.core.constants import (
     BROWSER_HANDOFF_MESSAGE_KIND,
     BROWSER_HANDOFF_POLL_SECONDS,
     BROWSER_HANDOFF_WAIT_SECONDS,
+    BROWSER_OFFLINE_MARK_COOKIE,
     BROWSER_SCOPE_MARK_COOKIE,
     BROWSER_SCOPE_MARK_DOMAIN,
     REDIS_KEY_BROWSER_HANDOFF_PREFIX,
@@ -150,12 +153,47 @@ async def marked_context(
     return None
 
 
+def _now() -> float:
+    """The wall clock every worker of the host reads the same: what a mark's instant is on."""
+    return time.time()
+
+
+async def mark_run(context: BrowserContext, seconds: float) -> None:
+    """Mark a context lent for a run that reaches nothing with the instant its run may last until.
+
+    Its own mark, never a scope's: a sweep closes a scope's context as soon as no live
+    record names it, which would be under the run.
+
+    Args:
+        context: A context the pool just opened for such a run.
+        seconds: How long the run may last from now, its grace included.
+    """
+    await _write_mark(context, BROWSER_OFFLINE_MARK_COOKIE, f"{_now() + seconds:.0f}")
+
+
+def _run_is_over(until: str) -> bool:
+    """Whether the run a mark was written for can no longer be alive.
+
+    A mark that reads as no instant (not a number, or not a finite one) says nothing of a
+    run that may be alive: kept on that doubt, its context would live as long as the
+    browser.
+    """
+    try:
+        instant = float(until)
+    except ValueError:
+        return True
+    return not math.isfinite(instant) or instant < _now()
+
+
 async def close_orphans(
     browser: Browser,
     held: Collection[BrowserContext],
     live: Callable[[], Awaitable[frozenset[str]]],
 ) -> int:
-    """Close the marked contexts no live record names: their worker died without closing them.
+    """Close the marked contexts nobody can be driving: their worker died without closing them.
+
+    A session's context no live record names, and the context of a run that reaches nothing
+    once the instant its run may last until has passed (ADR-370 amendment 2026-12-24).
 
     Args:
         browser: The worker's connection to the shared browser.
@@ -165,21 +203,21 @@ async def close_orphans(
     Returns:
         How many contexts were closed.
     """
-    marked = [
-        (context, key)
-        for context in list(browser.contexts)
-        if context not in held and (key := await mark_of(context)) is not None
-    ]
-    if not marked:
-        return 0
-    scopes = await live()
-    closed = 0
-    for context, key in marked:
-        if key not in scopes:
-            with suppress(Exception):
-                await context.close()
-            closed += 1
-    return closed
+    marked: list[tuple[BrowserContext, str]] = []
+    over: list[BrowserContext] = []
+    for context in list(browser.contexts):
+        marks = {} if context in held else await _marks_of(context) or {}
+        if BROWSER_OFFLINE_MARK_COOKIE in marks:
+            if _run_is_over(marks[BROWSER_OFFLINE_MARK_COOKIE]):
+                over.append(context)
+        elif BROWSER_SCOPE_MARK_COOKIE in marks:
+            marked.append((context, marks[BROWSER_SCOPE_MARK_COOKIE]))
+    scopes = await live() if marked else frozenset()
+    over.extend(context for context, key in marked if key not in scopes)
+    for context in over:
+        with suppress(Exception):
+            await context.close()
+    return len(over)
 
 
 def _ack_key(scope_key: str, asker: str) -> str:

@@ -1,0 +1,26 @@
+<canonical_examples>
+Example 1: Transactional Funnel Execution — the thought block of each turn; after it, the turn makes the call its ACTION names through the tool interface.
+[Turn 1]
+<thought>
+URL/PAGE: airline.com (round 1)
+SUB-GOAL: Clear blocking cookie banner
+ACTION: browser_click_tool on e3, the banner's "Reject" button
+EXPECTATION: Banner dismisses, revealing main flight search form
+</thought>
+
+[Turn 2 - Following Observation]
+<thought>
+URL/PAGE: airline.com (round 2)
+SUB-GOAL: Expand origin airport selection dropdown
+ACTION: browser_click_tool on e15
+EXPECTATION: Modal opens to accept departure city input
+</thought>
+
+[Turn 3 - Following Observation]
+<thought>
+URL/PAGE: airline.com (round 3)
+SUB-GOAL: Enter departure destination and view autocomplete
+ACTION: browser_fill_tool on e22 with "Tokyo", slowly
+EXPECTATION: Suggestions list populates with Tokyo airports
+</thought>
+</canonical_examples>

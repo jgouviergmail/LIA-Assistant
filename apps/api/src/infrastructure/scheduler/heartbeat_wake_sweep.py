@@ -8,7 +8,9 @@ couple of minutes and, for each queued user:
    sources (``rag_spaces/mail_sync.py``, ADR-262) and brings their mail
    watches forward (``scheduled_actions/mail_watches.py``, ADR-281). Neither
    is a decision of LIA, so neither answers to a cooldown, a switch or a
-   refusal — a watch is a standing instruction the person wrote;
+   refusal — a watch is a standing instruction the person wrote. Nor is the
+   wake of a lived-in account a mail arrived for (spec 2026-12-22): one
+   listing of its inbox, only while it rests;
 1. wake cooldown (``SET NX``) — one served wake per user per window;
 2. the user's source preference — a refused source never wakes;
 3. the fresh delta: Gmail ``history.list`` from the heartbeat's consumption
@@ -53,6 +55,7 @@ from src.domains.push_channels.wake import (
     try_acquire_wake_cooldown,
 )
 from src.domains.shared.consultation_surfaces import record_surface_consultations
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.locks import SchedulerLock
 from src.infrastructure.locks.scheduler_lock import ttl_for_interval
@@ -146,11 +149,12 @@ async def _load_user(user_id: UUID) -> Any:
 
 
 async def _gmail_delta(payload: WakePayload) -> MailDelta | None:
-    """The new INBOX messages since the consumption anchor, read ONCE.
+    """The messages received since the consumption anchor, read ONCE.
 
     Extracted so the two readers of the same mailbox share one implementation
     and one consultation row: the watch arming needs these messages BEFORE the
-    heartbeat gates, and the wake decision needs them after.
+    heartbeat gates, and the wake decision needs them after. Those that left
+    the inbox are among them: the watch awaits them, the verdict refuses them.
 
     The anchor is never advanced here — a refused wake must not swallow mail
     the next tick would have seen.
@@ -192,7 +196,10 @@ async def _gmail_delta(payload: WakePayload) -> MailDelta | None:
             ids, new_history_id = await gmail_delta_preview(client, anchor_str)
             if not ids:
                 return None
-            messages = await fetch_mail_metadata(client, ids)
+            # Which mailbox is LIA's own, read on a short session closed before Gmail
+            # answers: its own e-mail arriving wakes nothing (spec 2026-12-23, § 10).
+            lia_addresses = await lia_addresses_of(payload.user_id)
+            messages = await fetch_mail_metadata(client, ids, lia_addresses)
     finally:
         await client.close()
     return messages, new_history_id
@@ -237,6 +244,63 @@ async def _serve_mail_watches(payload: WakePayload) -> MailDelta | None:
             error_type=type(exc).__name__,
         )
         return None
+
+
+async def _serve_lived_in_account(payload: WakePayload) -> None:
+    """Wake a lived-in account sooner than it asked when a mail reached its inbox.
+
+    A push says the mailbox changed, not that a mail arrived: the account's own sending, a
+    label or an archiving push too. So the inbox is asked ONE thing: the id of a mail
+    received since the account last woke, its own and LIA's left out. Nothing more is read:
+    that something arrived is all its holder is told, and it reads its mail through LIA.
+
+    Provider calls: none for an account that is not lived in, or that nothing may wake
+    sooner (one indexed row answers); otherwise one listing of one id. Nothing runs here:
+    the sweep of the lived-in accounts starts the session, never under the minimal rest.
+
+    Args:
+        payload: The queued wake.
+    """
+    if not getattr(settings, "resident_enabled", False):
+        return
+    if not await is_capability_enabled(PlatformCapability.RESIDENT):
+        return
+    from src.domains.connectors.active_client import ClientUnavailable, open_client_by_type
+    from src.domains.connectors.models import ConnectorType
+    from src.domains.resident.repository import ResidentRepository
+    from src.domains.resident.vocabulary import WakeTrigger
+    from src.infrastructure.database.session import get_db_context
+
+    now = datetime.now(UTC)
+    try:
+        async with get_db_context() as db:
+            since = await ResidentRepository(db).rests_since(payload.user_id, now)
+        if since is None:
+            return
+        not_from = ["me", *sorted(await lia_addresses_of(payload.user_id))]
+        query = " ".join(
+            [f"in:inbox after:{int(since.timestamp())}", *(f"-from:{one}" for one in not_from)]
+        )
+        async with open_client_by_type(ConnectorType.GOOGLE_GMAIL, payload.user_id) as opened:
+            if isinstance(opened, ClientUnavailable):
+                return
+            async with _wake_read(payload.user_id, "emails"):
+                arrived = await opened.client.list_message_refs(query, max_results=1)
+        if not arrived.ids:
+            return
+        async with get_db_context() as db:
+            brought = await ResidentRepository(db).bring_wake_forward(
+                payload.user_id, now, WakeTrigger.MAIL
+            )
+    except Exception as exc:  # noqa: BLE001 — never costs the push its own wake
+        logger.warning(
+            "push_wake_lived_in_account_failed",
+            user_id=str(payload.user_id),
+            error_type=type(exc).__name__,
+        )
+        return
+    if brought:
+        logger.info("resident_wake_brought_forward", user_id=str(payload.user_id), trigger="mail")
 
 
 async def _gmail_signal(
@@ -391,6 +455,7 @@ async def _serve_one(redis: Any, payload: WakePayload) -> str:
         # Before every gate below, and for the same reason indexing is: a watch
         # is an instruction the person wrote, not a decision of LIA (ADR-281).
         delta = await _serve_mail_watches(payload)
+        await _serve_lived_in_account(payload)
     if not await try_acquire_wake_cooldown(
         redis, payload.user_id, settings.push_wake_cooldown_minutes
     ):

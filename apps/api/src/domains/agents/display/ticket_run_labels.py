@@ -74,10 +74,10 @@ _ERRORS: dict[RunError, dict[Language, str]] = {
     },
     RunError.RUN_FAILED: {
         "en": "The run failed; LIA will not retry on its own. Use « Run now » to try again.",
-        "fr": "L'exécution a échoué ; LIA ne réessaiera pas d'elle-même. Utilise « Exécuter maintenant » pour relancer.",
+        "fr": "L'exécution a échoué ; LIA ne réessaiera pas sans toi. Utilise « Exécuter maintenant » pour relancer.",
         "de": "Der Lauf ist fehlgeschlagen; LIA versucht es nicht von selbst erneut. Nutze „Jetzt ausführen“.",
-        "es": "La ejecución ha fallado; LIA no lo reintentará sola. Usa «Ejecutar ahora» para volver a lanzarlo.",
-        "it": "L'esecuzione è fallita; LIA non riproverà da sola. Usa «Esegui ora» per rilanciarla.",
+        "es": "La ejecución ha fallado; LIA no lo reintentará sin ti. Usa «Ejecutar ahora» para volver a lanzarlo.",
+        "it": "L'esecuzione è fallita; LIA non riproverà senza di te. Usa «Esegui ora» per rilanciarla.",
         "zh-CN": "执行失败；LIA 不会自行重试。请使用「立即执行」重新发起。",
     },
     RunError.RUN_REAPED: {
@@ -107,6 +107,14 @@ _AUTHORS: dict[ActorKind, dict[Language, str]] = {
         "es": "Una conexión",
         "it": "Una connessione",
         "zh-CN": "某个联系人",
+    },
+    ActorKind.ADMIN: {
+        "en": "The administration",
+        "fr": "L'administration",
+        "de": "Die Administration",
+        "es": "La administración",
+        "it": "L'amministrazione",
+        "zh-CN": "管理员",
     },
 }
 

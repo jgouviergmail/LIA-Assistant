@@ -1,5 +1,5 @@
 /*
- * eyes_core - shapes an eye cannot morph into: a heart, a spiral, a drop, a cross.
+ * eyes_core - shapes an eye cannot morph into: a heart, a spiral, a drop, a cross, a star.
  *
  * Each shape is described by a rule ("is this point inside?"), sampled once into an 8-bit mask.
  * A mask is then drawn scaled and rotated by walking the destination pixels and reading the
@@ -69,6 +69,32 @@ static bool cross_inside(float u, float v)
            past_other * past_other + along * along <= half_width * half_width;
 }
 
+static bool star_inside(float u, float v)
+{
+    /* Five points, one up. Folded onto a tenth of a turn by its mirrors (upright, then one on
+     * each side of the point at the top), a star is one edge, from a tip to a notch: inside is the
+     * side of it the centre is on. No angle is worked out: a mask asks its rule some hundred and
+     * fifty thousand times. */
+    const float tip = 0.48f;
+    const float notch = 0.22f;
+    const float cos_tenth = 0.80901699f;
+    const float sin_tenth = 0.58778525f;
+    float x = fabsf(u);
+    float y = -v;
+    const float past_right = cos_tenth * x - sin_tenth * y;
+    if (past_right > 0.0f) {
+        x -= 2.0f * past_right * cos_tenth;
+        y += 2.0f * past_right * sin_tenth;
+    }
+    const float past_left = -cos_tenth * x - sin_tenth * y;
+    if (past_left > 0.0f) {
+        x += 2.0f * past_left * cos_tenth;
+        y += 2.0f * past_left * sin_tenth;
+    }
+    x = fabsf(x);
+    return (notch * cos_tenth - tip) * x - notch * sin_tenth * (y - tip) >= 0.0f;
+}
+
 static void bake(uint8_t *mask, inside_fn inside)
 {
     /* Sample positions are counted from the mask's centre, so a mirrored point is sampled at
@@ -131,6 +157,7 @@ void eyes_sprites_bake(eyes_sprites_t *sprites, float softness)
         [EYES_SPRITE_SPIRAL] = spiral_inside,
         [EYES_SPRITE_DROP] = drop_inside,
         [EYES_SPRITE_CROSS] = cross_inside,
+        [EYES_SPRITE_STAR] = star_inside,
     };
     for (int kind = EYES_SPRITE_HEART; kind < EYES_SPRITE_KIND_COUNT; kind++) {
         uint8_t *mask = eyes_sprite_mask(sprites, (eyes_sprite_kind_t)kind);

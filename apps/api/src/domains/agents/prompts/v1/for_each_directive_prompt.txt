@@ -11,7 +11,7 @@ CRITICAL: A step CANNOT reference its own output. for_each ALWAYS points to a PR
 WRONG: {{"id":"step_1","tool_name":"delete_email_tool","for_each":"$steps.step_1.emails"}} ← self-reference!
 RIGHT: {{"id":"step_1","tool_name":"get_emails_tool"}}, {{"id":"step_2","tool_name":"delete_email_tool","for_each":"$steps.step_1.emails","parameters":{{"message_id":"$item.id"}}}}
 
-SCHEMA CONSTRAINT: for_each_max MUST be {for_each_max_value} (hard validation limit, system handles pagination).
+CAP: for_each_max MUST be {for_each_max_value}, the most items this step handles in one turn. Never another value, never a second step for the rest: what is left of the list is told to the person.
 
 $item SYNTAX (CRITICAL — use EXACTLY as written):
 - CORRECT: "$item.email", "$item.summary", "$item.start.dateTime"

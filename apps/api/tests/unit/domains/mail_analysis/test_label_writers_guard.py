@@ -5,7 +5,8 @@ The analysis keeps the listing of the person's labels an hour per mailbox (``lab
 value has as many writers as what it is built from — found all, and held so: read on the AST, a
 module of ``src`` calling a name that writes a mailbox's labels or folders also calls
 ``relabelled`` (``shared.inbox_moves``), unless it is declared below with the reason it writes no
-mailbox. The clients themselves are the doors being called, never an act of their own.
+mailbox of the person's. The clients themselves are the doors being called, never an act of their
+own.
 """
 
 from __future__ import annotations
@@ -32,9 +33,13 @@ WRITING_NAMES = frozenset(
     }
 )
 _CLIENTS = "domains/connectors/clients/"
-#: Modules calling one of those names on something that writes no mailbox, each with its reason.
-NOT_A_MAILBOX: dict[str, str] = {
+#: Modules calling one of those names on something that is no mailbox of the person's, each
+#: with its reason.
+NOT_THE_PERSONS_MAILBOX: dict[str, str] = {
     "domains/agents/tools/file_organize_tools.py": "Drive folders, not a mailbox.",
+    "domains/lia_mailbox/disconnection.py": (
+        "LIA's own mailbox, which the analysis never reads: the label naming this instance."
+    ),
     "domains/workbench/files_organize.py": "Drive folders, not a mailbox.",
     "domains/workbench/files_router.py": "Calls the Drive door (files_organize).",
     "domains/workbench/mail_router.py": "Calls the Tools' doors (mail_folders), which tell.",
@@ -58,7 +63,7 @@ def writers_untold(sources: Mapping[str, str]) -> list[str]:
         path
         for path, text in sources.items()
         if not path.startswith(_CLIENTS)
-        and path not in NOT_A_MAILBOX
+        and path not in NOT_THE_PERSONS_MAILBOX
         and (called := _called(text)) & WRITING_NAMES
         and "relabelled" not in called
     )
@@ -93,7 +98,7 @@ class TestTheTree:
         tree = _tree()
         stale = [
             path
-            for path in NOT_A_MAILBOX
+            for path in NOT_THE_PERSONS_MAILBOX
             if path not in tree or not _called(tree[path]) & WRITING_NAMES
         ]
 

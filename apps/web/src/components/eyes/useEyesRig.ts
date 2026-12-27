@@ -39,7 +39,7 @@ import { createRigWriter } from '@/components/eyes/rig/apply';
 import { bindBodyMotion } from './rig/body-motion-binding';
 import { bindStaticPortrait } from './rig/static-portrait';
 import type { RigCharacterId } from './rig/acting-profile';
-import type { CreateRigWriter } from './rig/writer';
+import type { CreateRigWriter, RigWriter } from './rig/writer';
 import {
   releaseFrames,
   requestFrames,
@@ -214,6 +214,8 @@ export function useEyesRig(options: UseEyesRigOptions) {
     lifeRandomRef.current = initialRef.current.life
       ? createLifeRandom(Date.now() + lifeSalt++ * 7919)
       : null;
+    // Whoever shows the face may play a turn itself; it is built right after the rig it reads.
+    let shows: RigWriter | null = null;
     const rig = createEyeRig({
       initial: initialRef.current.pose,
       idleScale: initialRef.current.idleScale,
@@ -226,6 +228,7 @@ export function useEyesRig(options: UseEyesRigOptions) {
       random: Math.random,
       lifeRandom: lifeRandomRef.current ?? undefined,
       sketchClock: lifeRandomRef.current ? sketchClock : undefined,
+      takeTurn: () => shows?.takesTurn?.() ?? false,
       // A living face opens its mouth on the voice it hears (ADR-294, 2026-11-13).
       voiceLevel: initialRef.current.life ? voiceLevel : undefined,
     });
@@ -252,7 +255,8 @@ export function useEyesRig(options: UseEyesRigOptions) {
     const unsubscribeSignals = useEyesSignalsStore.subscribe(syncContext);
     const unsubscribeLive = useLiveStore.subscribe(syncContext);
     const unsubscribeEnvironment = useCompanionEnvironmentStore.subscribe(syncContext);
-    const writer = createWriter(element);
+    const writer = createWriter(element, rig);
+    shows = writer;
     rigRef.current = rig;
     writer.write(rig.values());
 

@@ -57,6 +57,9 @@ CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     # filed by the assists' door that runs it (``tool_assists/style_learning``).
     "domains/agents/emails/writing_style.py": "in-turn",
     "domains/briefing/fetchers.py": "briefing",
+    # The mail a routine awaits (ADR-322): the mailbox opened by the card's own door, the
+    # read filed by the check that asked for it (``condition_evaluators``).
+    "domains/briefing/awaited_mail.py": "routine_condition",
     # The weather alerts (2026-11-20): a place's weather, read through the client
     # their runner opened and recorded by it — under ``weather_alerts`` for the
     # sweep, ``weather_alert_preview`` for a preview the person asked for.
@@ -607,6 +610,33 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
         "Reads which values a toolkit's auth scheme asks for, then creates the auth config "
         "of the person's own Composio project, BY HAND in the settings: the assistant "
         "never reaches it, and nobody's data is read (ADR-413 amendment 2026-12-09)."
+    ),
+    # LIA's own mailbox (spec 2026-12-23): a Gmail account the person created FOR LIA,
+    # not one of their services. What arrives in it is addressed to LIA.
+    "domains/lia_mailbox/mailbox.py": (
+        "Reads LIA's OWN mailbox through the client its sweep opened: which messages "
+        "arrived and their headers, to say who wrote each. No service of the person's is "
+        "consulted; an e-mail of theirs found there is the message of the turn that follows."
+    ),
+    "infrastructure/scheduler/lia_mailbox_sweep.py": (
+        "Opens the client of LIA's OWN mailbox to record its arrivals and move other "
+        "senders' mail to its trash: it carries the person's words to LIA as a chat message "
+        "does, and reads none of the services the consultation register is about."
+    ),
+    "infrastructure/scheduler/lia_mailbox_answers.py": (
+        "Reads, in LIA's OWN mailbox, the e-mail the person wrote to LIA and the e-mail of "
+        "LIA's it replies to: the words of the turn it then runs, as a chat message is. "
+        "What that turn consults is recorded by the turn's own tool gate."
+    ),
+    "domains/lia_mailbox/sending.py": (
+        "Sends an e-mail from LIA's OWN mailbox to the account's verified address, and "
+        "reads back the Message-ID of what it just sent: an act, filed in the mailbox's "
+        "ledger of sent e-mails, that reads nobody's data."
+    ),
+    "domains/lia_mailbox/disconnection.py": (
+        "Once LIA's OWN mailbox is unlinked, lists its label NAMES to find the one this "
+        "instance wrote there, and deletes that label: no message is read, and no service "
+        "of the person's is consulted."
     ),
 }
 

@@ -21,6 +21,8 @@ from src.domains.media.models import MediaWatchlistItem
 from src.domains.news import discussion_source as news_discussion_source
 from src.domains.news.discussion_source import SavedArticleDiscussionSource
 from src.domains.news.library import NewsLibrary
+from src.domains.news.translation.evidence import PREVIEW_BLOCK, TITLE_BLOCK
+from src.domains.news.translation.schemas import NewsFigureMark, NewsLanguageMark
 from src.domains.shared.discussion_sources import (
     ReadOperation,
     ResearchRequest,
@@ -47,6 +49,7 @@ def _request(
     reference: str | None = None,
     window: tuple[datetime, datetime] | None = None,
     allowed: tuple[SourceKey, ...] | None = None,
+    chars: int = 4000,
 ) -> SourceReadRequest:
     start, end = window or (now - timedelta(days=30), now + timedelta(days=1))
     dated = operation in {"history", "future"}
@@ -68,7 +71,7 @@ def _request(
         window_end=end,
         allowed_sources=(source,) if allowed is None else allowed,
         item_limit=limit,
-        item_max_chars=4000,
+        item_max_chars=chars,
         call_limit=1,
         timeout_seconds=10,
     )
@@ -380,6 +383,69 @@ async def test_a_saved_article_is_found_by_its_words_and_reread_by_its_reference
     assert [(item.reference, item.version) for item in again.items] == [
         (f"news:{saved.id}", found.items[0].version)
     ]
+
+
+async def test_a_figure_in_doubt_is_told_the_same_way_by_the_page_and_the_reread(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await _reader(db_session, monkeypatch)
+    library = NewsLibrary(db_session)
+    doubtful_ref, _ = await projected(
+        db_session,
+        owner.id,
+        0,
+        "Climat : 12 000 mesures",
+        marks=(
+            NewsFigureMark(block_id=TITLE_BLOCK, original="気候：千二百の測定"),
+            # A lead left in another language: the page does not give it, nor may the reread.
+            NewsLanguageMark(block_id=PREVIEW_BLOCK, language="en"),
+        ),
+    )
+    certain_ref, _ = await projected(db_session, owner.id, 1, "Un marché calme")
+    doubtful = await library.save_article(owner.id, doubtful_ref)
+    certain = await library.save_article(owner.id, certain_ref)
+    source = SavedArticleDiscussionSource()
+    now = _later()
+
+    page = await source.read(_request(owner.id, SourceKey.NEWS, now=now))
+    told = {item.object_id: item for item in page.items}
+
+    assert "Figure to check in the title below" in told[str(doubtful.id)].excerpt
+    assert "Preview:" not in told[str(doubtful.id)].excerpt
+    assert "Figure to check" not in told[str(certain.id)].excerpt
+    # One article, one version: what a discussion re-reads is what it was given.
+    for saved in (doubtful, certain):
+        again = await source.read(
+            _request(owner.id, SourceKey.NEWS, "detail", reference=f"news:{saved.id}", now=now)
+        )
+        assert [item.version for item in again.items] == [told[str(saved.id)].version]
+
+
+async def test_an_excerpt_cut_after_the_figure_still_tells_its_doubt(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A long lead reaches the excerpt's bound: what it cuts is never the doubt alone."""
+    owner = await _reader(db_session, monkeypatch)
+    title = "Climat : 12 000 mesures"
+    ref, _ = await projected(
+        db_session,
+        owner.id,
+        0,
+        title,
+        marks=(NewsFigureMark(block_id=TITLE_BLOCK, original="気候：千二百の測定"),),
+    )
+    await NewsLibrary(db_session).save_article(owner.id, ref)
+    source = SavedArticleDiscussionSource()
+    now = _later()
+
+    (whole,) = (await source.read(_request(owner.id, SourceKey.NEWS, now=now))).items
+    # The shortest excerpt that still gives the figure.
+    chars = whole.excerpt.index(title) + len(title)
+    (cut,) = (await source.read(_request(owner.id, SourceKey.NEWS, now=now, chars=chars))).items
+
+    assert not whole.excerpt_truncated and cut.excerpt_truncated
+    assert cut.excerpt.endswith(title)
+    assert "never state that figure" in cut.excerpt
 
 
 async def test_saved_articles_are_cut_at_the_limit_and_go_on_from_the_cursor(

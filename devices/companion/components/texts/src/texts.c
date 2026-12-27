@@ -125,3 +125,19 @@ size_t texts_with_text(const char *pattern, const char *value, char *out, size_t
     out[used] = '\0';
     return used;
 }
+
+/* A month's text is its date's pattern, the day in its place; the twelve follow each other. */
+_Static_assert(TEXT_DATE_DECEMBER - TEXT_DATE_JANUARY == 11, "one text a month, in their order");
+
+size_t texts_date(texts_language_t language, int month, int day, char *out, size_t size)
+{
+    if (out == NULL || size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+        return 0;
+    }
+    const text_id_t pattern = (text_id_t)((int)TEXT_DATE_JANUARY + month - 1);
+    return texts_with_number(texts_get(pattern, language), day, out, size);
+}

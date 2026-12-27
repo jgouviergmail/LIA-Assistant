@@ -195,8 +195,8 @@ class TestImap:
         handle = [
             message_handle("INBOX", uid, scope=scope) for uid in ("14", "13", "12", "11", "10")
         ]
-        assert first == MessageRefsPage(ids=tuple(handle[:2]), next_page_token="2")
-        assert second == MessageRefsPage(ids=tuple(handle[2:4]), next_page_token="4")
+        assert first == MessageRefsPage(ids=tuple(handle[:2]), next_page_token=handle[1])
+        assert second == MessageRefsPage(ids=tuple(handle[2:4]), next_page_token=handle[3])
         assert last == MessageRefsPage(ids=(handle[4],), next_page_token=None)
         assert not mailbox.fetched
         assert mailbox.searched and "SINCE" in str(mailbox.searched[0]).upper()

@@ -148,9 +148,12 @@ esp_err_t voice_pump_init(esp_capture_audio_src_if_t *source)
 
 bool voice_pump_start(uint32_t rate, voice_pump_chunk_t chunk, void *ctx)
 {
+    if (!s_pump.made || chunk == NULL || rate == 0 || rate > WIRE_RATE_MAX) {
+        return false;
+    }
+    voice_pump_stop(); /* a session before whose end was not waited out: its end, first */
     bool idle = false;
-    if (!s_pump.made || chunk == NULL || rate == 0 || rate > WIRE_RATE_MAX ||
-        !atomic_compare_exchange_strong(&s_pump.running, &idle, true)) {
+    if (!atomic_compare_exchange_strong(&s_pump.running, &idle, true)) {
         return false;
     }
     xSemaphoreTake(s_pump.stopped, 0); /* a stop's answer left over */

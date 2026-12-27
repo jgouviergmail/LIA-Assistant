@@ -34,6 +34,7 @@ from src.core.field_names import (
 )
 from src.core.tool_outcome import refusal_wait_of
 from src.domains.agents.data_registry.models import RegistryItemType, generate_registry_id
+from src.domains.agents.draft_destination import DESTINATIONS_FIELD, DraftDestination
 from src.domains.agents.drafts.result_channel import resumes_its_call
 from src.domains.agents.orchestration.tool_data_projection import tool_data_fields
 from src.domains.agents.tools.call_resume import CALL_REPORT_FIELD, call_report_of
@@ -89,6 +90,14 @@ class PendingDraftInfo(BaseModel):
     # that let the routine's tool build it; the dispatch node confirms it from the stamp.
     standing_approval: str | None = Field(
         default=None, description="The act whose grants answered it unattended, if any"
+    )
+    # ADR-132 (2026-12-25): read once, when the card was prepared, and kept beside what the
+    # person approves; the server's own, published to no surface (``published_entries``).
+    destinations: list[DraftDestination] = Field(
+        default_factory=list, description="Where a correction may send this draft instead"
+    )
+    edit_notice: str | None = Field(
+        default=None, description="What the last edit could not do, said above the card"
     )
 
 
@@ -174,8 +183,15 @@ def drafts_of(result: object, tool_name: str, step_id: str | None) -> list[dict[
             "tool_name": tool_name,
             "step_id": step_id,
             **_standing_stamp(metadata, draft_id),
+            **_destinations(metadata),
         }
     ]
+
+
+def _destinations(metadata: dict[str, Any]) -> dict[str, list[Any]]:
+    """Where a correction may send this draft instead, when its tool read them."""
+    places = metadata.get(DESTINATIONS_FIELD)
+    return {DESTINATIONS_FIELD: places} if isinstance(places, list) and places else {}
 
 
 def _standing_stamp(metadata: dict[str, Any], draft_id: object) -> dict[str, str]:
@@ -236,6 +252,7 @@ def pending_draft_infos(entries: list[dict[str, Any]] | None) -> list[PendingDra
             step_id=entry.get("step_id"),
             call_report=entry.get(CALL_REPORT_FIELD),
             standing_approval=entry.get(FIELD_STANDING_APPROVAL),
+            destinations=entry.get(DESTINATIONS_FIELD) or [],
         )
         for entry in entries or []
     ]

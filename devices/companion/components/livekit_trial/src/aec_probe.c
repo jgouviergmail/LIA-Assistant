@@ -29,6 +29,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "livekit_trial/livekit_trial.h"
+#include "trial_board.h"
 #include "voice_link/voice_capture.h"
 
 static const char *TAG = "t9_aec";
@@ -44,8 +45,8 @@ static const char *TAG = "t9_aec";
 #define AEC_SIGNAL_RMS 5000.0f
 #define AEC_TASK_STACK 4096
 #define AEC_FRONT_END_STACK (16 * 1024)
-/* The speaker amplifier's enable: board_pins.h's BOARD_AMP_PIN_ENABLE, private to the board
- * component (this probe goes with T9). */
+/* The speaker amplifier's enable, the 1.8's (its profile's amp_enable, private to the board
+ * component; this probe goes with T9). */
 #define AEC_AMP_PIN GPIO_NUM_46
 #define AEC_PLAYER_PRIORITY 6
 #define AEC_FEED_PRIORITY 6
@@ -465,6 +466,9 @@ static void mic_probe(void *arg)
 
 void livekit_trial_mic_probe(void (*cue)(bool speak))
 {
+    if (!trial_on_the_1_8(TAG)) {
+        return;
+    }
     s_cue = cue;
     if (xTaskCreate(mic_probe, "t9_mic", AEC_TASK_STACK, NULL, 4, NULL) != pdPASS) {
         ESP_LOGW(TAG, "mic probe not started");
@@ -579,6 +583,9 @@ void livekit_trial_capture_probe(void (*cue)(bool speak))
 
 void livekit_trial_aec_probe(void (*cue)(bool speak))
 {
+    if (!trial_on_the_1_8(TAG)) {
+        return;
+    }
     s_cue = cue;
     if (xTaskCreate(probe, "t9_aec", AEC_TASK_STACK, NULL, 4, NULL) != pdPASS) {
         ESP_LOGW(TAG, "probe not started");

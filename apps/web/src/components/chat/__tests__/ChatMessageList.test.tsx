@@ -62,8 +62,8 @@ class FakeIntersectionObserver {
   }
 
   /** Simulates the sentinel entering (or leaving) the viewport. */
-  trigger(isIntersecting = true) {
-    this.callback([{ isIntersecting }]);
+  trigger(...crossings: boolean[]) {
+    this.callback(crossings.map(isIntersecting => ({ isIntersecting })));
   }
 }
 
@@ -283,6 +283,15 @@ describe('ChatMessageList — loading older history', () => {
 
     expect(lastObserver().observed).toHaveLength(1);
     lastObserver().trigger(true);
+
+    expect(onLoadOlder).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for them too when the top came into view before the browser could say it', async () => {
+    const onLoadOlder = vi.fn();
+    await render({ messages, onLoadOlder, hasMoreOlder: true });
+
+    lastObserver().trigger(false, true);
 
     expect(onLoadOlder).toHaveBeenCalledTimes(1);
   });

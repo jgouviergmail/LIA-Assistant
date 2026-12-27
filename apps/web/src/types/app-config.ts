@@ -95,6 +95,13 @@ export interface AppConfig {
     // Sending by e-mail (ADR-321) — the deployment ceiling of every « Send by
     // e-mail » action; the effective state is `capabilities.email_share`.
     email_share_enabled?: boolean;
+    // LIA's own mailbox (spec 2026-12-23) — the deployment ceiling of its card in the
+    // connectors; the effective state is `capabilities.lia_mailbox`.
+    lia_mailbox_enabled?: boolean;
+    // Accounts a model lives in (spec 2026-12-22) — the deployment ceiling of their
+    // administration and of an account's own notebook; whether a session may start now
+    // is `capabilities.resident`.
+    resident_enabled?: boolean;
     // Personal radio (ADR-324) — the deployment ceiling of the player, the radio
     // page and its settings; the effective state is `capabilities.radio`.
     radio_enabled?: boolean;

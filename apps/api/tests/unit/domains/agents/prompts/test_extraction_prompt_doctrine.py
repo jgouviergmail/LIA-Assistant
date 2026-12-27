@@ -16,6 +16,7 @@ regression — the measurement harness
 from __future__ import annotations
 
 from datetime import UTC
+from typing import get_args
 
 import pytest
 
@@ -25,6 +26,8 @@ from src.core.constants import (
 )
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.services.memory_extraction_context import render_extraction_prompt
+from src.domains.memories.protection import pin_at_birth
+from src.domains.memories.schemas import MemoryLifetimeType
 
 pytestmark = pytest.mark.unit
 
@@ -145,6 +148,13 @@ class TestInterestAdmissionDoctrine:
 
 
 class TestMemoryAdmissionDoctrine:
+    """What becomes a memory. The passing facts were opened on 2026-12-21, by decision.
+
+    ADR-415 gave a memory a lifetime while this prompt still refused whatever would not
+    outlive its date: measured on three model families, two of them kept one passing fact
+    in four. What is refused now is the bare slot, by its nature and not by its date.
+    """
+
     def test_it_formats_with_the_extractors_exact_kwargs(self) -> None:
         rendered = render_extraction_prompt(
             conversation="USER: bonjour",
@@ -171,25 +181,78 @@ class TestMemoryAdmissionDoctrine:
         assert "A third party's own facts" in memory_prompt
 
     def test_a_universally_true_statement_is_excluded(self, memory_prompt: str) -> None:
-        assert "not true of almost anyone" in memory_prompt
+        assert "What is true of almost anyone" in memory_prompt
+
+    def test_words_that_are_not_the_users_are_excluded(self, memory_prompt: str) -> None:
+        # « Translate: we moved to Lille in September » was stored as the user's own move.
+        assert "Words that are not the user's" in memory_prompt
+
+    def test_what_is_being_lived_is_worth_keeping(self, memory_prompt: str) -> None:
+        assert "A `passing` fact is as worth keeping as a `lasting` one" in memory_prompt
+        assert "something the user lives, prepares or goes through, keep it" in memory_prompt
+
+    def test_what_they_ask_to_be_remembered_is_kept_whoever_wrote_it(
+        self, memory_prompt: str
+    ) -> None:
+        # « Remember this: … » may quote a passage of LIA's answer: two model families of
+        # three dropped it in silence, as words that are not the user's.
+        assert "What the user asks to be remembered is always kept" in memory_prompt
+        assert "whoever wrote it" in memory_prompt
+        assert "Asking to be REMINDED of something is an errand" in memory_prompt
+
+    def test_a_secret_is_left_out_even_when_they_ask(self, memory_prompt: str) -> None:
+        # A memory goes to the model at every recall, is shown and leaves in the export.
+        # A rule that always kept what they ask for kept their passwords too.
+        assert "a secret excepted" in memory_prompt
+        assert (
+            "**A secret, even when they ask** — a password, a bank card's number or PIN, "
+            "a one-time code" in memory_prompt
+        )
+
+    def test_the_message_is_read_last_and_alone_sets_the_language(self) -> None:
+        """What is read last pulls the answer's language, more than any rule stated above.
+
+        With the memories after the message, a Spanish instruction or a German code came
+        out in the language of the memories, every time or never, as distant words moved.
+        """
+        prompt = str(load_prompt("memory_extraction_prompt"))
+        assert prompt.index("{existing_memories}") < prompt.index("{conversation}")
+        assert "That message alone sets the language of every `content`" in _flat(prompt)
+        # « The user's language » reads as the one of everything known about them.
+        assert "in the user's language" not in _flat(prompt)
+
+    @pytest.mark.parametrize("lifetime", get_args(MemoryLifetimeType))
+    def test_each_lifetime_the_schema_reads_is_explained(
+        self, memory_prompt: str, lifetime: str
+    ) -> None:
+        assert f"- `{lifetime}` —" in memory_prompt
+
+    def test_doubt_reads_as_lasting_in_the_prompt_as_in_the_code(self, memory_prompt: str) -> None:
+        # A lasting fact that fades is the grave error; a passing one that stays costs room.
+        assert "In doubt between the two, state `lasting`" in memory_prompt
+        assert pin_at_birth("personal", None) is True
+
+    def test_a_passing_fact_says_when_with_its_year(self, memory_prompt: str) -> None:
+        # Undated, nobody can tell later whether it is over; the wrong year misleads.
+        assert "A `passing` fact ALWAYS says when, with the year" in memory_prompt
+        assert "What is still ahead comes AFTER the moment the user speaks" in memory_prompt
 
     def test_a_perishable_world_claim_is_excluded(self, memory_prompt: str) -> None:
         assert "false in a few months" in memory_prompt
 
     def test_a_recurring_slot_is_a_pattern_not_logistics(self, memory_prompt: str) -> None:
-        # The ambiguity cost recall on "my son's tennis class every Monday":
-        # a recurring slot shapes the user's weeks, a one-off does not.
+        # The ambiguity cost recall on a child's weekly class: a recurring slot
+        # shapes the user's weeks, a one-off does not.
         assert "A RECURRING slot is the opposite" in memory_prompt
-        assert "a ONE-OFF appointment" in memory_prompt
 
-    def test_the_near_miss_examples_are_present(self, memory_prompt: str) -> None:
+    def test_the_look_alike_examples_are_present(self, memory_prompt: str) -> None:
         # Textbook positives only teach "extract"; boundary pairs teach where
         # the boundary is.
-        assert "Near misses" in memory_prompt
+        assert "Look-alikes" in memory_prompt
 
-    def test_the_transient_logistics_doctrine_survives(self, memory_prompt: str) -> None:
+    def test_the_bare_slot_doctrine_survives(self, memory_prompt: str) -> None:
         # Pinned since 2026-07-23 by TestMemoryExtractionPromptDoctrine; the
         # rewrite must not have taken it out.
         lowered = memory_prompt.lower()
-        assert "transient logistics" in lowered
+        assert "a bare slot or errand" in lowered
         assert "appointment" in lowered and "reservation" in lowered

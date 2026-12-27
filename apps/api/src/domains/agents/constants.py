@@ -69,6 +69,7 @@ AGENT_AUTOMATION = "automation_agent"  # Chat-piloted scheduled actions (ADR-140
 AGENT_PEER = "peer_agent"  # User-to-user connections (peers program)
 AGENT_TICKET = "ticket_agent"  # The workboard of tickets (ADR-276)
 AGENT_DOCUMENT = "document_agent"  # User RAG spaces as active capability (ADR-141)
+DOMAIN_DOCUMENT = "document"  # AGENT_DOCUMENT's domain in the registry
 AGENT_MEMORY = "memory_agent"  # Long-term memory as an active lookup (ADR-313)
 AGENT_CALCULATION = "calculation_agent"  # Exact arithmetic, dates, currency (ADR-318)
 DOMAIN_CALCULATION = "calculation"  # AGENT_CALCULATION's domain in the registry

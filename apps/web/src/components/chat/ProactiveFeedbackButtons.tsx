@@ -171,6 +171,45 @@ export function ProactiveFeedbackButtons({
     ]
   );
 
+  return (
+    <ProactiveFeedbackChips
+      kind={kind}
+      submittedVerdict={submittedVerdict}
+      busy={isSubmitting}
+      onChoose={handleFeedback}
+    />
+  );
+}
+
+export interface ProactiveFeedbackChipsProps {
+  kind: ProactiveFeedbackKind;
+  /** Verdict already given — its chip is pressed, the others refuse. */
+  submittedVerdict?: ProactiveFeedbackVerdict;
+  /**
+   * The verdict was given HERE (it is being sent, or was just sent): the chips refuse but
+   * stay focusable. Left false, a verdict read back from the record leaves the tab order.
+   */
+  busy?: boolean;
+  /** Called with the verdict a free chip was pressed for. */
+  onChoose: (verdict: ProactiveFeedbackVerdict) => void;
+}
+
+/**
+ * The chips themselves, without their transport: which verdicts a kind offers, under which
+ * names, and how a verdict given locks them. `ProactiveFeedbackButtons` sends what they
+ * report; the guided tour shows them on a notice written in advance, and sends nothing
+ * (`components/onboarding/steps/SignalStep.tsx`) — the same chips, so that what a newcomer
+ * is shown is what the chat will draw.
+ */
+export function ProactiveFeedbackChips({
+  kind,
+  submittedVerdict,
+  busy = false,
+  onChoose,
+}: ProactiveFeedbackChipsProps) {
+  const { t } = useTranslation();
+  const contract = CONTRACTS[kind];
+  const decided = submittedVerdict !== undefined;
   // Fragment, not a container: the chips are in-flow siblings of the copy chip,
   // and the action row owns the spacing — exactly like ResponseFeedbackButtons.
   // The tooltips stay: "block" is the one verdict whose icon does not say what
@@ -180,17 +219,18 @@ export function ProactiveFeedbackButtons({
       {contract.verdicts.map(verdict => {
         const { Icon, labelKey, className, activeClassName } = VERDICT_UI[verdict];
         const label = t(`${contract.ns}.${labelKey}`);
-        const decided = submittedVerdict !== undefined;
         const chosen = submittedVerdict === verdict;
         return (
           <ActionChipButton
             key={verdict}
-            onClick={() => handleFeedback(verdict)}
+            onClick={() => {
+              if (!decided && !busy) onChoose(verdict);
+            }}
             // A verdict given here locks the chips with `aria-disabled` (the handler
             // refuses): a `disabled` chip under the click's focus would drop it to
             // <body>. A verdict read back from the record leaves the tab order.
-            disabled={decided && !isSubmitting}
-            aria-disabled={decided || isSubmitting || undefined}
+            disabled={decided && !busy}
+            aria-disabled={decided || busy || undefined}
             label={label}
             aria-pressed={decided ? chosen : undefined}
             className={`${chosen ? activeClassName : 'text-muted-foreground'} ${
@@ -203,4 +243,26 @@ export function ProactiveFeedbackButtons({
       })}
     </>
   );
+}
+
+/**
+ * @param kind - A kind of proactive notification.
+ * @returns The verdicts the chat offers on it, in display order.
+ */
+export function proactiveVerdictsOf(
+  kind: ProactiveFeedbackKind
+): readonly ProactiveFeedbackVerdict[] {
+  return CONTRACTS[kind].verdicts;
+}
+
+/**
+ * @param kind - A kind of proactive notification.
+ * @param verdict - One of its verdicts.
+ * @returns The i18n key of the words that acknowledge it (the toast's).
+ */
+export function proactiveFeedbackAnswerKey(
+  kind: ProactiveFeedbackKind,
+  verdict: ProactiveFeedbackVerdict
+): string {
+  return `${CONTRACTS[kind].ns}.${VERDICT_UI[verdict].toastKey}`;
 }

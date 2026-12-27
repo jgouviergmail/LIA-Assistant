@@ -14,8 +14,8 @@ routed:
 - anything else is refused by name.
 
 Both model calls are the TURN's spend (``LLM_SPEND_ROADS``: TURN): they ride
-the runtime's ``RunnableConfig`` so the ambient tracker records them, refuse a
-truncated output (ADR-275) and step aside under a ceiling refusal
+the runtime's ``RunnableConfig`` so the ambient tracker records them, refuse an
+answer its provider did not finish (ADR-285) and step aside under a ceiling refusal
 (``skipped_quota`` — a quota refusal is never a generation failure, ADR-272).
 Nothing here touches a client: the bytes come in, a reading comes out.
 """
@@ -46,6 +46,7 @@ from src.core.llm_config_helper import short_answer_config
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.agents.prompts import load_prompt
 from src.domains.connectors.clients.email_attachments import EmailAttachmentContent
+from src.domains.document_ocr.page_tables import waited_reading
 from src.domains.rag_spaces.document_reading import (
     DocumentReading,
     OcrBilling,
@@ -54,8 +55,8 @@ from src.domains.rag_spaces.document_reading import (
 )
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
-from src.infrastructure.llm.output_truncation import is_output_truncated
 
 logger = structlog.get_logger(__name__)
 
@@ -75,6 +76,11 @@ IMAGE_MIMES: frozenset[str] = frozenset(
 )
 
 VisionOutcome = Literal["ok", "truncated", "skipped_quota", "failed", "empty"]
+#: Why the slot answered nothing, as an outcome; declined or paused is a failed reading.
+_UNANSWERED_OUTCOMES: Final[dict[str, VisionOutcome]] = {
+    "truncated": "truncated",
+    "empty": "empty",
+}
 ReadingOutcome = Literal["ok", "truncated", "skipped_quota", "failed", "empty", "unsupported"]
 
 
@@ -255,10 +261,11 @@ async def describe_with_vision(
     except Exception as exc:  # noqa: BLE001 — a provider failure is a refusal, not a crash
         logger.warning("email_attachment_vision_failed", error=str(exc)[:200])
         return VisionReading(outcome="failed")
-    if is_output_truncated(response):
-        return VisionReading(outcome="truncated")
-    text = response.content if isinstance(response.content, str) else str(response.content)
-    return VisionReading(outcome="ok" if text.strip() else "empty", text=text.strip())
+    if text := answered_text(response).strip():
+        return VisionReading(outcome="ok", text=text)
+    reason = unanswered_reason(response)
+    logger.warning("email_attachment_vision_unanswered", reason=reason)
+    return VisionReading(outcome=_UNANSWERED_OUTCOMES.get(reason or "", "failed"))
 
 
 async def read_attachment(
@@ -300,12 +307,14 @@ async def read_attachment(
         )
         try:
             # An attachment is bounded as the chat's are: a zipped one declaring more is refused.
-            document = await read_document_bytes(
-                content.data,
-                mime_type,
-                max_inflated_mb=settings.attachments_max_inflated_mb,
-                billing=billing,
-            )
+            # Someone waits: a PDF's tables are looked for within the budget.
+            with waited_reading():
+                document = await read_document_bytes(
+                    content.data,
+                    mime_type,
+                    max_inflated_mb=settings.attachments_max_inflated_mb,
+                    billing=billing,
+                )
         except Exception as exc:  # noqa: BLE001 — a corrupt file is a refusal, not a crash
             # Facts only (ADR-317): a reader's message may quote the document.
             logger.warning("email_attachment_extraction_failed", error_type=type(exc).__name__)

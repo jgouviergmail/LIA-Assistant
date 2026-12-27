@@ -211,7 +211,7 @@ Le mécanisme de la troisième horloge, le côté de l'expéditeur et ses répon
 
 ### Enregistrement du job scheduler
 
-Le job est enregistre dans `apps/api/src/main.py` au demarrage de l'application :
+Le job est enregistré par `init_scheduler` (`apps/api/src/infrastructure/startup/schedulers.py`) au démarrage de l'application :
 
 ```python
 scheduler.add_job(
@@ -221,12 +221,12 @@ scheduler.add_job(
     id=SCHEDULER_JOB_SCHEDULED_ACTION_EXECUTOR,
     name="Process scheduled actions",
     replace_existing=True,
-    max_instances=1,
+    max_instances=ticks_in_flight(),
     misfire_grace_time=30,
 )
 ```
 
-L'élection du leader, `max_instances=1` et `FOR UPDATE SKIP LOCKED` coordonnent le scrutin. Aucun `SchedulerLock` Redis supplémentaire n'est pris. Le batch exécute les routines avec une concurrence bornée et une session SQL distincte par routine.
+L'élection du leader et `FOR UPDATE SKIP LOCKED` coordonnent le scrutin. Aucun `SchedulerLock` Redis supplémentaire n'est pris. Les passes peuvent se chevaucher, autant qu'une exécution vivante en couvre, plus une (`ticks_in_flight`, `infrastructure/scheduler/scheduled_action_budget.py`) : chacune réclame ses propres routines, au plus autant que de places libres du worker (`reserve_places`) : une routine sans place reste due pour la passe suivante. Chaque exécution rend sa place en finissant, avec une session SQL distincte par routine (amendement 2026-12-26 d'ADR-265).
 
 ---
 

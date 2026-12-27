@@ -17,6 +17,7 @@
  *   priorities are one narrowing, and the sentence lists both.
  */
 
+import { unfiledLabel } from '@/lib/workboard/lanes';
 import type { BoardFilters } from '@/types/workboard';
 
 /** Between two narrowings; the same mark the cards use between two facts. */
@@ -50,11 +51,16 @@ export function activeFilterCount(filters: BoardFilters): number {
   if (filters.assignee && filters.assignee !== 'all') count += 1;
   if (filters.priority?.length) count += 1;
   if (filters.status?.length) count += 1;
-  // ONE control, two halves: « Home, and what is not filed yet » is one
-  // narrowing, whatever each half holds.
-  if (filters.category?.length || filters.uncategorized) count += 1;
+  // ONE control, three parts: « Home, what is not filed yet, and Bugs » is
+  // one narrowing, whatever each part holds.
+  if (narrowsLanes(filters)) count += 1;
   if (filters.overdue) count += 1;
   return count;
+}
+
+/** Whether the lane control is set: a category, what is filed nowhere, a built-in lane. */
+function narrowsLanes(filters: BoardFilters): boolean {
+  return !!(filters.category?.length || filters.uncategorized || filters.feedback_lane?.length);
 }
 
 /**
@@ -68,19 +74,24 @@ export function activeFilterCount(filters: BoardFilters): number {
  * @param filters - What the board is showing.
  * @param t - The caller's translator.
  * @param nameOf - The name of a category, when the caller knows it.
+ * @param categorized - Whether the reader has a category: the unfiled lane
+ *   reads as the board names it.
  * @returns The sentence part, or null when the lane filter is unset.
  */
 function describeLanes(
   filters: BoardFilters,
   t: Translate,
-  nameOf: (categoryId: string) => string | undefined
+  nameOf: (categoryId: string) => string | undefined,
+  categorized: boolean
 ): string | null {
-  if (!filters.category?.length && !filters.uncategorized) return null;
+  if (!narrowsLanes(filters)) return null;
   const named = (filters.category ?? [])
     .map(nameOf)
     .filter((name): name is string => name !== undefined);
-  if (filters.uncategorized) named.push(t('workboard.lanes.unfiled'));
-  return named.length > 0 ? named.join(', ') : t('workboard.filters.category');
+  if (filters.uncategorized) named.push(unfiledLabel(t, categorized));
+  // A built-in lane is named by the locale, like the unfiled one.
+  for (const lane of filters.feedback_lane ?? []) named.push(t(`workboard.lanes.${lane}`));
+  return named.length > 0 ? named.join(', ') : t('workboard.filters.lane');
 }
 
 /**
@@ -92,12 +103,15 @@ function describeLanes(
  * @param filters - What the board is showing.
  * @param t - The caller's translator.
  * @param nameOf - The name of a category; absent, no category can be named.
+ * @param categorized - Whether the reader has a category of their own: what
+ *   the lane of tickets filed nowhere is called depends on it.
  * @returns One line, or `''` when nothing narrows the board.
  */
 export function describeFilters(
   filters: BoardFilters,
   t: Translate,
-  nameOf: (categoryId: string) => string | undefined = () => undefined
+  nameOf: (categoryId: string) => string | undefined = () => undefined,
+  categorized = true
 ): string {
   const parts: string[] = [];
   const needle = filters.q?.trim();
@@ -113,7 +127,7 @@ export function describeFilters(
   if (filters.status?.length) {
     parts.push(filters.status.map(value => t(`workboard.columns.${value}`)).join(', '));
   }
-  const lanes = describeLanes(filters, t, nameOf);
+  const lanes = describeLanes(filters, t, nameOf, categorized);
   if (lanes !== null) parts.push(lanes);
   if (filters.overdue) parts.push(t('workboard.filters.overdue'));
   return parts.join(JOIN);

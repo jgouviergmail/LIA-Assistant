@@ -540,12 +540,6 @@ async def analyze_query(
 
         import asyncio
 
-        # NO reasoning_emit here — deliberate (reasoning-streaming POC decision:
-        # query_analyzer EXCLUDED). This is a fast head-of-graph classification
-        # with no UX value for a live "💭" block, and streaming the buffered
-        # with_structured_output path caused a silent SECOND full LLM call per
-        # turn (+1.3-2.5s TTFT, double cost) before the negative-cache guard
-        # existed. Keeping it off guarantees one call on every provider.
         result: QueryAnalysisOutput = await asyncio.wait_for(
             get_structured_output(
                 llm=llm,

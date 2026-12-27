@@ -25,6 +25,7 @@ import pytest
 
 from src.core.config import get_settings
 from src.core.constants import (
+    BROWSER_OFFLINE_RUN_GRACE_SECONDS,
     BROWSER_TOOL_TIMEOUT_SECONDS,
     DEFAULT_TOOL_TIMEOUT_SECONDS,
     LLM_RUN_BOUND_MARGIN_SECONDS,
@@ -394,8 +395,23 @@ class TestTheSlotOutranksTheFamily:
 
         step = compute_step_timeout("generate_interactive_page", None)
 
-        assert step == 3000 + LLM_RUN_BOUND_MARGIN_SECONDS
+        # A page is written, run, and written again once when its run finds it at fault
+        # (ADR-370 amendment 2026-12-24): two calls of its slot, and its two runs beside
+        # them, each for as long as it may last (its place in the browser included).
+        runs = 2 * get_settings().interactive_page_run_wall_seconds
+        assert step == 2 * 3000 + LLM_RUN_BOUND_MARGIN_SECONDS + runs
         assert compute_step_timeout("generate_document", None) < step
+
+    def test_the_runs_of_a_page_are_waited_for_whatever_their_budget(
+        self, slots: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        slots["interactive_page"] = {"timeout_seconds": 3000}
+        monkeypatch.setattr(get_settings(), "interactive_page_run_check_seconds", 100.0)
+
+        step = compute_step_timeout("generate_interactive_page", None)
+
+        runs = 2 * (100.0 + BROWSER_OFFLINE_RUN_GRACE_SECONDS)
+        assert step == 2 * 3000 + LLM_RUN_BOUND_MARGIN_SECONDS + runs
 
     @pytest.mark.parametrize("slot", ["mcp_react_agent", "mcp_app_react_agent"])
     def test_a_server_task_waits_for_the_slot_it_may_run_on(

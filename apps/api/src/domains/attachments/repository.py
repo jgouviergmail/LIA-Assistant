@@ -16,16 +16,31 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import structlog
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.repository import BaseRepository
-from src.domains.attachments.models import Attachment, AttachmentStatus
+from src.domains.attachments.models import Attachment, AttachmentOrigin, AttachmentStatus
 
 if TYPE_CHECKING:
     from src.domains.attachments.gallery_queries import GalleryFilters
 
 logger = structlog.get_logger(__name__)
+
+
+def _readable(now: datetime) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """What a file that can still be read satisfies: ready, and kept or before its deadline.
+
+    Args:
+        now: Past its deadline a file is about to go, and is not offered.
+
+    Returns:
+        The conditions of the statement.
+    """
+    return (
+        Attachment.status == AttachmentStatus.READY,
+        or_(Attachment.expires_at.is_(None), Attachment.expires_at > now),
+    )
 
 
 class AttachmentRepository(BaseRepository[Attachment]):
@@ -59,8 +74,7 @@ class AttachmentRepository(BaseRepository[Attachment]):
         stmt = select(Attachment).where(
             Attachment.id.in_(ids),
             Attachment.user_id == user_id,
-            Attachment.status == AttachmentStatus.READY,
-            or_(Attachment.expires_at.is_(None), Attachment.expires_at > datetime.now(UTC)),
+            *_readable(datetime.now(UTC)),
         )
         result = await self.db.execute(stmt)
         attachments = list(result.scalars().all())
@@ -125,8 +139,43 @@ class AttachmentRepository(BaseRepository[Attachment]):
             .where(
                 Attachment.user_id == user_id,
                 Attachment.original_filename == filename,
-                Attachment.status == AttachmentStatus.READY,
-                or_(Attachment.expires_at.is_(None), Attachment.expires_at > now),
+                *_readable(now),
+            )
+            .order_by(Attachment.created_at.desc(), Attachment.id.desc())
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def newest_generated_of(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        mime_type: str,
+        *,
+        since: datetime,
+        now: datetime,
+    ) -> Attachment | None:
+        """The last document of one format LIA produced in a discussion.
+
+        Args:
+            user_id: Whose files.
+            conversation_id: The discussion that produced them.
+            mime_type: The format.
+            since: Nothing produced before this instant answers.
+            now: Past its deadline a file is about to go, and is not offered.
+
+        Returns:
+            The newest such file, or None.
+        """
+        stmt = (
+            select(Attachment)
+            .where(
+                Attachment.user_id == user_id,
+                Attachment.origin == AttachmentOrigin.GENERATED_DOCUMENT.value,
+                Attachment.created_at >= since,
+                Attachment.conversation_id == conversation_id,
+                Attachment.mime_type == mime_type,
+                *_readable(now),
             )
             .order_by(Attachment.created_at.desc(), Attachment.id.desc())
             .limit(1)

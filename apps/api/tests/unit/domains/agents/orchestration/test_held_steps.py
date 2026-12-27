@@ -552,6 +552,30 @@ class TestAStepSharingTheResourceOfAPendingAct:
         assert held == {"s2": ["d1"]}, "the lot itself is not held behind its own item"
         assert closed_for_the_turn(plan, pending, held) == {"s2"}
 
+    def test_a_lot_already_unfolded_keeps_its_page_for_the_item_that_asked(self) -> None:
+        """Once a lot runs, its own step has left the plan: its items speak for it.
+
+        Read on 2026-12-25: the resource was looked up on the lot's step alone, which no
+        longer exists by then, so nothing was held behind an item that had asked.
+        """
+        plan = _plan(
+            _step("src", parameters={"text": "list"}),
+            _step("lot_item_0", tool_name="probe_page_tool", parameters={"note_id": "a"}),
+            _step("lot_item_1", tool_name="probe_page_tool", parameters={"note_id": "b"}),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "c"}),
+            _step(
+                "lot_2",
+                tool_name="probe_page_tool",
+                parameters={"note_id": "$item.id"},
+                for_each="$steps.src.notes",
+            ),
+        )
+        pending = {"lot_item_0": ["d1"]}
+        held = held_steps(plan, pending)
+
+        assert held == {"lot_item_1": ["d1"], "s2": ["d1"], "lot_2": ["d1"]}
+        assert closed_for_the_turn(plan, pending, held) == {"lot_item_1", "s2", "lot_2"}
+
     def test_nothing_is_closed_when_the_step_that_asked_shares_no_resource(self) -> None:
         """A draft of another kind (an e-mail) starts no journey: the task after it runs."""
         plan = _plan(

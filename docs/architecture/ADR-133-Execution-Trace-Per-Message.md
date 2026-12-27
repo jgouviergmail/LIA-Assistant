@@ -141,3 +141,21 @@ persistée avec le message.
 `streaming/tool_step_outcomes.py` porte l'émission (sortie de `streaming/service.py`, gelé, qui
 passe de 1 293 à 1 220 SLOC logiques). Limite assumée : pas d'affichage en temps réel pendant un
 plan pipeline — ses étapes arrivent à la fin de l'orchestrateur, comme avant.
+
+## Amendement 2026-12-23 — la trace ne porte plus de raisonnement
+
+Le raisonnement en direct est retiré ([ADR-087](ADR-087-Native-ChatOpenAI-And-Per-Provider-Reasoning.md),
+amendement du même jour) : depuis juin 2026 il ne s'affichait plus, sauf sur un modèle servi
+par Ollama, et le propriétaire a choisi de retirer le chemin plutôt que de le rétablir.
+
+Ce qui change ici :
+
+- `ExecutionTrace` n'a plus de champ `reasoning` : une trace est ses étapes et sa durée, en
+  direct comme rechargée. Le tampon `traceReasoningRef`, son jumeau éphémère `reasoningBufRef`
+  et le bloc « Raisonnement » du panneau dépliable partent, avec le composant `ReasoningScroll`
+  et les deux clés de traduction du bloc ;
+- côté serveur, `trace_capture` n'exclut plus le sous-type `reasoning`, que plus rien n'émet ;
+  une étape sans `i18n_key` reste écartée par construction.
+
+Ce que le contexte de cet ADR disait du premier jeton (« efface les étapes et le raisonnement »)
+ne vaut plus que pour les étapes.

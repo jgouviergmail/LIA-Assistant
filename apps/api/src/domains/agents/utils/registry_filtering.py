@@ -525,3 +525,101 @@ def parse_relevant_ids_from_response(content: str) -> tuple[list[str], str]:
     )
 
     return relevant_ids, cleaned_content
+
+
+#: The parameter a listing step names the number the person asked under (ADR-184).
+_COUNT_PARAMETER: Final = "max_results"
+
+
+def _origin_of(item: object) -> tuple[str | None, str | None]:
+    """The plan step and the tool a registry item came from, dict or ``RegistryItem``."""
+    meta = item.get("meta") if isinstance(item, Mapping) else getattr(item, "meta", None)
+    if isinstance(meta, Mapping):
+        return meta.get("step_id"), meta.get("tool_name")
+    return getattr(meta, "step_id", None), getattr(meta, "tool_name", None)
+
+
+def _counts_asked(plan: object) -> dict[str, int]:
+    """The number each step of a plan asked for (``max_results``), by step id."""
+    asked: dict[str, int] = {}
+    for step in getattr(plan, "steps", None) or ():
+        count = (getattr(step, "parameters", None) or {}).get(_COUNT_PARAMETER)
+        step_id = getattr(step, "step_id", None)
+        if isinstance(count, int) and not isinstance(count, bool) and count > 0 and step_id:
+            asked[str(step_id)] = count
+    return asked
+
+
+def _tally_by_step(records: Mapping[str, Any], asked: Container[str]) -> Counter[tuple[str, str]]:
+    """How many records each counted step and its tool produced."""
+    tally: Counter[tuple[str, str]] = Counter()
+    for item in records.values():
+        step_id, tool_name = _origin_of(item)
+        if step_id in asked:
+            tally[(str(step_id), str(tool_name))] += 1
+    return tally
+
+
+def log_narrowed_counted_listings(
+    run_id: str | None,
+    before: Mapping[str, Any] | None,
+    after: Mapping[str, Any] | None,
+    plan: object,
+) -> None:
+    """Say each listing that served the number asked and that the answer then narrowed.
+
+    « My 5 latest received e-mails » showed 4 (2026-12-26): the step served five, the
+    selection kept four, and no line said so. The person's rule is « 5 asked, 5 shown »:
+    a narrowing of a counted listing is a fact to watch, logged with counts alone.
+
+    Args:
+        run_id: The turn's run.
+        before: The turn's records before the answer's selection.
+        after: The records the answer kept.
+        plan: The turn's execution plan (pipeline turns); None or no step says nothing.
+    """
+    asked = _counts_asked(plan)
+    if not asked or not before:
+        return
+    served = _tally_by_step(before, asked)
+    kept = _tally_by_step(after or {}, asked)
+    for (step_id, tool_name), count in served.items():
+        if count >= asked[step_id] and kept[(step_id, tool_name)] < count:
+            logger.info(
+                "counted_listing_narrowed",
+                run_id=run_id,
+                tool_name=tool_name,
+                asked=asked[step_id],
+                served=count,
+                kept=kept[(step_id, tool_name)],
+            )
+
+
+def log_answer_selection(
+    run_id: str | None,
+    plan: object,
+    *,
+    relevant_ids: list[str],
+    before: Mapping[str, Any] | None,
+    after: Mapping[str, Any] | None,
+    query: str | None,
+) -> None:
+    """Log what the answer's selection kept, then each counted listing it narrowed.
+
+    Args:
+        run_id: The turn's run.
+        plan: The turn's execution plan; None outside a pipeline turn.
+        relevant_ids: The ids the answer declared.
+        before: The turn's records before the selection.
+        after: The records kept, protected ones restored.
+        query: The person's message, whose length alone is logged.
+    """
+    logger.info(
+        "intelligent_filtering_completed",
+        run_id=run_id,
+        relevant_ids_count=len(relevant_ids),
+        original_count=len(before or {}),
+        filtered_count=len(after or {}),
+        user_query_length=len(query) if query else 0,
+    )
+    log_narrowed_counted_listings(run_id, before, after, plan)

@@ -37,12 +37,15 @@ import {
   trainingPhaseTone,
   skillTraitTone,
   directionTone,
+  residentStateTone,
+  sessionEndTone,
   lifecycleTone,
   outcomeTone,
   priorityTone,
   reviewRatingTone,
   type BadgeTone,
 } from '../status-tone';
+import type { SessionEnd } from '@/types/residents';
 
 /** Every tone this module may return must exist as a `Badge` variant. */
 const BADGE_VARIANTS: readonly BadgeTone[] = [
@@ -522,5 +525,40 @@ describe('correctionTrendTone', () => {
     expect(correctionTrendTone('fewer')).toBe('success');
     expect(correctionTrendTone('more')).toBe('warning');
     expect(correctionTrendTone('same')).toBe('outline');
+  });
+});
+
+describe('residentStateTone', () => {
+  it('tells an account at work, one at rest and one its limits hold', () => {
+    expect(residentStateTone('in_session')).toBe('success');
+    expect(residentStateTone('asleep')).toBe('default');
+    expect(residentStateTone('blocked')).toBe('warning');
+  });
+
+  it('greys the one an administrator stopped', () => {
+    expect(residentStateTone('paused')).toBe('secondary');
+    expect(residentStateTone('off')).toBe('secondary');
+  });
+});
+
+describe('sessionEndTone', () => {
+  it('reads a rest as the ordinary end, and a failure as one', () => {
+    expect(sessionEndTone('rested')).toBe('success');
+    expect(sessionEndTone('failed')).toBe('destructive');
+  });
+
+  it('warns of a session cut before its rest, and greys one an administrator stopped', () => {
+    const cut: SessionEnd[] = [
+      'step_cap',
+      'no_gesture',
+      'quota_blocked',
+      'refused',
+      'truncated',
+      'abandoned',
+    ];
+    for (const ending of cut) {
+      expect(sessionEndTone(ending), ending).toBe('warning');
+    }
+    expect(sessionEndTone('stopped')).toBe('secondary');
   });
 });

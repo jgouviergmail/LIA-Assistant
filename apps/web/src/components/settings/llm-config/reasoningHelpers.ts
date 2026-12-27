@@ -11,6 +11,12 @@
  * selected model: when the model or provider changes, a value the new model
  * does not accept must not travel with it — the backend would 422 the save,
  * and before this chokepoint existed it did (prod 2026-08-14).
+ *
+ * A model shows only the levels it runs (owner rule, 2026-12-22). A level the
+ * chosen model lacks is shown at the one that model serves it at, which the
+ * server publishes from the runtime's own coercion (`reasoning_applied_levels`):
+ * the page never empties it, because an empty level is the SLOT's default
+ * level, which the model may lack just as much.
  */
 import type {
   ModelCapabilities,
@@ -97,17 +103,34 @@ function excludeIsExpressible(
 }
 
 /**
- * Return `current` when this model accepts it, otherwise `null` (= no
- * override, the model's own default applies).
+ * The intent as this model serves it: its level where the runtime puts it, a
+ * budget where the family expresses one, the flag where it reaches the provider.
  *
- * Call it when the selected model or provider CHANGES: a value the new model
- * refuses must not travel with the switch.
+ * Read through it wherever a level meets a model the administrator did not
+ * pair it with: the model changes, a slot opens on a level it inherited, a save
+ * carries a level the dropdown cannot show. The level comes from the server's
+ * map, so what the dialog shows and saves is what the model will run.
+ *
+ * `null` in, `null` out: nothing was asked. `null` too for a model that does
+ * not reason or that the catalogue does not know, where nothing can be proven.
+ * A budget outside the published range is kept: the widget shows it with its
+ * bounds, and the backend says why it refuses it.
  */
-export function coerceReasoningEffortForModel(
-  current: ReasoningEffortValue | undefined,
+export function reasoningEffortAsServed(
+  asked: ReasoningEffortValue | undefined,
   caps: ModelCapabilities | undefined
 ): ReasoningEffortValue {
-  return reasoningEffortMatchesModel(current, caps) ? (current ?? null) : null;
+  if (asked == null || !modelReasons(caps)) return null;
+  const level = caps?.reasoning_applied_levels?.[asked.level];
+  if (level === undefined) {
+    // An answer older than this page: only the ladder is proven.
+    return reasoningEffortMatchesModel(asked, caps) ? asked : null;
+  }
+  return {
+    level,
+    budget_tokens: caps?.reasoning_supports_budget ? asked.budget_tokens : null,
+    exclude_from_output: asked.exclude_from_output && excludeIsExpressible(asked, caps),
+  };
 }
 
 /**

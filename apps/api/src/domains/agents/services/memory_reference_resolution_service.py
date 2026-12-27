@@ -52,6 +52,7 @@ from src.core.llm_config_helper import llm_call_timeout_seconds
 from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import required_answer
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.owner_identity import owner_identity_block
@@ -373,9 +374,9 @@ class MemoryReferenceResolutionService:
                 timeout=llm_call_timeout_seconds("memory_reference_resolution"),
             )
 
-            # Extract response text via BaseMessage.text (LangChain Core 1.2+).
-            # Handles both str content and Gemini 3.x list[dict] content blocks.
-            response = result.text.strip()
+            # An unfinished answer raises before the rescue below can read it: a name
+            # cut in two is still a name to a regular expression.
+            response = required_answer(result).strip()
 
             logger.debug(
                 "memory_resolution_llm_raw_response",

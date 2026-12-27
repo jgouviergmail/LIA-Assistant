@@ -498,10 +498,6 @@
 .lia-eyes-widget:active .lia-eye {
   scale: 0.93;
 }
-/* A 3D companion answers the same press with its whole body. */
-.lia-eyes-widget:active .lia-model-live {
-  scale: 0.965;
-}
 
 /* =============================================================================
    Floating emote — a comic SPEECH BUBBLE above the eyes ('?', '!', 'z', '…').
@@ -2136,9 +2132,6 @@
 .lia-model-live {
   visibility: hidden;
 }
-.lia-model-live {
-  transition: scale 130ms cubic-bezier(0.34, 1.4, 0.5, 1);
-}
 .lia-model[data-model='portrait'] .lia-model-portrait,
 .lia-model[data-model='live'] .lia-model-live {
   visibility: visible;
@@ -2147,6 +2140,20 @@
 .lia-model[data-model='live'] .lia-model-picture,
 .lia-model[data-model='live'] .lia-model-portrait {
   visibility: hidden;
+}
+/* About to come in by itself (`model/life.ts`): nothing stands at its place for an instant,
+   and its picture comes back if nobody does. */
+.lia-model[data-model='awaited'] .lia-model-picture,
+.lia-model[data-model='awaited'] .lia-head-shadow {
+  animation: lia-model-nobody-came 1.8s step-end both;
+}
+@keyframes lia-model-nobody-came {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
 }
 
 /* -----------------------------------------------------------------------------

@@ -9,7 +9,7 @@
     },
     "g.remember": {
       "name": "Se souvenir et te connaître",
-      "summary": "Ce que LIA retient de toi, comment elle le relit, et la personnalité qu'elle te montre — tout est visible et corrigeable."
+      "summary": "Ce que LIA retient de toi, comment ces souvenirs sont relus, et la personnalité que LIA te montre — tout est visible et corrigeable."
     },
     "g.act": {
       "name": "Agir dans tes services",
@@ -95,7 +95,7 @@
     },
     "f.journals": {
       "name": "Journaux et portrait",
-      "role": "LIA tient ses propres carnets de réflexion, qu'elle consulte quand un sujet surgit, et compile ton portrait — une analyse lue dans tout ce qu'elle garde sur toi, des souvenirs aux tickets et aux réponses conservées — en disant quelles sources elle a pu lire.",
+      "role": "LIA tient ses propres carnets de réflexion, consultés quand un sujet surgit, et compile ton portrait — une analyse lue dans tout ce qui est gardé sur toi, des souvenirs aux tickets et aux réponses conservées — en disant quelles sources ont pu être lues.",
       "goal": "Une compréhension de toi qui s'affine avec le temps, et qui reste lisible."
     },
     "f.psyche": {
@@ -105,8 +105,8 @@
     },
     "f.personality": {
       "name": "Personnalités",
-      "role": "Le style de LIA — chaleureux, concis, professionnel… —, choisi par toi et appliqué partout où elle parle, téléphone compris.",
-      "goal": "Une assistante qui parle comme tu préfères."
+      "role": "Le style de LIA — chaleureux, concis, professionnel… —, choisi par toi et appliqué à chaque prise de parole, téléphone compris.",
+      "goal": "Un assistant qui parle comme tu préfères."
     },
     "f.habits": {
       "name": "Habitudes apprises",
@@ -135,8 +135,8 @@
     },
     "f.peers": {
       "name": "Connexions entre pairs",
-      "role": "Relier deux comptes LIA : se transmettre des messages par l'assistante, se partager une image générée, se confier des tickets. Transmettre skills, serveurs MCP et plugins comme copies indépendantes désactivées, avec origine et date, sans identifiants.",
-      "goal": "Collaborer sans quitter l'assistante."
+      "role": "Relier deux comptes LIA : se transmettre des messages par l'assistant, se partager une image générée, se confier des tickets. Transmettre skills, serveurs MCP et plugins comme copies indépendantes désactivées, avec origine et date, sans identifiants.",
+      "goal": "Collaborer sans quitter LIA."
     },
     "f.connectors": {
       "name": "Connecteurs et Outils",
@@ -145,12 +145,12 @@
     },
     "f.mail": {
       "name": "E-mails",
-      "role": "Lire des e-mails nettoyés, les résumer une seule fois, chercher, rédiger, répondre, ranger, lire les pièces jointes, suivre une conversation et tenir les brouillons de ta boîte — l'envoi à autrui passe toujours par une confirmation ; un e-mail à soi-même part directement. Les catégories et priorités JEV facultatives restent consultatives et atteignent aussi l’assistante ; le doute n’affiche aucun badge.",
+      "role": "Lire des e-mails nettoyés, les résumer une seule fois, chercher, rédiger, répondre, ranger, lire les pièces jointes, suivre une conversation et tenir les brouillons de ta boîte — l'envoi à autrui passe toujours par une confirmation ; un e-mail à soi-même part directement. Les catégories et priorités JEV facultatives restent consultatives et atteignent aussi l’assistant ; le doute n’affiche aucun badge.",
       "goal": "Traiter ta boîte en quelques phrases."
     },
     "f.calendar": {
       "name": "Agenda",
-      "role": "Consulter, chercher, créer, déplacer et supprimer des événements, avec invités, rappels, fuseaux horaires et répétitions, et répondre à une invitation. La qualification pro/perso facultative est commune à l’affichage et à l’assistante, avec abstention dans le doute.",
+      "role": "Consulter, chercher, créer, déplacer et supprimer des événements, avec invités, rappels, fuseaux horaires et répétitions, et répondre à une invitation. La qualification pro/perso facultative est commune à l’affichage et à l’assistant, avec abstention dans le doute.",
       "goal": "Organiser ton temps en parlant."
     },
     "f.contacts": {
@@ -215,12 +215,12 @@
     },
     "f.heartbeat": {
       "name": "Battement autonome",
-      "role": "Régulièrement, LIA regarde si elle a quelque chose d'utile à te dire — un e-mail qui arrive la réveille aussi —, puis décide sous des règles d'éligibilité strictes.",
+      "role": "Régulièrement, LIA regarde s'il y a quelque chose d'utile à te dire — un e-mail qui arrive suffit aussi à l'éveiller —, puis décide sous des règles d'éligibilité strictes.",
       "goal": "Parler au bon moment, ou se taire."
     },
     "f.initiative": {
       "name": "Initiative de tour",
-      "role": "Après une action, LIA peut enchaîner d'elle-même ce qui s'impose : prévenir, vérifier, proposer la suite.",
+      "role": "Après une action, LIA peut enchaîner de sa propre initiative ce qui s'impose : prévenir, vérifier, proposer la suite.",
       "goal": "Finir le travail, pas seulement la phrase."
     },
     "f.moments": {
@@ -230,7 +230,7 @@
     },
     "f.discussions": {
       "name": "Discussions proactives",
-      "role": "Engage d'elle-même une conversation personnelle, une fois autorisée, à partir d'un contexte que tu vois, corriges ou reconstruis, dans tes heures et sous des budgets réservés.",
+      "role": "Engage de sa propre initiative une conversation personnelle, une fois autorisée, à partir d'un contexte que tu vois, corriges ou reconstruis, dans tes heures et sous des budgets réservés.",
       "goal": "Inviter à répondre au bon moment, sans rien décider à ta place."
     },
     "f.briefing": {
@@ -245,7 +245,7 @@
     },
     "f.routines": {
       "name": "Routines",
-      "role": "Des actions planifiées récurrentes ou conditionnelles — dont la veille d'un e-mail attendu —, avec l'historique de la semaine. Une condition peut aussi attendre ce que LIA garde elle-même (News, SMS, santé, tickets) ou l'anniversaire d'un contact.",
+      "role": "Des actions planifiées récurrentes ou conditionnelles — dont la veille d'un e-mail attendu —, avec l'historique de la semaine. Une condition peut aussi attendre ce que LIA garde de son côté (News, SMS, santé, tickets) ou l'anniversaire d'un contact.",
       "goal": "Déléguer ce qui revient, sans y penser."
     },
     "f.reminders": {
@@ -255,7 +255,7 @@
     },
     "f.workboard": {
       "name": "Tableau de travail",
-      "role": "Des tickets confiés à LIA ou à un pair : cycle de vie, enchaînement, contrat « Terminé quand… » vérifié sur pièces, questions posées sur le ticket, résultat et coût.",
+      "role": "Des tickets confiés à LIA, à un pair ou, par les couloirs « Idées » et « Bugs », aux administrateurs de l'instance : cycle de vie, enchaînement, contrat « Terminé quand… » vérifié sur pièces, questions posées sur le ticket, résultat et coût.",
       "goal": "Confier un travail qui dépasse une conversation."
     },
     "f.notifications": {
@@ -265,7 +265,7 @@
     },
     "f.activity": {
       "name": "Activité et propositions",
-      "role": "Tout ce que LIA a fait d'elle-même, lu depuis ses registres, et ses propositions en attente de ta décision.",
+      "role": "Tout ce que LIA a fait de sa propre initiative, lu depuis ses registres, et ses propositions en attente de ta décision.",
       "goal": "Voir le travail invisible."
     },
     "f.voice": {
@@ -321,7 +321,7 @@
     "f.diagnostics": {
       "name": "Auto-diagnostic",
       "role": "LIA lit sa propre télémétrie, diagnostique ses incidents preuves à l'appui et contourne une panne connue au lieu de la subir.",
-      "goal": "Une assistante qui sait quand elle va mal."
+      "goal": "Un assistant qui sait quand ça ne va pas."
     },
     "f.operations": {
       "name": "Opérations sur l'hôte",
@@ -380,8 +380,13 @@
     },
     "f.companion": {
       "name": "Compagnon ESP32-S3",
-      "role": "Un petit écran AMOLED dans un médaillon connecté : deux yeux vivants qui clignent, regardent, réagissent au toucher et aux mouvements, et un bouton qui ouvre ta session Live directe à voix haute, avec une clé Audio Direct qui lui est propre. La voix lit sans jamais agir ; à la fin, l’échange devient ton tour dans LIA, où ce qui agit demande confirmation. Le firmware est ouvert ; l’appareil ne garde que ses réglages.",
-      "goal": "Parler à LIA et la voir vivre sur ton médaillon connecté, sans écran à ouvrir."
+      "role": "Un petit écran AMOLED dans un médaillon connecté : deux yeux vivants qui clignent, regardent, réagissent au toucher et aux mouvements, et un bouton qui ouvre ta session Live directe à voix haute, avec une clé Audio Direct qui lui est propre. La voix lit sans jamais agir ; à la fin, l’échange devient ton tour dans LIA, où ce qui agit demande confirmation. Le firmware est ouvert ; l’appareil, sur USB ou sur sa propre batterie, ne garde que ses réglages.",
+      "goal": "Parler à LIA et voir ses yeux vivre sur ton médaillon connecté, sans écran à ouvrir."
+    },
+    "f.resident": {
+      "name": "Compte autonome",
+      "role": "Un administrateur peut confier un compte ordinaire à un modèle, qui l'habite seul : il se réveille par séances dont il choisit lui-même le rythme, parle à LIA dans les discussions du compte comme tu le ferais, répond lui-même aux cartes de confirmation et tient un carnet pour garder le fil d'une séance à l'autre. Il ne se fait pas passer pour une personne : ce qu'il confirme est classé comme sa propre confirmation, et ses e-mails, ses SMS, ses messages et ses invitations disent qu'une intelligence artificielle les a écrits. Sa dépense est celle du compte, tracée et plafonnée comme une autre ; l'administrateur peut le mettre en pause, le réveiller ou mettre fin à son autonomie, et lit le journal de ses séances.",
+      "goal": "Faire vivre LIA au quotidien par un modèle, pour trouver des usages, remonter des défauts et proposer des idées."
     }
   },
   "flows": {
@@ -445,7 +450,7 @@
         "Le fait est extrait en arrière-plan, rangé, corrigeable.",
         "Les sujets qui reviennent deviennent des centres d'intérêt.",
         "Ce que tu demandes beaucoup de jours devient une habitude, visible et bloquable, puis une proposition.",
-        "LIA compile ton portrait et dit quelles sources elle a lues.",
+        "LIA compile ton portrait et dit quelles sources ont été lues.",
         "Son humeur et son ton s'ajustent à la relation."
       ]
     },

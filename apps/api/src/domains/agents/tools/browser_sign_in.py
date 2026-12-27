@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple
 from uuid import UUID
 
 import structlog
@@ -43,12 +43,14 @@ from src.domains.agents.constants import AGENT_BROWSER
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
     runtime_context_if_running,
+    tool_runtime_context,
 )
 from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.effects.gate import turn_has_nobody_to_ask
 from src.domains.agents.orchestration.step_results import drafts_of
 from src.domains.agents.tools.browser_commitments import page_waits_no_more
+from src.domains.agents.tools.browser_handover_policy import handover_refusal
 from src.domains.agents.tools.browser_tool_support import run_page_tool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -96,32 +98,82 @@ _Runtime = Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg]
 #: The tool that hands the draft up: the confirmation queue names it.
 _SOURCE_TOOL = "browser_task_tool"
 
+
+class _Told(NamedTuple):
+    """What the agent is told where a page can be handed to the person, and where none can.
+
+    The takeover is named only where it is bound (``browser_handover_policy``, ADR-284).
+    """
+
+    offered: str
+    withheld: str
+
+    def said(self, handover_offered: bool) -> str:
+        """The words for this run.
+
+        Args:
+            handover_offered: Whether ``browser_request_takeover_tool`` is bound in this run.
+
+        Returns:
+            The sentence the agent reads.
+        """
+        return self.offered if handover_offered else self.withheld
+
+
 #: Told to the agent (technical English, ADR-256).
-_NO_LOGIN = (
-    "No login is kept for this site in the person's vault. Hand the page to them for the "
-    "sign-in (browser_request_takeover_tool, reason sign_in), or report that this step needs "
-    "them."
+_NO_LOGIN = _Told(
+    offered=(
+        "No login is kept for this site in the person's vault. Hand the page to them for the "
+        "sign-in (browser_request_takeover_tool, reason sign_in), or report that this step "
+        "needs them."
+    ),
+    withheld=(
+        "No login is kept for this site in the person's vault, and nobody can take the page in "
+        "this run: report that this step needs them."
+    ),
 )
-_UNREADABLE = (
-    "The login kept for this site can no longer be opened (the person must type it again in "
-    "their vault). Hand the page to them for the sign-in, or report that this step needs them."
+_UNREADABLE = _Told(
+    offered=(
+        "The login kept for this site can no longer be opened (the person must type it again "
+        "in their vault). Hand the page to them for the sign-in, or report that this step "
+        "needs them."
+    ),
+    withheld=(
+        "The login kept for this site can no longer be opened (the person must type it again "
+        "in their vault): report that this step needs them."
+    ),
 )
 _NOBODY = (
     "Not performed: signing in types the person's password, this run has nobody to confirm "
     "it, and no standing authorization of theirs covers this site. Nothing was typed. Report "
     "that this step needs the person."
 )
-_NO_SIGN_IN_FORM = (
-    "This page shows no sign-in form LIA could fill, and nothing was asked of the person. Open "
-    "the site's own sign-in (its link or button to sign in) and call this tool again there; on "
-    "a sign-in page where it still finds none, hand the page to the person for the sign-in "
-    "(browser_request_takeover_tool, reason sign_in)."
+_NO_SIGN_IN_FORM = _Told(
+    offered=(
+        "This page shows no sign-in form LIA could fill, and nothing was asked of the person. "
+        "Open the site's own sign-in (its link or button to sign in) and call this tool again "
+        "there; on a sign-in page where it still finds none, hand the page to the person for "
+        "the sign-in (browser_request_takeover_tool, reason sign_in)."
+    ),
+    withheld=(
+        "This page shows no sign-in form LIA could fill, and nothing was asked of the person. "
+        "Open the site's own sign-in (its link or button to sign in) and call this tool again "
+        "there; on a sign-in page where it still finds none, report that this step needs the "
+        "person."
+    ),
 )
-_FORM_ELSEWHERE = (
-    "This sign-in form is not the kept site's, or it sends elsewhere: LIA types a kept login "
-    "only on the site it was kept for, and nothing was asked of the person. Hand the page to "
-    "them for the sign-in (browser_request_takeover_tool, reason sign_in), or report that this "
-    "step needs them."
+_FORM_ELSEWHERE = _Told(
+    offered=(
+        "This sign-in form is not the kept site's, or it sends elsewhere: LIA types a kept "
+        "login only on the site it was kept for, and nothing was asked of the person. Hand the "
+        "page to them for the sign-in (browser_request_takeover_tool, reason sign_in), or "
+        "report that this step needs them."
+    ),
+    withheld=(
+        "This sign-in form is not the kept site's, or it sends elsewhere: LIA types a kept "
+        "login only on the site it was kept for, and nothing was asked of the person: report "
+        "that this step needs them."
+    ),
 )
 _ALREADY_WAITING = (
     "An act you prepared already awaits the person's confirmation, or the page is handed to "
@@ -129,7 +181,7 @@ _ALREADY_WAITING = (
 )
 
 
-async def _asked_for(user_id: UUID, url: str) -> SignInAsked | str:
+async def _asked_for(user_id: UUID, url: str) -> SignInAsked | _Told:
     """The sign-in a page may be asked for, or what the agent is told when it may not."""
     async with get_db_context() as db:
         row = await login_for_page(db, user_id, url)
@@ -147,7 +199,9 @@ async def _asked_for(user_id: UUID, url: str) -> SignInAsked | str:
         )
 
 
-async def _page_refusal(session: BrowserSession, site: str) -> UnifiedToolOutput | None:
+async def _page_refusal(
+    session: BrowserSession, site: str, *, handover_offered: bool
+) -> UnifiedToolOutput | None:
     """What the agent is told when this page could not take the sign-in; None when it could.
 
     The act's own reading, before any card: the person is never asked to confirm a sign-in the
@@ -157,8 +211,10 @@ async def _page_refusal(session: BrowserSession, site: str) -> UnifiedToolOutput
     refusal = await session.sign_in_refusal(lambda url: page_is_site(url, site))
     if refusal is None:
         return None
-    message = _FORM_ELSEWHERE if refusal is SignInRefusal.ELSEWHERE else _NO_SIGN_IN_FORM
-    return UnifiedToolOutput.failure(message=message, error_code=ToolErrorCode.NOT_FOUND)
+    told = _FORM_ELSEWHERE if refusal is SignInRefusal.ELSEWHERE else _NO_SIGN_IN_FORM
+    return UnifiedToolOutput.failure(
+        message=told.said(handover_offered), error_code=ToolErrorCode.NOT_FOUND
+    )
 
 
 def _draft_content(asked: SignInAsked) -> dict[str, Any]:
@@ -244,10 +300,13 @@ async def browser_sign_in_tool(runtime: _Runtime = None) -> UnifiedToolOutput:
             return UnifiedToolOutput.data_success(
                 message="Already asked: act on the page no more, and end your turn now."
             )
+        offered = handover_refusal(tool_runtime_context(runtime)) is None
         asked = await _asked_for(session.scope.owner_id, page.url)
-        if isinstance(asked, str):
-            return UnifiedToolOutput.failure(message=asked, error_code=ToolErrorCode.NOT_FOUND)
-        refused = await _page_refusal(session, asked.site)
+        if isinstance(asked, _Told):
+            return UnifiedToolOutput.failure(
+                message=asked.said(offered), error_code=ToolErrorCode.NOT_FOUND
+            )
+        refused = await _page_refusal(session, asked.site, handover_offered=offered)
         if refused is not None:
             return refused
         if turn_has_nobody_to_ask():

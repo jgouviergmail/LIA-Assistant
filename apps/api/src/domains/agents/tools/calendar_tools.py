@@ -82,6 +82,7 @@ from src.domains.agents.tools.calendar_list_tools import ListCalendarsTool, list
 from src.domains.agents.tools.calendar_series import (
     changes_event_bounds,
     prepare_calendar_preview,
+    prepare_event_destination,
     read_recurrence,
     require_safe_preview,
 )
@@ -211,7 +212,9 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         # Cap at the domain setting (settings.calendar_tool_default_max_results)
         security_cap = settings.calendar_tool_default_max_results
         if max_results > security_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "calendar_search_limit_capped",
                 requested_max_results=raw_max_results,
                 capped_max_results=security_cap,
@@ -720,17 +723,16 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         **kwargs: Any,
     ) -> dict[str, Any]:
         """
-        Prepare event draft data (no API call yet).
+        Prepare the event's draft: nothing is created before the person confirms.
 
-        The actual creation happens after user confirms via HITL.
-        This method only validates and prepares the data.
+        One reading of the account's calendars settles where the event goes and where a
+        correction may send it instead (ADR-132, amendment 2026-12-25).
         """
 
         summary: str = require_field(kwargs, "summary")
         start_datetime: str = require_field(kwargs, "start_datetime")
         end_datetime: str = require_field(kwargs, "end_datetime")
         timezone: str | None = kwargs.get("timezone")
-        calendar_id: str | None = kwargs.get("calendar_id")
         description: str | None = kwargs.get("description")
         location: str | None = kwargs.get("location")
         attendees_raw: list[str] | None = kwargs.get("attendees")
@@ -760,10 +762,10 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         if refused:
             return refused
 
-        calendar_id = await prepare_calendar_preview(
-            client, user_id, client.connector_type, calendar_id
+        destination = await prepare_event_destination(
+            client, user_id, client.connector_type, kwargs.get("calendar_id")
         )
-        source_target = capture_preview_destination(client, container_id=calendar_id)
+        source_target = capture_preview_destination(client, container_id=destination.calendar_id)
 
         # Resolve attendee names to email addresses via centralized helper
         # "Jane Smith" → "jane.smith@example.com" via Google People API
@@ -776,7 +778,7 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
             user_id=str(user_id),
             start_datetime=start_datetime,
             timezone=timezone,
-            calendar_id=calendar_id,
+            calendar_id=destination.calendar_id,
             has_attendees=attendees is not None and len(attendees) > 0,
         )
 
@@ -785,7 +787,7 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
             "start_datetime": start_datetime,
             "end_datetime": end_datetime,
             "timezone": timezone,
-            "calendar_id": calendar_id,
+            **destination.draft_fields(),
             "description": description,
             "location": location,
             "attendees": attendees or [],
@@ -808,6 +810,8 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
             end_datetime=result["end_datetime"],
             timezone=result.get("timezone", DEFAULT_USER_DISPLAY_TIMEZONE),
             calendar_id=result.get("calendar_id"),
+            calendar_name=result.get("calendar_name"),
+            destinations=result.get("destinations"),
             description=result.get("description"),
             location=result.get("location"),
             attendees=result.get("attendees", []),
@@ -834,13 +838,13 @@ async def create_event_tool(
     summary: Annotated[str, "Event title/summary (required)"],
     start_datetime: Annotated[
         str,
-        "Start datetime in LOCAL time (user's timezone), ISO format WITHOUT offset. "
-        "e.g. '2025-01-15T10:00:00'. Do NOT convert to UTC — the tool handles timezone.",
+        "Start datetime in LOCAL time (user's timezone), ISO format WITHOUT offset "
+        "(YYYY-MM-DDTHH:MM:SS). Do NOT convert to UTC — the tool handles timezone.",
     ],
     end_datetime: Annotated[
         str,
-        "End datetime in LOCAL time (user's timezone), ISO format WITHOUT offset. "
-        "e.g. '2025-01-15T11:00:00'. Do NOT convert to UTC — the tool handles timezone.",
+        "End datetime in LOCAL time (user's timezone), ISO format WITHOUT offset "
+        "(YYYY-MM-DDTHH:MM:SS). Do NOT convert to UTC — the tool handles timezone.",
     ],
     timezone: Annotated[
         str | None, "Timezone (optional, uses user's configured timezone if not specified)"
@@ -903,7 +907,7 @@ async def create_event_tool(
         UnifiedToolOutput with DRAFT registry item (requires user confirmation)
 
     Example response summary (written in the user's language):
-        "📄 **Draft created**: Event: Team Meeting on 2025-01-15 10:00 …
+        "📄 **Draft created**: Event: Team Meeting on <day and hour> …
          **Action required**: confirm, edit, or cancel."
     """
     return await _create_event_draft_tool_instance.execute(

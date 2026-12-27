@@ -94,7 +94,7 @@ async def test_legacy_readers_publish_nothing_after_current_authority_is_revoked
         )
     )
     await async_session.flush()
-    ticket = await WorkboardService(async_session, assignment_notices=[]).create(
+    ticket = await WorkboardService(async_session, ticket_notices=[]).create(
         owner, TicketCreate(title="Private assigned reader target", assignee_user_id=actor_id)
     )
     identity = ticket.id

@@ -33,6 +33,7 @@ Response Node → synthesizes final answer for user
 | BrowserPool | `src/infrastructure/browser/pool.py` | Singleton pool, Redis coordination, session management |
 | Browser coordination | `src/infrastructure/browser/coordination.py` | Atomic admission, ownership UUIDs, expiry and navigation metadata |
 | Handover | `src/infrastructure/browser/handover.py` | A session moves between workers WITH its page: scope marks, handoff, adoption, detachment, orphan sweep |
+| Offline runs | `src/infrastructure/browser/offline.py`, `framed_run.py` | A context that reaches nothing, lent for one run of a page LIA wrote, and the run of that page in the chat's own frame ([INTERACTIVE_PAGES.md](INTERACTIVE_PAGES.md)) |
 | Takeover engine | `src/infrastructure/browser/takeover.py` | The live view: screencast frames, the person's taps, words and keys, a site's cookies (ADR-403) |
 | Takeover | `src/domains/agents/browser/takeover.py`, `takeover_live.py`, `takeover_router.py`, `site_sessions.py` | The request, its ticket and card, the WebSocket relay, the sign-ins kept per site (ADR-403) |
 | Takeover draft | `src/domains/agents/tools/browser_handover.py` | The handed page as ONE `BROWSER_TAKEOVER` draft the turn pauses on; its executor ends the request and claims no effect |
@@ -100,7 +101,7 @@ started again with a new address).
   person, and signs in with the vault's login once allowed ([ADR-059 amendment (l)](../architecture/ADR-059-Browser-Control.md)).
 - **Individual tools** (ReAct-facing, `BROWSER_PAGE_TOOLS`): `navigate`, `snapshot`, `find`,
   `read_text`, `click`, `fill`, `fill_form`, `select_option`, `press_key`, `hover`, `drag`,
-  `wait_for`, `navigate_back`, `tabs`, `handle_dialog`, `sign_in`, `request_takeover` — used by
+  `wait_for`, `navigate_back`, `tabs`, `handle_dialog`, `sign_in`, `request_takeover` (bound only where a page can be handed over) — used by
   the ReAct agent, not by the planner directly. They carry no catalogue entry: they need the session the task holds
   (its lock, its view memory, its view budget), and their views enter no registry — the
   task's result records the page the person sees.
@@ -226,9 +227,13 @@ unless the person kept a login for that very site, which LIA's server signs in w
 
 1. `browser_request_takeover_tool(reason)` (`sign_in` | `human_check`) records the request in
    Redis — the site, never the address; why; until when (`BROWSER_TAKEOVER_SECONDS`) —, leaves
-   it on the session and pins the page: the task acts on it no more (`HANDED_OVER`). Refused
-   in a run nobody typed, with the takeover switched off, or while an act the task prepared
-   already awaits the person (one question per part); asked twice, the page is handed once.
+   it on the session and pins the page: the task acts on it no more (`HANDED_OVER`). Bound
+   only where a page can be handed over: a run a person typed, on a surface that draws
+   cards, with the takeover switched on (`tools/browser_handover_policy.py`, ADR-403
+   amendment 2026-12-26); elsewhere the task does not offer it, and neither its prompt nor
+   the sign-in tool's answers name it. Bound, it still refuses on a page that closed, or
+   while an act the task prepared already awaits the person (one question per part);
+   asked twice, the page is handed once.
    As it ends, the task hands the request up as ONE `BROWSER_TAKEOVER` draft whose content is
    its card (`tools/browser_handover.py`), and the turn pauses on it. Only a result asks: a
    task that answered nothing, raised or was cancelled hands no card up, so its page waits
@@ -381,11 +386,16 @@ loop since its second door left: ADR-371 amendment 2026-12-06). Key contracts it
 
 ## Configuration
 
-All settings in `.env` (technical tuning only — activation via admin connector panel):
+The settings that tune it, at the code's defaults. `core/config/browser.py` declares every one with
+its bounds: the deployment ceiling (`BROWSER_ENABLED`), the engine's path, the navigations a session
+may make, the rate limits' windows and the address checks (`BROWSER_SSRF_*`,
+`BROWSER_BLOCKED_DOMAINS`) are only there and in `.env.example`. An administrator turns the browser
+on in the connectors panel.
 
 ```env
 BROWSER_REACT_MAX_ITERATIONS=50       # Loop recursion_limit, in graph steps (N//2 model calls)
 BROWSER_MAX_CONCURRENT_SESSIONS=1     # Logical user sessions; also the per-worker fallback bound
+BROWSER_OFFLINE_MAX_CONCURRENT_RUNS=1 # Runs of a page LIA wrote one worker holds at a time
 BROWSER_SESSION_TIMEOUT_SECONDS=300   # Idle timeout
 BROWSER_PAGE_LOAD_TIMEOUT_SECONDS=10  # Navigation timeout
 BROWSER_ACTION_TIMEOUT_SECONDS=10     # Every page call: click, fill, snapshot, reading
@@ -508,6 +518,9 @@ separately; the session count does not enforce a per-Chromium memory ceiling.
   `BROWSER_IDLE_SHUTDOWN_SECONDS` after its last session and is relaunched on demand.
 - **A session past `BROWSER_MAX_NAVIGATIONS_PER_SESSION`** is recycled between two tasks, on
   the page it showed; within a task the limit refuses the navigation.
+- **A run of a page LIA wrote is no session** (`offline.PoolOfflineRuns`): it takes none of their
+  places, waits for its own, and the browser is not stopped as unused under it. A worker killed
+  during a run leaves a marked context, which any worker's sweep closes.
 - **The resume navigation** (recovery, recycling) runs outside the pool's lock, under the
   session's action lock.
 - Every event is counted: `browser_pool_events_total{event}` (dashboard 20). Rising

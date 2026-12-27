@@ -340,6 +340,12 @@ another model: a decision on which model answers, left to the owner. Pushing the
 routine's result: two notifications for one event, and every later failure of a series pushed
 where the series doctrine tells the first.
 
+*(Since 2026-12-22 every other reader asks first whether the answer was declined: the words of a
+plain answer, [ADR-285](ADR-285-Short-Answer-Without-Reasoning-And-One-Family-Declaration.md); a
+structured one, [ADR-275](ADR-275-Truncated-Structured-Output-Is-A-Refusal.md); the ReAct loops,
+[ADR-310](ADR-310-ReAct-Turn-Judged-On-Its-Result.md) and
+[ADR-083](ADR-083-Sub-Agent-Delegation-React.md).)*
+
 Pinned by `tests/unit/infrastructure/llm/test_output_refusal.py`,
 `tests/unit/infrastructure/llm/providers/test_anthropic_hooks.py::TestARefusalSaysWhy` (the real
 client),
@@ -373,3 +379,100 @@ stays under the bound of `test_failure_directive_cost.py`.
 **Proved.** The same question was replayed in the pipeline. The step failed as
 `INTERNAL_ERROR`, and the answer said « … la consultation a échoué avec une erreur interne »
 with no code-like word and none of the executor's message.
+
+## Amendment 2026-12-22: a turn that failed on a channel says so
+
+**Found.** On Telegram, a turn whose stream announced an error sent the person nothing: the
+reader kept the error's code for the log and dropped its sentence, so a provider failure or a
+spend ceiling ended on the typing indicator, then silence. A test pinned it
+(`send_message.assert_not_called()`), written to keep a ceiling's technical text away from
+the person, which silence does too.
+
+**Decision.** `channels/inbound_handler._ChannelTurn.failure_key` names the sentence of the
+failure a turn announced, sent after whatever the turn had written, as the chat appends its
+error bubble: the channel's own words for a spend ceiling (its text is technical and is never
+kept), the sentence the turn wrote in the person's language for anything else, drawn by
+Telegram's one door, and the channel's generic one when it wrote none. A stop and a stale
+decision are told where they already were. A partial answer followed by a failure is not read
+aloud.
+
+## Amendment 2026-12-23: one reader names a failed model call, and a cancelled call is no failure
+
+**Found.** Two classifiers answered « what went wrong » on one exception. The metric label and
+the recorded `failure_kind` read the NAME of its class and words of its message
+(`classify_llm_error`); the sentence the person reads read its status first
+(`SSEErrorMessages._classify_error`). They disagreed (a spent balance was `unknown` to one and
+« quota » to the other), and both were blind to a connection cut in the middle of a stream and
+to an error event inside a stream that had answered 200: on the development instance 20 of the
+95 model failures of ninety days were recorded `unknown`. The library versions pinned that day
+raise the SDKs' errors under names of their own (`OpenAITimeoutError` for `APITimeoutError`):
+read by name, every timeout of the OpenAI wire would have become `unknown`.
+
+**Decision.** `infrastructure/observability/error_taxonomy.classify_llm_error` is the ONE reader,
+and it reads what a failure CARRIES, on the exception, on what it wraps and on what was being
+handled when it was raised, in this order: LangChain's typed window overflow, the provider's own
+code in its body, the status of the answer, LangChain's typed classes (`Model*Error`), a
+timeout, a failure of the wire, and only for a failure that carries none of those a short list
+of bare sentences. The name of a class decides nothing.
+
+- **Two kinds are new**: `quota`, a spent balance no wait heals, and `cancelled`. Every table
+  keyed by a kind is complete at import (`error_taxonomy`, `error_messages._CATEGORY_OF_KIND`,
+  `react_runner._FAILURE_KIND_CODES`).
+- **The person's sentence is derived.** `SSEErrorMessages._classify_error` maps the kind to its
+  category, so the metric and the message cannot disagree. A turn's stream carries the failures
+  of everything the turn does: outside a model call (`from_a_model_call=False`) a bare transport
+  failure names no provider and keeps the generic sentence.
+- **One proof of the wire.** `client_retries` reads the reader's `WIRE_ERRORS`, LangChain's own
+  types included: a failed Responses stream is a `ValueError` with no SDK class behind it, and
+  read as « no trace of the wire » it would have been sent again in another form
+  ([ADR-221](ADR-221-Timeout-Par-Emplacement-Applique.md)).
+- **A cancelled call is said as itself.** From langchain-core 1.6 a cancelled `ainvoke` ends
+  through `on_llm_error`, as a cancelled stream always did. Counted as a failure, a person
+  stopping a turn, a wall clock ending a wait or the drain at shutdown fed the provider failure
+  rate `LLMAPIFailureRateHigh` pages on, and wrote an error row beside the turn. Nothing counts
+  it and no failure row is written; usage the provider had already reported is still spend, and
+  is recorded under `cancelled`. A stream whose READER leaves before its end (a question a
+  person stops while it is written, a spoken sentence cut short) ends the same way on
+  `GeneratorExit`, which the library has always told the same callback (measured on
+  langchain-core 1.5.6 and 1.9.3): it was `unknown`, a counted error and a zero-token failure
+  row, and is read as the cancellation it is.
+- **A refusal the library raises is the refusal it is.** A structured output that declines now
+  raises `ModelRefusalError`: `output_refusal.failed_parse_refusal` reads it as the refusal
+  ([ADR-275](ADR-275-Truncated-Structured-Output-Is-A-Refusal.md)), never as a failed call.
+
+**Proof.** `test_error_taxonomy.py` (the objects the SDKs really raise), `test_error_classification.py`,
+`test_cancelled_call_is_no_failure.py` (through the library's own callback manager too). A bench
+of 86 failures simulated on the real clients left none `unknown`.
+
+## Amendment 2026-12-26: a failure's log level says who must act
+
+**Measured** in production on 2026-12-26, on one day of the API's logs (97 WARNING, 10 ERROR):
+most failures logged above INFO were the call's or the person's own state, which the model reads
+and corrects or the answer tells, never an operator's work. A step reading `files[0]` of a search
+that found no file was logged at ERROR as a defect of the plan; a document deleted a moment
+earlier, deleted again, was a WARNING; the world remarks' answer refused by its schema was logged
+as a « connection » error, at ERROR.
+
+**Decision.**
+
+- **Every `ToolErrorCode` declares the level of its failure** (`core/tool_outcome.FAILURE_LOG_LEVELS`,
+  read through `failure_log_level`): INFO for the call's or the person's state (invalid input,
+  conflict, nothing found, no connector, refused), WARNING for a dependency's health (external
+  error, timeout, rate limit, malformed answer, failed producer), ERROR for our own defect
+  (internal, configuration, not implemented). The boot refuses a code without a level
+  (`validate_tool_error_codes`), and `tool_returned_failure` logs at its code's level.
+- **A reference to an item its producer's result does not hold is the data's answer**
+  (`ReferenceTargetAbsent`, raised by the resolver for a filter no item matches or a position past
+  the end): the step fails `NOT_FOUND`, is logged at INFO (`reference_target_absent`), and the
+  response is told that nothing was found (`orchestration/unresolved_input.py`). A reference that
+  does not fit the result stays `INVALID_INPUT`, at ERROR.
+- **A resource the client asks for and is not there** is the client's state:
+  `ResourceNotFoundError` logs at INFO; the scan guard still counts a stranger's 404s on its own.
+- **A failure is named by what happened**: a world remark refused by its schema, cut or late is an
+  `ExternalServiceError` whose `error_type` is `translation.failure_reason` (`schema`,
+  `TimeoutError`…), at INFO, since the browser answers with its authored lines
+  (`ExternalServiceError` takes a `log_level`).
+
+**Guards.** `TestTheLevelSaysWhoMustAct` (`test_tool_outcome.py`), the boot check, the absent-target
+cases of `test_reference_resolver.py`, and `test_remarks.py` (the remark's failure named by its
+cause, at INFO).

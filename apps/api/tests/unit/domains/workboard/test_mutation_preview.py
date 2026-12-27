@@ -34,9 +34,16 @@ async def _moved_with(move: MoveRequest) -> dict[str, object]:
 async def test_a_drop_in_another_lane_reaches_the_service_with_its_lane() -> None:
     lane = uuid.uuid4()
     asked = await _moved_with(MoveRequest(status="done", position=0, category_id=lane))
-    assert asked == {"category_id": lane, "clear_category": False}
+    assert asked == {"category_id": lane, "clear_category": False, "feedback_lane": None}
 
 
 async def test_a_drop_in_the_unfiled_lane_reaches_the_service_as_a_clear() -> None:
     asked = await _moved_with(MoveRequest(status="done", position=0, clear_category=True))
-    assert asked == {"category_id": None, "clear_category": True}
+    assert asked == {"category_id": None, "clear_category": True, "feedback_lane": None}
+
+
+async def test_a_drop_in_a_built_in_lane_reaches_the_service_with_that_lane() -> None:
+    """Previewed and approved as « Bugs », then applied as nothing: the card
+    would say one thing and the board do another."""
+    asked = await _moved_with(MoveRequest(status="todo", position=0, feedback_lane="bugs"))
+    assert asked == {"category_id": None, "clear_category": False, "feedback_lane": "bugs"}

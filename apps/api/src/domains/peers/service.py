@@ -42,6 +42,7 @@ from src.domains.peers.schemas import (
     PeerEvent,
     ShareItem,
 )
+from src.domains.resident.authority import lived_in_among
 from src.domains.shared.focus_lifecycle import focus_lifecycle
 from src.domains.shared.peer_release_sink import release_tickets_between
 from src.domains.shared.text_normalization import fold_email, fold_name
@@ -204,7 +205,25 @@ class PeersService:
             matches=len(matches),
             by="email" if by_email else "name",  # never the query itself (PII)
         )
-        return matches
+        return await self._say_lived_in(matches)
+
+    async def _say_lived_in[V: (DiscoveryMatch, ConnectionView)](self, views: list[V]) -> list[V]:
+        """The same rows, each saying whether a model lives in the account it names.
+
+        Nobody connects to an account, or keeps a connection, taking it for a person. One
+        statement for a whole listing, asked of the accounts it shows alone.
+
+        Args:
+            views: The rows a listing built.
+
+        Returns:
+            As many rows, in the same order.
+        """
+        lived_in = await lived_in_among(self.db, {view.peer_id for view in views})
+        return [
+            view.model_copy(update={"lived_in_by_a_model": view.peer_id in lived_in})
+            for view in views
+        ]
 
     # ------------------------------------------------------------------
     # Connection lifecycle
@@ -704,7 +723,7 @@ class PeersService:
                     ],
                 )
             )
-        return views
+        return await self._say_lived_in(views)
 
     async def get_pending(self, user_id: UUID) -> list[ConnectionView]:
         """List pending requests (incoming + outgoing) with peer identity.
@@ -741,7 +760,7 @@ class PeersService:
                     context_message=connection.context_message if incoming else None,
                 )
             )
-        return views
+        return await self._say_lived_in(views)
 
     async def get_access_log(self, user_id: UUID, limit: int = 50) -> list[AccessLogEntry]:
         """List reads OF the caller's data (transparency view — spec §12.4).

@@ -47,6 +47,7 @@ import structlog
 
 from src.core.field_names import FIELD_RESULT
 from src.core.tool_outcome import step_words_key
+from src.domains.agents.analysis.query_intelligence_helpers import STATE_KEY_QUERY_INTELLIGENCE
 from src.domains.agents.constants import (
     STATE_KEY_COMPLETED_STEPS,
     STATE_KEY_CURRENT_TURN_ID,
@@ -64,7 +65,12 @@ from src.domains.agents.nodes.draft_sequence import (
     executed_with,
 )
 from src.domains.agents.nodes.execution_state import state_after_execution
+from src.domains.agents.orchestration.for_each_aggregation import (
+    aggregate_for_each_results,
+    loops_left_short,
+)
 from src.domains.agents.orchestration.held_steps import (
+    ONE_PER_TURN,
     closed_for_the_turn,
     held_by_order_only,
     told_after_the_answer,
@@ -93,13 +99,14 @@ logger = structlog.get_logger(__name__)
 #: act failed when it was run, or it was approved and still awaits a step of its
 #: own (an application command's interaction, ADR-339) — it has not happened yet.
 REFUSED, FAILED, WAITING = "refused", "failed", "waiting"
-#: Or it is, or needs, a second task on a resource whose first task asked the person:
-#: one such task runs per turn, whatever they answer (ADR-059 amendment (k)).
-ONE_PER_TURN = "one per turn"
 
 
 def held_plan_of(
-    plan: ExecutionPlan, outcome: ParallelExecutionResult, *, previous: dict[str, Any] | None
+    plan: ExecutionPlan,
+    outcome: ParallelExecutionResult,
+    *,
+    previous: dict[str, Any] | None,
+    query_intelligence: object,
 ) -> dict[str, Any] | None:
     """The plan's waiting steps after a pass, carrying what earlier rounds settled.
 
@@ -107,6 +114,8 @@ def held_plan_of(
         plan: The plan that ran.
         outcome: What the pass returned.
         previous: The held plan of the round that resumed, None on a first pass.
+        query_intelligence: The request's analysis: the number of items it gave says what a
+            loop left out (``for_each_aggregation.loops_left_short``).
 
     Returns:
         ``{plan_id, held, ordered, pending, told, resumed, not_run, acted, calls}``
@@ -118,6 +127,8 @@ def held_plan_of(
         nothing is to be told, no round resumed and no step asked an act it
         reports itself: a native draft's card says its act, and what its
         execution returned to be read follows the card (``drafts/result_channel``).
+        A card says nothing of a step the pass had no time to start, which runs once the
+        person answered, nor of what a loop left of its list: those bring the plan back too.
     """
     pending: dict[str, list[str]] = {}
     for draft in outcome.pending_drafts:
@@ -136,7 +147,10 @@ def held_plan_of(
     asked_by_a_step = any(
         draft.step_id and reported_by_its_step(draft.draft_type) for draft in outcome.pending_drafts
     )
-    if not any((held, resumed, not_run, told, acted, asked_by_a_step)):
+    untold = bool(pending) and bool(
+        outcome.out_of_time or loops_left_short(outcome.completed_steps, query_intelligence)
+    )
+    if not any((held, resumed, not_run, told, acted, asked_by_a_step, untold)):
         return None
     return {
         "plan_id": plan.plan_id,
@@ -264,7 +278,12 @@ async def resume_held_steps(
         outcome,
         state,
         run_id,
-        held_plan=held_plan_of(plan, outcome, previous={**carried, "not_run": not_run}),
+        held_plan=held_plan_of(
+            plan,
+            outcome,
+            previous={**carried, "not_run": not_run},
+            query_intelligence=state.get(STATE_KEY_QUERY_INTELLIGENCE),
+        ),
         reported_steps=[s for s in plan.steps if s.step_id in reported],
         counted_steps=[s for s in plan.steps if s.step_id in carried["resumed"]],
     )
@@ -511,10 +530,6 @@ def _reaggregate(completed: dict[str, Any], injected: list[str]) -> None:
     Later steps read the PARENT's aggregate, which the first pass built from the
     items' drafts: left as it was, a waiting step would read the placeholders.
     """
-    from src.domains.agents.orchestration.for_each_aggregation import (
-        aggregate_for_each_results,
-    )
-
     for parent in dict.fromkeys(p for p in map(for_each_parent_id, injected) if p):
         items = sorted((k for k in completed if for_each_parent_id(k) == parent), key=_item_index)
         aggregate_for_each_results(completed, parent, items)

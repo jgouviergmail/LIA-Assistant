@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -20,6 +20,10 @@ class TranslationPart(StrEnum):
 
     METADATA = "metadata"
     BODY = "body"
+
+
+#: The parts of an article its lists show, away from its page.
+NewsListedPart = Literal["title", "preview"]
 
 
 class TranslationState(StrEnum):
@@ -82,6 +86,27 @@ class TranslationPublication(BaseModel):
     )
 
 
+class NewsFigureMark(BaseModel):
+    """A shown block holding a figure no check could vouch for: its source words stand beside it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: Literal["figures"] = Field(default="figures", description="What is in doubt")
+    block_id: str = Field(description="The shown block: one of the body, the title or the preview")
+    original: str = Field(description="The publisher's own words for that block")
+
+
+class NewsLanguageMark(BaseModel):
+    """A shown block left in another language than the reader's, quoted or untranslated."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: Literal["language"] = Field(default="language", description="What is in doubt")
+    block_id: str = Field(description="The shown block: one of the body, the title or the preview")
+    language: str = Field(description="The language the block was identified in")
+
+
+NewsBlockMark = Annotated[NewsFigureMark | NewsLanguageMark, Field(discriminator="kind")]
+
+
 class NewsLocaleView(BaseModel):
     """Admitted local words: original where possible, translated where necessary."""
 
@@ -97,6 +122,13 @@ class NewsLocaleView(BaseModel):
     translated_at: datetime = Field(description="UTC publication instant")
     treatment: Literal["original", "translated", "mixed"] = Field(
         default="translated", description="Whether any source words required translation"
+    )
+    # Written only when there is one: a view without a mark keeps the form it always had, which
+    # a build from before the marks still reads.
+    marks: tuple[NewsBlockMark, ...] = Field(
+        default=(),
+        exclude_if=lambda marks: not marks,
+        description="What the checks could not vouch for, said beside the block it concerns",
     )
 
 

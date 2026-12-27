@@ -124,7 +124,7 @@ from src.domains.diagnostics.advisor import CapabilityDegradation  # noqa: E402
 from src.domains.llm_config.cache import LLMConfigOverrideCache  # noqa: E402
 from src.infrastructure.cache.pricing_cache import refresh_pricing_cache  # noqa: E402
 from src.infrastructure.database.session import get_db_context  # noqa: E402
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache  # noqa: E402
 
 RESPONSE_SLOT: Final = "response"
@@ -482,7 +482,7 @@ async def _run(
             run.error = f"{type(exc).__name__}: {str(exc)[:200]}"
             run.seconds = round(time.perf_counter() - started, 1)
             return run
-        text = coerce_content_to_text(response.content)
+        text = answered_text(response)
         run.tag_written = NOTHING_NEW_TAG_MARKER in text.lower()
         shown = take_answer_declarations(text, run_id, psyche_enabled=False).content
     done: dict[str, Any] = {}

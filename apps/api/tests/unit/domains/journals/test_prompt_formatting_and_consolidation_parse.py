@@ -28,13 +28,17 @@ from typing import Any
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from src.domains.journals.consolidation_service import _format_all_entries
+from src.domains.journals.consolidation_service import (
+    _format_all_entries,
+    _validated_model_output,
+)
 from src.domains.journals.extraction_service import (
     _format_existing_entries_for_context,
     _format_messages_for_extraction,
     _parse_consolidation_result,
 )
 from src.domains.journals.models import JournalEntry
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
 
@@ -269,6 +273,26 @@ def _create_action(title: str = "Nouvelle entrée") -> dict[str, Any]:
         "content": "Contenu de la réflexion.",
         "mood": "reflective",
     }
+
+
+class TestTheUpkeepIsAFinishedAnswer:
+    """It rewrites and deletes what the journal holds: half an answer is no instruction."""
+
+    COMPLETE = '{"actions": []}'
+
+    def test_the_words_of_a_finished_answer_are_read(self) -> None:
+        assert _validated_model_output(in_blocks(self.COMPLETE)).valid
+
+    @pytest.mark.parametrize(
+        ("reply", "reason"),
+        [(declined(COMPLETE), "cyber"), (cut(COMPLETE), "truncated"), (wordless(), "empty")],
+        ids=["declined", "cut", "wordless"],
+    )
+    def test_any_other_is_refused_and_says_why(self, reply: AIMessage, reason: str) -> None:
+        output = _validated_model_output(reply)
+
+        assert not output.valid
+        assert output.error == f"no finished answer: {reason}"
 
 
 class TestParseConsolidationResult:

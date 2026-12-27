@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "lumen3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 820313,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "e80556a28e0d7884c925c1a15cf93d39385f66f23c480c161fabfa31ccf06eb5"
+    },
+    "female.bin": {
+      "bytes": 299258,
+      "sha256": "f33d7f4d4259619af2d97ad15fe1f39f9ff0d82a9148e8f88e187774bfbeb154"
+    },
+    "female.webp": {
+      "bytes": 16002,
+      "sha256": "7e754b67c196af4ae51a3f8c3d7bf6912ccb6934a475229a9d890b81219267cb"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "1123101849e67789a852e56cef52871fa32f120f10fa4ed9586635a63a69d48f"
+    },
+    "male.bin": {
+      "bytes": 306795,
+      "sha256": "67456ab8aaa17d8a0f684ef8d0551c21a159c80932ad2b92a6ff9210a77147a8"
+    },
+    "male.webp": {
+      "bytes": 16362,
+      "sha256": "f27e7677d240c347e4c7805e8396011a3294963d01a80b30651b40951bb1e2e8"
+    }
+  }
+}

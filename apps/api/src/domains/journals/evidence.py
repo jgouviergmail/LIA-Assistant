@@ -6,18 +6,20 @@ the service before this short critical section; no model is called here.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 
 from src.core.exceptions import ResourceConflictError
+from src.domains.journals.constants import JOURNAL_HIGH_CONFIDENCE_EVIDENCE_MIN
 from src.domains.journals.evidence_models import JournalEvidenceEvent
 from src.domains.journals.lifecycle import lock_journal_owner, mark_journal_changed
-from src.domains.journals.models import JournalEntry
+from src.domains.journals.models import JournalEntry, JournalTheme
 from src.domains.shared.provenance_capture import conversation_id_of, record_outcome
 from src.infrastructure.database.models import Base
 from src.infrastructure.observability.logging import get_logger
@@ -29,9 +31,13 @@ from src.infrastructure.observability.metrics_journals import (
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.sql.elements import ColumnElement
 
 logger = get_logger(__name__)
 RESPONSE_EVENT_PREFIX = "response:"
+#: The levels whose « high » rests on certified evidence: a pattern (L2) or a facet (L3)
+#: rests on the convergence of its supports, never on a reaction counter.
+_EVIDENCE_BOUND_LEVELS = ("L0", "L1")
 
 
 def clamp_confidence(
@@ -56,9 +62,72 @@ def effective_confidence(
     """Pure source policy shared by observation/approval and recorded writes."""
     if contradiction_count > 0:
         return "low"
-    if confidence == "high" and level in ("L0", "L1") and evidence_count < 2:
+    if (
+        confidence == "high"
+        and level in _EVIDENCE_BOUND_LEVELS
+        and evidence_count < JOURNAL_HIGH_CONFIDENCE_EVIDENCE_MIN
+    ):
         return "medium"
     return confidence
+
+
+def evidence_carries_high(level: str, certified_evidence: int, contradiction_count: int) -> bool:
+    """Whether a rule's certified evidence carries it to « high » on its own.
+
+    The bar is the clamp's own, read the other way: an observation or a directive whose
+    current words hold the certified confirmations « high » asks for, and no
+    contradiction. A pattern or a facet is not bound to a reaction counter either way.
+
+    Args:
+        level: The rule's level.
+        certified_evidence: The certified confirmations of its current words.
+        contradiction_count: Its contradictions.
+
+    Returns:
+        True when the evidence alone carries « high ».
+    """
+    return (
+        level in _EVIDENCE_BOUND_LEVELS
+        and contradiction_count == 0
+        and certified_evidence >= JOURNAL_HIGH_CONFIDENCE_EVIDENCE_MIN
+    )
+
+
+def carried_confidence(
+    asked: str | None,
+    held: str,
+    level: str,
+    evidence_outcome: str | None,
+    certified_evidence: int,
+    contradiction_count: int,
+) -> str:
+    """The confidence an update asks for: the caller's, else what its evidence carries.
+
+    An update that states a confirmation and names no confidence takes the confidence
+    the rule's certified evidence carries: nobody has to think of asking for « high ».
+    It used to be granted on request alone, and rules stayed below the confidence
+    their evidence had carried for weeks (ADR-079 amendment 2026-12-22). A confidence
+    the caller names is still the caller's, clamped as before.
+
+    Args:
+        asked: The confidence the caller names, or None.
+        held: The confidence the rule holds.
+        level: The level the rule will hold after this update.
+        evidence_outcome: The outcome the update states, or None.
+        certified_evidence: The certified confirmations of the rule's current words,
+            this update's own included.
+        contradiction_count: The rule's contradictions, this update's own included.
+
+    Returns:
+        The confidence to clamp.
+    """
+    if asked is not None:
+        return asked
+    if evidence_outcome == "evidence" and evidence_carries_high(
+        level, certified_evidence, contradiction_count
+    ):
+        return "high"
+    return held
 
 
 def stale_rule() -> ResourceConflictError:
@@ -89,9 +158,30 @@ async def record_evidence_event(
     event_key: str | None,
     source: str | None,
 ) -> tuple[bool, UUID | None]:
-    """Claim one reaction once for this revision, before incrementing."""
+    """Claim one reaction once for this entry, before incrementing.
+
+    An event is one exchange or one reaction of the person: it counts once for an ENTRY,
+    whatever the entry's later versions. What was counted for words the entry no longer
+    holds is not counted again for the new ones — a directive is never proved by the
+    exchange that carried its promotion (ADR-079 amendment 2026-12-22 b).
+
+    Returns:
+        Whether the event was newly counted, and the conversation it came from.
+    """
     if not event_key or len(event_key) > 200:
         raise ValueError("Journal evidence requires a nonempty event key of at most 200 characters")
+    counted_for_other_words = await db.scalar(
+        select(JournalEvidenceEvent.id)
+        .where(
+            JournalEvidenceEvent.journal_entry_id == entry.id,
+            JournalEvidenceEvent.event_key == event_key,
+            JournalEvidenceEvent.rule_revision != entry.revision,
+        )
+        .limit(1)
+    )
+    if counted_for_other_words is not None:
+        logger.debug("journal_evidence_already_counted_for_other_words", entry_id=str(entry.id))
+        return False, None
     conversation_id = await owned_conversation(db, entry.user_id, source)
     result = await db.execute(
         insert(JournalEvidenceEvent)
@@ -138,10 +228,35 @@ def _changed_values(current: JournalEntry, changes: dict[str, Any]) -> dict[str,
     }
 
 
+def starts_unproven(changed: Mapping[str, Any]) -> bool:
+    """Whether what an update changes makes the rule a new proposition, proved by nothing.
+
+    New words and a new level do: the evidence was of what the rule said, at the level it
+    held. A new THEME does when it makes the entry an observation about the person: what
+    a rule earned as a lesson, a reading or a note on LIA's own delivery proves no trait
+    of theirs — the case the amendment of 2026-10-07 was written for. Moved between the
+    other themes, the same words say the same thing and keep what proved them: every
+    change of theme used to start the rule unproven, and the consolidation's own
+    reclassification step took two confirmations away from a rule in four measured runs
+    of eight (ADR-079 amendment 2026-12-22 b).
+
+    Args:
+        changed: The fields an update really changes (``_changed_values``).
+
+    Returns:
+        True when the rule starts again with no evidence.
+    """
+    return (
+        "content" in changed
+        or "level" in changed
+        or changed.get("theme") == JournalTheme.USER_OBSERVATIONS.value
+    )
+
+
 def _retire_validation(
     current: JournalEntry, values: dict[str, Any], evidence_outcome: str | None
 ) -> None:
-    """Changed words or abstraction have a fresh, unvalidated rule revision."""
+    """A new proposition (``starts_unproven``) has a fresh, unvalidated rule revision."""
     values.update(revision=current.revision + 1, evidence_count=0, contradiction_count=0)
     if evidence_outcome:
         logger.debug("journal_old_revision_outcome_ignored", entry_id=str(current.id))
@@ -170,20 +285,62 @@ async def _account_reaction(
     return counted, source, contradictions
 
 
+def _certifying() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """What makes an event a certified confirmation, for every reader of one.
+
+    Legacy totals have no event, and a whole answer liked cannot certify a causal rule.
+    """
+    return (
+        JournalEvidenceEvent.outcome == "evidence",
+        JournalEvidenceEvent.event_key.not_like(f"{RESPONSE_EVENT_PREFIX}%"),
+    )
+
+
 async def _certified_evidence(db: AsyncSession, current: JournalEntry) -> int:
-    """Legacy totals and whole-answer likes cannot certify a causal rule."""
+    """The certified confirmations of one rule's current words."""
     result = await db.execute(
         select(func.count())
         .select_from(JournalEvidenceEvent)
         .where(
             JournalEvidenceEvent.journal_entry_id == current.id,
             JournalEvidenceEvent.rule_revision == current.revision,
-            JournalEvidenceEvent.outcome == "evidence",
-            JournalEvidenceEvent.event_key.not_like(f"{RESPONSE_EVENT_PREFIX}%"),
+            *_certifying(),
         )
     )
     count: int = result.scalar_one()
     return count
+
+
+async def certified_confirmations(
+    db: AsyncSession, entries: Sequence[JournalEntry]
+) -> dict[str, int]:
+    """The certified confirmations of each entry's CURRENT words, by entry id.
+
+    One statement for a whole snapshot. What the promotion of an observation rests on
+    (ADR-079 amendment 2026-12-22 b) is what « high » rests on: the same events, of the
+    same revision — a confirmation of older words carries nothing.
+
+    Args:
+        db: A session of the caller.
+        entries: The entries asked about, as the caller read them.
+
+    Returns:
+        The count by entry id, for the entries that hold at least one; the others are
+        absent.
+    """
+    if not entries:
+        return {}
+    result = await db.execute(
+        select(JournalEvidenceEvent.journal_entry_id, func.count())
+        .where(
+            tuple_(JournalEvidenceEvent.journal_entry_id, JournalEvidenceEvent.rule_revision).in_(
+                [(entry.id, entry.revision) for entry in entries]
+            ),
+            *_certifying(),
+        )
+        .group_by(JournalEvidenceEvent.journal_entry_id)
+    )
+    return {str(entry_id): count for entry_id, count in result.all()}
 
 
 def _invalidates_portrait(
@@ -261,7 +418,7 @@ async def apply_update(
     expected = expected_revision if expected_revision is not None else entry.revision
     current = await _lock_current_rule(db, entry, expected)
     values = _changed_values(current, changes)
-    replaced = any(key in values for key in ("content", "level", "theme"))
+    replaced = starts_unproven(values)
     if replaced:
         _retire_validation(current, values, evidence_outcome)
         confidence = "medium"
@@ -271,13 +428,17 @@ async def apply_update(
             db, current, values, evidence_outcome, event_key, evidence_source
         )
     certified_evidence = 0 if replaced else await _certified_evidence(db, current)
-    requested_confidence = confidence if confidence is not None else current.confidence
-    final_confidence = clamp_confidence(
-        requested_confidence,
-        str(values.get("level", current.level)),
+    level = str(values.get("level", current.level))
+    requested_confidence = carried_confidence(
+        confidence,
+        current.confidence,
+        level,
+        evidence_outcome,
         certified_evidence,
-        "update",
         contradiction_count,
+    )
+    final_confidence = clamp_confidence(
+        requested_confidence, level, certified_evidence, "update", contradiction_count
     )
     if final_confidence != current.confidence:
         values["confidence"] = final_confidence

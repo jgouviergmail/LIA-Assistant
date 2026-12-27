@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -196,118 +196,6 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "LangGraph SubGraph Duration by Agent - P95.",
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 1
-      },
-      "id": 4,
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "max_over_time(agent_name:langgraph_subgraph_duration:p95_rate5m[$__rate_interval])",
-          "instant": false,
-          "legendFormat": "{{agent_name}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "SubGraph Duration P95 by Agent",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "SubGraph invocations (browser_agent).",
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "ops"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 9
-      },
-      "id": 5,
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (agent_name, status) (rate(langgraph_subgraph_invocations_total{agent_name=~\"$agent_name\"}[$__rate_interval]))",
-          "instant": false,
-          "legendFormat": "{{agent_name}} ({{status}})",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "SubGraph Invocations",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
       "description": "Node transitions (edges traversed).",
       "fieldConfig": {
         "defaults": {
@@ -327,8 +215,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 9
+        "x": 16,
+        "y": 1
       },
       "id": 6,
       "options": {
@@ -383,7 +271,7 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
+        "x": 0,
         "y": 9
       },
       "id": 7,
@@ -1771,7 +1659,7 @@
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 12,
             "x": 0,
             "y": 94
           },
@@ -1802,110 +1690,6 @@
             }
           ],
           "title": "Graph errors (by error_type)",
-          "type": "timeseries"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "description": "Tool calls made inside agent subgraphs. Empty panel = zero events in the window (healthy).",
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10,
-                "lineInterpolation": "smooth"
-              },
-              "unit": "short"
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 94
-          },
-          "id": 41,
-          "options": {
-            "legend": {
-              "calcs": [],
-              "displayMode": "table",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sum by (agent_name, tool_name) (rate(langgraph_subgraph_tool_calls_total[$__rate_interval]))",
-              "instant": false,
-              "legendFormat": "{{agent_name}} · {{tool_name}}",
-              "range": true,
-              "refId": "A"
-            }
-          ],
-          "title": "SubGraph tool calls (by agent)",
-          "type": "timeseries"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "description": "Guard counter: a reasoning-streaming path invoked the model twice for one turn (would double cost). Empty panel = zero events in the window (healthy).",
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10,
-                "lineInterpolation": "smooth"
-              },
-              "unit": "short"
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 94
-          },
-          "id": 42,
-          "options": {
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sum by (provider, model, path) (rate(llm_reasoning_stream_double_call_total[$__rate_interval]))",
-              "instant": false,
-              "legendFormat": "{{provider}}/{{model}} {{path}}",
-              "range": true,
-              "refId": "A"
-            }
-          ],
-          "title": "Reasoning-stream double calls",
           "type": "timeseries"
         }
       ],
@@ -1959,35 +1743,6 @@
         "name": "node_name",
         "options": [],
         "query": "label_values(agent_node_executions_total, node_name)",
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false,
-        "sort": 1,
-        "type": "query"
-      },
-      {
-        "allValue": ".*",
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        },
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${datasource}"
-        },
-        "definition": "label_values(langgraph_subgraph_invocations_total, agent_name)",
-        "hide": 0,
-        "includeAll": true,
-        "label": "Agent name",
-        "multi": true,
-        "name": "agent_name",
-        "options": [],
-        "query": "label_values(langgraph_subgraph_invocations_total, agent_name)",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,

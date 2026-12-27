@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure } from '@/components/ui/disclosure';
 import { htmlToPlainText } from '@/lib/html-plain-text';
 import { splitTrailingCards } from '@/lib/trailing-cards';
-import { normalizeSearchText } from '@/lib/utils';
+import { foldedSearchWords, normalizeSearchText } from '@/lib/utils';
 import { MarkdownContent } from './MarkdownContent';
 
 interface AssistantMessageBodyProps {
@@ -17,10 +17,18 @@ interface AssistantMessageBodyProps {
   searchHighlight?: string;
 }
 
-/** Whether a history-search term occurs in the cards' readable text. */
+/**
+ * Whether a word of the history search occurs in the cards' readable text.
+ *
+ * ONE word is enough: the search found the message on every word (ADR-417), and
+ * each may stand on either side of the fold. A word marked inside a closed fold
+ * would be a match nobody sees.
+ */
 function cardsMatchSearch(cards: string, searchHighlight: string | undefined): boolean {
-  const query = normalizeSearchText(searchHighlight?.trim() ?? '');
-  return query !== '' && normalizeSearchText(htmlToPlainText(cards)).includes(query);
+  const words = foldedSearchWords(searchHighlight ?? '');
+  if (words.length === 0) return false;
+  const readable = normalizeSearchText(htmlToPlainText(cards));
+  return words.some(word => readable.includes(word));
 }
 
 /**

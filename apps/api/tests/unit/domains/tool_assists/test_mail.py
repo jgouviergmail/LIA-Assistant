@@ -17,6 +17,7 @@ from langchain_core.runnables import RunnableConfig
 
 from src.core.config import settings
 from src.core.exceptions import BaseAPIException
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY
 from src.domains.agents.emails.digest import DIGEST_STATUS_FIELD, EmailDigest
 from src.domains.agents.emails.previous_reply import PreviousReply
 from src.domains.connectors.models import ConnectorType
@@ -34,6 +35,7 @@ from src.domains.tool_assists.mail import (
 )
 from src.domains.tool_assists.text import WrittenText
 from src.domains.workbench.features import TOOL_PROVIDERS, WorkbenchTool
+from tests.helpers.lia_own_mail import LIA_MAILBOX, from_lia, install_lia_addresses
 from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
@@ -655,6 +657,28 @@ async def test_a_conversation_never_hands_a_command_email_to_the_model(
     await summarize_conversation(_run(), MESSAGE_ID)
 
     assert _COMMAND_CODE not in thread_slot[0] and "Real words" in thread_slot[0]
+
+
+async def test_an_e_mail_lia_sent_is_read_when_the_person_asks_about_that_very_message(
+    client: _Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-23, § 10: LIA sets its own e-mails aside where it reads the mailbox on
+    its own; here the person opened this message in the Tools and asked. It is read like
+    any other, and nothing names it LIA's: its sender is a header nothing proves."""
+    install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    seen: dict[str, Any] = {}
+
+    async def write(original: dict[str, Any], **fields: Any) -> str:
+        seen["original"] = original
+        return "Merci."
+
+    monkeypatch.setattr(mail, "draft_reply_body", write)
+    client.raw = from_lia({**client.raw, "subject": "Rappel : dentiste"})
+
+    await propose_reply(_run(), MESSAGE_ID, None, None)
+
+    assert seen["original"]["subject"] == "Rappel : dentiste"
+    assert MAIL_AUTHORSHIP_KEY not in seen["original"]
 
 
 async def test_a_conversation_tells_which_messages_the_person_wrote(

@@ -74,6 +74,27 @@ int frame_plan_merge(eyes_rect_t *rects, int count);
  */
 bool frame_plan_overlap_any(const eyes_rect_t *a, int a_count, const eyes_rect_t *b, int b_count);
 
+/** The rows a frame's rectangles span, and the pixels they hold together. */
+typedef struct {
+    int top;    /**< The first row. */
+    int bottom; /**< The last row; before `top` for no rectangle. */
+    int pixels; /**< Pixels in all of them. */
+} frame_plan_span_t;
+
+/**
+ * @brief Put a frame's rectangles in the order the panel's scan meets them: from the top, and
+ * from the left among those that start on the same row.
+ *
+ * Sent in that order from the instant the scan has left the lowest of their rows
+ * (scan_clock.h), each is started before the scan is back at it: the scan comes back from the
+ * top.
+ *
+ * @param[in,out] rects The rectangles, put in order.
+ * @param count How many there are.
+ * @return The rows they span and the pixels they hold.
+ */
+frame_plan_span_t frame_plan_order(eyes_rect_t *rects, int count);
+
 /**
  * @brief Lines of the next band of a rectangle: as many as one transfer holds.
  *

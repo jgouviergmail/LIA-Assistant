@@ -13,7 +13,7 @@
 1. [Vue d'ensemble](#-vue-densemble)
 2. [Architecture Prompts](#-architecture-prompts)
 3. [Prompt Loader Avancé](#prompt-loader-avancé)
-4. [Prompts des agents compilés](#-prompts-des-agents-compilés)
+4. [Prompt de la sous-boucle du navigateur](#-prompt-de-la-sous-boucle-du-navigateur)
 5. [Prompt Caching — la convention DYNAMIC CONTEXT](#-prompt-caching--la-convention-dynamic-context)
 6. [Voice & Memory Prompts](#-voice--memory-prompts)
 7. [Best Practices](#-best-practices)
@@ -49,7 +49,7 @@ Grandes familles :
 |---------|----------|-------|
 | Pipeline core | `query_analyzer_prompt`, `smart_planner_prompt`, `response_system_prompt_base`, `semantic_validator_prompt`, `compaction_prompt` | Routing = QueryAnalyzer (l'ancien `router_system_prompt_template` a été supprimé, orphelin depuis l'optim R1) |
 | Boucles ReAct | `react_agent_prompt`, `subagent_react_prompt`, `skill_react_agent_prompt`, `mcp_react_agent_prompt` | ADR-070 / ADR-083 |
-| Agents compilés | `browser_agent_prompt`, `query_agent_prompt` | Structure standard `<Role>/<StrictLogic>/<Strategies>/<Context>` |
+| Sous-boucle du navigateur | `browser_agent_prompt` | Structure standard `<Role>/<StrictLogic>/<Strategies>/<Context>` |
 | HITL | `hitl_classifier_prompt` (+ `hitl_classifier_examples`), `hitl_question_generator_prompt`, `hitl_plan_approval_question_prompt`, `hitl_draft_critique_prompt` (+ fallback), `draft_modifier_prompt` | Les few-shot du classificateur sont sectionnés par action-type dans `hitl_classifier_examples.txt` et injectés via la sentinelle `[[EXAMPLES_PLACEHOLDER]]` (APRÈS `.format()` — les exemples contiennent des accolades) |
 | Mémoire & psyché | `memory_extraction_prompt`, `memory_reference_*`, `memory_danger_directive`/`memory_normal_directive` (scaffolding d'injection du profil), `psyche_*` | Le header de `memory_danger_directive` est une sentinelle matchée littéralement par `response_system_prompt_base` — verrouillé par `test_memory_directive_sentinel.py` |
 | Proactif & background | `heartbeat_*`, `initiative_prompt`, `interest_*`, `journal_*`, `briefing_*`, `reminder_prompt`, `voice_comment_prompt` | |
@@ -153,11 +153,13 @@ As of [ADR-105](../architecture/ADR-105-Psyche-Embodied-Expression.md) (embodied
 
 ---
 
-## 📁 Prompts des agents compilés
+## 📁 Prompt de la sous-boucle du navigateur
 
 Un domaine n'a pas de prompt : le planner et la boucle ReAct lisent ses manifestes, et une étape
-appelle l'outil directement ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md)). Seuls les deux agents compilés ont un prompt
-de système, `browser_agent_prompt` et `query_agent_prompt`.
+appelle l'outil directement ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md)). Une sous-boucle a le sien :
+`browser_agent_prompt` pour le navigateur (les boucles ReAct, MCP, compétences et sous-agents sont listées plus haut).
+`query_agent_prompt` est parti avec l'agent compilé que rien n'exécutait
+([ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md), amendement 2026-12-22 (b)).
 
 ---
 

@@ -74,6 +74,7 @@ export const readingPage: NewsPageData = {
       source_label: 'Public Science',
       title: readingTitle,
       preview: 'A new study reports a complete series of local measurements.',
+      figures_to_check: [],
       translation: 'ready',
       published_at: '2026-12-01T08:30:00Z',
       first_seen_at: '2026-12-01T09:00:00Z',

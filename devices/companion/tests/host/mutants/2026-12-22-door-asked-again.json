@@ -1,0 +1,114 @@
+[
+  {
+    "file": "components/companion_app/src/refusals.c",
+    "original": "{\"session_closing\", NOTICE_FINISHING},",
+    "mutant": "{\"session_closing\", NOTICE_BUSY},",
+    "test": "test_refusals",
+    "proves": "LIA closing the last session's books has its own notice"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "if (notice != NOTICE_FINISHING && notice != NOTICE_BUSY) {",
+    "mutant": "if (notice != NOTICE_FINISHING) {",
+    "test": "test_listening",
+    "proves": "a busy door is asked again before the device says so"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "if (notice != NOTICE_FINISHING && notice != NOTICE_BUSY) {",
+    "mutant": "if (notice != NOTICE_BUSY) {",
+    "test": "test_listening",
+    "proves": "a door still closing the last session is asked again instead of ending the attempt"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "} else if (l->end_on_open) {",
+    "mutant": "} else if (false) {",
+    "test": "test_listening",
+    "proves": "a press while the door is being asked again gives the attempt up at its refusal"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "} else if (l->reopens >= LISTEN_REOPEN_TRIES) {",
+    "mutant": "} else if (l->reopens > LISTEN_REOPEN_TRIES) {",
+    "test": "test_listening",
+    "proves": "the door is asked again LISTEN_REOPEN_TRIES times, not once more"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "now + (l->reopens == 0 ? LISTEN_REOPEN_FIRST_MS : LISTEN_REOPEN_EVERY_MS);",
+    "mutant": "now + LISTEN_REOPEN_EVERY_MS;",
+    "test": "test_listening",
+    "proves": "the first time, the door is asked again sooner"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "now + (l->reopens == 0 ? LISTEN_REOPEN_FIRST_MS : LISTEN_REOPEN_EVERY_MS);",
+    "mutant": "now + LISTEN_REOPEN_FIRST_MS;",
+    "test": "test_listening",
+    "proves": "after the first time, the door is asked again at the slower pace"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "if (now >= l->reopen_at_ms) {",
+    "mutant": "if (now > l->reopen_at_ms) {",
+    "test": "test_listening",
+    "proves": "the wait ends at its instant"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "l->asks_again = false;",
+    "mutant": "l->asks_again = true;",
+    "test": "test_listening",
+    "proves": "the door is asked again once per wait, not at every tick after it"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "l->reopens++;",
+    "mutant": "l->reopens += 0;",
+    "test": "test_listening",
+    "proves": "each call counts: the door is not asked again for ever"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "                l->waiting_since_ms = now;",
+    "mutant": "                l->waiting_since_ms = l->waiting_since_ms;",
+    "test": "test_listening",
+    "proves": "a call made again is bounded as one call, from the moment it is made"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "const bool asking_again = l->asks_again || l->reopens > 0;",
+    "mutant": "const bool asking_again = l->asks_again;",
+    "test": "test_listening",
+    "proves": "while the door's new answer is awaited the screen still says why"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "a->notice = asking_again && l->refusal == NOTICE_FINISHING ? NOTICE_FINISHING",
+    "mutant": "a->notice = asking_again && l->refusal == NOTICE_BUSY ? NOTICE_FINISHING",
+    "test": "test_listening",
+    "proves": "the waiting line is the last session's only when the door said so"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "l->refusal = notice;",
+    "mutant": "l->refusal = l->refusal;",
+    "test": "test_listening",
+    "proves": "the waiting line follows what the door answered last"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "l->reopens = 0; /* the slot was free: what is waited for now is the room */",
+    "mutant": "l->reopens = l->reopens; /* the slot was free: what is waited for now is the room */",
+    "test": "test_listening",
+    "proves": "once the session opens, the room's wait is said as any wait"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "notice = NOTICE_VOICE_UNAVAILABLE; /* the device's own fault, not the network's */",
+    "mutant": "notice = NOTICE_CONNECTION_LOST; /* the device's own fault, not the network's */",
+    "test": "test_listening",
+    "proves": "a microphone that did not start is said as the device's own, not as a lost connection"
+  }
+]

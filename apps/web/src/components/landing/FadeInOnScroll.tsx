@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { wasSeen } from '@/lib/in-view';
 import { cn } from '@/lib/utils';
 
 interface FadeInOnScrollProps {
@@ -36,8 +37,8 @@ export function FadeInOnScroll({
     }
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
+      entries => {
+        if (wasSeen(entries)) {
           setIsVisible(true);
           observer.unobserve(el);
         }

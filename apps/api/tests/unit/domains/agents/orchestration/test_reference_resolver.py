@@ -16,7 +16,10 @@ from typing import Any
 
 import pytest
 
-from src.domains.agents.orchestration.condition_evaluator import ReferenceResolver
+from src.domains.agents.orchestration.condition_evaluator import (
+    ReferenceResolver,
+    ReferenceTargetAbsent,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -90,6 +93,25 @@ class TestResolveSteps:
     def test_index_out_of_bounds_raises(self, resolver: ReferenceResolver) -> None:
         with pytest.raises(KeyError):
             resolver.resolve("$steps.search.results[9].id", self.STEPS)
+
+    def test_an_item_the_result_does_not_hold_is_an_absence_not_a_fault(
+        self, resolver: ReferenceResolver
+    ) -> None:
+        """``files[0]`` of a search that found nothing (production, 2026-12-26, at ERROR)."""
+        empty = {"drive": {"files": []}}
+
+        with pytest.raises(ReferenceTargetAbsent):
+            resolver.resolve("$steps.drive.files[0].id", empty)
+        with pytest.raises(ReferenceTargetAbsent):
+            resolver.resolve("$steps.search.results[?(@.name=='Zulu')].id", self.STEPS)
+
+    def test_a_field_no_result_holds_stays_a_plain_key_error(
+        self, resolver: ReferenceResolver
+    ) -> None:
+        with pytest.raises(KeyError) as raised:
+            resolver.resolve("$steps.search.nonexistent", self.STEPS)
+
+        assert not isinstance(raised.value, ReferenceTargetAbsent)
 
     def test_malformed_steps_reference_raises_valueerror(self, resolver: ReferenceResolver) -> None:
         with pytest.raises(ValueError, match="Invalid reference format"):

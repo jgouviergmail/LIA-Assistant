@@ -88,9 +88,9 @@
     },
     "t.companion": {
       "name": "Firmware del compagno",
-      "role": "Il firmware in C dell’ESP32-S3 (ESP-IDF 5.5): il motore degli occhi e le sue scene, lo schermo AMOLED pilotato per rettangoli cambiati, il tocco, l’accelerometro e il giroscopio, l’audio del codec e la sessione Live diretta aperta dalla porta Audio Direct di LIA, con il suono che va dal dispositivo al fornitore senza passare da LIA. Lo stesso motore, compilato in WebAssembly, anima il simulatore e filma il video della pagina iniziale; test host lo verificano in un container.",
+      "role": "Il firmware in C dell’ESP32-S3 (ESP-IDF 5.5), uno solo per le due schede Waveshare, la 1.8 e la 1.75C rotonda, riconosciute all’avvio: il motore degli occhi e le sue scene, lo schermo AMOLED pilotato per rettangoli cambiati, il tocco, l’accelerometro e il giroscopio, l’audio dei codec, il gestore dell’alimentazione che ricarica la sua batteria e la sessione Live diretta aperta dalla porta Audio Direct di LIA, con il suono che va dal dispositivo al fornitore senza passare da LIA. Lo stesso motore, compilato in WebAssembly, anima il simulatore e filma il video della pagina iniziale; test host lo verificano in un container.",
       "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"],
-      "src": "178a632042a5"
+      "src": "209b3e3460ad"
     },
     "t.edge": {
       "name": "Tunnel, CSP e rate limiting",
@@ -236,8 +236,8 @@
     "t.embeddings": {
       "name": "Embedding e ricerca",
       "role": "Vettorizzare, ritrovare per senso e per parole, fondere sotto una soglia semantica; ogni input inviato al fornitore è una stringa esatta.",
-      "stack": ["pgvector", "BM25", "Fusione ibrida"],
-      "src": "381aa9a80874"
+      "stack": ["pgvector", "tsvector", "Fusione ibrida"],
+      "src": "40652e04482b"
     },
     "t.pricing": {
       "name": "Contabilità e tetti di spesa",
@@ -339,7 +339,7 @@
       "name": "Motore proattivo",
       "role": "Seleziona, verifica, genera e invia ciò che LIA dice di sua iniziativa; ogni invio viene rivendicato prima di partire e liquidato in base al suo risultato.",
       "stack": ["Idoneità completa", "Rivendicazione con token", "Notifica = azione"],
-      "src": "ea953db4c362"
+      "src": "19c55f501ad0"
     },
     "t.jobs": {
       "name": "Job durevoli",
@@ -525,6 +525,12 @@
       "role": "Un dominio in sola lettura, senza modello né attività pianificata: un aggiornamento legge i fornitori in parallelo, conserva le loro risposte in Redis e registra in feed_entries le nuove chiavi, datate dal loro arrivo; una visualizzazione rilegge i dati di LIA e mostra solo le chiavi registrate e non tolte. Una fonte per tipo, un registro di cui l'avvio verifica la completezza.",
       "stack": ["FastAPI", "PostgreSQL", "Redis"],
       "src": "561cea1c36ff"
+    },
+    "t.resident": {
+      "name": "Account abitato da un modello",
+      "role": "Il dominio del residente: l'interruttore dell'amministratore, le sessioni e il loro registro, il quaderno cifrato e una scansione dello scheduler che reclama gli account dovuti. Il reclamo è attestato da PostgreSQL (un token di proprietario e l'avvio del worker) e non viene mai liberato per scadenza. Il dominio non importa gli agenti: raggiunge il turno della chat tramite una porta iniettata all'avvio, che esegue ogni turno una sola volta, in un task a parte, e restituisce la risposta in testo semplice.",
+      "stack": ["FastAPI", "PostgreSQL", "APScheduler", "LangGraph"],
+      "src": "90f5207bf271"
     }
   },
   "flows": {

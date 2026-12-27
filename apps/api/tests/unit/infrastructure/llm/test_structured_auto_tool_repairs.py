@@ -81,12 +81,11 @@ def _outcome(outcome: str) -> float:
     )
 
 
-async def _settle(message: AIMessage) -> _Analysis | None:
+async def _settle(message: AIMessage) -> _Analysis:
     return await _structured_via_auto_tool(
         llm=_Claude(responses=[message]),
         messages=[HumanMessage(content="hi")],
         schema=_Analysis,
-        reasoning_emit=None,
         provider="anthropic",
     )
 
@@ -154,16 +153,15 @@ async def test_an_undeclared_key_that_says_something_is_refused_by_its_path_alon
     """The reason names the schema path; the refused value never reaches the log."""
     rejected_before = _outcome("rejected")
     goal = {"label": "product", "source_quote": "1234 × 5678", "source_quote_note": "secret"}
-    with structlog.testing.capture_logs() as captured:
-        result = await _settle(_call({"intent": "action", "goals": [goal]}))
-    assert result is None
+    with structlog.testing.capture_logs() as captured, pytest.raises(StructuredOutputError):
+        await _settle(_call({"intent": "action", "goals": [goal]}))
     failed = [e for e in captured if e["event"] == "structured_auto_tool_parse_failed"]
     assert failed and failed[0]["reason"] == (
         "tool call rejected by schema (1 errors: goals.0.source_quote_note)"
     )
-    assert "secret" not in str(failed[0])
-    # A miss is not settled here: the caller either falls back or refuses, once.
-    assert _outcome("rejected") == rejected_before
+    assert "secret" not in str(captured)
+    # No other door follows this one: it refuses the miss itself, counted once.
+    assert _outcome("rejected") == rejected_before + 1
 
 
 async def test_the_last_door_counts_its_refusal_once() -> None:

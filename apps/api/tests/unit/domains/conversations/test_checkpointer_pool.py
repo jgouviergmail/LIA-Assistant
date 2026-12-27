@@ -4,26 +4,23 @@ Unit tests for the pooled LangGraph checkpointer factory (ADR-111).
 Covers:
 - Pool construction from settings (sizes, connection kwargs, fail-fast open)
 - Singleton behavior, cleanup and reset lifecycle
-- The pool-aware `_cursor` override of InstrumentedAsyncPostgresSaver:
-  pooled savers must NOT serialize concurrent operations, single-connection
-  savers must keep the upstream serialized behavior
-- Upstream canary: fails when langgraph fixes issue #7259 so the override
-  can be removed (see InstrumentedAsyncPostgresSaver._cursor docstring)
+- The cursor of the saver LIA builds: on a pool it must NOT serialize concurrent
+  operations, on a single connection it must stay serialized. The library does
+  both itself since langgraph-checkpoint-postgres 3.2.1 (langgraph#7259); LIA
+  overrode `_cursor` for it until then. These tests hold the behaviour, whoever
+  provides it: a bump that took the pool-awareness away would fail here.
 
 These tests are fully mocked (no PostgreSQL connection is ever opened), so
 they run on every platform including the Windows host used by pre-commit.
 """
 
 import asyncio
-import inspect
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from langgraph.store.postgres.aio import AsyncPostgresStore
 from psycopg_pool import AsyncConnectionPool
 
 from src.domains.conversations.checkpointer import (
@@ -249,16 +246,16 @@ async def _fake_get_connection(conn: object) -> AsyncIterator[_FakeConn]:
     yield _FakeConn()
 
 
-class TestCursorOverrideConcurrency:
-    """Behavioral tests for the pool-aware _cursor override."""
+class TestCursorConcurrency:
+    """What LIA needs of the saver's cursor, on a pool and on a single connection."""
 
     @pytest.mark.asyncio
     async def test_pooled_saver_cursors_run_concurrently(self, monkeypatch):
         """With an AsyncConnectionPool, two _cursor() contexts must overlap.
 
-        Under the upstream (non-overridden) behavior the second _cursor() would
-        block on the instance lock until the first one exits, and this test
-        would fail with TimeoutError.
+        Under langgraph-checkpoint-postgres 3.1 the second _cursor() blocked on
+        the instance lock until the first one exited: every checkpoint read of a
+        worker waited for the previous one, and this test failed with TimeoutError.
         """
         import langgraph.checkpoint.postgres._ainternal as lg_ainternal
 
@@ -295,7 +292,7 @@ class TestCursorOverrideConcurrency:
 
     @pytest.mark.asyncio
     async def test_single_connection_saver_stays_serialized(self, monkeypatch):
-        """With a single connection, the upstream serialized behavior is kept."""
+        """A single shared connection serves one cursor at a time."""
         import langgraph.checkpoint.postgres._ainternal as lg_ainternal
 
         monkeypatch.setattr(lg_ainternal, "get_connection", _fake_get_connection)
@@ -327,38 +324,3 @@ class TestCursorOverrideConcurrency:
                 await probe_task
 
         await asyncio.gather(hold_cursor(), probe_cursor())
-
-
-class TestUpstreamCanary:
-    """Guards that tie the _cursor override to the upstream implementation."""
-
-    def test_override_is_registered(self):
-        """The subclass must actually override _cursor (not inherit it)."""
-        assert "_cursor" in InstrumentedAsyncPostgresSaver.__dict__
-
-    def test_upstream_cursor_still_locks_pools(self):
-        """CANARY: upstream AsyncPostgresSaver._cursor still holds self.lock.
-
-        When this assertion fails, langgraph has fixed
-        https://github.com/langchain-ai/langgraph/issues/7259 — REMOVE the
-        `_cursor` override in InstrumentedAsyncPostgresSaver, this canary, and
-        the pool-aware note in ADR-111.
-        """
-        source = inspect.getsource(AsyncPostgresSaver._cursor)
-        assert "async with self.lock" in source, (
-            "Upstream AsyncPostgresSaver._cursor no longer unconditionally "
-            "acquires self.lock: issue #7259 looks fixed. Remove the _cursor "
-            "override in InstrumentedAsyncPostgresSaver (ADR-111)."
-        )
-
-    def test_store_cursor_pattern_still_pool_aware(self):
-        """The store `_cursor` (our reference pattern) must stay pool-aware.
-
-        If this fails after a langgraph bump, re-audit the override in
-        InstrumentedAsyncPostgresSaver against the new store implementation.
-        """
-        source = inspect.getsource(AsyncPostgresStore._cursor)
-        assert "AsyncConnectionPool" in source, (
-            "AsyncPostgresStore._cursor no longer special-cases pools; "
-            "re-audit InstrumentedAsyncPostgresSaver._cursor (ADR-111)."
-        )

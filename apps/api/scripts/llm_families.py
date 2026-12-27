@@ -19,13 +19,15 @@ from langchain_core.outputs import LLMResult
 
 from src.core.config import settings
 from src.core.llm_agent_config import LLMAgentConfig
-from src.core.llm_config_helper import get_llm_config_for_agent
+from src.core.llm_config_helper import get_llm_config_for_agent, may_write_its_reasoning
 from src.core.reasoning_intent import LEVELS, Level, ReasoningIntent
 from src.infrastructure.cache.pricing_cache import (
     get_cached_cost_usd_eur,
     refresh_pricing_cache,
 )
 from src.infrastructure.llm.factory import LLMType, get_llm
+from src.infrastructure.llm.output_refusal import discarded_reason
+from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.usage_metadata import (
     model_name_of,
     model_name_of_response,
@@ -130,6 +132,48 @@ def family_llm(
         }
     )
     return model, get_llm(slot, config_override=override), override
+
+
+def loop_model(
+    family: Family, *, temperature: float, max_tokens: int
+) -> tuple[BaseChatModel, bool]:
+    """A family asked as the ReAct loop's model, and what the loop's prompt may ask of it.
+
+    The loop asks a model to write its reasoning only where the model takes the request
+    (``may_write_its_reasoning``): a bench rendering the prompt without that answer
+    concludes on a text production does not send this family.
+
+    Args:
+        family: The family to ask.
+        temperature: The bench's own sampling temperature.
+        max_tokens: The bench's own output budget.
+
+    Returns:
+        The model, and the ``written_reasoning`` its system prompt is rendered with.
+    """
+    provider, model, level = family
+    config = LLMAgentConfig(
+        provider=provider,
+        model=model,
+        temperature=temperature,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=max_tokens,
+        reasoning_effort=ReasoningIntent(level=level),
+    )
+    return get_llm("react_agent", config_override=config), may_write_its_reasoning(config)
+
+
+def not_kept(response: BaseMessage) -> str | None:
+    """Why the ReAct loop keeps nothing of a reply, or None when it keeps it.
+
+    A bench playing the loop stops there, as the loop does (``react_output_guard``): the
+    words of such a reply are no answer, and none of its calls runs.
+    """
+    if (reason := discarded_reason(response)) is not None:
+        return f"declined: {reason}"
+    return "cut at the output budget" if is_output_truncated(response) else None
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 /**
  * The public space wears the cosmos identity since the swap: `/more` and
- * `/demo` carry the full scope, every reading page (story, why, how, faq,
+ * `/demo` (the demonstrator's access page since 2026-12-20) carry the full scope, every reading page (story, why, how, faq,
  * blog index + article, privacy, terms, the four pages of `/maps`) carries the
  * CALM sub-scope, and none of them is dev-gated (they are the real routes,
  * indexable in production).
@@ -11,8 +11,6 @@
 
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import { LANDING_PLANETARIUM_ENABLED } from '@/components/landing/constants';
 
 vi.mock('@/components/seo/JsonLd', async importOriginal => ({
   // serializeJsonLd stays real (pure helper used by blog metadata).
@@ -31,8 +29,16 @@ vi.mock('@/components/landing/cosmic/CosmosDarkFirst', () => ({
 vi.mock('@/components/landing/more/MoreContent', () => ({
   MoreContent: () => <div data-testid="more-content" />,
 }));
-vi.mock('@/components/showroom/LiveDemoInvitation', () => ({
-  LiveDemoInvitation: () => <div data-testid="live-demo-invitation" />,
+vi.mock('@/components/landing/LandingFooter', () => ({
+  LandingFooter: () => <div data-testid="landing-footer" />,
+}));
+vi.mock('@/components/landing/demo-access/DemoAccessHero', () => ({
+  DemoAccessHero: () => <div data-testid="demo-access-hero" />,
+}));
+// One read of the demonstrator per page: answered « checking » here, no request leaves.
+vi.mock('@/hooks/useDemoAvailability', () => ({
+  DemoAvailabilityProvider: ({ children }: { children: React.ReactNode }) => children,
+  useDemoAvailability: () => ({ state: 'checking', url: null, capabilities: null }),
 }));
 vi.mock('@/components/guides/StoryContent', () => ({
   StoryContent: () => <div data-testid="story-content" />,
@@ -79,25 +85,9 @@ vi.mock('@/components/theme-toggle', () => ({
 vi.mock('@/components/layout/PublicFooter', () => ({
   PublicFooter: () => <div data-testid="public-footer" />,
 }));
-vi.mock('@/components/landing/InteractiveChatMockup', () => ({
-  InteractiveChatMockup: () => <div data-testid="chat-mockup" />,
-}));
 vi.mock('@/components/telemetry/TelemetryBootstrap', () => ({
   TrackView: ({ event }: { event: string }) => <div data-testid="track-view" data-event={event} />,
 }));
-vi.mock('@/components/showroom/GuidedShowroom', () => ({
-  GuidedShowroom: () => <div data-testid="guided-showroom" />,
-}));
-vi.mock('@/lib/showroom-config', () => ({
-  getPublicShowroomVariant: vi.fn(() => 'legacy'),
-  // Dedicated live flag: OFF here — the guided/legacy contract under test
-  // must never depend on the live deployment decision.
-}));
-
-import { getPublicShowroomVariant } from '@/lib/showroom-config';
-
-const variantMock = vi.mocked(getPublicShowroomVariant);
-
 import { BLOG_ARTICLES } from '@/data/blog-articles';
 import BlogArticlePage from '../blog/[slug]/page';
 import BlogPage from '../blog/page';
@@ -133,27 +123,18 @@ describe('public pages — cosmos identity', () => {
     expect(getByTestId('jsonld-breadcrumb')).toBeInTheDocument();
   });
 
-  it('/demo centers the real mockup, the planetarium following the landing switch, and keeps its funnel event', async () => {
+  it('/demo is the demonstrator access page, in the full cosmos scope and dark first', async () => {
     const { container, getByTestId, queryByTestId } = render(await DemoPage(PARAMS));
     expect(container.querySelector('.landing-page.cosmos')).toBeInTheDocument();
-    expect(getByTestId('chat-mockup')).toBeInTheDocument();
-    // The legacy demo keeps its optional planetarium around the mockup.
-    expect(queryByTestId('planetarium') !== null).toBe(LANDING_PLANETARIUM_ENABLED);
-    expect(getByTestId('track-view')).toHaveAttribute('data-event', 'demo_started');
-  });
-
-  it('/demo guided renders ONLY the mission — never TrackView or the mockup', async () => {
-    variantMock.mockReturnValueOnce('guided');
-    const { container, getByTestId, queryByTestId } = render(await DemoPage(PARAMS));
-    // Cosmos shell preserved in both branches.
-    expect(container.querySelector('.landing-page.cosmos')).toBeInTheDocument();
-    expect(getByTestId('guided-showroom')).toBeInTheDocument();
-    expect(getByTestId('live-demo-invitation')).toBeInTheDocument();
-    // The guided branch must never mount the credentialed TrackView emitter,
-    // nor the legacy mockup/planetarium composition.
+    expect(container.querySelector('.cosmos-calm')).not.toBeInTheDocument();
+    expect(getByTestId('cosmos-dark-first')).toBeInTheDocument();
+    expect(getByTestId('cosmic-backdrop')).toBeInTheDocument();
+    expect(getByTestId('landing-header')).toBeInTheDocument();
+    expect(getByTestId('demo-access-hero')).toBeInTheDocument();
+    expect(getByTestId('landing-footer')).toBeInTheDocument();
+    // The page counts its view credential-less (`demo_viewed`), never through the
+    // credentialed TrackView emitter.
     expect(queryByTestId('track-view')).not.toBeInTheDocument();
-    expect(queryByTestId('chat-mockup')).not.toBeInTheDocument();
-    expect(queryByTestId('planetarium')).not.toBeInTheDocument();
   });
 
   it.each([

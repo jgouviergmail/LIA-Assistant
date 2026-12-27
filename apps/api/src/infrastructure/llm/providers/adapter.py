@@ -13,7 +13,9 @@ Architecture:
 
 import json
 import re
-from typing import Any, Literal
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Any, Final, Literal, get_args
 
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -45,6 +47,26 @@ from src.infrastructure.observability.logging import get_logger
 logger = get_logger(__name__)
 
 ProviderType = Literal["openai", "anthropic", "deepseek", "perplexity", "ollama", "gemini", "qwen"]
+
+#: Whether every stream of a family names its end in a field LangChain reads as a finish
+#: signal (``finish_reason``, or one of the two it derives from it). Measured on the client
+#: LIA builds for each one (``test_stream_end_signal.py``). Two families do not: Ollama
+#: names its end in ``done_reason`` alone, so the signal would refuse every stream it
+#: sends; a question Gemini blocks comes back with no candidate, hence no end at all, and
+#: the signal would turn that refusal into a provider failure.
+STREAMS_NAME_THEIR_END: Final[Mapping[ProviderType, bool]] = MappingProxyType(
+    {
+        "openai": True,
+        "anthropic": True,
+        "deepseek": True,
+        "perplexity": True,
+        "qwen": True,
+        "gemini": False,
+        "ollama": False,
+    }
+)
+if set(STREAMS_NAME_THEIR_END) != set(get_args(ProviderType)):
+    raise RuntimeError("STREAMS_NAME_THEIR_END must decide every ProviderType, and nothing else")
 
 
 # What ``_require_api_key`` returns when no key is configured, so the application
@@ -118,6 +140,50 @@ def _apply_transport_timeout(kwargs: dict[str, Any], timeout_seconds: float | No
     """
     if timeout_seconds is not None and "timeout" not in kwargs:
         kwargs["timeout"] = timeout_seconds
+
+
+def _under_slot_policies(
+    llm: BaseChatModel, timeout: object, provider: ProviderType
+) -> BaseChatModel:
+    """Give a built model what every family owes its slot: its silence, its end, its relaunches.
+
+    LangChain's chat classes that watch an async stream cut it after
+    ``stream_chunk_timeout`` seconds without a chunk — 120 by default, before the
+    stream opens too from langchain-openai 1.8 and langchain-anthropic 1.9 — so a slot
+    granted 300 seconds lost a silent stream at 120 (ADR-221: a model call's time is
+    its slot's). The bound becomes the timeout the client applies; one written in
+    ``provider_config`` stands, and a class that watches nothing is left as it is.
+
+    A stream may also close cleanly before its provider said how it ended, and LangChain
+    then hands over what arrived as a complete message. From langchain-core 1.9.3 a model
+    that requires a finish signal raises ``IncompleteStreamError`` instead, and no
+    integration LIA installs requires one by itself: it is required here of every family
+    whose streams name their end (``STREAMS_NAME_THEIR_END``). A value written in
+    ``provider_config`` stands: a compatible server that names no end can be exempted.
+
+    Args:
+        llm: The model ``create_llm`` built.
+        timeout: The timeout its client applies (the slot's, or ``provider_config``'s).
+        provider: The family the model belongs to.
+
+    Returns:
+        The same model, under the relaunch policy of its family (``retry_policy``).
+    """
+    declared = getattr(type(llm), "model_fields", ())
+    numbered = isinstance(timeout, int | float) and not isinstance(timeout, bool)
+    if (
+        "stream_chunk_timeout" in declared
+        and numbered
+        and "stream_chunk_timeout" not in llm.model_fields_set
+    ):
+        setattr(llm, "stream_chunk_timeout", float(timeout))  # noqa: B010 - a declared field
+    if (
+        STREAMS_NAME_THEIR_END[provider]
+        and "require_finish_signal" in declared
+        and "require_finish_signal" not in llm.model_fields_set
+    ):
+        setattr(llm, "require_finish_signal", True)  # noqa: B010 - a declared field
+    return apply_relaunch_policy(llm)
 
 
 def _merge_extra_body(
@@ -251,7 +317,7 @@ class ProviderAdapter:
             temperature: Temperature parameter (0.0-2.0)
             max_tokens: Maximum tokens to generate
             streaming: Enable streaming responses
-            llm_type: LLM type for context (router, response, query_agent, planner)
+            llm_type: LLM type for context (router, response, planner)
             timeout_seconds: Per-attempt transport timeout applied to the
                 client (ADR-221). The ``timeout`` alias is accepted by all
                 installed SDKs (openai/deepseek ``request_timeout``,
@@ -325,7 +391,7 @@ class ProviderAdapter:
             kwargs=kwargs,
         )
         if dedicated is not None:
-            return apply_relaunch_policy(dedicated)
+            return _under_slot_policies(dedicated, kwargs.get("timeout"), provider)
 
         # Prepare provider-specific configuration
         # Phase 6: Pass streaming flag for stream_options injection (OpenAI)
@@ -395,7 +461,7 @@ class ProviderAdapter:
             )
 
             # Spec 2026-10-21 E2: one relaunch policy for every family (retry_policy.py).
-            return apply_relaunch_policy(llm)
+            return _under_slot_policies(llm, kwargs.get("timeout"), provider)
 
         except Exception as e:
             logger.error(
@@ -538,8 +604,12 @@ class ProviderAdapter:
             reasoning_effort=reasoning_effort,
             base_url=_get_base_url("openai"),
             # ADR-221: the per-slot transport timeout applies here too — the
-            # explicit signature would otherwise drop the kwarg silently.
+            # explicit signature would otherwise drop the kwarg silently. So would
+            # it the two stream settings an operator may write for a slot, which
+            # ``_under_slot_policies`` leaves standing on every family.
             timeout=kwargs.pop("timeout", None),
+            stream_chunk_timeout=kwargs.pop("stream_chunk_timeout", None),
+            require_finish_signal=kwargs.pop("require_finish_signal", None),
         )
 
     @staticmethod
@@ -1085,10 +1155,10 @@ class ProviderAdapter:
 
         Validation rules:
         - deepseek-reasoner: Does NOT support tools or structured output
-          → Reject for query_agent (requires tools)
+          → Reject for the mail writer (requires tools)
           → Warn for router/planner (requires structured output or JSON mode)
         - Ollama/Perplexity: Model-dependent tool support
-          → Warn for query_agent
+          → Warn for the mail writer
 
         Args:
             provider: Provider type
@@ -1099,7 +1169,7 @@ class ProviderAdapter:
             ValueError: If combination is incompatible
         """
         # The slots whose model is expected to call tools
-        tool_using_agents = {"email_agent", "emails_agent", "query_agent"}
+        tool_using_agents = {"email_agent", "emails_agent"}
 
         # DeepSeek-Reasoner validation
         if provider == "deepseek" and model == "deepseek-reasoner":

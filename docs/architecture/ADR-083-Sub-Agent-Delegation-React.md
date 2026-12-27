@@ -311,3 +311,20 @@ refusal and a raised call) and
 `test_react_runner_closing.py::test_a_history_that_outgrows_the_window_closes_on_an_answer`
 (on a 4 000-token window the loop answers, and its closing call fits). Each fails with its
 fix removed (mutation, 2026-12-06).
+
+## Amendment 2026-12-22 — a sub-loop runs no call of a reply its provider cut or declined
+
+The native agent runs every call a reply carries, whatever the provider says of that reply, and it
+reads `tool_calls` alone. Played through the real compiled graph, three replies went wrong:
+
+| The reply | What the loop did | What it does now |
+|---|---|---|
+| cut while it was calling tools | ran the call, its last argument closed half-way by the library | runs none of its calls and takes the closing pass |
+| declined after a whole call | ran the call, against the vendor's word | runs nothing and ends there |
+| a call whose arguments did not read | took the words announcing it for the answer (production, 2026-07-28) | the tools node answers the call, which never ran, and the model writes it again |
+
+A cut reply stays in the run, emptied, for the usage it was billed. No graph step is added, so the
+arithmetic of amendment (b) holds. A declined run says so to whoever reads it
+(`ReactSubAgentResult.refusal`) and is counted as `subagent_outcomes_total{outcome="refused"}`.
+
+Guards: `test_react_runner_closing.py`, on the real native graph.

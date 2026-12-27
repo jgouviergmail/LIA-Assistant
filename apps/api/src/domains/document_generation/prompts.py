@@ -45,6 +45,7 @@ DocumentPromptName = Literal[
     "document_generation_sectioned_prompt",
     "document_generation_slides_prompt",
     "document_generation_lines",
+    "document_generation_data_prompt",
 ]
 
 #: The rules each content family adds to the common ones.

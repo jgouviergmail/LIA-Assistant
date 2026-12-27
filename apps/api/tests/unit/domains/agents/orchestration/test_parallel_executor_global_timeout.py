@@ -5,6 +5,7 @@ at the start of each wave-scheduling iteration. When the wall-clock budget is
 exceeded:
 
   - the wave loop stops scheduling new waves (no in-flight cancellation),
+  - each step that never started is a failure that says so (2026-12-25),
   - a structured ``parallel_execution_global_timeout`` warning is logged,
   - the ``lia_parallel_execution_global_timeout_total`` counter is incremented
     with ``plan_outcome=partial|empty`` so operators can quantify how often
@@ -27,6 +28,7 @@ from src.domains.agents.orchestration.plan_schemas import (
     ExecutionStep,
     StepType,
 )
+from src.domains.agents.tools.common import ToolErrorCode
 
 pytestmark = [pytest.mark.unit]
 
@@ -85,8 +87,8 @@ class TestParallelExecutionGlobalTimeout:
         """A 0 s budget guarantees the very first iteration trips the soft check.
 
         Verifies the Counter increments with ``plan_outcome=empty`` (no step
-        had a chance to complete) and the loop returns cleanly with no
-        completed steps.
+        had a chance to complete) and the loop returns cleanly, the step it never
+        started told as a failure for lack of time.
         """
         from src.infrastructure.observability.metrics_agents import (
             parallel_execution_global_timeout_total,
@@ -105,7 +107,7 @@ class TestParallelExecutionGlobalTimeout:
             f"(before={before}, after={after})"
         )
         # Plan exited cleanly without scheduling any wave.
-        assert result.completed_steps == {}
+        assert result.completed_steps["s1"]["error_code"] == ToolErrorCode.TIMEOUT
 
     async def test_global_timeout_does_not_fire_with_generous_budget(self) -> None:
         """A 60 s budget is comfortably above the time it takes to start the

@@ -35,12 +35,17 @@ const h = vi.hoisted(() => ({
   features: {} as Record<string, boolean>,
   capabilities: undefined as Record<string, { enabled: boolean; family: string }> | undefined,
   superuser: false,
+  livedIn: false,
 }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'u1', is_superuser: h.superuser } }),
 }));
 vi.mock('@/hooks/useDebugPanelEnabled', () => ({
   useDebugPanelEnabled: () => ({ userAccessAvailable: false }),
+}));
+// What the server says of the account, asked only where the deployment has such accounts.
+vi.mock('@/hooks/useResidentNotebook', () => ({
+  useLivedIn: (mounted: boolean) => mounted && h.livedIn,
 }));
 vi.mock('@/hooks/useAppConfig', async importOriginal => ({
   ...(await importOriginal<typeof import('@/hooks/useAppConfig')>()),
@@ -63,6 +68,7 @@ beforeEach(() => {
   h.features = { ...MOUNTED };
   h.capabilities = undefined;
   h.superuser = false;
+  h.livedIn = false;
 });
 
 describe('useSettingsAvailability', () => {
@@ -170,6 +176,26 @@ describe('useSettingsAvailability', () => {
     });
   });
 
+  it('lists the autonomous accounts wherever the deployment has them, the switch off included', () => {
+    // What they did and what they cost is a record; only their sessions stop.
+    h.features = { ...MOUNTED, resident_enabled: true };
+    h.capabilities = off('resident');
+    expect(availability().residentEnabled).toBe(true);
+
+    h.features = { ...MOUNTED, resident_enabled: false };
+    expect(availability().residentEnabled).toBe(false);
+  });
+
+  it('offers the notebook to an account a model lives in, where there are such accounts', () => {
+    h.features = { ...MOUNTED, resident_enabled: true };
+    expect(availability().livedIn).toBe(false);
+    h.livedIn = true;
+    expect(availability().livedIn).toBe(true);
+
+    h.features = { ...MOUNTED, resident_enabled: false };
+    expect(availability().livedIn).toBe(false);
+  });
+
   it('offers the Audio Direct keys only where the deployment publishes their predicate', () => {
     // External access and Live mounted, but no Audio Direct: an older API, or one that keeps it
     // off — the section's routes are not mounted, so it must not be listed.
@@ -226,7 +252,7 @@ describe('usePassiveSettingsAvailability — a surface that asks nothing of its 
     }).result.current;
 
   /** Every verdict `/config` decides: all but the account, the debug grant and the device. */
-  const OTHER_SOURCES = ['isSuperuser', 'debugUserAccess', 'hapticsSupported'];
+  const OTHER_SOURCES = ['isSuperuser', 'debugUserAccess', 'livedIn', 'hapticsSupported'];
   const verdicts = (availability: object) =>
     Object.fromEntries(
       Object.entries(availability).filter(([key]) => !OTHER_SOURCES.includes(key))
@@ -260,11 +286,21 @@ describe('usePassiveSettingsAvailability — a surface that asks nothing of its 
     for (const [flag, open] of Object.entries(unknown)) expect(open, flag).toBe(true);
   });
 
-  it('carries the account role, and reads the debug grant it cannot know as open', () => {
+  it('carries the account role, and reads what the server alone can grant as open', () => {
     expect(passive(layoutConfig())).toMatchObject({ isSuperuser: false, debugUserAccess: true });
 
     h.superuser = true;
 
     expect(passive(layoutConfig())).toMatchObject({ isSuperuser: true, debugUserAccess: true });
+  });
+
+  it('reads the account as lived in wherever the deployment may have such accounts', () => {
+    // Which ones, the server alone knows; where the deployment has none, no doubt is left.
+    const livedInWhere = (resident_enabled: boolean) =>
+      passive(appConfigFixture({ features: { ...MOUNTED, resident_enabled } })).livedIn;
+
+    expect(passive(null).livedIn).toBe(true);
+    expect(livedInWhere(true)).toBe(true);
+    expect(livedInWhere(false)).toBe(false);
   });
 });

@@ -9,7 +9,8 @@ Phase 6 - LLM Observability:
 
 Note: instrument_node/instrument_tool decorators removed (unused, 2025-11-07); the
 LLM-as-judge evaluation pipeline removed with its slot (no caller, ADR-107 amendment
-2026-12-04 (b)).
+2026-12-04 (b)); ``invoke_sync_with_instrumentation`` removed (no caller, and a
+synchronous model call has no place on an async path: ADR-107 amendment 2026-12-22).
 """
 
 from src.infrastructure.llm.factory import get_llm
@@ -22,7 +23,6 @@ from src.infrastructure.llm.instrumentation import (
 )
 from src.infrastructure.llm.invoke_helpers import (
     create_instrumented_config_from_node,
-    invoke_sync_with_instrumentation,
     invoke_with_instrumentation,
 )
 
@@ -35,5 +35,4 @@ __all__ = [
     "extract_session_user_from_state",
     "create_instrumented_config_from_node",
     "invoke_with_instrumentation",
-    "invoke_sync_with_instrumentation",
 ]

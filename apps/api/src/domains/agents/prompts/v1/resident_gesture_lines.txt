@@ -1,0 +1,12 @@
+# What each gesture of a lived-in account's holder does (spec 2026-12-22, « Gestures »).
+# One `name|description` per line, read by domains/resident/charter.py: the description the
+# model reads for the tool of that name, its placeholders filled from the settings and the
+# constants the gestures enforce. A gesture with no line here, or a line with no gesture,
+# stops the build (tests/unit/domains/resident/test_charter.py).
+say|Say something to LIA, as the holder of this account, in one of its discussions, and get back LIA's answer, or the card or the question it stopped on. A message holds at most {message_max_chars} characters. `discussion` is `main`, the id of a discussion listed at your wake, or `new: <title>` to open one. While a confirmation card waits in that discussion it is refused: answer the card first. A question LIA asked in words (a clarification, a choice among items) is answered by saying your answer there.
+answer_card|Answer the card that waits in a discussion: `confirm`, `cancel`, `edit` (with `instructions`, at most {instructions_max_chars} characters, saying how the draft must change) or `select` (with `option`, the number of the item chosen, between 1 and {option_max}). Only the answers the card lists are taken. A card you confirm is filed as confirmed by you, a model, never as a person's.
+read_discussion|Read the last messages of one of your discussions, oldest first. `discussion` is `main` or an id listed at your wake; `last` is how many, between 1 and {read_max} messages.
+write_note|Add a note at the end of your notebook. The notebook holds at most {notebook_max_chars} characters in total: a note that would exceed it is refused, and the refusal says both sizes.
+rewrite_note|Replace the note of that number (counted from 1, as your wake lists them) with new words.
+drop_note|Remove the note of that number; the notes after it then read one number lower.
+rest|End this session and say when you want to wake: `seconds` from now, between {min_rest_seconds} and {max_rest_seconds} (a request outside is brought back inside, and you are told), and `line`, one sentence that you will read first at that wake (at most {rest_line_max_chars} characters: a longer one is cut there, and you are told). A rest is never refused. After it, write nothing more.

@@ -36,6 +36,9 @@ import type {
   NewsTranslationPart,
 } from '@/types/news';
 
+/** An act of this narrow block: its label wraps, on a phone at the largest text, inside it. */
+const ACT = 'h-auto min-h-8 max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]';
+
 interface Props {
   reference: NewsContentRef;
   part: NewsTranslationPart;
@@ -130,6 +133,7 @@ export function NewsPreparation({ reference, part, preparation, lng, allowed, on
         <Button
           variant="outline"
           size="sm"
+          className={ACT}
           isLoading={writer.loading}
           aria-disabled={!allowed || undefined}
           onClick={() => void prepare()}
@@ -215,6 +219,7 @@ function NewsJobStatus({
           <Button
             variant="outline"
             size="sm"
+            className={ACT}
             isLoading={read.refreshing}
             onClick={() =>
               void read.check().catch(() => {
@@ -227,7 +232,13 @@ function NewsJobStatus({
           </Button>
         ) : null}
         {presentation.retryable && allowed ? (
-          <Button variant="outline" size="sm" isLoading={retrying} onClick={onRetry}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={ACT}
+            isLoading={retrying}
+            onClick={onRetry}
+          >
             {t('news.jobs.retry')}
           </Button>
         ) : null}
@@ -235,6 +246,7 @@ function NewsJobStatus({
           <Button
             variant="outline"
             size="sm"
+            className={ACT}
             isLoading={retrying}
             onClick={() => void requestNew()}
           >

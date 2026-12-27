@@ -27,7 +27,7 @@ const CONTENT: Record<string, string> = {
   'faq.search.results_count': '{{count}} résultat(s)',
   'faq.search.no_results': 'Aucun résultat pour « {{query}} »',
   'faq.search.no_results_hint': 'Essayez un autre mot',
-  'faq.show_welcome': 'Revoir la présentation',
+  'faq.show_welcome': 'Revoir la visite guidée',
   'faq.intro.title': 'Comment ça marche',
   'faq.changelog.title': 'Nouveautés',
   // Two populated sections; the others keep a non-numeric count, which the
@@ -107,6 +107,7 @@ vi.mock('@/lib/chat-deep-link', () => ({
 }));
 
 import { FAQContent } from '../FAQContent';
+import { faqSectionAnchor } from '../faq-sections';
 
 function render(props: Partial<Parameters<typeof FAQContent>[0]> = {}) {
   return renderWithProviders(<FAQContent lng="fr" {...props} />);
@@ -167,15 +168,37 @@ describe('FAQContent — browsing', () => {
     expect(screen.queryByText(/<b>/)).not.toBeInTheDocument();
   });
 
+  it('shows the door to the user guide between how LIA works and the questions', async () => {
+    const { user } = render({ guide: <p>Le guide</p> });
+
+    // In reading order, as the person meets them.
+    const guide = screen.getByText('Le guide');
+    const intro = screen.getByRole('button', { name: /Comment ça marche/ });
+    const first = screen.getByRole('heading', { name: 'Conversation' });
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(intro.compareDocumentPosition(guide) & after).toBeTruthy();
+    expect(guide.compareDocumentPosition(first) & after).toBeTruthy();
+
+    // A search looks for an answer: nothing stands between it and the results.
+    await search(user, 'interrompre');
+    expect(screen.queryByText('Le guide')).not.toBeInTheDocument();
+  });
+
+  it('gives each section the anchor the user guide sends to', () => {
+    const { container } = render();
+    const section = container.querySelector(`#${faqSectionAnchor('privacy')}`);
+    expect(section).toHaveTextContent('Confidentialité');
+  });
+
   it('offers the welcome tour only when the page can actually show it', async () => {
     const onShowWelcome = vi.fn();
     const { unmount } = render({ showWelcomeButton: true, onShowWelcome });
-    expect(screen.getByRole('button', { name: /Revoir la présentation/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Revoir la visite guidée/ })).toBeInTheDocument();
     unmount();
 
     render({ showWelcomeButton: true });
     expect(
-      screen.queryByRole('button', { name: /Revoir la présentation/ })
+      screen.queryByRole('button', { name: /Revoir la visite guidée/ })
     ).not.toBeInTheDocument();
   });
 
@@ -183,7 +206,7 @@ describe('FAQContent — browsing', () => {
     const onShowWelcome = vi.fn();
     const { user } = render({ showWelcomeButton: true, onShowWelcome });
 
-    await user.click(screen.getByRole('button', { name: /Revoir la présentation/ }));
+    await user.click(screen.getByRole('button', { name: /Revoir la visite guidée/ }));
 
     expect(onShowWelcome).toHaveBeenCalledTimes(1);
   });

@@ -8,6 +8,8 @@ Covers behaviour introduced after the 2026-05-16 production incident:
 - Global timeout around `compact()` with fallback to truncation.
 - Consolidation of previous "compaction #N" SystemMessages without losing them
   when the merge falls back to truncation.
+- What the summarizer reads of a message (its words and its calls, one way for every
+  provider), and a summary its provider did not finish (2026-12-22).
 
 Phase: F4.5 — Compaction v2
 Created: 2026-05-18
@@ -21,9 +23,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
+from src.core.constants import (
+    COMPACTION_SUMMARY_MARKER,
+    COMPACTION_TOOL_OUTPUT_TRUNCATE_CHARS_DEFAULT,
+)
 from src.domains.agents.services.compaction_service import CompactionService
+from tests.helpers.model_answers import REASONING, SIGNATURE, cut, declined, in_blocks, wordless
 
 
 def _pin_chunk_bound(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
@@ -364,3 +371,104 @@ async def test_no_previous_summaries_keeps_consolidated_flag_false(
     )
     assert result.strategy in {"single_chunk", "multi_chunk"}
     assert result.consolidated_previous_summaries is False
+
+
+# ============================================================================
+# What the summarizer reads of a message
+# ============================================================================
+
+_CALL = {"name": "get_events_tool", "args": {"when": "Tuesday"}, "id": "toolu_01"}
+
+
+def test_an_answer_in_blocks_is_summarized_from_its_words(service: CompactionService) -> None:
+    """Two thirds of what a summarizer was sent were signatures (measured 2026-12-22)."""
+    said = service._format_messages_for_summary([in_blocks("The dentist is on Tuesday.")], zone=UTC)
+
+    assert said == "[ai] The dentist is on Tuesday."
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "Let me look.",
+        [
+            REASONING,
+            {"type": "text", "text": "Let me look."},
+            {"type": "server_tool_use", "id": "srv_1", "name": "tool_search", "input": {"q": "x"}},
+            {"type": "tool_search_tool_result", "tool_use_id": "srv_1", "content": [SIGNATURE]},
+            {"type": "tool_use", "id": "toolu_01", "name": "get_events_tool", "input": {}},
+        ],
+    ],
+    ids=["beside-the-content", "in-the-content"],
+)
+def test_a_call_is_told_the_same_whatever_shape_its_provider_gave_it(
+    service: CompactionService, content: str | list[dict[str, object]]
+) -> None:
+    calling = AIMessage(content=content, tool_calls=[_CALL])
+
+    said = service._format_messages_for_summary([calling], zone=UTC)
+
+    assert said == (
+        "[ai] Let me look.\n"
+        '[{"name": "get_events_tool", "args": {"when": "Tuesday"}, "id": "toolu_01"}]'
+    )
+
+
+def test_a_long_call_is_cut_where_a_long_result_is(service: CompactionService) -> None:
+    long = "x" * (COMPACTION_TOOL_OUTPUT_TRUNCATE_CHARS_DEFAULT + 500)
+    calling = AIMessage(content="", tool_calls=[{**_CALL, "args": {"body": long}}])
+    result = ToolMessage(content=long, tool_call_id="toolu_01")
+
+    called, answered = service._format_messages_for_summary([calling, result], zone=UTC).split(
+        "\n\n"
+    )
+
+    assert called.endswith("[... truncated tool call ...]")
+    assert answered.endswith("[... truncated tool output ...]")
+    assert max(len(called), len(answered)) < len(long)
+
+
+# ============================================================================
+# A summary its provider did not finish
+# ============================================================================
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (declined("## Summary\n- Half a fact"), "cyber"),
+        (cut("## Summary\n- Half a fact"), "truncated"),
+        (wordless(), "empty"),
+    ],
+    ids=["declined", "cut", "wordless"],
+)
+async def test_an_unfinished_summary_never_replaces_the_conversation(
+    monkeypatch: pytest.MonkeyPatch, service: CompactionService, reply: AIMessage, reason: str
+) -> None:
+    """The messages it stands for are deleted: what it lacks is lost for good.
+
+    The notice says so and quotes the person's words; the summaries of earlier compactions,
+    which a finished merge replaces, stay where they are.
+    """
+    monkeypatch.setattr("src.core.config.settings.compaction_include_previous_summaries", True)
+    _pin_global_bound(monkeypatch, 10.0)
+    _pin_chunk_bound(monkeypatch, 5.0)
+    finished = in_blocks("## Summary\n- A whole fact")
+    fake_llm = MagicMock()
+    # The chunk is summarized, its merge with the earlier summary is not.
+    fake_llm.ainvoke = AsyncMock(side_effect=[finished, reply])
+    monkeypatch.setattr(
+        "src.domains.agents.services.compaction_service.get_llm", lambda _t: fake_llm
+    )
+    prior = SystemMessage(content=f"{COMPACTION_SUMMARY_MARKER} #1.] An older fact", id="prior-1")
+    msgs = [prior] + [HumanMessage(content=f"msg {i}", id=f"h{i}") for i in range(20)]
+
+    result = await service.compact(
+        messages=msgs, preserve_recent_n=5, language="en", zone=UTC, config={}
+    )
+
+    assert result.strategy == "truncation"
+    assert f"(no finished answer: {reason})" in result.summary
+    assert "Half a fact" not in result.summary
+    assert result.consolidated_previous_summaries is False
+    assert fake_llm.ainvoke.await_count == 2, "a declined or cut summary is never asked again"

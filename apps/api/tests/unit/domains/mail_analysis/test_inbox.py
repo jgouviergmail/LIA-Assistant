@@ -37,10 +37,13 @@ from src.domains.mail_analysis.inbox import (
     read_inbox_ids,
     read_new_mails,
 )
+from tests.helpers.lia_own_mail import LIA_MAILBOX
 
 pytestmark = pytest.mark.unit
 
 _NOW = datetime(2026, 11, 24, 9, 30, tzinfo=UTC)
+#: An account that connected no mailbox for LIA.
+_NO_MAILBOX: frozenset[str] = frozenset()
 
 
 class _Mailbox:
@@ -137,7 +140,7 @@ class TestTheNewMails:
     async def test_a_new_mail_is_read_at_the_metadata_level_and_fresh(self) -> None:
         mailbox = _Mailbox(messages={"m1": _raw()})
 
-        read = await read_new_mails(mailbox, ["m1"], now=_NOW)
+        read = await read_new_mails(mailbox, ["m1"], now=_NOW, lia_addresses=_NO_MAILBOX)
 
         (mail,) = read.mails
         assert mailbox.reads == [("m1", GMAIL_FORMAT_METADATA, False)]
@@ -145,13 +148,13 @@ class TestTheNewMails:
         assert (mail.sender_name, mail.sender_address) == ("Dupont, Jeanne", "jeanne@example.com")
         assert mail.subject == "Facture de novembre"
         assert mail.received_at == datetime(2026, 11, 24, 8, 0, tzinfo=UTC)
-        assert not mail.command
+        assert not mail.lia_traffic
         assert read.unreadable == 0
 
     async def test_a_mail_that_cannot_be_read_is_counted_and_left(self) -> None:
         mailbox = _Mailbox(messages={"m1": _raw()}, failing=frozenset({"m2"}))
 
-        read = await read_new_mails(mailbox, ["m1", "m2"], now=_NOW)
+        read = await read_new_mails(mailbox, ["m1", "m2"], now=_NOW, lia_addresses=_NO_MAILBOX)
 
         assert [mail.message_id for mail in read.mails] == ["m1"]
         assert read.unreadable == 1
@@ -159,7 +162,7 @@ class TestTheNewMails:
     async def test_an_undated_mail_is_dated_when_it_was_seen(self) -> None:
         mailbox = _Mailbox(messages={"m1": _raw(internalDate=None)})
 
-        read = await read_new_mails(mailbox, ["m1"], now=_NOW)
+        read = await read_new_mails(mailbox, ["m1"], now=_NOW, lia_addresses=_NO_MAILBOX)
 
         assert read.mails[0].received_at == _NOW
 
@@ -167,16 +170,33 @@ class TestTheNewMails:
         command = _raw(subject="A" * SMS_SEND_CODE_LENGTH, to="me@example.com", cc="")
         mailbox = _Mailbox(messages={"m1": command})
 
-        read = await read_new_mails(mailbox, ["m1"], now=_NOW)
+        read = await read_new_mails(mailbox, ["m1"], now=_NOW, lia_addresses=_NO_MAILBOX)
 
-        assert read.mails[0].command
+        assert read.mails[0].lia_traffic
+
+    async def test_an_e_mail_lia_sent_from_its_own_mailbox_is_recognised(self) -> None:
+        """Spec 2026-12-23, § 10: LIA's answer or notification is not mail to sort."""
+        mailbox = _Mailbox(messages={"m1": _raw(**{"from": f"LIA <{LIA_MAILBOX}>"})})
+
+        read = await read_new_mails(
+            mailbox, ["m1"], now=_NOW, lia_addresses=frozenset({LIA_MAILBOX})
+        )
+
+        assert read.mails[0].lia_traffic
+
+    async def test_that_sender_is_anyone_s_for_an_account_with_no_mailbox_for_lia(self) -> None:
+        mailbox = _Mailbox(messages={"m1": _raw(**{"from": f"LIA <{LIA_MAILBOX}>"})})
+
+        read = await read_new_mails(mailbox, ["m1"], now=_NOW, lia_addresses=_NO_MAILBOX)
+
+        assert not read.mails[0].lia_traffic
 
     async def test_the_subject_is_held_to_its_bound(self) -> None:
         mailbox = _Mailbox(
             messages={"m1": _raw(subject="x" * (MAIL_ANALYSIS_SUBJECT_MAX_CHARS * 2))}
         )
 
-        read = await read_new_mails(mailbox, ["m1"], now=_NOW)
+        read = await read_new_mails(mailbox, ["m1"], now=_NOW, lia_addresses=_NO_MAILBOX)
 
         assert len(read.mails[0].subject) <= MAIL_ANALYSIS_SUBJECT_MAX_CHARS
 
@@ -184,13 +204,15 @@ class TestTheNewMails:
         ids = [f"m{index}" for index in range(12)]
         mailbox = _Mailbox(messages={message_id: _raw(id=message_id) for message_id in ids})
 
-        read = await read_new_mails(mailbox, ids, now=_NOW, concurrency=3)
+        read = await read_new_mails(
+            mailbox, ids, now=_NOW, lia_addresses=_NO_MAILBOX, concurrency=3
+        )
 
         assert len(read.mails) == 12
         assert mailbox.most_in_flight <= 3
 
 
-def _new(message_id: str, *, command: bool = False) -> InboxMail:
+def _new(message_id: str, *, lia_traffic: bool = False) -> InboxMail:
     return InboxMail(
         message_id=message_id,
         thread_id=f"thread-{message_id}",
@@ -198,7 +220,7 @@ def _new(message_id: str, *, command: bool = False) -> InboxMail:
         sender_name="",
         sender_address=f"{message_id}@example.com",
         subject="",
-        command=command,
+        lia_traffic=lia_traffic,
     )
 
 
@@ -226,7 +248,7 @@ class TestTheAnswers:
 
         monkeypatch.setattr(settings, "mail_reply_state_max_messages", 2)
         monkeypatch.setattr(inbox, "reply_states_of", door)
-        mails = [_new("m1"), _new("m2"), _new("cmd", command=True), _new("m3")]
+        mails = [_new("m1"), _new("m2"), _new("own", lia_traffic=True), _new("m3")]
 
         answers = await read_answers(_Mailbox(), mails, zone=ZoneInfo("UTC"))
 

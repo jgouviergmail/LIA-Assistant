@@ -1,0 +1,16 @@
+THE SUBJECT RETAINED
+Why now, and what is worth looking into: {reason}
+The fact as it stands: {draft}
+What it rests on: {sources}
+
+WHAT THE FIRST LOOK READ
+{context}
+
+RECENT HEARTBEAT NOTIFICATIONS (already received: never repeat their topics):
+{recent_heartbeats}
+
+RECENT INTEREST NOTIFICATIONS (already received):
+{recent_interests}
+
+OTHER RECENT PROACTIVE MESSAGES (already received):
+{recent_other}

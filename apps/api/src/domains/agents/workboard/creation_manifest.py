@@ -29,6 +29,11 @@ from src.domains.agents.workboard.contract_manifest import (
     close_when_met_parameter,
     done_when_parameter,
 )
+from src.domains.agents.workboard.lane_manifest import (
+    BUILT_IN_LANES,
+    FILED_FOR_THE_ADMINISTRATORS,
+    lane_parameter,
+)
 from src.domains.workboard.constants import STATUS_ORDER, ticket_columns_line
 
 _COLUMNS = ticket_columns_line()
@@ -47,7 +52,9 @@ create_ticket_catalogue_manifest = ToolManifest(
         "again with parent_ticket for each step. To file it in a lane of the "
         "board, pass category with the exact name of one of the user's own "
         f"categories. {MANAGED_ON_THE_BOARD}: an unknown name is refused, it "
-        "does not create a category. When the user says what must be true for "
+        f"does not create a category. {BUILT_IN_LANES}. "
+        f"{FILED_FOR_THE_ADMINISTRATORS}. "
+        "When the user says what must be true for "
         "it to be done ('it is done when…', 'until…'), pass those points as "
         "done_when. When it must wait for other tickets ('once X is done', "
         "'after X'), pass them as after — never a start date guessed in their "
@@ -178,6 +185,14 @@ create_ticket_catalogue_manifest = ToolManifest(
             "that is not one of the user's categories is refused — read them "
             "with list_ticket_categories_tool."
         ),
+        lane_parameter(
+            "File the ticket in a built-in lane of the board instead of a "
+            "category: 'ideas' for a suggestion about LIA, 'bugs' for something "
+            "of LIA that went wrong. The administration of the instance then "
+            "holds the ticket and its administrators read it. Never together "
+            "with category, and never with assignee='lia' or a named person: "
+            "the holder of such a ticket is fixed, and naming one is refused."
+        ),
         done_when_parameter(
             "The ticket's contract: what must be TRUE for it to be done, in the "
             "user's own words."
@@ -203,6 +218,8 @@ create_ticket_catalogue_manifest = ToolManifest(
         "note this down as something to do",
         "ask LIA to take care of this task",
         "break this task into steps on the board",
+        "report a bug of LIA to the administrators",
+        "suggest an improvement of LIA to the people who run it",
     ],
     reference_examples=[],
     display=DisplayMetadata(emoji="🗂️", i18n_key="create_ticket", visible=True, category="tool"),

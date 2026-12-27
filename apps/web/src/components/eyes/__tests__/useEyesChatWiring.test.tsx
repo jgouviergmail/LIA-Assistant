@@ -104,12 +104,10 @@ describe('useEyesChatWiring', () => {
     rerender(<Probe status="idle" messages={[...messages]} />);
     expect(useEyesSignalsStore.getState().reaction?.at).toBe(at);
   });
-  it('idle → sending starts a new turn (clears step kind and reaction)', () => {
-    useEyesSignalsStore.getState().recordStep('tool');
+  it('idle → sending starts a new turn (clears the held reaction)', () => {
     useEyesSignalsStore.getState().setReaction('joy', 1, 'none', Date.now());
     const { rerender } = render(<Probe status="idle" messages={[]} />);
     rerender(<Probe status="sending" messages={[]} />);
-    expect(useEyesSignalsStore.getState().lastStepKind).toBeNull();
     expect(useEyesSignalsStore.getState().reaction).toBeNull();
   });
 

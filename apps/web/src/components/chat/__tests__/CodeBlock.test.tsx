@@ -13,7 +13,7 @@ import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
 
-import { CodeBlock } from '../CodeBlock';
+import { CodeBlock, COLOURED_MAX_CHARS } from '../CodeBlock';
 
 function spyClipboard() {
   if (!navigator.clipboard) {
@@ -33,6 +33,25 @@ describe('CodeBlock', () => {
     renderWithProviders(<CodeBlock language="text">const a = 1;</CodeBlock>);
     expect(screen.getByText('text')).toBeInTheDocument();
     expect(screen.getByText('const a = 1;')).toBeInTheDocument();
+  });
+
+  it('draws a very long text uncoloured, and whole', async () => {
+    // A page that carries its data: coloured, its half-megabyte froze the tab for seconds.
+    const long = `[${'{"amount":"16,28"},'.repeat(COLOURED_MAX_CHARS / 18)}{}]`;
+    expect(long.length).toBeGreaterThan(COLOURED_MAX_CHARS);
+
+    renderWithProviders(
+      <>
+        <CodeBlock language="json">{'{"amount": "14,5"}'}</CodeBlock>
+        <CodeBlock language="json">{long}</CodeBlock>
+      </>
+    );
+    const [short, whole] = document.querySelectorAll('[data-code-block]');
+
+    // The two share the language and the theme: once the first is coloured, both could be.
+    await waitFor(() => expect(short.querySelectorAll('.token').length).toBeGreaterThan(0));
+    expect(whole.querySelectorAll('.token')).toHaveLength(0);
+    expect(whole.querySelector('code')?.textContent).toBe(long);
   });
 
   it('copies the code to the clipboard and toasts success', async () => {

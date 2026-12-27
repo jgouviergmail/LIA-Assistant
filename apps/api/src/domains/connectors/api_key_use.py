@@ -32,6 +32,9 @@ from src.infrastructure.database.session import get_db_context
 
 logger = structlog.get_logger(__name__)
 
+#: The metadata key the stamp writes: a fact about USE, never a choice of the person.
+API_KEY_LAST_USED_FIELD = "last_used_at"
+
 
 async def stamp_api_key_use(connector_id: UUID) -> None:
     """Record that a connector's API key was just read. Never raises.
@@ -53,7 +56,7 @@ async def stamp_api_key_use(connector_id: UUID) -> None:
                     .where(Connector.id == connector_id, Connector.connector_metadata.is_not(None))
                     .values(
                         connector_metadata=Connector.connector_metadata.op("||")(
-                            func.jsonb_build_object("last_used_at", stamped_at)
+                            func.jsonb_build_object(API_KEY_LAST_USED_FIELD, stamped_at)
                         )
                     )
                 )

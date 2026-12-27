@@ -177,14 +177,30 @@ mesuré contre `EmailMessage` sur une charge réelle
 et la signature de `search_emails(query, max_results, fields, use_cache,
 page_token, headers_only)` est celle de `EmailClientProtocol` pour les trois —
 la garde de parité refuse un client qui l'étend seul. La pagination est
-opaque (`page_token` / `next_page_token` : `pageToken` Gmail, URL
-`@odata.nextLink` Graph — refusée hors de `api_base_url` —, décalage décimal
-IMAP), et un compte du fournisseur est publié comme ESTIMATION (ADR-185).
+opaque (`page_token` / `next_page_token`) et dit où la page s'est arrêtée,
+jamais combien de places elle a parcourues : `pageToken` de Gmail, identifiant
+du dernier message listé en IMAP (`apple_listing.py`), instant avant lequel
+tout le reste est arrivé sur Graph (`outlook_listing.py`). Où Graph ne sait que
+compter (une recherche par mots), la page le dit
+(`page_token_counts_places`) et porte son URL `@odata.nextLink`, refusée hors
+de `api_base_url`. Un jeton illisible est refusé, jamais lu comme la première
+page. Un compte du fournisseur est publié comme ESTIMATION (ADR-185).
 `headers_only` a le même sens partout : sans lui, un résultat est le message
 entier (Gmail `format=full`, IMAP), et chaque client DÉCLARE si ses résultats
 le sont (`SEARCH_HITS_ARE_WHOLE` ; Graph non, sa liste est un aperçu), pour que
 l'outil ne relise jamais un message qu'il a déjà (ADR-287, amendement du
 2026-09-30).
+
+**Un lecteur demande un nombre, jamais une page qu'il filtre (ADR-427).** Un
+module qui veut N messages de la personne les demande à
+`connectors/readable_mail.search_readable_mail`, et les brouillons qu'une
+recherche nomme à `search_mailbox_drafts` : la porte lit au-delà des
+e-mails de LIA et de ce qu'un client écarte sur sa page, dans des bornes, et dit
+quand elle s'est arrêtée avant N. La fin d'une recherche est l'ABSENCE de
+`next_page_token`, jamais une page vide (Graph en renvoie). La garde
+`test_mail_listers_guard.py` refuse un module qui filtre sa propre page, ou qui
+rend lui-même à un client le jeton d'une page précédente : l'écran des e-mails
+de la personne tourne les siennes par `search_shown_mail`.
 
 **Un nom se lit partout de la même façon (ADR-367).** `from`, `to`, `cc` et les
 destinataires sortants passent par UN `name_addr`
@@ -372,7 +388,7 @@ pièces jointes d'un e-mail (amendement d'ADR-194 du 2026-10-22).
 
 | Connecteur | Lines | Key Features |
 |------------|-------|--------------|
-| **PerplexityClient** | 420 | AI web search (Sonar models) |
+| **PerplexityClient** | 420 | AI web search (the vendor's Agent API, at an effort level) |
 | **WikipediaClient** | 644 | Search, articles, multi-language |
 
 #### Platform-Key Clients (global GOOGLE_API_KEY — provided by the instance, ADR-307)
@@ -675,7 +691,10 @@ class BaseAPIKeyClient:
     Features:
         - API key header/query authentication
         - Circuit breaker integration
-        - Redis rate limiting (distributed)
+        - Redis rate limiting (distributed), paced in the provider's window: the
+          setting's rate per second, or the shortest window the provider states
+          for the key (RateLimit-Policy), learned per key (ADR-108 amendment
+          2026-12-26)
         - Local fallback rate limiting
         - Secure key masking in logs
         - A provider 429 is backpressure on the key, never a breaker failure:

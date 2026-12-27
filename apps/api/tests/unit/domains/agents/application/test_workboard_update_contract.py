@@ -55,6 +55,13 @@ def test_full_source_update_schema_is_reviewed_and_bound_to_both_modes():
         # the named tickets are part of the proposal's state, and the links
         # are verified once written.
         "after",
+        # Reviewed 2026-12-24: a built-in lane (ideas | bugs) — the owner's
+        # alone, a holder refused like for a category. Entering it hands the
+        # ticket to the administration, drops a pending draft and revokes a
+        # run of LIA: the preview predicts all of it, so the card shows the
+        # lane, the holder old → new and the note that administrators will read
+        # it, and the persisted row is held to the predicted one.
+        "feedback_lane",
     }
     assert set(WorkboardUpdateInput.model_fields) == set(TicketUpdate.model_fields) | {
         "ticket_id",

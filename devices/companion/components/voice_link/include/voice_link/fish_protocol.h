@@ -65,7 +65,7 @@ typedef struct {
     fish_event_kind_t kind;
     char call_id[LIA_CALL_ID_MAX + 1]; /**< Tool events; read first, so that a call too long to
                                             forward can still be answered. */
-    char tool_name[LIA_TOOL_NAME_MAX];
+    char tool_name[LIA_TOOL_NAME_MAX + 1]; /**< As long as the door takes one (door_queue.h). */
     char params[LIA_TOOL_ARGS_MAX];    /**< Tool call: its arguments, the JSON object received. */
     bool expects_response;
     uint32_t timeout_ms;               /**< Tool call: the agent's wait; 0 when not said. */

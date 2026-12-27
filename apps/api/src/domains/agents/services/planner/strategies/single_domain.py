@@ -22,6 +22,7 @@ Future: Extract these helpers into shared modules.
 
 from typing import TYPE_CHECKING, Any
 
+from src.domains.agents.services.planner.plan_answer import failed_planning, read_plan
 from src.domains.agents.services.planner.planning_result import PlanningResult
 from src.infrastructure.observability.logging import get_logger
 
@@ -107,7 +108,6 @@ class SingleDomainStrategy:
         """
         from langchain_core.messages import HumanMessage, SystemMessage
 
-        from src.domains.agents.utils.json_parser import extract_json_from_llm_response
         from src.infrastructure.llm import get_llm
 
         if not catalogue:
@@ -176,14 +176,7 @@ class SingleDomainStrategy:
 
             config = enrich_config_with_node_metadata(config, "planner_single_domain")
             response = await llm.ainvoke(messages, config=config)
-            response_text = response.text.strip()
-
-            # Parse plan
-            parse_result = extract_json_from_llm_response(
-                response_text=response_text,
-                expected_type=dict,
-                required_fields=["steps"],
-            )
+            parse_result = read_plan(response)
 
             if not parse_result.success:
                 return PlanningResult(
@@ -228,19 +221,11 @@ class SingleDomainStrategy:
                 error_type=type(e).__name__,
                 domain=intelligence.primary_domain,
             )
-            return PlanningResult(
-                plan=None,
-                success=False,
-                error=f"Plan validation failed: {e}",
-            )
+            return failed_planning(llm, e, f"Plan validation failed: {e}")
 
         except Exception as e:
             logger.exception("smart_planner_single_domain_error")
-            return PlanningResult(
-                plan=None,
-                success=False,
-                error=str(e),
-            )
+            return failed_planning(llm, e, str(e))
 
 
 __all__ = [

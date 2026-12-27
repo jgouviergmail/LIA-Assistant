@@ -53,13 +53,12 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     "infrastructure/proactive/discussion_llm.py": SpendRoad.CALLER,
     "infrastructure/llm/jev_runtime.py": SpendRoad.ACCOUNTED,
     # --- Inside the agent turn: the ambient TrackingContext records these ----
-    "domains/agents/graphs/base_agent_builder.py": SpendRoad.TURN,
-    # The history summarizer those agents carry: it writes with the compaction slot,
-    # inside the run of the agent that carries it.
-    "infrastructure/llm/slot_summarization.py": SpendRoad.TURN,
     # ADR-418 C4: the waiver reader runs at a card's first showing, inside the turn.
     "domains/agents/authority/message_waiver.py": SpendRoad.TURN,
     "domains/agents/nodes/initiative_node.py": SpendRoad.TURN,
+    # ADR-062 amendment 2026-12-26: the chips beside the answer, filed with the turn under way
+    # through a callback of their own (the node that started them has ended).
+    "domains/agents/services/streaming/followup_call.py": SpendRoad.TURN,
     "domains/agents/nodes/react_nodes.py": SpendRoad.TURN,
     "domains/agents/nodes/response_node.py": SpendRoad.TURN,
     "domains/agents/orchestration/semantic_validator.py": SpendRoad.TURN,
@@ -94,8 +93,13 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     # ``rag_spaces/ocr_accounting.py`` opens and bills through the out-of-turn funnel (a space's
     # indexing, an attachment's upload), as the turn's tracker would.
     "domains/document_ocr/transcription.py": SpendRoad.TURN,
+    # A set of documents transcribed into records, inside the turn of the tool that asks
+    # for it, on the config it is handed.
+    "domains/rag_spaces/datasets/transcription.py": SpendRoad.TURN,
     # The optional image prompt rewrite, inside the image tool's turn (ADR-315).
     "domains/agents/image_generation/prompt_enhancement.py": SpendRoad.TURN,
+    # Also run out of a turn by a lived-in account's session (``agents/api/resident_mind``),
+    # which opens its own accounting and hands the runner the callback that bills it.
     "domains/agents/tools/react_runner.py": SpendRoad.TURN,
     "domains/document_generation/service.py": SpendRoad.TURN,
     # The page writer, inside the tool's turn, on the document slot (ADR-370).

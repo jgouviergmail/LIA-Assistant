@@ -24,6 +24,7 @@ from src.domains.rag_spaces.models import (
     RAGSpace,
 )
 from src.domains.rag_spaces.service import raise_space_managed_by_domain
+from src.infrastructure.database.consent_witness import witnessed_row
 
 _CHILDREN = (RAGDriveSource, RAGMailSource, RAGDocument, RAGChunk)
 
@@ -34,7 +35,7 @@ async def private_scope_digest(db: AsyncSession, space_id: UUID) -> str:
     for model in (RAGSpace, *_CHILDREN):
         scope = model.id == space_id if model is RAGSpace else model.space_id == space_id
         rows = await db.stream_scalars(
-            select(func.to_jsonb(model.__table__.table_valued()))
+            select(witnessed_row(model.__table__))
             .where(scope)
             .order_by(model.id)
             .execution_options(yield_per=32)

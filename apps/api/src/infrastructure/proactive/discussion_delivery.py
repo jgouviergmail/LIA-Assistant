@@ -34,6 +34,10 @@ from src.infrastructure.database.session import get_db_context
 from src.infrastructure.proactive.channel_decisions import decide_channels_now
 from src.infrastructure.proactive.discussion_delivery_authority import delivery_sources_permitted
 from src.infrastructure.proactive.notification import send_notification_to_channels
+from src.infrastructure.proactive.notification_email import (
+    deliver_notification_email,
+    subject_from,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -67,10 +71,12 @@ async def _may_send(envelope: DiscussionDelivery) -> bool:
 
 
 async def dispatch_discussion(owner: UUID, opening_id: UUID) -> bool:
-    """Deliver one published opening once: chat stream, pushes and external channels.
+    """Deliver one published opening once: chat stream, pushes, external channels and,
+    when its owner switched it on, an e-mail from LIA's own mailbox.
 
     The attempt is claimed first and every send asks again whether it may still go
-    out; a private opening masks its push and never reaches an external channel.
+    out; a private opening masks its push and never reaches an external channel or an
+    e-mail.
     The attempt is settled whatever happens; an interrupted one stays uncertain and
     is never replayed.
 
@@ -114,6 +120,8 @@ async def dispatch_discussion(owner: UUID, opening_id: UUID) -> bool:
         )
         if channels.push_allowed():
             accepted = await _send_outside(envelope, toast=channels.toast) or accepted
+        if channels.email_allowed:
+            accepted = await _send_email(envelope) or accepted
         return accepted
     except BaseException:
         uncertain = True
@@ -183,6 +191,29 @@ async def _send_outside(envelope: DiscussionDelivery, *, toast: bool) -> bool:
         )
         accepted = bool(sent) or accepted
     return accepted
+
+
+async def _send_email(envelope: DiscussionDelivery) -> bool:
+    """The opening as an e-mail from LIA's own mailbox — a private one never leaves the app.
+
+    Asked again whether the opening may still go out, like every send of this delivery.
+
+    Args:
+        envelope: The opening being delivered.
+
+    Returns:
+        True when the mailbox answered that the e-mail left.
+    """
+    if envelope.sensitive or not await _may_send(envelope):
+        return False
+    return await deliver_notification_email(
+        envelope.owner_id,
+        # An opening has no title of its own: its first words name the e-mail.
+        title=subject_from(envelope.text),
+        body=envelope.text,
+        run_id=str(envelope.run_id),
+        language=envelope.language,
+    )
 
 
 async def _send_pushes(envelope: DiscussionDelivery, *, toast: bool) -> bool:

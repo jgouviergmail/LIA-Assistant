@@ -77,6 +77,10 @@ enum {
                                        offstage_reach times further, and no edge holds them */
     EYES_STEP_JUMP = 1u << 12,      /* the eyes are where it looks at once: from one side of the
                                        screen to the other, behind it, while they are off it */
+    /* The paces of a gag. */
+    EYES_STEP_SNAP = 1u << 13,      /* the shape snaps to the step's face: fast, past it, ringing */
+    EYES_STEP_HOLD = 1u << 14,      /* the pose is held: no breath moves it */
+    EYES_STEP_OOZE = 1u << 15,      /* the shape takes seconds to get there: melting */
 };
 
 typedef struct {
@@ -96,6 +100,7 @@ typedef enum {
 } eyes_scene_side_t;
 
 typedef struct {
+    const char *name; /* eyes_scene_name() */
     const eyes_step_t *steps;
     uint8_t count;
     uint8_t side; /* eyes_scene_side_t */
@@ -112,6 +117,8 @@ enum {
     EYES_SCENE_LOOP_CREATING,
     EYES_SCENE_LOOP_WORKING,
     EYES_SCENE_LOOP_STARTING,
+    /* EYES_SCENE_CHECK_LIGHT where the light is at the top (eyes_config_t.light_on_top). */
+    EYES_SCENE_CHECK_LIGHT_TOP,
     EYES_SCENE_TOTAL,
 };
 
@@ -202,6 +209,7 @@ typedef enum {
     EYES_STIM_HELLO,    /* the person comes for the first time today */
     EYES_STIM_REUNION,  /* ... after days away */
     EYES_STIM_SURPRISE, /* the day's surprise */
+    EYES_STIM_RUNNING_LOW, /* the battery is */
     EYES_STIM_GREETED,  /* a conversation begins */
     EYES_STIM_PARTED,   /* it ends as it should */
     EYES_STIM_FAILED,   /* something went wrong */
@@ -240,14 +248,22 @@ bool eyes_scene_wakes(int scene);
 
 /**
  * The little scene a face at rest plays next: drawn among the scenes of rest, each as often as
- * the mood calls for it, never one of the last three played.
+ * the mood calls for it and the likelier the longer ago it played, never one of the last three.
  */
 int eyes_cast_scene(eyes_t *eyes);
 
+/** A scene of rest starts, drawn or not (the yawn of a face that dozes off): it is remembered. */
+void eyes_cast_played(eyes_t *eyes, int scene);
+
+/** Every scene of rest as one not seen for long: none is held back. */
+void eyes_cast_reset(eyes_t *eyes);
+
 /* --- The acting: how what was decided is moved (acting.c); pose arithmetic only. ----------- */
 
-/** A value that follows another, getting there in about `time_ms` (at once when it is none). */
-float eyes_follow(float value, float target, float dt_ms, float time_ms);
+/** A value that follows another, getting there in about `time_ms` (at once when it is none). The
+ *  share of its way it covers in a step is kept in the face for as long as the step lasts, one
+ *  for each time in use (eyes_kept_steps_t): any follower is kept, none has to be declared. */
+float eyes_follow(eyes_t *eyes, float value, float target, float dt_ms, float time_ms);
 
 /** Put the acting at rest: no eye off its shape, nothing trailing, no look under way. */
 void eyes_acting_reset(eyes_t *eyes);
@@ -324,6 +340,21 @@ void eyes_stage_keep(eyes_t *eyes, eyes_pose_t *pose, bool leaves);
  *  back. */
 bool eyes_stage_away(const eyes_t *eyes);
 
+/** Whether both eyes of a pose are whole within the screen's disc, `inset_px` inside its edge. */
+bool eyes_stage_in_disc(const eyes_t *eyes, const eyes_pose_t *pose, float inset_px);
+
+/** The pair at rest, its eyes `spread` apart: two unbent boxes at their size and place of rest. */
+void eyes_stage_rest_pair(const eyes_t *eyes, float spread, eyes_pose_t *out);
+
+/**
+ * On a round screen: how far the pair at rest, its eyes `spread` apart, may move from its place to
+ * either side and up, before coming within `floor_px` of the disc's edge. Gravity's falls land
+ * there, on the arc (none goes down the screen: the eyes keep their height but upside down).
+ * None when the pair does not fit where it rests (eyes_stage_in_disc).
+ */
+void eyes_stage_round_rooms(const eyes_t *eyes, float spread, float floor_px, float *room_x,
+                            float *room_up);
+
 /* --- The director: decides, each frame, what the face is asked to show. -------------------- */
 
 typedef struct {
@@ -340,6 +371,9 @@ typedef struct {
     uint8_t sprite; /* eyes_sprite_kind_t */
     uint8_t sound;  /* eyes_sound_t */
     bool merge;
+    bool snap;      /* the shape snaps to its face, past it, and rings */
+    bool ooze;      /* ... or takes seconds to get there */
+    bool hold;      /* the pose is held: no breath moves it */
 } eyes_directive_t;
 
 /** Put the director in its starting state. */

@@ -156,3 +156,72 @@ items that succeeded and carries the failed ones (`FIELD_FOR_EACH_FAILED_ITEMS`)
 only a loop whose every item failed is a failure ([ADR-347](ADR-347-Read-Tool-Data-Reaches-The-Pipeline-Answer-A-Declared-Failure-Is-Never-A-Success.md)). It is still
 marked, and the failures directive still counts the items, never the aggregate.
 The aggregation moved to `orchestration/for_each_aggregation.py`.
+
+## Amendment 2026-12-25 — a loop runs when its turn comes, and what a plan never started is said
+
+Read while the pipeline's loops were reviewed, then played through the real scheduler. The
+executor unfolded EVERY loop as soon as one was ready: a loop whose source had not run yet found
+nothing to walk and left the plan in silence; another ran before the step it was ordered after
+(a deletion before its backup), or in a branch not taken. A loop over a failed step vanished
+instead of failing. `on_item_error="stop"` stopped nothing: the items it skipped left with the
+next wave. One step that read its own result, a `depends_on` naming no step, a plan written out of
+order, or an exception that escaped one item of a loop played in turn brought the whole plan
+down. When the plan's time ran
+out, the steps never started were told by nobody.
+
+**Decision.**
+
+- **A loop is a step like any other.** It waits for its source, for whatever its parameters and
+  condition read, and for what it is ordered after (`for_each_utils.steps_read_by`, one reader for
+  the graph and for the held steps); it is unfolded alone, when its turn comes. An order after a
+  step the plan does not have, or after itself, is no order; the sequential chain never closes a
+  cycle.
+- **Nothing found is no failure; nothing to READ is one.** An empty list runs nothing and holds
+  nobody back. A failed source, a field it never returned, an unknown step: the loop fails and is
+  told, and its tool is never called with the text `$item.id`.
+- **The items run side by side** unless the loop spaces them, stops on an error, or holds a
+  resource two calls cannot share (`step_scopes.exclusive_scope_of`); that last loop ends with the
+  item that asked the person something.
+- **An exception that escapes a step is that step's failure alone**, in a wave as in a loop, and
+  its connector notice is offered in both.
+- **A step the plan's time left unstarted is a `TIMEOUT` failure**, or goes to the pass that
+  follows when one does: the person's answer is awaited, or the run only came first
+  (`ParallelExecutionResult.out_of_time`). A plan that ended late with nothing left to start was
+  not cut short, and is not counted as such.
+- Played by `test_loops_of_one_plan.py` through the real scheduler, its tool alone replaced.
+
+## Amendment 2026-12-25 (b) — an instant that has passed is a fault of the plan, met before it runs
+
+Asked for a reminder « tomorrow at 9 » about records of an earlier year, the planner wrote it a
+year off. It copied the year of the example in the parameter's own words
+(`2025-12-29T10:00:00`), then the year the request named for the records. The semantic validator's
+model approved the plan ten times in ten, and the tool refused it AFTER the person had confirmed,
+with « Invalid reminder configuration. ».
+
+Replayed on the instance's own planner slot (fictional records, several forms of the request),
+the instants that were right:
+
+| What the planner read | Right |
+|---|---|
+| the parameter with its example date | 4 of 28 |
+| the format alone | 36 of 56 |
+| the format, and a warning about the year the request names | 9 of 28 |
+| the refusal below, on its second attempt | 60 of 60 |
+
+**Decision.**
+
+- **A tool's words show a date's FORMAT, never a whole date**, in the manifest the planner reads
+  and in the `@tool` schema the loop binds (`test_descriptions_hold_no_whole_date_guard.py`). A
+  warning about another year draws the model to it, so none is written.
+- **A plan that fires in the past is planned again** (`orchestration/plan_instant_check.py`,
+  before any model call of the validator). The rule reads the declared MEANING of the parameter
+  (`trigger_datetime`), on the person's clock, and tells the planner the instant, the present and
+  its year. Nothing is repaired: which instant was meant is not the code's to guess. A value only
+  execution knows is left to the tool.
+- **The tool's own refusal says as much** (`core/date_contract.require_ahead`): the instant, the
+  present, the zone. An instant nobody can read gets the refusal of ADR-310.
+- **`repeat="once"` beside an instant is one statement**, written so in a plan out of three, and
+  no longer refused as two ways to say when. With hours of its own, it is a schedule.
+
+**Rejected.** Giving the validator's model the present: it then refused right plans (« next
+Friday », « yesterday's appointments »: 0 of 16 approved, against 14 of 16 without it).

@@ -8,7 +8,8 @@ Features:
 - Configured via environment variables (no hardcoded models)
 - Uses factory pattern for LLM instantiation
 - Token tracking support
-- Streaming support for progressive question rendering (TTFT optimization)
+- Every question is streamed (TTFT optimization): the two non-streamed twins had
+  no caller and left (ADR-107 amendment 2026-12-22)
 - Markdown normalization for proper rendering
 - No PII masking (future enhancement)
 """
@@ -28,6 +29,7 @@ from src.core.field_names import FIELD_CONTENT, FIELD_TOOL_NAME
 from src.core.i18n import get_language_name, resolve_language
 from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts import get_current_datetime_context, load_prompt
+from src.infrastructure.llm.answer_text import streamed_answer
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.owner_identity import owner_identity_block
@@ -174,96 +176,6 @@ class HitlQuestionGenerator:
             llm_type="hitl_plan_approval_question_generator",
         )
 
-    async def generate_confirmation_question(
-        self,
-        tool_name: str,
-        tool_args: dict[str, Any],
-        user_language: str | None = None,
-        user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-        tracker: Any | None = None,
-    ) -> str:
-        """Generate a contextual confirmation question for a tool action.
-
-        Args:
-            tool_name: Name of the tool to be executed
-            tool_args: Arguments that will be passed to the tool
-            user_language: Language code for the question (default: the declared language)
-            user_timezone: User's IANA timezone for datetime context (default: "Europe/Paris")
-            tracker: Optional TokenTrackingCallback for token tracking
-
-        Returns:
-            Generated confirmation question string
-
-        Example:
-            >>> generator = HitlQuestionGenerator()
-            >>> question = await generator.generate_confirmation_question(
-            ...     tool_name="search_contacts_tool",
-            ...     tool_args={"query": "jean"},
-            ...     user_language="en"
-            ... )
-            >>> print(question)
-            "I will search the contacts matching 'jean'. Shall I continue?"
-        """
-        user_language = resolve_language(user_language)
-        prompt = self._build_prompt(tool_name, tool_args, user_language, user_timezone)
-
-        # Phase 6 - LLM Observability: Use instrumented config for Langfuse tracing
-        from src.infrastructure.llm.instrumentation import create_instrumented_config
-        from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
-
-        # Create instrumented config with Langfuse callbacks
-        config = create_instrumented_config(
-            llm_type="hitl_question_generator",
-            # session_id and user_id would be passed from caller if available
-            tags=["hitl", "question_generation"],
-            metadata={
-                FIELD_TOOL_NAME: tool_name,
-                "user_language": user_language,
-                "args_count": len(tool_args),
-            },
-        )
-
-        # Merge token tracker if provided (for accurate cost tracking)
-        if tracker:
-            existing_callbacks = config.get("callbacks", [])
-            config["callbacks"] = existing_callbacks + [tracker]
-
-        # **Phase 2.1 - Token Tracking Alignment Fix**
-        # Enrich config to ensure node_name propagates to callbacks
-        config = enrich_config_with_node_metadata(config, "hitl_question_generator")
-
-        # Invoke LLM with instrumented config (Langfuse + TokenTracking + node_name)
-        _gen_start = time.time()
-        response = await self.tool_question_llm.ainvoke(prompt, config=config)
-        with suppress(Exception):
-            from src.infrastructure.observability.metrics_agents import (
-                hitl_question_generation_duration_seconds,
-            )
-
-            hitl_question_generation_duration_seconds.labels(streaming="false").observe(
-                time.time() - _gen_start
-            )
-
-        # BaseMessage.text (LangChain Core 1.2+) handles both str content and
-        # Gemini 3.x list[dict] content blocks transparently.
-        raw_question = str(response.text)
-
-        # Normalize Markdown for proper ReactMarkdown rendering
-        # LLMs often generate Markdown without proper spacing (e.g., "text--- ## Header")
-        # This ensures CommonMark compliance for frontend parsing
-        normalized_question = _normalize_markdown(raw_question)
-
-        logger.debug(
-            "hitl_question_markdown_normalized",
-            tool_name=tool_name,
-            raw_length=len(raw_question),
-            normalized_length=len(normalized_question),
-            has_headers=bool(re.search(r"#{1,6}\s", normalized_question)),
-            has_separators=bool(re.search(r"---+", normalized_question)),
-        )
-
-        return normalized_question
-
     async def generate_confirmation_question_stream(
         self,
         tool_name: str,
@@ -312,7 +224,7 @@ class HitlQuestionGenerator:
         from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
         from src.infrastructure.observability.metrics_agents import hitl_question_ttft_seconds
 
-        # Create instrumented config with Langfuse callbacks (same as blocking version)
+        # Create instrumented config with Langfuse callbacks
         config = create_instrumented_config(
             llm_type="hitl_question_generator",
             tags=["hitl", "question_generation", "streaming"],
@@ -339,12 +251,14 @@ class HitlQuestionGenerator:
 
         try:
             # Stream tokens from LLM (callbacks work identically to ainvoke)
-            async for chunk in self.tool_question_llm.astream(prompt, config=config):
+            async for content in streamed_answer(
+                self.tool_question_llm.astream(prompt, config=config)
+            ):
                 # Track TTFT (Time To First Token) - critical UX metric
                 if first_token:
                     ttft = time.time() - start_time
-                    # type="tool_confirmation" matches generate_confirmation_question usage
-                    # (distinct from "plan_approval" used in generate_plan_approval_question_stream)
+                    # type="tool_confirmation", distinct from the "plan_approval" of
+                    # generate_plan_approval_question_stream
                     hitl_question_ttft_seconds.labels(type="tool_confirmation").observe(ttft)
                     first_token = False
                     logger.info(
@@ -353,10 +267,6 @@ class HitlQuestionGenerator:
                         tool_name=tool_name,
                     )
 
-                # Extract and yield token text — BaseMessageChunk.text handles
-                # both str and Gemini 3.x list[dict] content blocks (concatenates
-                # text blocks, ignores thinking blocks).
-                content = str(chunk.text) if chunk.text else ""
                 full_question += content
                 yield content
 
@@ -404,93 +314,6 @@ class HitlQuestionGenerator:
                 exc_info=True,
             )
             raise
-
-    async def generate_plan_approval_question(
-        self,
-        plan_summary: Any,  # PlanSummary from orchestration.approval_schemas
-        approval_reasons: list[str],
-        user_language: str | None = None,
-        user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-        tracker: Any | None = None,
-        personality_instruction: str | None = None,
-    ) -> str:
-        """Generate a contextual approval question for an execution plan.
-
-        This method generates LLM-powered questions that explain WHAT actions will be
-        executed and WITH WHAT data/parameters, helping users make informed decisions.
-
-        Args:
-            plan_summary: PlanSummary object containing plan details (steps, total_steps, etc.)
-            approval_reasons: List of reasons why approval is required
-            user_language: Language code for the question (default: the declared language)
-            user_timezone: User's IANA timezone for datetime context (default: "Europe/Paris")
-            tracker: Optional TokenTrackingCallback for token tracking
-
-        Returns:
-            Generated approval question string
-
-        Example:
-            >>> generator = HitlQuestionGenerator()
-            >>> question = await generator.generate_plan_approval_question(
-            ...     plan_summary=plan_summary,
-            ...     approval_reasons=["Plan contains tools requiring HITL approval"],
-            ...     user_language="en"
-            ... )
-            >>> print(question)
-            "I will search the contacts containing 'jean' (max 10 results).
-             This action needs your approval. Shall I start?"
-        """
-        user_language = resolve_language(user_language)
-        prompt = self._build_plan_prompt(
-            plan_summary, approval_reasons, user_language, user_timezone, personality_instruction
-        )
-
-        # Phase 6 - LLM Observability: Use instrumented config for Langfuse tracing
-        from src.infrastructure.llm.instrumentation import create_instrumented_config
-        from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
-
-        # Create instrumented config with Langfuse callbacks
-        config = create_instrumented_config(
-            llm_type="hitl_question_generator",
-            tags=["hitl", "plan_approval", "question_generation"],
-            metadata={
-                "plan_id": plan_summary.plan_id,
-                "total_steps": plan_summary.total_steps,
-                "user_language": user_language,
-                "approval_reasons_count": len(approval_reasons),
-            },
-        )
-
-        # Merge token tracker if provided (for accurate cost tracking)
-        if tracker:
-            existing_callbacks = config.get("callbacks", [])
-            config["callbacks"] = existing_callbacks + [tracker]
-
-        # Enrich config to ensure node_name propagates to callbacks
-        config = enrich_config_with_node_metadata(config, "hitl_plan_approval_question_generator")
-
-        # Invoke LLM with instrumented config (Langfuse + TokenTracking + node_name)
-        response = await self.plan_approval_llm.ainvoke(prompt, config=config)
-
-        # BaseMessage.text (LangChain Core 1.2+) handles both str content and
-        # Gemini 3.x list[dict] content blocks transparently.
-        raw_question = str(response.text)
-
-        # Normalize Markdown for proper ReactMarkdown rendering
-        # LLMs often generate Markdown without proper spacing (e.g., "text--- ## Header")
-        # This ensures CommonMark compliance for frontend parsing
-        normalized_question = _normalize_markdown(raw_question)
-
-        logger.debug(
-            "hitl_plan_approval_markdown_normalized",
-            plan_id=plan_summary.plan_id,
-            raw_length=len(raw_question),
-            normalized_length=len(normalized_question),
-            has_headers=bool(re.search(r"#{1,6}\s", normalized_question)),
-            has_separators=bool(re.search(r"---+", normalized_question)),
-        )
-
-        return normalized_question
 
     async def generate_plan_approval_question_stream(
         self,
@@ -583,7 +406,9 @@ class HitlQuestionGenerator:
 
         try:
             # Stream tokens from LLM (callbacks work identically to ainvoke)
-            async for chunk in self.plan_approval_llm.astream(prompt, config=config):
+            async for content in streamed_answer(
+                self.plan_approval_llm.astream(prompt, config=config)
+            ):
                 # Track TTFT (Time To First Token) - critical UX metric
                 if first_token:
                     ttft = time.time() - start_time
@@ -595,10 +420,6 @@ class HitlQuestionGenerator:
                         plan_id=plan_summary.plan_id,
                     )
 
-                # Extract and yield token text — BaseMessageChunk.text handles
-                # both str and Gemini 3.x list[dict] content blocks (concatenates
-                # text blocks, ignores thinking blocks).
-                content = str(chunk.text) if chunk.text else ""
                 full_question += content
                 yield content
 

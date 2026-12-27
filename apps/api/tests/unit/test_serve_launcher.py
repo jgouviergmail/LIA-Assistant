@@ -14,7 +14,10 @@ startup-failure exit code) and the one thing it must never do.
 from __future__ import annotations
 
 import ast
+import importlib
 import re
+import runpy
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -122,7 +125,7 @@ class TestTheSupervisorNeverImportsTheApplication:
         _FakeMultiprocess.instances.clear()
         monkeypatch.setattr("uvicorn.config.import_from_string", _NeverImported())
         monkeypatch.setattr(serve, "Multiprocess", _FakeMultiprocess)
-        monkeypatch.setattr(serve, "Server", _FakeServer)
+        monkeypatch.setattr(serve, "DrainingServer", _FakeServer)
         monkeypatch.setattr(serve.Config, "bind_socket", lambda self: "the-socket")
 
     def test_multi_worker_mode_binds_once_and_hands_the_workers_to_multiprocess(
@@ -155,6 +158,99 @@ class TestTheSupervisorNeverImportsTheApplication:
         monkeypatch.setattr(_FakeServer, "started", False)
 
         assert serve.main(["a.module:app", "--port", "0"]) == serve.STARTUP_FAILURE
+
+
+class TestTheServerSaysTheStopBeganBeforeWaiting:
+    """A worker that starts to stop says so before uvicorn waits for its connections.
+
+    A notification stream never ends on its own: uvicorn waited its whole graceful bound
+    for it, and the scheduler's election ran meanwhile in a worker already stopping
+    (production, 2026-12-26). A recycled worker (``--limit-max-requests``) receives no
+    signal: only the server knows, so the server says it.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _no_hooks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(serve, "_SHUTDOWN_HOOKS", [])
+
+    async def test_the_hooks_run_before_uvicorns_own_shutdown(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        order: list[str] = []
+
+        async def uvicorn_shutdown(self: Any, sockets: list[Any] | None = None) -> None:
+            order.append("uvicorn")
+
+        monkeypatch.setattr(serve.Server, "shutdown", uvicorn_shutdown)
+        serve.on_shutdown(lambda: order.append("hook"))
+
+        await serve.DrainingServer(config=serve.build_config(["src.main:app"])).shutdown()
+
+        assert order == ["hook", "uvicorn"]
+
+    async def test_a_failing_hook_never_stops_the_shutdown_nor_the_other_hooks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        order: list[str] = []
+
+        async def uvicorn_shutdown(self: Any, sockets: list[Any] | None = None) -> None:
+            order.append("uvicorn")
+
+        def broken() -> None:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(serve.Server, "shutdown", uvicorn_shutdown)
+        serve.on_shutdown(broken)
+        serve.on_shutdown(lambda: order.append("second"))
+
+        await serve.DrainingServer(config=serve.build_config(["src.main:app"])).shutdown()
+
+        assert order == ["second", "uvicorn"]
+
+    def test_a_hook_registered_twice_runs_once(self) -> None:
+        def hook() -> None:
+            return None
+
+        serve.on_shutdown(hook)
+        serve.on_shutdown(hook)
+
+        assert serve._SHUTDOWN_HOOKS == [hook]
+
+    async def test_a_spawned_worker_registers_where_its_server_reads(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """uvicorn spawns its workers, which load the launcher as ``__mp_main__`` to unpickle
+        the server, while the application imports ``src.serve``: two copies, and a hook
+        registered on one was never run by the server of the other (measured 2026-12-26).
+        This replays multiprocessing's load (``spawn._fixup_main_from_name``)."""
+        order: list[str] = []
+
+        async def uvicorn_shutdown(self: Any, sockets: list[Any] | None = None) -> None:
+            order.append("uvicorn")
+
+        monkeypatch.setattr(serve.Server, "shutdown", uvicorn_shutdown)
+        # A spawned worker holds neither the canonical module nor the package's attribute.
+        package = importlib.import_module("src")
+        monkeypatch.delitem(sys.modules, "src.serve")
+        monkeypatch.delattr(package, "serve")
+        monkeypatch.delitem(sys.modules, "__mp_main__", raising=False)
+        worker_main = runpy.run_module("src.serve", run_name="__mp_main__", alter_sys=True)
+
+        application_side = importlib.import_module("src.serve")  # what draining imports
+        application_side.on_shutdown(lambda: order.append("from-import"))
+        package.serve.on_shutdown(lambda: order.append("attribute"))  # ``import src.serve``
+        server = worker_main["DrainingServer"](config=serve.build_config(["src.main:app"]))
+        await server.shutdown()
+
+        assert order == ["from-import", "attribute", "uvicorn"]
+
+    def test_it_is_uvicorns_server_and_nothing_else(self) -> None:
+        # main() serving through it is proven by the supervisor tests above, which
+        # replace DrainingServer and find their fake as the workers' target.
+        assert serve.DrainingServer.__mro__[1] is serve.Server
+        assert {name for name in vars(serve.DrainingServer) if not name.startswith("__")} == {
+            "shutdown"
+        }
 
 
 class TestTheLauncherStaysLight:

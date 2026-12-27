@@ -300,7 +300,10 @@ class VoiceInputService {
 - `4001` : Invalid/expired ticket
 - `4008` : Idle timeout (120s)
 - `4013` : Audio buffer overflow
-- `4029` : Rate limited (10/min)
+- `4029` : Rate limited (10/min), ou un plafond de dépense : la raison est alors le CODE du plafond
+  (`usage_limit_exceeded`, `instance_budget_exhausted`, `usage_limits/enforcement.verdict_ceiling_code`),
+  jamais la raison libre de l'administrateur, qu'une trame de fermeture refuse au-delà de 123 octets ;
+  la page dit alors la phrase du plafond, celle du chat (`VoiceInputRefused`), et non une dictée perdue
 
 ---
 

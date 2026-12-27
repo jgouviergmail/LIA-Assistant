@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from types import MappingProxyType
+from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -40,6 +41,7 @@ from src.domains.attachments.models import (
 from src.domains.attachments.thread_id import conversation_uuid
 from src.domains.attachments.urls import attachment_url
 from src.domains.document_generation.context import build_render_context
+from src.domains.document_generation.dataset_tables import TablesFilled, with_dataset_rows
 from src.domains.document_generation.document_store import (
     PendingDocument,
     store_pending_document,
@@ -55,6 +57,7 @@ from src.domains.document_generation.prompts import (
     document_lines,
     document_prompt_template,
     format_label,
+    load_document_prompt,
 )
 from src.domains.document_generation.renderers import (
     DOCUMENT_EXTENSIONS,
@@ -111,6 +114,21 @@ class StoredDocument:
     expires_at_iso: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentBuiltOn:
+    """The dataset a document is built on.
+
+    Attributes:
+        entries: What the document reads of it, one entry per document of the dataset
+            (``file``, ``document``, ``records``, ``remarks``): the rows its patterned
+            tables are written from.
+        told: What the writer is told of it: its form, and all of it or a sample.
+    """
+
+    entries: Sequence[Mapping[str, Any]]
+    told: str
+
+
 @dataclass
 class GeneratedDocumentResult:
     """Outcome of a successful document generation."""
@@ -124,6 +142,8 @@ class GeneratedDocumentResult:
     truncated_source: bool
     #: What became of the pictures the writer asked for (none asked: all zero).
     illustrations: IllustrationReport = field(default_factory=IllustrationReport)
+    #: What the document's tables took from the dataset it was built on (none: nothing).
+    tables: TablesFilled = field(default_factory=TablesFilled)
 
 
 def _tabular_values() -> dict[str, str | int]:
@@ -207,6 +227,23 @@ def _for_format(preferences: DocumentPreferences, doc_type: DocumentType) -> Doc
     return replace(preferences, illustrations=DocumentIllustrations.NEVER)
 
 
+def _data_section(told: str) -> str:
+    """What the writer is told of the dataset its document is built on; nothing for none.
+
+    One instruction per context, emitted only when the content exists (ADR-284): a
+    document built on no dataset is told nothing of a pattern row.
+
+    Args:
+        told: The form of the data, and all of it or a sample; empty for no dataset.
+
+    Returns:
+        The section, or an empty string.
+    """
+    if not told:
+        return ""
+    return load_document_prompt("document_generation_data_prompt").format(told=told)
+
+
 def prompt_values(
     *,
     doc_type: DocumentType,
@@ -214,6 +251,7 @@ def prompt_values(
     instructions: str,
     source_data: str,
     preferences: DocumentPreferences | None = None,
+    data_told: str = "",
 ) -> dict[str, str | int]:
     """Every placeholder of the document prompt, budgets included.
 
@@ -247,6 +285,7 @@ def prompt_values(
         "language": get_language_name(language),
         "instructions": instructions,
         "source_data": source_data,
+        "data": _data_section(data_told),
         "length_budget_words": int(slot.max_tokens * words_per_token),
         "chart_max_series": CHART_MAX_SERIES,
         "illustrations": _illustration_rules(
@@ -265,6 +304,7 @@ async def _call_document_llm(
     config: RunnableConfig | None,
     user_id: uuid.UUID,
     preferences: DocumentPreferences | None = None,
+    data_told: str = "",
 ) -> DocumentContent:
     """Produce structured document content with the dedicated LLM slot.
 
@@ -283,6 +323,8 @@ async def _call_document_llm(
             resolves an owner from ``config.metadata``, which LangGraph never
             fills, so an inferred owner is no owner at all (ADR-272/ADR-275).
         preferences: The person's document preferences (the illustration rules).
+        data_told: What the writer is told of the dataset the document is built
+            on; empty for a document built on none.
 
     Returns:
         Validated content matching ``SCHEMA_BY_DOC_TYPE[doc_type]``.
@@ -298,6 +340,7 @@ async def _call_document_llm(
             instructions=instructions,
             source_data=source_data,
             preferences=preferences,
+            data_told=data_told,
         )
     )
     # The literal satisfies the LLMType Literal; the constant (same value,
@@ -401,6 +444,7 @@ async def generate_document_for_user(
     timezone: str,
     config: RunnableConfig | None,
     preferences: DocumentPreferences | None = None,
+    data: DocumentBuiltOn | None = None,
 ) -> GeneratedDocumentResult:
     """Generate, render and store one document; queue its card for delivery.
 
@@ -418,9 +462,12 @@ async def generate_document_for_user(
         config: RunnableConfig carrying the run's callbacks, or ``None``.
         preferences: What the person asked of their documents (illustrations,
             animations); the owner's defaults when absent.
+        data: The dataset the document is built on: its writer is told its form
+            and patterns its tables, whose rows are written here from the data.
+            ``None`` for a document built on none.
 
     Returns:
-        The stored document's metadata.
+        The stored document's metadata, and what its tables took from the data.
 
     Raises:
         Exception: LLM/renderer/storage failures propagate — the TOOL layer
@@ -438,6 +485,7 @@ async def generate_document_for_user(
             config=config,
             user_id=user_id,
             preferences=wanted,
+            data_told=data.told if data else "",
         )
     except StructuredOutputTruncatedError as exc:
         # The slot's output budget cut the document: nothing is rendered and
@@ -458,19 +506,22 @@ async def generate_document_for_user(
         generated_at=datetime.now(UTC),
         preferences=wanted,
     )
+    # The rows of the data are written before anything reads a table: from here on a
+    # patterned table is a table like any other, typed and computed from every row.
+    content, tables = with_dataset_rows(content, data.entries if data else None)
     # The pictures are drawn for what the renderer will draw: the normalized
     # document, its pictures already within the person's budget.
     canonical = normalize_content(content, context)
     pictures, illustrations = await draw_illustrations(canonical, wanted, user_id=user_id)
     context = replace(context, pictures=MappingProxyType(pictures))
-    data = await asyncio.to_thread(render_document, doc_type, canonical, context)
+    rendered = await asyncio.to_thread(render_document, doc_type, canonical, context)
 
     stem = sanitize_filename_stem(requested_filename or content.filename_stem)
     stored = await store_document(
         user_id=user_id,
         conversation_id=conversation_id,
         delivery_runtime_id=delivery_runtime_id,
-        data=data,
+        data=rendered,
         stem=stem,
         extension=DOCUMENT_EXTENSIONS[doc_type],
         mime_type=DOCUMENT_MIME_TYPES[doc_type],
@@ -484,6 +535,7 @@ async def generate_document_for_user(
         truncated_source=truncated,
         illustrations_requested=illustrations.requested,
         illustrations_drawn=illustrations.drawn,
+        data_tables=len(tables.tables),
     )
     return GeneratedDocumentResult(
         attachment_id=stored.attachment_id,
@@ -494,4 +546,5 @@ async def generate_document_for_user(
         expires_at_iso=stored.expires_at_iso,
         truncated_source=truncated,
         illustrations=illustrations,
+        tables=tables,
     )

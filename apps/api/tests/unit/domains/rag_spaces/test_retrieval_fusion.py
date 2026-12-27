@@ -26,6 +26,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
+import structlog
 
 from src.domains.rag_spaces.retrieval import retrieve_rag_context
 from tests.unit.domains.rag_spaces.retrieval_harness import (
@@ -39,12 +40,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 GATE = 0.62
 
 
-async def _retrieve(chunks, *, min_score=GATE, bonus=0.05, limit=5, corpus_extra=None):
+async def _retrieve(chunks, *, min_score=GATE, bonus=0.05, limit=5):
     """Run the public retrieval path over one corpus and return its chunks."""
     space_id = uuid4()
     with (
         retrieval_settings(min_score=min_score, bm25_bonus_weight=bonus, limit=limit),
-        retrieval_stack(chunks, space_id=space_id, corpus_extra=corpus_extra),
+        retrieval_stack(chunks, space_id=space_id),
     ):
         result = await retrieve_rag_context(user_id=uuid4(), query="q")
     return result.chunks if result else []
@@ -59,11 +60,11 @@ class TestSemanticGate:
         A cross-language query has BM25 0 on its own answer. Under the old
         fusion 0.7*0.683 = 0.478 < 0.55 and the answer was dropped.
         """
-        chunks = await _retrieve([FakeChunk("Knowledge Spaces are…", semantic=0.683, bm25=0.0)])
+        chunks = await _retrieve([FakeChunk("Knowledge Spaces are…", semantic=0.683, lexical=0.0)])
 
         assert [c.content for c in chunks] == ["Knowledge Spaces are…"]
 
-    async def test_every_relevant_chunk_survives_a_zero_bm25_query(self) -> None:
+    async def test_every_relevant_chunk_survives_a_query_without_lexical_overlap(self) -> None:
         """« Est-ce que mes données sont chiffrées ? » returned 0 chunks in prod."""
         corpus = [
             FakeChunk("Your conversations are private.", semantic=0.676),
@@ -76,7 +77,7 @@ class TestSemanticGate:
         assert len(chunks) == 3
 
     async def test_chunk_below_the_gate_is_dropped(self) -> None:
-        chunks = await _retrieve([FakeChunk("Off topic.", semantic=0.58, bm25=0.0)])
+        chunks = await _retrieve([FakeChunk("Off topic.", semantic=0.58, lexical=0.0)])
 
         assert chunks == []
 
@@ -90,8 +91,8 @@ class TestSemanticGate:
         """
         chunks = await _retrieve(
             [
-                FakeChunk("Lexically similar, semantically wrong.", semantic=0.55, bm25=99.0),
-                FakeChunk("Actually relevant.", semantic=0.70, bm25=0.0),
+                FakeChunk("Lexically similar, semantically wrong.", semantic=0.55, lexical=99.0),
+                FakeChunk("Actually relevant.", semantic=0.70, lexical=0.0),
             ]
         )
 
@@ -104,14 +105,14 @@ class TestSemanticGate:
         assert len(chunks) == 1
 
 
-class TestBm25Bonus:
-    """BM25 re-orders the chunks that passed the gate, within a bounded budget."""
+class TestLexicalBonus:
+    """Rare words re-order the chunks that passed the gate, within a bounded budget."""
 
     async def test_bonus_reorders_two_chunks_that_both_passed(self) -> None:
         chunks = await _retrieve(
             [
-                FakeChunk("Semantically first.", semantic=0.700, bm25=0.0),
-                FakeChunk("Lexically supported.", semantic=0.690, bm25=10.0),
+                FakeChunk("Semantically first.", semantic=0.700, lexical=0.0),
+                FakeChunk("Lexically supported.", semantic=0.690, lexical=10.0),
             ]
         )
 
@@ -122,51 +123,63 @@ class TestBm25Bonus:
         """A 0.05 budget must not let a weak match outrank a clearly better one."""
         chunks = await _retrieve(
             [
-                FakeChunk("Clearly the best answer.", semantic=0.80, bm25=0.0),
-                FakeChunk("Shares a stray token.", semantic=0.65, bm25=99.0),
+                FakeChunk("Clearly the best answer.", semantic=0.80, lexical=0.0),
+                FakeChunk("Shares a stray token.", semantic=0.65, lexical=99.0),
             ]
         )
 
         assert chunks[0].content == "Clearly the best answer."
 
     async def test_score_is_the_semantic_score_plus_at_most_the_bonus(self) -> None:
-        chunks = await _retrieve([FakeChunk("Top lexical match too.", semantic=0.70, bm25=5.0)])
+        chunks = await _retrieve([FakeChunk("Top lexical match too.", semantic=0.70, lexical=5.0)])
 
         assert chunks[0].score == pytest.approx(0.75, abs=1e-4)
 
-    async def test_score_equals_the_semantic_score_when_bm25_is_zero(self) -> None:
+    async def test_score_equals_the_semantic_score_without_lexical_overlap(self) -> None:
         """No lexical evidence must cost nothing — that was the whole defect."""
-        chunks = await _retrieve([FakeChunk("No shared token.", semantic=0.683, bm25=0.0)])
+        chunks = await _retrieve([FakeChunk("No shared token.", semantic=0.683, lexical=0.0)])
 
         assert chunks[0].score == pytest.approx(0.683, abs=1e-4)
 
     async def test_a_zero_bonus_weight_disables_lexical_reordering(self) -> None:
         chunks = await _retrieve(
             [
-                FakeChunk("Semantically first.", semantic=0.700, bm25=0.0),
-                FakeChunk("Lexically supported.", semantic=0.690, bm25=99.0),
+                FakeChunk("Semantically first.", semantic=0.700, lexical=0.0),
+                FakeChunk("Lexically supported.", semantic=0.690, lexical=99.0),
             ],
             bonus=0.0,
         )
 
         assert [c.content for c in chunks] == ["Semantically first.", "Lexically supported."]
 
-    async def test_bonus_is_normalised_over_the_whole_corpus_not_the_candidates(self) -> None:
+    async def test_a_zero_bonus_weight_asks_nothing_of_the_lexical_road(self) -> None:
+        """No bonus to add, no count to run in the database."""
+        with (
+            retrieval_settings(min_score=GATE, bm25_bonus_weight=0.0),
+            retrieval_stack(
+                [FakeChunk("Lexically supported.", semantic=0.69, lexical=99.0)], space_id=uuid4()
+            ) as mocks,
+        ):
+            await retrieve_rag_context(user_id=uuid4(), query="q")
+
+        mocks["lexical"].assert_not_awaited()
+
+    async def test_bonus_is_relative_to_the_best_of_the_scope_not_of_the_candidates(
+        self,
+    ) -> None:
         """A candidate's bonus is relative to the best lexical match in the SPACE.
 
         Normalising over the candidates alone would hand 1.0 to the best of a
         weak field, which is the same lie one scope down.
         """
-        strong_elsewhere = (uuid4(), "A much stronger lexical match lives here.")
         with (
             retrieval_settings(min_score=GATE, bm25_bonus_weight=0.05),
             retrieval_stack(
-                [FakeChunk("Candidate.", semantic=0.70, bm25=2.0)],
+                [FakeChunk("Candidate.", semantic=0.70, lexical=2.0)],
                 space_id=uuid4(),
-                corpus_extra=[strong_elsewhere],
-            ) as mocks,
+                lexical_best_elsewhere=10.0,
+            ),
         ):
-            mocks["bm25"].get_scores.return_value = [2.0, 10.0]
             result = await retrieve_rag_context(user_id=uuid4(), query="q")
 
         # 2.0 / 10.0 = 0.2 of the budget, not the whole of it.
@@ -177,7 +190,7 @@ class TestBm25Bonus:
 class TestPublishedScoreStaysInRange:
     """The score handed to the UI and to the LLM stays in its documented [0, 1].
 
-    The fused value is ``semantic + beta * bm25``, so a chunk that is both a
+    The fused value is ``semantic + beta * lexical bonus``, so a chunk that is both a
     near-perfect semantic match and the corpus's best lexical match exceeds 1.
     Every consumer documents ``[0, 1]``: the repository docstring, the
     ``search_user_documents`` tool ("relevance score"), and the debug ScoreBar,
@@ -187,7 +200,7 @@ class TestPublishedScoreStaysInRange:
     """
 
     async def test_a_score_that_would_exceed_one_is_published_as_one(self) -> None:
-        chunks = await _retrieve([FakeChunk("Perfect match.", semantic=0.99, bm25=10.0)])
+        chunks = await _retrieve([FakeChunk("Perfect match.", semantic=0.99, lexical=10.0)])
 
         assert chunks[0].score == 1.0
 
@@ -195,8 +208,8 @@ class TestPublishedScoreStaysInRange:
         """Two chunks both clamped to 1.0 must still come out in the right order."""
         chunks = await _retrieve(
             [
-                FakeChunk("Slightly better overall.", semantic=0.99, bm25=10.0),
-                FakeChunk("Slightly worse overall.", semantic=0.985, bm25=10.0),
+                FakeChunk("Slightly better overall.", semantic=0.99, lexical=10.0),
+                FakeChunk("Slightly worse overall.", semantic=0.985, lexical=10.0),
             ]
         )
 
@@ -207,7 +220,7 @@ class TestPublishedScoreStaysInRange:
         assert [c.score for c in chunks] == [1.0, 1.0]
 
     async def test_scores_below_the_bound_are_untouched(self) -> None:
-        chunks = await _retrieve([FakeChunk("Ordinary match.", semantic=0.70, bm25=5.0)])
+        chunks = await _retrieve([FakeChunk("Ordinary match.", semantic=0.70, lexical=5.0)])
 
         assert chunks[0].score == pytest.approx(0.75, abs=1e-4)
 
@@ -215,28 +228,39 @@ class TestPublishedScoreStaysInRange:
 class TestFusionResilience:
     """Degradation paths keep the semantic signal intact."""
 
-    async def test_bm25_failure_leaves_the_semantic_ranking_untouched(self) -> None:
+    async def test_a_lexical_failure_keeps_the_semantic_results(self) -> None:
+        """The road fails in its savepoint: the semantic snapshot serves, the type is logged.
+
+        Nothing but the error's type reaches the log line: an SQL error's text
+        quotes its parameters, the question's words among them (ADR-317).
+        """
         space_id = uuid4()
         corpus = [
-            FakeChunk("First.", semantic=0.72, bm25=0.0),
-            FakeChunk("Second.", semantic=0.68, bm25=0.0),
+            FakeChunk("First.", semantic=0.72, lexical=1.0),
+            FakeChunk("Second.", semantic=0.68, lexical=0.0),
         ]
         with (
             retrieval_settings(min_score=GATE, bm25_bonus_weight=0.05),
             retrieval_stack(corpus, space_id=space_id) as mocks,
+            structlog.testing.capture_logs() as logs,
         ):
-            mocks["chunk_repo"].get_corpus_for_spaces.side_effect = RuntimeError("bm25 down")
+            mocks["lexical"].side_effect = RuntimeError("the question's words")
             result = await retrieve_rag_context(user_id=uuid4(), query="q")
 
         assert result is not None
         assert [c.content for c in result.chunks] == ["First.", "Second."]
         assert result.chunks[0].score == pytest.approx(0.72, abs=1e-4)
+        failures = [log for log in logs if log["event"] == "rag_lexical_scoring_failed"]
+        assert [
+            {key: value for key, value in log.items() if key != "log_level"} for log in failures
+        ] == [{"event": "rag_lexical_scoring_failed", "error_type": "RuntimeError"}]
+        mocks["session"].begin_nested.assert_called_once_with()
 
-    async def test_an_all_zero_bm25_corpus_does_not_divide_by_zero(self) -> None:
+    async def test_a_scope_without_lexical_match_keeps_the_semantic_scores(self) -> None:
         chunks = await _retrieve(
             [
-                FakeChunk("First.", semantic=0.72, bm25=0.0),
-                FakeChunk("Second.", semantic=0.68, bm25=0.0),
+                FakeChunk("First.", semantic=0.72, lexical=0.0),
+                FakeChunk("Second.", semantic=0.68, lexical=0.0),
             ]
         )
 
@@ -252,9 +276,9 @@ class TestFusionResilience:
 
     async def test_results_stay_sorted_by_descending_score(self) -> None:
         corpus = [
-            FakeChunk("Low semantic, high lexical.", semantic=0.64, bm25=10.0),
-            FakeChunk("High semantic.", semantic=0.81, bm25=0.0),
-            FakeChunk("Middle.", semantic=0.70, bm25=5.0),
+            FakeChunk("Low semantic, high lexical.", semantic=0.64, lexical=10.0),
+            FakeChunk("High semantic.", semantic=0.81, lexical=0.0),
+            FakeChunk("Middle.", semantic=0.70, lexical=5.0),
         ]
 
         chunks = await _retrieve(corpus)

@@ -545,7 +545,9 @@ class SearchContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
         # Cap at the domain setting (settings.contacts_tool_default_max_results)
         security_cap = settings.contacts_tool_default_max_results
         if max_results > security_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "contacts_search_limit_capped",
                 user_id=str(user_id),
                 requested_max_results=raw_max_results,
@@ -832,7 +834,9 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             max_limit_without_query = 10  # ADR-006: Reasonable cap for unfiltered lists
 
             if limit > max_limit_without_query:
-                logger.warning(
+                # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+                # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+                logger.info(
                     "adr006_list_contacts_limit_capped",
                     user_id=str(user_id),
                     requested_limit=limit,
@@ -1104,7 +1108,9 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
 
         # Enforce batch safety limits when multiple resource names are provided
         if resource_names and len(resource_names) > max_contacts:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "get_contact_details_limit_capped",
                 user_id=str(user_id),
                 requested=len(resource_names),
@@ -1926,7 +1932,7 @@ async def get_contacts_tool(
         query: Search term (name, email, phone) - triggers search mode.
         resource_name: Single contact ID for direct fetch.
         resource_names: Multiple contact IDs for batch fetch.
-        max_results: Maximum results (default 10, max 50).
+        max_results: How many results; the published maximum is also the default.
         fields: Specific fields to retrieve (optional).
         force_refresh: Bypass cache (default False).
 

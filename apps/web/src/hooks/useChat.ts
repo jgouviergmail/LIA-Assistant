@@ -520,13 +520,10 @@ export const useChat = ({
   const emittedStepKeysRef = useRef<Set<string>>(new Set());
   // What each label's steps did, updated in place (2026-10-24).
   const stepTalliesRef = useRef<Map<string, LiveStepTally>>(new Map());
-  // Live reasoning (💭) accumulated text — cleared on first answer token
-  const reasoningBufRef = useRef<string>('');
-  // Execution trace accumulators (Lot 2 P2-V1): parallel to the ephemeral
-  // refs above but NOT wiped at the answer flip — they survive to `done`
+  // Execution trace accumulator (Lot 2 P2-V1): parallel to the ephemeral
+  // refs above but NOT wiped at the answer flip — it survives to `done`
   // where the backstage record is attached to the message.
   const traceStepsRef = useRef<ExecutionTraceStep[]>([]);
-  const traceReasoningRef = useRef<string>('');
 
   // API health monitoring - syncs with reducer state via callback
   useAPIHealth({
@@ -567,7 +564,6 @@ export const useChat = ({
       executionStepsRef.current = [];
       emittedStepKeysRef.current = new Set();
       stepTalliesRef.current = new Map();
-      reasoningBufRef.current = '';
       resetTokenBatching();
       // A resumed run was not sent from here: its first token measures no wait.
       clearChatTurnTiming();
@@ -592,9 +588,7 @@ export const useChat = ({
               executionStepsRef,
               emittedStepKeysRef,
               stepTalliesRef,
-              reasoningBufRef,
               traceStepsRef,
-              traceReasoningRef,
               assistantMessageId,
               progressMessageId,
               setProgressMessageId: (id: string | null) => {
@@ -804,15 +798,13 @@ export const useChat = ({
       // Track progress message lifecycle (ephemeral messages: router → planner → execution_step → HITL)
       let progressMessageId: string | null = null;
 
-      // Reset accumulated execution steps + live reasoning for this new message
+      // Reset accumulated execution steps for this new message
       executionStepsRef.current = [];
       emittedStepKeysRef.current = new Set();
       stepTalliesRef.current = new Map();
-      reasoningBufRef.current = '';
-      // Trace accumulators reset per turn (Lot 2): a router_decision re-seeds
-      // them, this guards the edge where the first event is not a router.
+      // The trace accumulator resets per turn (Lot 2): a router_decision re-seeds
+      // it, this guards the edge where the first event is not a router.
       traceStepsRef.current = [];
-      traceReasoningRef.current = '';
 
       // Prepare SSE request
       // Session management: Using user.id as session identifier
@@ -882,9 +874,7 @@ export const useChat = ({
               executionStepsRef,
               emittedStepKeysRef,
               stepTalliesRef,
-              reasoningBufRef,
               traceStepsRef,
-              traceReasoningRef,
               assistantMessageId,
               progressMessageId,
               setProgressMessageId: (id: string | null) => {

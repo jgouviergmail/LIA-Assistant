@@ -11,6 +11,8 @@ Created: 2026-03-21
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, NamedTuple
@@ -25,6 +27,7 @@ from src.core.config import settings
 from src.core.constants import (
     INSTANCE_DAILY_BUDGET_LIMIT_NAME,
     REDIS_KEY_USAGE_LIMIT_PREFIX,
+    RESIDENT_MIND_LLM_TYPE,
     USAGE_LIMIT_CRITICAL_THRESHOLD_PCT,
     USAGE_LIMIT_WARNING_THRESHOLD_PCT,
 )
@@ -43,6 +46,7 @@ from src.infrastructure.observability.metrics_usage_limits import (
     usage_limit_check_total,
 )
 from src.infrastructure.observability.series_at_zero import export_at_zero
+from src.infrastructure.resident.lived_in_account import lived_in_accounts
 
 logger = structlog.get_logger(__name__)
 
@@ -59,6 +63,22 @@ class UsageLimitCheckResult(NamedTuple):
     status: UsageLimitStatus
     blocked_reason: str | None
     exceeded_limit: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class CycleSpend:
+    """What an account spent in its current cycle, and one slot's share of it.
+
+    Attributes:
+        cycle_cost: Models, Google calls and images together, in EUR: the figure the
+            usage-limits screen shows.
+        slot_tokens: The slot's tokens since the cycle began.
+        slot_cost: The slot's cost since the cycle began, in EUR.
+    """
+
+    cycle_cost: Decimal
+    slot_tokens: int
+    slot_cost: Decimal
 
 
 class UsageLimitService:
@@ -661,7 +681,10 @@ class UsageLimitService:
         )
         total_pages = self.repo.compute_total_pages(total, page_size)
 
-        users = [self._build_admin_response_from_row(row) for row in rows]
+        users = [
+            self._build_admin_response_from_row(row, own_model)
+            for row, own_model in await self._with_own_model(rows)
+        ]
 
         return AdminUserUsageLimitListResponse(
             users=users,
@@ -772,9 +795,64 @@ class UsageLimitService:
         )
         return limit
 
+    async def cycle_spend(self, user_ids: Sequence[UUID], *, slot: str) -> dict[UUID, CycleSpend]:
+        """What some accounts spent in their current cycle, with one slot's share of it.
+
+        The cycle's cost is the usage screen's own figure; the slot's share is one
+        aggregate over the usage ledger since that cycle began. A statistics row left
+        from a past cycle reads zero for both, as that screen reads it.
+
+        Args:
+            user_ids: The accounts.
+            slot: The configured slot whose share is read.
+
+        Returns:
+            The spend of every account that exists, by account.
+        """
+        rows = await self.repo.get_users_with_slot_share(user_ids, slot)
+        return {row.user_id: self._cycle_spend_from_row(row) for row in rows}
+
+    @staticmethod
+    def _cycle_spend_from_row(row: Row[Any]) -> CycleSpend:
+        """One account's cycle spend from a row of ``get_users_with_slot_share``."""
+        if UsageLimitService._is_cycle_stale(row.current_cycle_start, row.created_at):
+            return CycleSpend(cycle_cost=Decimal("0"), slot_tokens=0, slot_cost=Decimal("0"))
+        return CycleSpend(
+            cycle_cost=row.cycle_cost,
+            slot_tokens=int(row.slot_cycle_tokens),
+            slot_cost=row.slot_cycle_cost,
+        )
+
     # ========================================================================
     # Private helpers
     # ========================================================================
+
+    async def _with_own_model(
+        self, rows: Sequence[Row[Any]]
+    ) -> list[tuple[Row[Any], CycleSpend | None]]:
+        """The accounts of some lines, those a model lives in read with what it spent.
+
+        A lived-in account's line is built from ONE reading, its usage and its own model's
+        share together, so that the part never disagrees with the whole. The ledger is
+        read for those accounts alone, all of them at once.
+
+        Args:
+            rows: Rows of ``get_all_with_stats`` or ``get_user_with_stats``.
+
+        Returns:
+            In the same order, the row to build each line from and the cycle's spend that
+            holds the share — None for an account no model lives in.
+        """
+        lived_in = await lived_in_accounts(self.db, [row.user_id for row in rows])
+        read = await self.repo.get_users_with_slot_share(list(lived_in), RESIDENT_MIND_LLM_TYPE)
+        shared = {row.user_id: row for row in read}
+        lines: list[tuple[Row[Any], CycleSpend | None]] = []
+        for row in rows:
+            again = shared.get(row.user_id)
+            lines.append(
+                (row, None) if again is None else (again, self._cycle_spend_from_row(again))
+            )
+        return lines
 
     @staticmethod
     def _build_limit_detail(
@@ -826,9 +904,12 @@ class UsageLimitService:
 
             raise_user_not_found(user_id)
 
-        return self._build_admin_response_from_row(row)
+        ((line, own_model),) = await self._with_own_model([row])
+        return self._build_admin_response_from_row(line, own_model)
 
-    def _build_admin_response_from_row(self, row: Row[Any]) -> AdminUserUsageLimitResponse:
+    def _build_admin_response_from_row(
+        self, row: Row[Any], own_model: CycleSpend | None
+    ) -> AdminUserUsageLimitResponse:
         """Build AdminUserUsageLimitResponse from a repository row.
 
         Centralizes the row → response conversion (DRY). Used by both
@@ -836,6 +917,8 @@ class UsageLimitService:
 
         Args:
             row: SQLAlchemy Row from get_user_with_stats/get_all_with_stats.
+            own_model: The cycle's spend holding the share of the account's own model;
+                None when no model lives there.
 
         Returns:
             AdminUserUsageLimitResponse.
@@ -867,6 +950,8 @@ class UsageLimitService:
             total_tokens=row.total_tokens,
             total_messages=row.total_messages,
             total_cost=row.total_cost,
+            own_model_cycle_tokens=own_model.slot_tokens if own_model else None,
+            own_model_cycle_cost=own_model.slot_cost if own_model else None,
             status=check.status,
             created_at=row.created_at,
         )

@@ -25,8 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from src.domains.llm_config.jev_statistics_models import (
     JevFallbackAgreementDaily,
     JevJudgementDaily,
-    JevObserverAgreementDaily,
     JevOutcomeDaily,
+    JevTallyDaily,
 )
 from src.domains.llm_config.jev_statistics_repository import (
     JevStatisticsBatch,
@@ -54,8 +54,8 @@ async def committed(
         for model in (
             JevJudgementDaily,
             JevOutcomeDaily,
-            JevObserverAgreementDaily,
             JevFallbackAgreementDaily,
+            JevTallyDaily,
         ):
             await session.execute(delete(model).where(model.usage == usage))
         await session.commit()
@@ -71,9 +71,11 @@ def _batch(usage: str, worker: int) -> JevStatisticsBatch:
         batch.judgements[(DAY, usage, "priority", bucket)] += worker + 1
         batch.judgements[(DAY, usage, "category", (bucket * 7) % 101)] += 1
     batch.outcomes[(DAY, usage, "classified")] += worker + 1
-    batch.agreement[(DAY, usage, "empty", worker % 3, worker % 2 == 0)] += 1
     # Agreed and not, in the SAME bucket of the same gate: two rows, never one.
     batch.fallback[(DAY, usage, "absence", 87, worker % 2 == 0)] += worker + 1
+    # A sum, not a count of events: each worker adds its own amount to the same key.
+    batch.tallies[(DAY, usage, "added_facts")] += worker + 1
+    batch.tallies[(DAY, usage, "safety_alerts")] += 1
     return batch
 
 
@@ -112,10 +114,6 @@ async def test_eight_concurrent_flushes_sum_exactly_without_deadlock(
             await _sum(session, JevOutcomeDaily.count, JevOutcomeDaily.usage == usage)
             == ROUNDS * weight
         )
-        agreement = await _sum(
-            session, JevObserverAgreementDaily.count, JevObserverAgreementDaily.usage == usage
-        )
-        assert agreement == ROUNDS * WORKERS
         fallback = await session.execute(
             select(JevFallbackAgreementDaily.agreed, JevFallbackAgreementDaily.count).where(
                 JevFallbackAgreementDaily.usage == usage
@@ -123,6 +121,13 @@ async def test_eight_concurrent_flushes_sum_exactly_without_deadlock(
         )
         even = sum(index + 1 for index in range(WORKERS) if index % 2 == 0)
         assert dict(fallback.all()) == {True: ROUNDS * even, False: ROUNDS * (weight - even)}
+        tallies = await session.execute(
+            select(JevTallyDaily.tally, JevTallyDaily.count).where(JevTallyDaily.usage == usage)
+        )
+        assert dict(tallies.all()) == {
+            "added_facts": ROUNDS * weight,
+            "safety_alerts": ROUNDS * WORKERS,
+        }
 
 
 async def test_a_batch_without_counts_writes_no_row(

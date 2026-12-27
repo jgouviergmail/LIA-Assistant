@@ -6,12 +6,13 @@
  * it onto the portrait's own flat canvas. A still portrait costs nothing afterwards.
  */
 import { openNativeContext, releaseNativeContext } from '../volume/context-lifetime';
-import { modelAssets, type ModelCharacter } from './catalogue';
+import { castOf, type Wearer } from './cast';
+import { modelAssets } from './catalogue';
 import { createComposer, type Moment } from './composer';
 import { BODY_FRAMING } from './framing';
 import { loadBody, type BodyHeader, type Geometry } from './geometry-file';
-import { createModelGpu, type ModelGraphics } from './gpu';
-import type { Painter } from './painter';
+import { createModelGpu, whenMade, type ModelGpu, type ModelGraphics } from './gpu';
+import { AT_ITS_PLACE, type Painter } from './painter';
 
 /** A long conversation paints its faces over several frames, this much at a time. */
 const SLICE_MS = 4;
@@ -27,21 +28,35 @@ interface Sitting {
 
 type OpenContext = (canvas: HTMLCanvasElement) => ModelGraphics | null;
 
-function createStudio(body: Geometry<BodyHeader>, openContext: OpenContext) {
+/** `opened` is told when it can paint: the card may take a while, and the page goes on. */
+function createStudio(
+  wearer: Wearer,
+  body: Geometry<BodyHeader>,
+  openContext: OpenContext,
+  opened: () => void
+) {
   const canvas = document.createElement('canvas');
-  const composer = createComposer(body.header);
+  const cast = castOf(wearer),
+    composer = createComposer(body, cast);
   const gl = openContext(canvas);
-  let gpu = gl && createModelGpu(gl, body);
+  let gpu: ModelGpu | null = null;
+  const open = () => {
+    const made = gl && createModelGpu(gl, body, cast.look);
+    gpu = made;
+    if (made) whenMade(made, () => gpu === made, opened);
+  };
   const lost = (event: Event) => {
     event.preventDefault();
     gpu = null;
   };
-  const restored = () => {
-    gpu = gl && createModelGpu(gl, body);
-  };
   canvas.addEventListener('webglcontextlost', lost);
-  canvas.addEventListener('webglcontextrestored', restored);
+  canvas.addEventListener('webglcontextrestored', open);
+  open();
   return {
+    /** Whether who sits now is painted now. */
+    get opened() {
+      return gpu?.drawable ?? false;
+    },
     paint({ target, side, moment, done }: Sitting) {
       const flat = target.getContext('2d');
       if (!gpu || !flat) return;
@@ -55,15 +70,16 @@ function createStudio(body: Geometry<BodyHeader>, openContext: OpenContext) {
     },
     close() {
       canvas.removeEventListener('webglcontextlost', lost);
-      canvas.removeEventListener('webglcontextrestored', restored);
+      canvas.removeEventListener('webglcontextrestored', open);
       gpu?.dispose();
+      gpu = null;
       releaseNativeContext(gl);
     },
   };
 }
 
-/** The studio of one character: opened by its first portrait, closed with its last one. */
-function createSittings(character: ModelCharacter) {
+/** The studio of one companion: opened by its first portrait, closed with its last one. */
+function createSittings(wearer: Wearer) {
   const waiting = new Map<HTMLCanvasElement, Sitting>();
   let studio: ReturnType<typeof createStudio> | null = null;
   let guests = 0,
@@ -71,25 +87,27 @@ function createSittings(character: ModelCharacter) {
 
   const pump = () => {
     frame = null;
+    // closed meanwhile: who waits is painted when it opens again
+    if (!studio?.opened) return;
     const until = performance.now() + SLICE_MS;
     for (const [target, sitting] of waiting) {
       waiting.delete(target);
-      studio?.paint(sitting);
+      studio.paint(sitting);
       if (performance.now() > until) break;
     }
     if (waiting.size > 0) schedule();
   };
   const schedule = () => {
-    if (studio) frame ??= requestAnimationFrame(pump);
+    if (studio?.opened && waiting.size > 0) frame ??= requestAnimationFrame(pump);
   };
 
   return {
     enter(openContext: OpenContext) {
       guests += 1;
-      loadBody(modelAssets(character).body).then(
+      loadBody(modelAssets(wearer.character, wearer.variant).body).then(
         body => {
           if (guests === 0) return;
-          studio ??= createStudio(body, openContext);
+          studio ??= createStudio(wearer, body, openContext, schedule);
           schedule();
         },
         () => waiting.clear()
@@ -111,16 +129,18 @@ function createSittings(character: ModelCharacter) {
   };
 }
 
-const studios = new Map<ModelCharacter, ReturnType<typeof createSittings>>();
+const studios = new Map<string, ReturnType<typeof createSittings>>();
 
 export function createPortraitPainter(
   target: HTMLCanvasElement,
-  character: ModelCharacter,
+  wearer: Wearer,
   shown: (painted: boolean) => void,
   openContext: OpenContext = openNativeContext
 ): Painter {
-  const sittings = studios.get(character) ?? createSittings(character);
-  studios.set(character, sittings);
+  // six screens share one body, and each has a face of its own
+  const name = `${wearer.character}/${wearer.variant}`;
+  const sittings = studios.get(name) ?? createSittings(wearer);
+  studios.set(name, sittings);
   sittings.enter(openContext);
   let active = true,
     fontSize = 16;
@@ -141,10 +161,12 @@ export function createPortraitPainter(
       // The rig reuses its table of values: a portrait keeps the ones it was given.
       last = { ...moment, values: { ...moment.values } };
       ask();
-      return false;
+      return AT_ITS_PLACE;
     },
     setVisible() {},
     setReducedMotion() {},
+    setRoom() {},
+    takesTurn: () => false,
     resize(size) {
       if (size === fontSize) return;
       fontSize = size;

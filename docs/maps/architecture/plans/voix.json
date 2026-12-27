@@ -1,0 +1,67 @@
+{
+  "id": "voix",
+  "nav": "Voix",
+  "icon": "audio-lines",
+  "title": "Voix",
+  "lede": "Trois chemins partent de ta voix. La dictée transcrit sur le serveur et redevient un message. Le Live parle directement au fournisseur. Le téléphone confie l'appel à un agent vocal. Tous finissent dans le fil de discussion.",
+  "facts": [],
+  "bricks": ["t.voiceinfra", "t.live", "t.phone", "t.avatar", "t.companion", "t.external_access", "t.nativeavatar", "f.voice", "f.live", "f.telephony", "f.avatar", "f.companion"],
+  "tables": [],
+  "diagrams": [
+    {
+      "caption": "En Live, l'audio ne traverse pas le serveur : seules les demandes déléguées reviennent au graphe, comme des tours ordinaires.",
+      "nw": 150,
+      "gx": 56,
+      "top": 104,
+      "nodes": [
+        {"id": "micro", "c": 0, "r": 0, "t": "Navigateur", "s": "Micro, un seul AudioWorklet", "icon": "mic", "brick": "t.web", "path": ["apps/web/src/lib/live", "apps/web/src/lib/audio"]},
+        {"id": "comp", "c": 0, "r": 1.3, "t": "Compagnon ESP32-S3", "s": "Clé Audio Direct", "icon": "cpu", "brick": "t.companion", "bricks": ["f.companion"], "path": ["devices/companion"]},
+        {"id": "stt", "c": 1, "r": 0, "t": "Transcription", "s": "Whisper ONNX, Sherpa", "icon": "audio-lines", "brick": "t.voiceinfra", "bricks": ["f.voice"], "path": ["apps/api/src/domains/voice"]},
+        {"id": "turn", "c": 2, "r": 0, "t": "Tour de chat", "s": "Graphe, validations, registres", "icon": "workflow", "brick": "t.langgraph"},
+        {"id": "tts", "c": 3, "r": 0, "t": "Synthèse vocale", "s": "Une porte, facturée une fois", "icon": "radio", "brick": "t.voiceinfra", "bricks": ["f.voice"], "path": ["apps/api/src/domains/voice/spoken.py"]},
+        {"id": "avatar", "c": 4, "r": 0, "t": "Avatar parlant", "s": "Session sous bail, restitution WebRTC", "icon": "smile", "brick": "t.avatar", "bricks": ["f.avatar"], "path": ["apps/api/src/domains/avatars", "apps/api/src/infrastructure/simli.py"]},
+        {"id": "vendor", "c": 5, "r": 0, "t": "Fournisseurs Live", "s": "Gemini Live, GPT-Live, ElevenLabs, Fish Audio", "icon": "globe", "kind": "ext", "path": ["apps/api/src/domains/live/providers"]},
+        {"id": "live", "c": 1, "r": 1.3, "t": "Session Live", "s": "Mandat à usage unique", "icon": "audio-lines", "brick": "t.live", "bricks": ["f.live"], "path": ["apps/api/src/domains/live", "apps/api/src/domains/voice_sessions"]},
+        {"id": "deleg", "c": 2, "r": 1.3, "t": "Demande déléguée", "s": "Un tour ordinaire", "icon": "repeat", "brick": "t.live"},
+        {"id": "chatlog", "c": 1, "r": 2.6, "t": "Fil de discussion", "s": "Message archivé, apprentissage", "icon": "message-square", "brick": "f.chat"},
+        {"id": "closing", "c": 2, "r": 2.6, "t": "Clôture unique", "s": "Archive, chiffre, relaie", "icon": "badge-check", "brick": "t.jobs", "path": ["apps/api/src/infrastructure/scheduler/voice_session_closing.py", "apps/api/src/infrastructure/scheduler/voice_learning.py"]},
+        {"id": "tel", "c": 3, "r": 2.6, "t": "Téléphonie", "s": "Numéro vérifié, webhooks", "icon": "phone", "brick": "t.phone", "bricks": ["f.telephony"], "path": ["apps/api/src/domains/telephony"]},
+        {"id": "agentv", "c": 4, "r": 2.6, "t": "Agent vocal du vendeur", "s": "ElevenLabs ou Fish Audio, un par compte", "icon": "globe", "kind": "ext", "path": ["apps/api/src/domains/telephony/vendors.py"], "adr": [393]},
+        {"id": "phone", "c": 5, "r": 2.6, "t": "Ton téléphone", "s": "Appel reçu, ou passé pour toi", "icon": "smartphone", "kind": "ext"}
+      ],
+      "zones": [
+        {"id": "dev", "t": "Tes appareils", "nodes": ["micro", "comp"]}
+      ],
+      "edges": [
+        {"a": "micro", "b": "stt", "l": "audio"},
+        {"a": "stt", "b": "turn", "l": "texte"},
+        {"a": "turn", "b": "tts", "l": "réponse"},
+        {"a": "tts", "b": "avatar", "l": "audio"},
+        {"a": "micro", "b": "live", "l": "ouvre", "tx": 0.28},
+        {"a": "comp", "b": "live", "l": "ouvre"},
+        {"a": "z:dev", "b": "vendor", "l": "audio direct, sans passer par le serveur", "k": "dash", "frm": "t", "to": "t", "fx": 0.8, "tx": 0.5, "arc": 40},
+        {"a": "vendor", "b": "deleg", "l": "demande", "frm": "b", "to": "r"},
+        {"a": "deleg", "b": "turn", "l": "exécute"},
+        {"a": "live", "b": "closing", "l": "fin de session"},
+        {"a": "tel", "b": "agentv", "l": "lance"},
+        {"a": "agentv", "b": "phone", "l": "appel"},
+        {"a": "tel", "b": "closing", "l": "fin"},
+        {"a": "closing", "b": "chatlog", "l": "relais"}
+      ],
+      "scenarios": [
+        {"id": "dictee", "t": "Dicter et écouter", "nodes": ["micro", "stt", "turn", "tts", "avatar"], "note": "La voix devient un message ordinaire, et la réponse est dite par une porte unique."},
+        {"id": "live", "t": "Live délégué", "nodes": ["micro", "comp", "live", "vendor", "deleg", "turn", "closing", "chatlog"], "note": "La voix converse avec le fournisseur, et le moteur de LIA agit avec ses confirmations. À la fin, une seule clôture archive et relaie."},
+        {"id": "appel", "t": "Appel téléphonique", "nodes": ["tel", "agentv", "phone", "closing", "chatlog"], "note": "Ce que tu dis au téléphone devient ton propre message dans le chat."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Le mode direct lit, le mode délégué agit par le graphe", "d": "En direct, la voix lit tes données sans agir. En délégué, chaque demande devient un tour de chat ordinaire, avec ses validations et ses registres.", "door": "domains/live/", "file": "apps/api/src/domains/live"},
+    {"t": "Chaque fournisseur déclare son transport", "d": "Mode de connexion et façon de déléguer sont déclarés. Aucune branche ne porte sur le nom d'un fournisseur.", "door": "domains/live/", "file": "apps/api/src/domains/live"},
+    {"t": "Une session en veille ferme la connexion", "d": "Un silence met la session en veille : la connexion au fournisseur se ferme et plus rien n'est facturé. Un toucher la réveille.", "door": "domains/voice_sessions/", "file": "apps/api/src/domains/voice_sessions"},
+    {"t": "Une phrase dite passe par une porte, facturée une fois", "d": "Toute synthèse vocale passe par le même module.", "door": "domains/voice/spoken.py", "file": "apps/api/src/domains/voice/spoken.py", "adr": [345]},
+    {"t": "Une seule clôture archive, chiffre et relaie", "d": "Ce qui s'est dit à la voix ou au téléphone devient un message dans le chat, par une tâche durable reprise après un arrêt.", "door": "scheduler/voice_session_closing.py", "file": "apps/api/src/infrastructure/scheduler/voice_session_closing.py"},
+    {"t": "Le compagnon ouvre sa session par la porte Audio Direct", "d": "Avec une clé qui lui est propre. Le son va de l'appareil au fournisseur sans passer par LIA, et la voix lit sans jamais agir.", "door": "domains/external_access/", "file": "apps/api/src/domains/external_access"},
+    {"t": "Ce qu'un singleton charge est multiplié par le nombre de workers", "d": "Le cache des modèles de transcription est borné par processus : le moins récemment utilisé sort.", "door": "VOICE_STT_MAX_RECOGNIZERS", "file": "apps/api/src/core", "adr": [283], "sym": ["voice_stt_max_recognizers"]}
+  ]
+}

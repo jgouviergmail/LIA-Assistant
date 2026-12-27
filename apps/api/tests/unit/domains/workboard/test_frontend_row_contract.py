@@ -28,6 +28,7 @@ from src.domains.workboard.schemas import (
     ContractVerdictRow,
     CriterionRow,
     EventRow,
+    LaneRow,
     LinkedTicket,
     NeedsMePage,
     TicketDetail,
@@ -43,6 +44,7 @@ TYPES = Path(__file__).resolve().parents[5] / "web" / "src" / "types" / "workboa
 MIRRORS: tuple[tuple[type[BaseModel], str], ...] = (
     (TicketRow, "TicketRow"),
     (BoardPage, "BoardPage"),
+    (LaneRow, "LaneRow"),
     (TicketDetail, "TicketDetail"),
     (TicketLinks, "TicketLinks"),
     (LinkedTicket, "LinkedTicket"),

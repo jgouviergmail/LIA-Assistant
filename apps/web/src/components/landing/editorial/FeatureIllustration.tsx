@@ -19,6 +19,7 @@ import {
   Sun,
   UserRound,
 } from '@/lib/icons';
+import { modelAssets } from '@/components/eyes/model/catalogue';
 import { FEATURE_SCENES, type FeatureScene } from './FeatureScenes';
 import worldProof from '../../../../public/screenshots/proof/world-manifest.json';
 
@@ -33,6 +34,19 @@ function World() {
       preserveAspectRatio="xMidYMid meet"
     />
   );
+}
+
+const COMPANY = [
+  modelAssets('boulon3d', 'male'),
+  modelAssets('bip3d', 'female'),
+  modelAssets('oscar3d', 'female'),
+  modelAssets('nimbo3d', 'male'),
+];
+/** A few of the 3D avatars, in the still pictures published with their models. */
+function Avatars() {
+  return COMPANY.map(({ still }, i) => (
+    <image key={still} href={still} x={-11 + i * 74} y="18" width="120" height="120" />
+  ));
 }
 
 function Lines({
@@ -685,6 +699,7 @@ const SCENES: Record<FeatureScene, () => ReactNode> = {
   diagram: Diagram,
   home: Home,
   world: World,
+  avatars: Avatars,
   memory: Memory,
   radio: RadioArt,
   briefing: Briefing,

@@ -223,7 +223,8 @@ class TestTheConfirmedAnswer:
 
         client.respond_to_event.assert_not_awaited()
 
-    async def test_it_leaves_once_confirmed(self) -> None:
+    @pytest.mark.parametrize("comment", [None, "Avec plaisir."])
+    async def test_it_leaves_once_confirmed(self, comment: str | None) -> None:
         client = _client()
         with patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
@@ -234,6 +235,7 @@ class TestTheConfirmedAnswer:
                     "event_id": "e1",
                     "response": "declined",
                     "calendar_id": "work",
+                    **({"comment": comment} if comment else {}),
                     "source_target": capture_source_target(
                         client, ConnectorType.GOOGLE_CALENDAR, item_id="e1", container_id="work"
                     ).model_dump(mode="json"),
@@ -242,5 +244,5 @@ class TestTheConfirmedAnswer:
                 MagicMock(),
             )
 
-        client.respond_to_event.assert_awaited_once_with("e1", "declined", "work")
+        client.respond_to_event.assert_awaited_once_with("e1", "declined", "work", comment=comment)
         assert result["success"] is True

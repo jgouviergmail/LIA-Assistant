@@ -30,8 +30,8 @@ from src.infrastructure.proactive.discussion_bounds import (
 )
 from src.infrastructure.scheduler.heartbeat_wake_sweep import _serve_bound_seconds
 from src.infrastructure.scheduler.out_of_turn_run import unattended_turn_seconds
-from src.infrastructure.scheduler.scheduled_action_executor import (
-    _attempt_bound_seconds as routine_attempt_seconds,
+from src.infrastructure.scheduler.scheduled_action_budget import (
+    attempt_bound_seconds as routine_attempt_seconds,
 )
 from src.infrastructure.scheduler.workboard_runner import (
     _attempt_bound_seconds as ticket_attempt_seconds,

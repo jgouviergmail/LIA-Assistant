@@ -64,8 +64,10 @@ async def read_message(run: AssistRun, opened: ActiveClient, message_id: str) ->
     """The message as the mailbox holds it now, in the assistant's vocabulary (ADR-287).
 
     LIA's own SMS command e-mails hold nothing for a model to read (spec 2026-11-18): the Tools
-    show the mailbox as it is, but a command e-mail's subject is the sending code. A message
-    the person wrote says so (ADR-412).
+    show the mailbox as it is, but a command e-mail's subject is the sending code. An e-mail
+    LIA sent from its own mailbox is read like any other (spec 2026-12-23): the person opened
+    this very message and asked, where LIA reading the mailbox on its own sets it aside
+    (``shared/lia_own_mail``). A message the person wrote says so (ADR-412).
 
     Raises:
         BaseAPIException: ``assist_empty`` for one of LIA's SMS command e-mails.

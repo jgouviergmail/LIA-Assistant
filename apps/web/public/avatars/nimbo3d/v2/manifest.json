@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "nimbo3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 505605,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "e8c168a15eb2263f4011b2b052c47710ed3bf1a54f54db64fe020be6b74a725b"
+    },
+    "female.bin": {
+      "bytes": 164558,
+      "sha256": "6dd380969f1e93054b38d20fd08bb75e01b8f773943888db6a6fe232d1f5f0b6"
+    },
+    "female.webp": {
+      "bytes": 13136,
+      "sha256": "6f6f2462bb1c3b1597811e6ef9a78603d9301997be3d3488ff87661e7d3eceab"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "ce7f9408c7f03b0a30d37a9153b96fccd9f4ee2c0e4de9de21e12c1f2cdad546"
+    },
+    "male.bin": {
+      "bytes": 134733,
+      "sha256": "9584cb6eaddc816747fd3da91181930f3682d8345e10d5c517672358623b4fae"
+    },
+    "male.webp": {
+      "bytes": 11282,
+      "sha256": "e5566d8844783abe4f90953a28885428427a63f5a0d1cf407a980f9bbf8ca391"
+    }
+  }
+}

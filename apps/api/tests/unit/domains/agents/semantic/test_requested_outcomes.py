@@ -21,6 +21,7 @@ from src.domains.agents.services.outcome_evidence import (
     observe_requested_outcome,
     requested_outcome_coverage,
 )
+from src.domains.agents.tools.text_window import window_fields, window_of
 
 pytestmark = pytest.mark.unit
 
@@ -174,6 +175,8 @@ def test_constraints_must_hold_on_the_same_item() -> None:
     [
         ({"contacts": []}, "unknown"),
         ({"contacts": [], "next_page_token": "opaque"}, "partial"),
+        ({"contacts": [], "next_offset": 40}, "partial"),
+        ({"contacts": [], "next_offset": None}, "unknown"),
         ({"contacts": [], "retrieval_complete": True}, "satisfied"),
     ],
 )
@@ -269,6 +272,38 @@ def test_relative_date_uses_server_request_day_and_survives_next_day_resume() ->
     )
 
 
+def test_a_long_document_is_partly_read_until_its_last_window() -> None:
+    goal = _goal(
+        domain="document",
+        label="the whole contract",
+        source_quote="résume tout le contrat",
+        collection_key="documents",
+        requires_complete=True,
+    )
+    text = "\n".join(f"Article {number}: the parties agree." for number in range(400))
+
+    def read(offset: int) -> tuple[dict[str, object] | None, int | None]:
+        window = window_of(text, offset, 900)
+        data = {"documents": [{"file": "contract.pdf"}], "content": window.content}
+        result = {"success": True, "structured_data": data | window_fields(window)}
+        return observe_requested_outcome("read_user_document_tool", {}, result), window.next_offset
+
+    def status(observations: list[dict[str, object] | None]) -> str:
+        return requested_outcome_coverage([goal], observations, timezone="UTC")[0].status
+
+    windows: list[dict[str, object] | None] = []
+    offset: int | None = 0
+    while offset is not None:
+        observed, offset = read(offset)
+        windows.append(observed)
+
+    assert len(windows) > 2
+    assert [status(windows[: read + 1]) for read in range(len(windows))] == [
+        *["partial"] * (len(windows) - 1),
+        "unknown",  # the end was reached: nothing says a passage is missing, nor that none is
+    ]
+
+
 def test_partial_metadata_wins_over_data_claiming_complete() -> None:
     goal = _goal(
         source_quote="tous mes contacts",
@@ -304,6 +339,16 @@ def test_runtime_evidence_does_not_duplicate_a_large_canonical_payload() -> None
     assert (
         requested_outcome_coverage([changed], [observation], timezone="UTC")[0].status == "unknown"
     )
+
+
+def test_a_qualified_family_answers_the_goal_of_its_domain() -> None:
+    goal = _goal(domain="devops", label="health", source_quote="LIA va bien")
+    result = {"success": True, "structured_data": {"status": "healthy"}}
+
+    evidence = observe_requested_outcome("platform_health_tool", {}, result, requirements=[goal])
+
+    assert evidence is not None
+    assert requested_outcome_coverage([goal], [evidence], timezone="UTC")[0].status == "satisfied"
 
 
 def test_disabled_tool_and_invalid_json_never_produce_usable_evidence() -> None:

@@ -1,7 +1,7 @@
 {
-  "name": "LIA — Assistante personnelle intelligente",
+  "name": "LIA — Assistant personnel intelligent",
   "short_name": "LIA",
-  "description": "Votre compagne IA personnelle : e-mails, agenda, contacts, briefings et aide proactive.",
+  "description": "Ton assistant IA personnel : e-mails, agenda, contacts, briefings et aide proactive.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "/fr/dashboard",

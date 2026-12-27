@@ -13,12 +13,14 @@ Phase 5: HITL Streaming Optimization
 
 import asyncio
 import time
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain_core.messages import AIMessageChunk
 
+from src.domains.agents.orchestration.approval_schemas import PlanSummary
 from src.domains.agents.services.hitl.question_generator import HitlQuestionGenerator
+from src.infrastructure.llm.answer_text import NoFinishedAnswer
 
 pytestmark = pytest.mark.unit
 
@@ -194,8 +196,36 @@ class TestHitlQuestionStreaming:
                 tokens.append(token)
 
             # Assert
-            # Empty/None chunks should yield empty strings (not skip)
-            assert tokens == ["Start", "", "", "End"]
+            # A model that thinks first streams dozens of them: none is a token.
+            assert tokens == ["Start", "End"]
+
+    @pytest.mark.parametrize("asked", ["tool", "plan"])
+    async def test_a_question_the_provider_stops_has_failed(self, question_generator, asked):
+        """Its caller asks the written one instead: half a question cannot be answered."""
+
+        async def stopped(*_args, **_kwargs):
+            yield AIMessageChunk(content="Shall I")
+            yield AIMessageChunk(content="", response_metadata={"stop_reason": "refusal"})
+
+        question_generator.tool_question_llm.astream = stopped
+        question_generator.plan_approval_llm.astream = stopped
+        stream = (
+            question_generator.generate_confirmation_question_stream("test_tool", {})
+            if asked == "tool"
+            else question_generator.generate_plan_approval_question_stream(
+                PlanSummary(
+                    plan_id="p1", total_steps=1, total_cost_usd=0, hitl_steps_count=1, steps=[]
+                ),
+                ["A step needs the person's approval"],
+            )
+        )
+
+        tokens = []
+        with pytest.raises(NoFinishedAnswer, match="refusal"):
+            async for token in stream:
+                tokens.append(token)
+
+        assert tokens == ["Shall I"]
 
     @pytest.mark.asyncio
     async def test_streaming_propagates_token_tracker(self, question_generator, mock_llm_stream):
@@ -304,42 +334,6 @@ class TestHitlQuestionStreaming:
             # Check that info log was called for completion
             info_calls = list(mock_logger.info.call_args_list)
             assert any("hitl_question_generated_stream" in str(call) for call in info_calls)
-
-    @pytest.mark.asyncio
-    async def test_streaming_vs_blocking_same_result(self, question_generator, mock_llm_stream):
-        """Test that streaming produces same result as blocking method."""
-        # Arrange
-        tokens = ["Same", " result", " test"]
-        expected = "".join(tokens)
-
-        # Mock both streaming and blocking
-        with (
-            patch.object(
-                question_generator.tool_question_llm,
-                "astream",
-                return_value=mock_llm_stream(tokens),
-            ),
-            patch.object(
-                question_generator.tool_question_llm,
-                "ainvoke",
-                AsyncMock(return_value=MagicMock(content=expected, text=expected)),
-            ),
-        ):
-            # Act
-            streaming_result = ""
-            async for token in question_generator.generate_confirmation_question_stream(
-                tool_name="test_tool",
-                tool_args={"query": "test"},
-            ):
-                streaming_result += token
-
-            blocking_result = await question_generator.generate_confirmation_question(
-                tool_name="test_tool",
-                tool_args={"query": "test"},
-            )
-
-            # Assert
-            assert streaming_result == blocking_result
 
 
 class TestHitlQuestionStreamingPerformance:

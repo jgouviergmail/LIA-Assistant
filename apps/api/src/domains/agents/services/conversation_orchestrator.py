@@ -24,7 +24,7 @@ from structlog import get_logger
 from src.core.conversation_target import ConversationRef
 from src.domains.chat.schemas import TokenSummaryDTO
 from src.domains.chat.service import TrackingContext
-from src.domains.connectors.models import Connector, ConnectorStatus
+from src.domains.connectors.models import Connector, ConnectorStatus, ConnectorType
 
 logger = get_logger(__name__)
 
@@ -214,7 +214,14 @@ class ConversationOrchestrator:
             Connector.user_id == user_id, Connector.status == ConnectorStatus.ACTIVE
         )
         result = await db.execute(stmt)
-        connectors = result.scalars().all()
+        # The assistant's own account (LIA's mailbox) describes none of the person's
+        # services: its Gmail scopes must never read as theirs being granted.
+        assistant_owned = ConnectorType.get_assistant_owned_types()
+        connectors = [
+            connector
+            for connector in result.scalars().all()
+            if connector.connector_type not in assistant_owned
+        ]
 
         # Extract and deduplicate scopes
         scopes: set[str] = set()

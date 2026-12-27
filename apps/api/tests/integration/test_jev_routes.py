@@ -92,7 +92,6 @@ async def test_admin_moves_a_threshold_reads_it_back_and_restores_its_default(
         {"usage": EMAIL, "values": {"priority": "0.605"}},
         {"usage": EMAIL, "values": {}},
         {"usage": EMAIL, "values": {"priority": 0.7}, "secret": "x"},
-        {"usage": "observe_memory", "values": {"empty": 0.9}},
     ):
         assert (await client.patch(THRESHOLDS, json=body)).status_code == 422, body
     # A refused update writes nothing: the moved value still stands.

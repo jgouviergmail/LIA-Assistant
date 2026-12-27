@@ -49,7 +49,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ExecutionModeField } from '@/components/workboard/ExecutionModeField';
 import { CategoryBadge } from '@/components/workboard/CategoryBadge';
 import { CategorySelect } from '@/components/workboard/CategorySelect';
-import { HolderSelect } from '@/components/workboard/HolderSelect';
+import { HeldByAdministration, HolderSelect } from '@/components/workboard/HolderSelect';
 import { PrioritySelect } from '@/components/workboard/PrioritySelect';
 import { StatusSelect } from '@/components/workboard/StatusSelect';
 import { TicketContract } from '@/components/workboard/TicketContract';
@@ -65,10 +65,17 @@ import {
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { workboardApi } from '@/lib/workboard/api';
 import { dueAtFromInput, dueDateInput } from '@/lib/workboard/dates';
-import { assignPatch, heldBy, ownerParty, type PeerName } from '@/lib/workboard/display';
-import { columnIcon } from '@/lib/workboard/icons';
-import { lanePatch } from '@/lib/workboard/lanes';
 import {
+  assignPatch,
+  heldBy,
+  ownerParty,
+  partyLabel,
+  type PeerName,
+} from '@/lib/workboard/display';
+import { columnIcon } from '@/lib/workboard/icons';
+import { isFeedbackLane, laneKey } from '@/lib/workboard/lanes';
+import {
+  FEEDBACK_LANES,
   type CategoryOption,
   type ContractLimits,
   type ExecutionMode,
@@ -80,6 +87,8 @@ import {
 interface PanelActions {
   onClose: () => void;
   onPatch: (id: string, body: TicketUpdateBody) => Promise<{ ok: boolean }>;
+  /** File the ticket in a lane, by the lane's key — never a patch of its own. */
+  onFile: (ticket: TicketDetail['ticket'], lane: string) => void;
   onComment: (id: string, body: string) => Promise<{ ok: boolean }>;
   onRunNow: (id: string) => Promise<{ ok: boolean }>;
   /** Replace the WHOLE list of tickets one ticket comes after (owner only). */
@@ -160,6 +169,12 @@ function OwnerFields({
  * back; a peer holding it may only hand it BACK, which is the one thing the
  * service lets them do (`workboard_peer_cannot_reassign`). Offering a holder
  * the full list would be a menu whose every entry but one is refused.
+ *
+ * A ticket filed in a built-in lane is held by the administration, and the
+ * lane decides it: its owner and an administrator both read that holder as a
+ * FACT, never as a list nobody could open. Its owner alone is told how the
+ * choice comes back; the administration hands nothing back, the ticket leaves
+ * it when its owner takes it out of the lane.
  */
 function AssigneeField({
   ticket,
@@ -174,7 +189,12 @@ function AssigneeField({
 }) {
   const { t } = useTranslation();
   const iAmOwner = ticket.owner_user_id === meId;
-  const held = heldBy(ticket);
+
+  if (ticket.assignee_kind === 'admin') {
+    // The lane decides who holds it, for its author as for an administrator:
+    // a fact. Its author alone is told how the choice comes back.
+    return <HeldByAdministration hint={iAmOwner ? t('workboard.lanes.holder_fixed') : undefined} />;
+  }
 
   if (!iAmOwner) {
     return (
@@ -200,7 +220,7 @@ function AssigneeField({
         id="wb-assignee"
         hideLabel={false}
         label={t('workboard.form.assignee')}
-        value={held}
+        value={heldBy(ticket)}
         peers={peers}
         className="h-10 px-3 text-sm"
         onChange={choice => void onPatch(ticket.id, assignPatch(choice))}
@@ -210,51 +230,104 @@ function AssigneeField({
 }
 
 /**
- * The lane a ticket is filed under.
+ * The lane a ticket is filed in.
  *
- * The category is the OWNER's (owner arbitration, 2026-11-11). Its owner files
- * the ticket from here — the one way to do it where nothing drags; whoever
- * holds it for them reads the lane as a fact, and is offered no control the
+ * Where a ticket is filed is its OWNER's (owner arbitration, 2026-11-11). Its
+ * owner files the ticket from here — where nothing drags, and wherever a card
+ * carries no lane list —, among the lane of what is filed nowhere, their own
+ * categories and the two built-in lanes;
+ * whoever holds it reads the lane as a fact, and is offered no control the
  * service would refuse (`workboard_peer_cannot_edit_field`). Nothing is drawn
- * for an owner with no category, nor for a held ticket filed under nothing.
+ * for a held ticket filed nowhere. A ticket in a built-in lane says who reads
+ * it, under the list: other people do.
  */
 function CategoryField({
   ticket,
   meId,
   categories = [],
   categoryName,
-  onPatch,
+  onFile,
 }: {
   ticket: TicketDetail['ticket'];
   meId: string | undefined;
-  onPatch: PanelActions['onPatch'];
+  onFile: PanelActions['onFile'];
 } & PanelCategories) {
   const { t } = useTranslation();
+  const builtIn = isFeedbackLane(ticket.feedback_lane) ? ticket.feedback_lane : null;
   if (ticket.owner_user_id !== meId) {
-    const name = ticket.category_id === null ? undefined : categoryName?.(ticket.category_id);
+    const name = builtIn
+      ? t(`workboard.lanes.${builtIn}`)
+      : ticket.category_id === null
+        ? undefined
+        : categoryName?.(ticket.category_id);
     if (name === undefined) return null;
     return (
       <div className="space-y-2">
         {/* A fact, not a field: a `<label>` with no control would name nothing. */}
-        <p className="text-sm font-medium">{t('workboard.form.category')}</p>
+        <p className="text-sm font-medium leading-none">{t('workboard.form.lane')}</p>
         <div className="flex min-h-10 items-center">
-          <CategoryBadge name={name} />
+          <CategoryBadge name={name} feedbackLane={builtIn ?? undefined} />
         </div>
       </div>
     );
   }
-  if (categories.length === 0) return null;
   return (
     <div className="space-y-2">
       <CategorySelect
         id="wb-category"
         hideLabel={false}
-        label={t('workboard.form.category')}
-        value={ticket.category_id}
+        label={t('workboard.form.lane')}
+        value={laneKey(ticket)}
         categories={categories}
+        feedbackLanes={FEEDBACK_LANES}
         className="h-10 px-3 text-sm"
-        onChange={categoryId => void onPatch(ticket.id, lanePatch(categoryId))}
+        onChange={lane => onFile(ticket, lane)}
       />
+      {builtIn && (
+        <p className="text-xs text-muted-foreground">{t('workboard.lanes.admins_will_read')}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Whether the reader is told of the ticket's progress in the chat.
+ *
+ * Whichever side of the ticket the reader is on: the owner subscribes with
+ * `follow_owner`, a holder with `follow_assignee`, and the API reads the
+ * caller's own flag from `follow` — one control, never two. The administration
+ * is a holder with several readers and ONE flag: an administrator is told so,
+ * since switching it off silences every one of them.
+ */
+function FollowField({
+  ticket,
+  meId,
+  onPatch,
+}: {
+  ticket: TicketDetail['ticket'];
+  meId: string | undefined;
+  onPatch: PanelActions['onPatch'];
+}) {
+  const { t } = useTranslation();
+  const mine = ticket.owner_user_id === meId;
+  const shared = !mine && heldBy(ticket) === 'admin';
+  return (
+    <div className="self-end pb-2">
+      <div className="flex items-center gap-3">
+        <Switch
+          id="wb-follow"
+          checked={mine ? ticket.follow_owner : ticket.follow_assignee}
+          onCheckedChange={follow => void onPatch(ticket.id, { follow })}
+          aria-label={t('workboard.form.follow')}
+          aria-describedby={shared ? 'wb-follow-shared' : undefined}
+        />
+        <Label htmlFor="wb-follow">{t('workboard.form.follow')}</Label>
+      </div>
+      {shared && (
+        <p id="wb-follow-shared" className="mt-1 text-xs text-muted-foreground">
+          {t('workboard.form.follow_shared')}
+        </p>
+      )}
     </div>
   );
 }
@@ -267,17 +340,14 @@ function TicketFields({
   categories,
   categoryName,
   onPatch,
+  onFile,
 }: {
   ticket: TicketDetail['ticket'];
   meId: string | undefined;
   peers: readonly PeerName[];
-  onPatch: PanelActions['onPatch'];
-} & PanelCategories) {
+} & Pick<PanelActions, 'onPatch' | 'onFile'> &
+  PanelCategories) {
   const { t } = useTranslation();
-  // Whichever side of the ticket the reader is on: the owner subscribes with
-  // `follow_owner`, a holder with `follow_assignee`, and the API reads the
-  // caller's own flag from `follow` — one control, never two.
-  const followed = ticket.owner_user_id === meId ? ticket.follow_owner : ticket.follow_assignee;
   return (
     <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="space-y-2">
@@ -302,7 +372,7 @@ function TicketFields({
         meId={meId}
         categories={categories}
         categoryName={categoryName}
-        onPatch={onPatch}
+        onFile={onFile}
       />
       <div className="space-y-2">
         {/* The same ranked list the form and the filter bar carry (D81). */}
@@ -336,20 +406,15 @@ function TicketFields({
           }}
         />
       </div>
-      <ExecutionModeField
-        id="wb-mode"
-        value={ticket.execution_mode as ExecutionMode}
-        onChange={mode => void onPatch(ticket.id, { execution_mode: mode })}
-      />
-      <div className="flex items-center gap-3 self-end pb-2">
-        <Switch
-          id="wb-follow"
-          checked={followed}
-          onCheckedChange={follow => void onPatch(ticket.id, { follow })}
-          aria-label={t('workboard.form.follow')}
+      {/* LIA never runs a ticket the administration holds: no mode to choose. */}
+      {ticket.assignee_kind !== 'admin' && (
+        <ExecutionModeField
+          id="wb-mode"
+          value={ticket.execution_mode as ExecutionMode}
+          onChange={mode => void onPatch(ticket.id, { execution_mode: mode })}
         />
-        <Label htmlFor="wb-follow">{t('workboard.form.follow')}</Label>
-      </div>
+      )}
+      <FollowField ticket={ticket} meId={meId} onPatch={onPatch} />
     </div>
   );
 }
@@ -365,6 +430,7 @@ function TicketDetailBody({
   contractLimits = null,
   onClose,
   onPatch,
+  onFile,
   onComment,
   onRunNow,
   onSetAfter,
@@ -415,14 +481,23 @@ function TicketDetailBody({
   }
 
   const { ticket } = detail;
-  const iAmOwner = ownerParty(ticket, meId, peers).kind === 'me';
+  // An administrator reads tickets of accounts they are not connected to:
+  // the detail names their author, and whoever acted on them.
+  const names = detail.authors ?? {};
+  const owner = ownerParty(ticket, meId, peers, names);
+  const iAmOwner = owner.kind === 'me';
+  const heldByAdministration = ticket.assignee_kind === 'admin';
 
   return (
     <>
       <DialogHeader>
         <DialogTitle className="pr-8 text-left">{ticket.title}</DialogTitle>
         <DialogDescription className="text-left">
-          {iAmOwner ? t('workboard.detail.editable') : t('workboard.detail.read_only')}
+          {iAmOwner
+            ? t('workboard.detail.editable')
+            : heldByAdministration
+              ? t('workboard.detail.read_only_admin', { name: partyLabel(owner, t) })
+              : t('workboard.detail.read_only')}
         </DialogDescription>
       </DialogHeader>
 
@@ -466,6 +541,7 @@ function TicketDetailBody({
             categories={categories}
             categoryName={categoryName}
             onPatch={onPatch}
+            onFile={onFile}
           />
         </Panel>
 
@@ -488,7 +564,13 @@ function TicketDetailBody({
           parentCategoryId={ticket.category_id}
           categoryName={categoryName}
         />
-        <CommentsBlock comments={detail.comments} locale={locale}>
+        <CommentsBlock
+          comments={detail.comments}
+          locale={locale}
+          meId={meId}
+          peers={peers}
+          names={names}
+        >
           <div className="mt-2 flex gap-2">
             <Textarea
               rows={2}
@@ -514,6 +596,7 @@ function TicketDetailBody({
           ownerId={ticket.owner_user_id}
           meId={meId}
           peers={peers}
+          names={names}
         />
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">

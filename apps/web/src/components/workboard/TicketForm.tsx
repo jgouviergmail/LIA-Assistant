@@ -16,10 +16,14 @@
  * creation: set by a second request, a ticket handed to LIA could be taken by
  * the sweep before it was told what it waits for.
  *
- * The category is asked only of a reader who HAS categories: a board with no
- * lane has nothing to file a ticket under, and a list holding « no category »
- * alone would be a question with one answer. Opened from a lane's « + », the
- * form starts in that lane.
+ * The LANE is always asked: beside the lane of what is filed nowhere and the
+ * reader's own categories, every board has two built-in lanes. Choosing one of
+ * those changes who reads the ticket, so the form says it where the choice is
+ * made: the holder is the administration — stated as a fact, with no list —,
+ * and a line under the lane says its administrators will read the ticket and
+ * that its author is told what becomes of it. Neither the mode nor the follow
+ * switch is asked there: LIA never runs such a ticket, and its author always
+ * follows it. Opened from a lane's « + », the form starts in that lane.
  *
  * The submit button is guarded by a HANDLER, never by `disabled` on the control
  * that holds focus: disabling a focused button blurs it and drops the keyboard
@@ -41,19 +45,21 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { CategorySelect } from '@/components/workboard/CategorySelect';
 import { ExecutionModeField } from '@/components/workboard/ExecutionModeField';
-import { HolderSelect } from '@/components/workboard/HolderSelect';
+import { HeldByAdministration, HolderSelect } from '@/components/workboard/HolderSelect';
 import { PrioritySelect } from '@/components/workboard/PrioritySelect';
 import { OrderPicker } from '@/components/workboard/TicketOrder';
 import { Textarea } from '@/components/ui/textarea';
 import type { Language } from '@/i18n/settings';
-import { dueAtFromInput } from '@/lib/workboard/dates';
+import { creationBody } from '@/lib/workboard/creation';
 import type { PeerName } from '@/lib/workboard/display';
-import type {
-  CategoryOption,
-  ContractLimits,
-  ExecutionMode,
-  LinkedTicket,
-  TicketCreateBody,
+import { UNFILED_LANE, isFeedbackLane } from '@/lib/workboard/lanes';
+import {
+  FEEDBACK_LANES,
+  type CategoryOption,
+  type ContractLimits,
+  type ExecutionMode,
+  type LinkedTicket,
+  type TicketCreateBody,
 } from '@/types/workboard';
 
 export interface TicketFormProps {
@@ -63,16 +69,144 @@ export interface TicketFormProps {
   onClose: () => void;
   onCreate: (body: TicketCreateBody) => Promise<{ ok: boolean }>;
   initialDraft?: Pick<TicketCreateBody, 'title' | 'description'>;
-  /** The reader's own categories; empty or absent, the form asks for none. */
+  /** The reader's own categories, offered beside the built-in lanes. */
   categories?: readonly CategoryOption[];
-  /** The lane the form was opened from; null or absent for none. */
-  initialCategoryId?: string | null;
+  /** The key of the lane the form was opened from; absent for none. */
+  initialLane?: string;
   /** The bounds a contract is held to, as the board published them. */
   contractLimits?: ContractLimits | null;
   /** The reader: the order's search offers only tickets of their own board. */
   meId?: string;
   /** How many tickets one may come after, as the board published it. */
   maxAfter?: number | null;
+}
+
+/**
+ * Where the ticket is filed, and — for a built-in lane — who will read it.
+ *
+ * The line under the list is said where the choice is made: other people will
+ * read this ticket, and its author is told what becomes of it.
+ */
+function LaneField({
+  lane,
+  categories,
+  onChange,
+}: {
+  /** The key of the lane chosen. */
+  lane: string;
+  categories: readonly CategoryOption[];
+  onChange: (lane: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2">
+      <CategorySelect
+        id="wb-new-category"
+        hideLabel={false}
+        label={t('workboard.form.lane')}
+        value={lane}
+        categories={categories}
+        feedbackLanes={FEEDBACK_LANES}
+        className="h-10 px-3 text-sm"
+        onChange={onChange}
+      />
+      {isFeedbackLane(lane) && (
+        <p role="note" className="text-xs text-muted-foreground">
+          {t('workboard.lanes.admins_will_read')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The contract « Terminé quand… », and what happens once it is kept.
+ *
+ * The switch that closes the ticket only exists while there is a point to
+ * keep: with no contract there is nothing to close it on.
+ */
+function ContractFields({
+  doneWhen,
+  closeWhenMet,
+  limits,
+  onDoneWhen,
+  onCloseWhenMet,
+}: {
+  /** One point per line; empty for none. */
+  doneWhen: string;
+  closeWhenMet: boolean;
+  limits: TicketFormProps['contractLimits'];
+  onDoneWhen: (text: string) => void;
+  onCloseWhenMet: (close: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor="wb-new-done-when">{t('workboard.contract.title')}</Label>
+        <Textarea
+          id="wb-new-done-when"
+          rows={3}
+          value={doneWhen}
+          maxLength={limits?.maxChars}
+          aria-describedby="wb-new-done-when-hint"
+          onChange={event => onDoneWhen(event.target.value)}
+        />
+        <p id="wb-new-done-when-hint" className="text-xs text-muted-foreground">
+          {limits
+            ? t('workboard.contract.hint', { max: limits.maxCriteria })
+            : t('workboard.contract.hint_plain')}
+        </p>
+      </div>
+
+      {doneWhen.trim() && (
+        <div className="flex items-center gap-3">
+          <Switch
+            id="wb-new-close-when-met"
+            checked={closeWhenMet}
+            onCheckedChange={onCloseWhenMet}
+            aria-label={t('workboard.contract.close_when_met')}
+          />
+          <Label htmlFor="wb-new-close-when-met">{t('workboard.contract.close_when_met')}</Label>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Who will hold the ticket: a choice, or the fact a built-in lane decides.
+ *
+ * In a built-in lane the administration holds it — stated, with no list. What
+ * was chosen before is kept by the form, for a ticket that leaves the lane.
+ */
+function HolderField({
+  decidedByLane,
+  value,
+  peers,
+  onChange,
+}: {
+  /** The lane chosen is a built-in one: there is nothing to choose. */
+  decidedByLane: boolean;
+  value: string;
+  peers: readonly PeerName[];
+  onChange: (holder: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (decidedByLane) return <HeldByAdministration />;
+  return (
+    <div className="space-y-2">
+      <HolderSelect
+        id="wb-new-assignee"
+        hideLabel={false}
+        label={t('workboard.form.assignee')}
+        value={value}
+        peers={peers}
+        className="h-10 px-3 text-sm"
+        onChange={onChange}
+      />
+    </div>
+  );
 }
 
 export function TicketForm({
@@ -82,7 +216,7 @@ export function TicketForm({
   onCreate,
   initialDraft,
   categories = [],
-  initialCategoryId = null,
+  initialLane = UNFILED_LANE,
   contractLimits = null,
   meId,
   maxAfter = null,
@@ -95,7 +229,7 @@ export function TicketForm({
   const [after, setAfter] = useState<LinkedTicket[]>([]);
   const [priority, setPriority] = useState('medium');
   const [assignee, setAssignee] = useState('me');
-  const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
+  const [lane, setLane] = useState(initialLane);
   const [dueAt, setDueAt] = useState('');
   const [executionMode, setExecutionMode] = useState<ExecutionMode>('react');
   const [follow, setFollow] = useState(false);
@@ -110,38 +244,39 @@ export function TicketForm({
     setAfter([]);
     setPriority('medium');
     setAssignee('me');
-    setCategoryId(initialCategoryId);
+    setLane(initialLane);
     setDueAt('');
     setExecutionMode('react');
     setFollow(false);
   };
 
+  // A built-in lane decides who holds the ticket and that its author follows it.
+  const inBuiltInLane = isFeedbackLane(lane);
+
   const submit = async () => {
     if (!title.trim() || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    const peer = peers.find(connection => connection.peer_id === assignee);
-    const contract = doneWhen.trim();
-    const result = await onCreate({
-      title: title.trim(),
-      description: description.trim() || null,
-      // No points, no contract: nothing is sent, and the choice to close a
-      // kept one goes with it.
-      ...(contract ? { done_when: contract, close_when_met: closeWhenMet } : {}),
-      // Sent with the creation, never after it: the ticket is born held back.
-      ...(after.length > 0 ? { after: after.map(ticket => ticket.id) } : {}),
-      priority,
-      // `me` and `lia` are keywords; anything else is a connected peer's id.
-      ...(peer ? { assignee_user_id: peer.peer_id } : { assignee: assignee as 'me' | 'lia' }),
-      // Only a category the reader still has: one deleted while the form was
-      // open is not sent, and the ticket is created unfiled.
-      ...(categoryId !== null && categories.some(row => row.id === categoryId)
-        ? { category_id: categoryId }
-        : {}),
-      due_at: dueAtFromInput(dueAt),
-      execution_mode: executionMode,
-      follow,
-    });
+    // What the body carries, and why, is `creationBody`'s: one rule per test.
+    const result = await onCreate(
+      creationBody(
+        {
+          title,
+          description,
+          doneWhen,
+          closeWhenMet,
+          after,
+          priority,
+          assignee,
+          lane,
+          dueAt,
+          executionMode,
+          follow,
+        },
+        peers,
+        categories
+      )
+    );
     inFlight.current = false;
     setBusy(false);
     if (result.ok) reset();
@@ -184,50 +319,15 @@ export function TicketForm({
             <p className="text-xs text-muted-foreground">{t('workboard.form.description_hint')}</p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="wb-new-done-when">{t('workboard.contract.title')}</Label>
-            <Textarea
-              id="wb-new-done-when"
-              rows={3}
-              value={doneWhen}
-              maxLength={contractLimits?.maxChars}
-              aria-describedby="wb-new-done-when-hint"
-              onChange={event => setDoneWhen(event.target.value)}
-            />
-            <p id="wb-new-done-when-hint" className="text-xs text-muted-foreground">
-              {contractLimits
-                ? t('workboard.contract.hint', { max: contractLimits.maxCriteria })
-                : t('workboard.contract.hint_plain')}
-            </p>
-          </div>
+          <ContractFields
+            doneWhen={doneWhen}
+            closeWhenMet={closeWhenMet}
+            limits={contractLimits}
+            onDoneWhen={setDoneWhen}
+            onCloseWhenMet={setCloseWhenMet}
+          />
 
-          {doneWhen.trim() && (
-            <div className="flex items-center gap-3">
-              <Switch
-                id="wb-new-close-when-met"
-                checked={closeWhenMet}
-                onCheckedChange={setCloseWhenMet}
-                aria-label={t('workboard.contract.close_when_met')}
-              />
-              <Label htmlFor="wb-new-close-when-met">
-                {t('workboard.contract.close_when_met')}
-              </Label>
-            </div>
-          )}
-
-          {categories.length > 0 && (
-            <div className="space-y-2">
-              <CategorySelect
-                id="wb-new-category"
-                hideLabel={false}
-                label={t('workboard.form.category')}
-                value={categoryId}
-                categories={categories}
-                className="h-10 px-3 text-sm"
-                onChange={setCategoryId}
-              />
-            </div>
-          )}
+          <LaneField lane={lane} categories={categories} onChange={setLane} />
 
           <div className="grid gap-3 sm:grid-cols-2">
             {/* The panel's own lists, not copies of them (D81): three surfaces,
@@ -243,17 +343,12 @@ export function TicketForm({
               />
             </div>
 
-            <div className="space-y-2">
-              <HolderSelect
-                id="wb-new-assignee"
-                hideLabel={false}
-                label={t('workboard.form.assignee')}
-                value={assignee}
-                peers={peers}
-                className="h-10 px-3 text-sm"
-                onChange={setAssignee}
-              />
-            </div>
+            <HolderField
+              decidedByLane={inBuiltInLane}
+              value={assignee}
+              peers={peers}
+              onChange={setAssignee}
+            />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -266,11 +361,14 @@ export function TicketForm({
                 onChange={event => setDueAt(event.target.value)}
               />
             </div>
-            <ExecutionModeField
-              id="wb-new-mode"
-              value={executionMode}
-              onChange={setExecutionMode}
-            />
+            {/* LIA never runs a ticket the administration holds: no mode to choose. */}
+            {!inBuiltInLane && (
+              <ExecutionModeField
+                id="wb-new-mode"
+                value={executionMode}
+                onChange={setExecutionMode}
+              />
+            )}
           </div>
 
           <div className="space-y-2">
@@ -284,15 +382,20 @@ export function TicketForm({
             />
           </div>
 
-          <div className="flex items-center gap-3">
-            <Switch
-              id="wb-new-follow"
-              checked={follow}
-              onCheckedChange={setFollow}
-              aria-label={t('workboard.form.follow')}
-            />
-            <Label htmlFor="wb-new-follow">{t('workboard.form.follow')}</Label>
-          </div>
+          {/* In a built-in lane its author is always told what becomes of the
+              ticket: the note under the lane says so, and a switch that cannot
+              be turned off is no question to ask. */}
+          {!inBuiltInLane && (
+            <div className="flex items-center gap-3">
+              <Switch
+                id="wb-new-follow"
+                checked={follow}
+                onCheckedChange={setFollow}
+                aria-label={t('workboard.form.follow')}
+              />
+              <Label htmlFor="wb-new-follow">{t('workboard.form.follow')}</Label>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2">
             <Button

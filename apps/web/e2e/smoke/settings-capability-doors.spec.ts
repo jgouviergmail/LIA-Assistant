@@ -12,10 +12,14 @@
  * meets: the rail lists none of them, a stale link says so honestly, and NO
  * request leaves for a closed router. One section depends on the DEVICE
  * instead: the haptic feedback, which the WebKit of an iPhone cannot offer.
+ *
+ * The rail folds its groups on arrival (2026-12-23), and a folded rail shows no
+ * row at all: every journey here unfolds it first (`unfoldSettingsRail`), or
+ * « this section is not listed » would hold for every section and prove nothing.
  */
 import type { Route } from '@playwright/test';
 
-import { test, expect, type MockRoute } from '../fixtures';
+import { test, expect, unfoldSettingsRail, type MockRoute } from '../fixtures';
 import {
   configRoute,
   label,
@@ -70,6 +74,7 @@ test.describe('settings — a capability the operator switched off', () => {
 
     const nav = page.getByRole('navigation', { name: NAV_LABEL });
     await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+    await unfoldSettingsRail(nav);
     // The rail is drawn: what no switch governs is there.
     await expect(nav.getByRole('button', { name: 'Apparence' })).toBeVisible();
     for (const title of Object.values(SECTIONS).flat())
@@ -102,6 +107,7 @@ test.describe('settings — a capability the operator switched off', () => {
 
       const nav = page.getByRole('navigation', { name: NAV_LABEL });
       await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+      await unfoldSettingsRail(nav);
       for (const title of SECTIONS[closed])
         await expect(nav.getByRole('button', { name: title, exact: true }), title).toHaveCount(0);
       for (const capability of SWITCHED) {
@@ -125,6 +131,7 @@ test.describe('settings — a capability the operator switched off', () => {
 
     const nav = page.getByRole('navigation', { name: NAV_LABEL });
     await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+    await unfoldSettingsRail(nav);
     await expect(
       nav.getByRole('button', { name: ADMIN_SECTIONS.rag_spaces, exact: true })
     ).toBeVisible();
@@ -335,6 +342,7 @@ test.describe('settings — a router the deployment does not mount', () => {
 
     const nav = page.getByRole('navigation', { name: NAV_LABEL });
     await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+    await unfoldSettingsRail(nav);
     await expect(nav.getByRole('button', { name: SECTIONS.mcp[0], exact: true })).toHaveCount(0);
     // Every other section a switch governs is offered: nothing else closed.
     for (const capability of SWITCHED) {
@@ -362,6 +370,7 @@ test.describe('settings — a router the deployment does not mount', () => {
 
     const nav = page.getByRole('navigation', { name: NAV_LABEL });
     await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+    await unfoldSettingsRail(nav);
     await expect(nav.getByRole('button', { name: SECTIONS.mcp[0], exact: true })).toBeVisible();
   });
 });
@@ -378,6 +387,7 @@ test.describe('settings — a section only some devices can offer', () => {
 
     const nav = page.getByRole('navigation', { name: NAV_LABEL });
     await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+    await unfoldSettingsRail(nav);
     expect(await page.evaluate(() => typeof navigator.vibrate)).toBe('function');
     await expect(nav.getByRole('button', { name: HAPTICS, exact: true })).toBeVisible();
   });
@@ -398,6 +408,7 @@ test.describe('settings — a section only some devices can offer', () => {
 
     const nav = page.getByRole('navigation', { name: NAV_LABEL });
     await expect(nav).toBeVisible({ timeout: APPEARS_COLD });
+    await unfoldSettingsRail(nav);
     expect(await page.evaluate(() => typeof navigator.vibrate)).toBe('undefined');
     await expect(nav.getByRole('button', { name: 'Apparence' })).toBeVisible();
     await expect(nav.getByRole('button', { name: HAPTICS, exact: true })).toHaveCount(0);

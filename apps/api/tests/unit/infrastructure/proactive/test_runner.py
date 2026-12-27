@@ -917,7 +917,7 @@ class TestTheSuccessPathIsAccountedAndRecorded:
         """The gap reported from production, 2026-09-07.
 
         Sending a notification is an act LIA decided on alone, and it left no
-        row in the action register at all — so « Actions menées d'elle-même »
+        row in the action register at all — so « Actions menées de sa propre initiative »
         was empty by construction whatever LIA did. The helper is tested next
         door; this asserts the RUNNER reaches it, which is the half that was
         missing.

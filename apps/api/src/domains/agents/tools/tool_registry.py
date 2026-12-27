@@ -518,6 +518,7 @@ def _import_tool_modules() -> None:
         ("src.domains.agents.tools.person_tools", "person_tools"),
         ("src.domains.agents.tools.relation_read_tools", "relation_read_tools"),
         ("src.domains.agents.tools.documents_tools", "documents_tools"),
+        ("src.domains.agents.tools.documents_dataset_tools", "documents_dataset_tools"),
         # Long-term memory as an active lookup (ADR-313).
         ("src.domains.agents.tools.memory_search_tools", "memory_search_tools"),
         ("src.domains.agents.tools.conversation_search_tools", "conversation_search_tools"),

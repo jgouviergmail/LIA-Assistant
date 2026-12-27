@@ -12,8 +12,9 @@ Two defects, one per test group:
   own budget applies, because a cap that includes the thinking is not a cap on
   the answer;
 * an empty or truncated answer was sent as-is. The written fallback existed for
-  an exception only; a provider verdict of « cut at the budget » (ADR-275) or an
-  empty text is now the same refusal, and the spend that DID happen is kept.
+  an exception only; a provider verdict of « cut at the budget » (ADR-275), one of
+  « declined » or an empty text is now the same refusal, and the spend that DID
+  happen is kept.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from langchain_core.messages import AIMessage
+from structlog.testing import capture_logs
 
 from src.core.constants import REMINDER_MESSAGE_MAX_TOKENS
 from src.core.i18n_dates import format_short_stamp
@@ -32,6 +34,7 @@ from src.core.llm_agent_config import LLMAgentConfig
 from src.core.reasoning_intent import ReasoningIntent
 from src.infrastructure.llm.reasoning.profiles import ReasoningProfile
 from src.infrastructure.scheduler.reminder_notification import generate_reminder_message
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
 
@@ -127,6 +130,28 @@ async def test_an_answer_cut_at_the_budget_is_refused_too() -> None:
     """ADR-275: a truncation is a refusal, never a rescue — a half sentence is not a reminder."""
     result, _ = await _generate(_answer("Petit rappel tout doux : il est", finish_reason="length"))
     assert result.message == _fallback()
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [(declined(), "cyber"), (cut(), "truncated"), (wordless(), "empty")],
+    ids=["declined", "cut", "wordless"],
+)
+async def test_the_log_says_why_the_written_sentence_went_out(
+    reply: AIMessage, reason: str
+) -> None:
+    """A declined answer is repaired in the prompt, a cut one in the budget."""
+    with capture_logs() as logs:
+        result, _ = await _generate(reply)
+
+    assert result.message == _fallback()
+    (line,) = [entry for entry in logs if entry["event"] == "reminder_message_empty"]
+    assert line["reason"] == reason
+
+
+async def test_the_words_of_a_model_that_thinks_first_are_sent() -> None:
+    result, _ = await _generate(in_blocks("Petit rappel : chante !"))
+    assert result.message == "Petit rappel : chante !"
 
 
 async def test_a_complete_answer_is_sent_as_written() -> None:

@@ -183,6 +183,7 @@ export function HeartbeatSettings({ lng }: BaseSettingsProps) {
             allKinds={settings.all_moment_kinds ?? []}
             disabledKinds={settings.moment_kinds_disabled ?? []}
             kindDependencies={settings.moment_kind_dependencies}
+            kindsSwitchedOff={settings.moment_kind_switched_off}
             updating={updating}
             onChange={handleMomentKindsChange}
           />

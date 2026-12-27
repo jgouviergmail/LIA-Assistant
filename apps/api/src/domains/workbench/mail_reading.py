@@ -2,8 +2,10 @@
 
 A listing is ONE search (``mail_query``) read FRESH — the person's own view of
 their mailbox, never the assistant's minute-old cache — at the published page
-size, headers only. A row says who, what, when, read or starred; the page says
-how many hits the provider listed but could not read (F11). The reader reads
+size, headers only. Its next page goes on below the last row shown, whatever was
+filed away meanwhile (``readable_mail.search_shown_mail``). A row says who, what,
+when, read or starred; the page says how many hits the provider listed but could
+not read (F11). The reader reads
 one message whole, fresh, and marks nothing read: reading is not an act. Its
 text is the provider's clean text (the quoted history left out — the HTML
 reader shows the message whole); its conversation is read apart, so the message
@@ -39,6 +41,8 @@ from src.domains.connectors.clients.message_id_header import plain_message_id
 from src.domains.connectors.clients.protocols import EmailClientProtocol
 from src.domains.connectors.mail_reply_states import reply_states_of
 from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.readable_mail import search_shown_mail
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.domains.workbench.availability import listing_page_size
 from src.domains.workbench.calls import provider_call
 from src.domains.workbench.clients import open_tool_client
@@ -165,9 +169,12 @@ async def read_reply_marks(
         could not tell (the read is fail-open, ``mail_reply_states``).
     """
     asked = [{"id": row.id, "threadId": row.thread_id} for row in request.messages]
+    lia_addresses = await lia_addresses_of(user_id)
     async with open_tool_client(_TOOL, user_id) as opened:
         async with provider_call(_TOOL, "read_reply_marks", act=False):
-            states = await reply_states_of(opened.client, asked, user_timezone=zone.key)
+            states = await reply_states_of(
+                opened.client, asked, lia_addresses=lia_addresses, user_timezone=zone.key
+            )
     marks = ((row.id, reply_mark(states.get(row.id))) for row in request.messages)
     return MailReplyMarks(
         items=[MailReplyMark(id=row, status=mark) for row, mark in marks if mark is not None]
@@ -233,6 +240,7 @@ def bounded_html(html: str | None, max_bytes: int) -> MailHtml:
 async def _search(
     opened: ActiveClient, search: MailSearch, page_token: str | None, size: int
 ) -> dict[str, Any]:
+    """One page of a listing, in the shape a client answers it."""
     if search.label_ids:
         gmail: GoogleGmailClient = opened.client
         return await gmail.search_in_labels(
@@ -243,15 +251,19 @@ async def _search(
             page_token=page_token,
             headers_only=True,
         )
-    client: EmailClientProtocol = opened.client
-    page: dict[str, Any] = await client.search_emails(
+    found = await search_shown_mail(
+        opened.client,
         search.query,
-        max_results=size,
-        use_cache=False,
+        count=size,
         page_token=page_token,
+        use_cache=False,
         headers_only=True,
     )
-    return page
+    return {
+        "messages": found.messages,
+        "next_page_token": found.next_page_token,
+        FIELD_SKIPPED_HITS: found.skipped_hits,
+    }
 
 
 def _summary(hit: Mapping[str, Any], provider: ConnectorType) -> MailSummary:

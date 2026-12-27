@@ -42,7 +42,7 @@ tier: core
 **Annotations**:
 ```yaml
 summary: "Disk space critical on {{ $labels.mountpoint }}"
-description: "{{ $value | humanize }}% of {{ $labels.mountpoint }} is used (threshold: <<<ALERT_CORE_DISK_CRITICAL_PERCENT>>>%). Prometheus TSDB, PostgreSQL and backups share this disk."
+description: "{{ $value | printf \"%.1f\" }}% of {{ $labels.mountpoint }} is used (threshold: <<<ALERT_CORE_DISK_CRITICAL_PERCENT>>>%). Prometheus TSDB, PostgreSQL and backups share this disk."
 ```
 
 ---

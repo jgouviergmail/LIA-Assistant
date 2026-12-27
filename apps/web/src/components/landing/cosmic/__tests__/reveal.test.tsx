@@ -74,6 +74,19 @@ describe('BlurReveal', () => {
     expect(observer.unobserved).toContain(wrapper);
   });
 
+  it('is revealed by two crossings delivered at once, the oldest one out of view', () => {
+    const observer = installObserverDouble();
+    const { container } = render(<BlurReveal>proof</BlurReveal>);
+    const wrapper = container.firstChild as HTMLElement;
+    act(() => {
+      observer.callback?.([
+        { isIntersecting: false, target: wrapper },
+        { isIntersecting: true, target: wrapper },
+      ]);
+    });
+    expect(wrapper).toHaveClass('in');
+  });
+
   it('applies the stagger delay as a transition delay', () => {
     installObserverDouble();
     const { container } = render(<BlurReveal delay={240}>x</BlurReveal>);

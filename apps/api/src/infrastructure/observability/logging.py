@@ -91,6 +91,39 @@ _SHARED_PROCESSORS = [
 ]
 
 
+#: The OTLP gRPC exporter's logger (its module name).
+_TRACE_EXPORTER_LOGGER = "opentelemetry.exporter.otlp.proto.grpc.exporter"
+
+#: The gRPC codes that say the trace store could not be reached, nothing else.
+_UNREACHABLE_CODES = frozenset({"UNAVAILABLE", "DEADLINE_EXCEEDED"})
+
+
+class UnreachableTraceStoreFilter(logging.Filter):
+    """Withhold the exporter's records whose gRPC code says the store is unreachable.
+
+    The exporter passes the code as a logging argument (``grpc.StatusCode``); it is
+    read by its member name, never from the message, and grpc is not imported here.
+    What the withheld lines said is counted instead: the spans a batch lost
+    (``trace_spans_export_total``), which ``TracesNotDelivered`` reads.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Keep every record but an « unreachable » verdict.
+
+        Args:
+            record: A record of the exporter's logger.
+
+        Returns:
+            False for a record carrying an unreachable gRPC code, else True.
+        """
+        arguments = record.args if isinstance(record.args, tuple) else ()
+        return not any(
+            type(argument).__name__ == "StatusCode"
+            and getattr(argument, "name", None) in _UNREACHABLE_CODES
+            for argument in arguments
+        )
+
+
 def _build_json_formatter() -> logging.Formatter:
     """Build the formatter that renders every log line as filtered JSON.
 
@@ -210,6 +243,16 @@ def configure_logging() -> None:
     # parse, then raises it as `Unparseable`; the radio newsroom reads that as
     # an ordinary outcome (the page holds no article), so the line is noise.
     logging.getLogger("readability").setLevel(logging.CRITICAL)
+    # The trace exporter logs every batch it could not hand to an unreachable trace
+    # store: 39 ERROR and 49 WARNING lines in the four minutes the production Tempo
+    # took to start on 2026-12-26. Tempo down is its own alert's (`up{job=~"…tempo…"}
+    # == 0`), and a Tempo up but out of the API's reach is `TracesNotDelivered`'s, read
+    # from the spans the exporter gave up on (`tracing.CountedSpanExporter`). Only the
+    # « unreachable » verdicts are withheld, read from the gRPC code the record CARRIES:
+    # a refusal (a payload, a credential) still reaches the log.
+    trace_exporter = logging.getLogger(_TRACE_EXPORTER_LOGGER)
+    if not any(isinstance(f, UnreachableTraceStoreFilter) for f in trace_exporter.filters):
+        trace_exporter.addFilter(UnreachableTraceStoreFilter())
 
     logger = structlog.get_logger(__name__)
     logger.info(

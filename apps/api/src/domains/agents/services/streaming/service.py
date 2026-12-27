@@ -41,7 +41,10 @@ from src.domains.agents.display.response_structure import ResponseStructureNorma
 from src.domains.agents.draft_source import published_draft_content
 from src.domains.agents.services.efficacy_evidence import EfficacyCapture
 from src.domains.agents.services.hitl.action_requests import with_available_actions
-from src.domains.agents.services.hitl.interactions.text_tokens import text_tokens
+from src.domains.agents.services.hitl.interactions.text_tokens import (
+    fallback_tokens,
+    text_tokens,
+)
 from src.domains.agents.services.streaming.latency_sli import (
     TokenGapClock,
     observe_first_token,
@@ -64,6 +67,7 @@ from src.infrastructure.observability.metrics_langgraph import (
 )
 
 if TYPE_CHECKING:
+    from src.core.i18n_types import SupportedLanguage
     from src.domains.agents.services.hitl.protocols import HitlInteractionProtocol
     from src.domains.agents.services.hitl.question_generator import HitlQuestionGenerator
     from src.domains.agents.services.hitl.registry import HitlInteractionRegistry
@@ -102,6 +106,48 @@ def _get_hitl_question_generator() -> HitlQuestionGenerator:
 
         _hitl_question_generator = HitlQuestionGenerator()
     return _hitl_question_generator
+
+
+def _question_token(token: str, message_id: str) -> ChatStreamChunk:
+    """One piece of a question asked of the person, counted as it leaves."""
+    chunk = ChatStreamChunk(
+        type="hitl_question_token", content=token, metadata={"message_id": message_id}
+    )
+    langgraph_streaming_chunks_total.labels(event_type=_get_chunk_event_type(chunk.type)).inc()
+    return chunk
+
+
+def _require_words(question: str) -> None:
+    """Refuse a question that says nothing: the written one is asked instead."""
+    if not question.strip():
+        raise ValueError("the interaction asked nothing")
+
+
+def _generic_question(language: SupportedLanguage) -> str:
+    """The question any interaction can ask, in the person's language."""
+    from src.domains.agents.api.error_messages import SSEErrorMessages
+
+    return SSEErrorMessages.confirmation_required(language=language)
+
+
+def _written_question(
+    interaction: HitlInteractionProtocol | None, language: SupportedLanguage
+) -> str:
+    """The question an interaction wrote in code, or the generic one.
+
+    Args:
+        interaction: The interaction, or None when its lookup is what failed.
+        language: The person's language.
+
+    Returns:
+        The question to ask without a model.
+    """
+    if interaction is not None:
+        # Any failure of the interaction degrades to the generic question rather than
+        # break the request it is rescuing.
+        with suppress(AttributeError, KeyError, ValueError, RuntimeError):
+            return interaction.get_fallback_question(language)
+    return _generic_question(language)
 
 
 #: ChatStreamChunk.type → Prometheus event_type (cardinality control).
@@ -1323,12 +1369,8 @@ class StreamingService:
             return sse_chunks
 
         # --- Node-level execution_step ---
-        # NOTE (reasoning streaming): react_call_model streams its live
-        # chain-of-thought through the dedicated "reasoning" custom channel
-        # (see infrastructure/llm/reasoning_stream.py + react_nodes.py). No
-        # post-hoc detail is read from the final AIMessage here: shown twice,
-        # the reasoning would repeat itself (live block + trailing detail).
-        # The node-level step (emoji/label) is still emitted.
+        # The step says the node ran (emoji and label); nothing of the model's
+        # reply is read here.
         node_step = self._emit_execution_step(node_name)
         if node_step:
             sse_chunks.append((node_step, ""))
@@ -1772,13 +1814,9 @@ class StreamingService:
         # Declared here, ahead of BOTH `from_action_type` blocks, because the
         # streaming block's `except` READS it. The lookup is the first statement
         # in each try, so a RuntimeError/ValueError there (unregistered type,
-        # interaction constructor) leaves it unbound — and since both blocks call
-        # it with the same arguments, a failure in one means a failure in the
-        # other. The handler's `except (AttributeError, KeyError, ValueError,
-        # RuntimeError)` does not catch NameError, so the fallback path meant to
-        # rescue the request would crash it instead. None is the right sentinel:
-        # `.get_fallback_question` on it raises AttributeError, which that handler
-        # already routes to the centralized i18n fallback.
+        # interaction constructor) would leave it unbound — and since both blocks
+        # call it with the same arguments, a failure in one means a failure in the
+        # other: the path meant to rescue the request would crash it instead.
         interaction: HitlInteractionProtocol | None = None
         if generate_streaming:
             try:
@@ -1872,18 +1910,9 @@ class StreamingService:
                     tracker=hitl_tracker,
                 ):
                     generated_question += token
+                    yield _question_token(token, message_id)
 
-                    question_token_chunk = ChatStreamChunk(
-                        type="hitl_question_token",
-                        content=token,
-                        metadata={"message_id": message_id},
-                    )
-
-                    # Track streaming chunk
-                    event_type = _get_chunk_event_type(question_token_chunk.type)
-                    langgraph_streaming_chunks_total.labels(event_type=event_type).inc()
-
-                    yield question_token_chunk
+                _require_words(generated_question)
 
                 logger.info(
                     "hitl_streaming_question_generated",
@@ -1896,8 +1925,9 @@ class StreamingService:
                 # Client disconnected — no point falling back, just propagate
                 raise
 
-            except (TimeoutError, RuntimeError, ValueError, OSError) as e:
-                # Phase 1 HITL Streaming: Fallback on error
+            except Exception as e:
+                # Whatever broke it: a provider's SDK raises classes of its own, none of
+                # them a built-in error, and the person has a decision to take either way.
                 error_type = type(e).__name__
                 hitl_streaming_fallback_total.labels(type=action_type, error_type=error_type).inc()
 
@@ -1921,57 +1951,16 @@ class StreamingService:
                 )
                 yield fallback_event_chunk
 
-                # Get fallback question from interaction. `interaction` is None
-                # when the registry lookup itself is what failed, in which case
-                # the centralized i18n message is the only option left.
-                fallback_question: str | None = None
-                if interaction is not None:
-                    # Best-effort: any interaction-side failure must degrade to the
-                    # i18n message rather than break the request we are rescuing.
-                    with suppress(AttributeError, KeyError, ValueError, RuntimeError):
-                        fallback_question = interaction.get_fallback_question(user_language)
-
-                if fallback_question is None:
-                    # Ultimate fallback - uses centralized i18n (6 languages)
-                    from src.domains.agents.api.error_messages import SSEErrorMessages
-
-                    fallback_question = SSEErrorMessages.confirmation_required(
-                        language=user_language
-                    )
-
-                generated_question = fallback_question
-
-                # Stream the fallback question word by word, its typography kept
-                for token in text_tokens(fallback_question):
-                    question_token_chunk = ChatStreamChunk(
-                        type="hitl_question_token",
-                        content=token,
-                        metadata={"message_id": message_id},
-                    )
-                    event_type = _get_chunk_event_type(question_token_chunk.type)
-                    langgraph_streaming_chunks_total.labels(event_type=event_type).inc()
-                    yield question_token_chunk
+                # The written question alone is kept, word by word, its typography kept
+                half_asked = bool(generated_question.strip())
+                generated_question = _written_question(interaction, user_language)
+                for token in fallback_tokens(generated_question, after_words=half_asked):
+                    yield _question_token(token, message_id)
         else:
             # Legacy behavior: word split on pre-generated question
-            # Default uses centralized i18n (6 languages)
-            from src.domains.agents.api.error_messages import SSEErrorMessages
-
-            default_question = SSEErrorMessages.confirmation_required(language=user_language)
-            hitl_question = first_action.get("user_message", default_question)
-            generated_question = hitl_question
-
-            for token in text_tokens(hitl_question):
-                question_token_chunk = ChatStreamChunk(
-                    type="hitl_question_token",
-                    content=token,
-                    metadata={"message_id": message_id},
-                )
-
-                # PHASE 2.5 - P5: Track HITL question token chunks
-                event_type = _get_chunk_event_type(question_token_chunk.type)
-                langgraph_streaming_chunks_total.labels(event_type=event_type).inc()
-
-                yield question_token_chunk
+            generated_question = first_action.get("user_message", _generic_question(user_language))
+            for token in text_tokens(generated_question):
+                yield _question_token(token, message_id)
 
         # === Step 3: Signal completion ===
         # No token metadata in HITL interrupt chunk: tokens are partial (only

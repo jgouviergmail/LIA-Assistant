@@ -17,7 +17,7 @@ const activity: Activity = {
 beforeEach(() => signals.getState().reset());
 
 describe('execution stream to companion', () => {
-  it('ignores an incomplete activity envelope and replayed reasoning', () => {
+  it('ignores an incomplete activity envelope', () => {
     const { context, dispatch } = buildHandlerContext({ isReplay: true });
     signals.getState().beginTurn(context.assistantMessageId);
     handleExecutionStep(
@@ -25,15 +25,6 @@ describe('execution stream to companion', () => {
       context
     );
     expect(dispatch).not.toHaveBeenCalled();
-    handleExecutionStep(
-      {
-        type: 'execution_step',
-        content: '',
-        metadata: { step_type: 'reasoning', message: 'Planning a call' },
-      },
-      context
-    );
-    expect(signals.getState().lastStepKind).toBeNull();
     expect(signals.getState().activities).toEqual([]);
   });
   it('consumes only actual evidence, independently of the progress message', () => {

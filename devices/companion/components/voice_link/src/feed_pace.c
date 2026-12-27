@@ -20,3 +20,8 @@ bool feed_pace_after_read(feed_pace_t *pace, int64_t waited_us)
     pace->yields++;
     return true;
 }
+
+bool feed_pace_settling(uint32_t chunks, int frames)
+{
+    return (int64_t)chunks * frames < (int64_t)AUDIO_SAMPLE_RATE_HZ / 1000 * VOICE_MIC_SETTLE_MS;
+}

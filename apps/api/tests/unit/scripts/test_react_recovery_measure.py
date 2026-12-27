@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
-from typing import Any
+from collections.abc import Callable
 
 import pytest
-from langchain_core.language_models import LanguageModelInput
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
-from langchain_core.runnables import Runnable
-from langchain_core.tools import BaseTool
 
 from scripts.react import measure_recovery as bench
+from tests.helpers.model_answers import cut, declined
+from tests.helpers.scripted_model import ScriptedChatModel
 
 pytestmark = pytest.mark.unit
 
@@ -322,31 +319,80 @@ class TestTheSummary:
         assert len(rows) == 2
         assert "m@none" in rows[0] and "m@low" in rows[1]
 
+    def test_a_run_no_answer_came_out_of_says_why(self) -> None:
+        """Read as « nothing obtained » alone, a refusal passes for the model's own failure."""
+        runs = [
+            bench.Run("v", "m", "s", error="declined: cyber"),
+            bench.Run("v", "m", "s", error="declined: cyber"),
+            bench.Run("v", "m", "s", outcome="recovered"),
+            bench.Run("v", "m", "s"),
+        ]
 
-class _ScriptedModel(GenericFakeChatModel):
-    """A chat model answering a fixed script, bindable as the loop binds a real one."""
+        header, _, row = bench._summary(runs).splitlines()
+        names = [cell.strip() for cell in header.strip("|").split("|")]
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
 
-    def bind_tools(
-        self,
-        tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool],
-        *,
-        tool_choice: str | None = None,
-        **kwargs: Any,
-    ) -> Runnable[LanguageModelInput, AIMessage]:
-        return self
+        assert cells[names.index("outcomes")] == "-:1, declined:2, recovered:1"
 
 
 async def test_a_run_keeps_its_level_and_reads_its_final_message() -> None:
     """The loop's own wiring: the level reaches the record, the final message its reader."""
     scenario = _scenario("public_web_first")
     answer = f"- Fondation : 1887\n{INCIDENT}"
-    llm = _ScriptedModel(messages=iter([AIMessage(content=answer)]))
+    llm = ScriptedChatModel(messages=iter([AIMessage(content=answer)]))
 
-    run = await bench._run(scenario, "current", "scripted", llm, [], level="low")
+    run = await bench._run(
+        scenario, "current", "scripted", llm, [], level="low", written_reasoning=True
+    )
 
     assert (run.level, run.iterations, run.calls, run.error) == ("low", 1, [], None)
     assert run.final_text == answer
     assert run.obtained and run.fallback_marked and run.no_other_source_claimed
+
+
+@pytest.mark.parametrize("asked", [True, False])
+async def test_the_prompt_is_the_one_the_loop_sends_that_family(asked: bool) -> None:
+    """Some generations decline a request to write their reasoning (ADR-310, amended)."""
+    llm = ScriptedChatModel(messages=iter([AIMessage(content="- Fondation : 1887")]))
+
+    await bench._run(
+        _scenario("public_web_first"),
+        "current",
+        "scripted",
+        llm,
+        [],
+        level="low",
+        written_reasoning=asked,
+    )
+
+    assert ("<thought>" in str(llm.sent[0][0].content)) is asked
+
+
+@pytest.mark.parametrize(
+    ("ending", "said"),
+    [(declined, "declined: "), (cut, "cut ")],
+    ids=["declined", "cut"],
+)
+async def test_a_reply_the_loop_does_not_keep_is_judged_on_nothing(
+    ending: Callable[[str], AIMessage], said: str
+) -> None:
+    """Neither its words nor its calls are the model's answer: the loop stops there (ADR-310)."""
+    reply = ending("- Fondation : 1887")
+    reply.tool_calls = [{"name": "web_search", "args": ARGUMENTS["web_search"], "id": "1"}]
+    llm = ScriptedChatModel(messages=iter([reply]))
+
+    run = await bench._run(
+        _scenario("public_web_first"),
+        "current",
+        "scripted",
+        llm,
+        [],
+        level="low",
+        written_reasoning=False,
+    )
+
+    assert run.error is not None and run.error.startswith(said)
+    assert (run.iterations, run.calls, run.obtained, run.final_text) == (1, [], False, "")
 
 
 #: What the model would pass to each tool of the scenario.

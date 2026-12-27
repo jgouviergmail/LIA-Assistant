@@ -331,14 +331,3 @@ def _message_ids(messages: Sequence[BaseMessage], ids: set[UUID]) -> bool:
                 if selected:
                     ids.update(selected.ids)
     return present
-
-
-async def guard_sms_messages(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
-    """The same live authority and filtering for a domain agent's smaller state."""
-    ids: set[UUID] = set()
-    if not _message_ids(messages, ids):
-        return list(messages)
-    owner = runtime_user_id_str(None)
-    authority = await load_sms_authority(UUID(owner), ids) if owner else None
-    clean, stale = _messages(messages, authority)
-    return _mute_current_ai(clean) if stale else clean

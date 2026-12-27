@@ -10,6 +10,9 @@ from uuid import UUID
 import pytest
 
 from src.core.context import UserMCPToolsContext, request_tool_manifests_ctx, user_mcp_tools_ctx
+from src.domains.agents.diagnostics.catalogue_manifests import (
+    platform_incidents_catalogue_manifest,
+)
 from src.domains.agents.models import MessagesState, create_initial_state
 from src.domains.agents.nodes.initiative_semantic_bridges import build_semantic_candidate_lines
 from src.domains.agents.nodes.react_prompt import build_system_prompt
@@ -107,6 +110,17 @@ def test_explicit_empty_registry_is_populated_without_substituting_the_global_re
     service = SemanticExpansionService(registry)
     assert service.registry is registry
     assert registry.get("Contact") is not None
+
+
+def test_the_values_of_a_qualified_family_belong_to_the_domain_a_request_names() -> None:
+    """``devops_diagnostics_agent`` lives in ``devops``: a plan is told that the list of
+    incidents gives the identifier that opens one."""
+    told = generate_semantic_dependencies_for_prompt(
+        ["devops"], manifests=[platform_incidents_catalogue_manifest]
+    )
+
+    assert "incident_id: provided by [devops], used by [platform_incidents_tool]" in told
+    assert "$steps.platform_incidents." in told
 
 
 @pytest.mark.asyncio

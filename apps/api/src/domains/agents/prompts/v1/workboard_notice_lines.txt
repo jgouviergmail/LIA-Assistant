@@ -1,0 +1,16 @@
+# One-line scaffolds of what a MODEL reads of a Workboard notice told to an administrator
+# about another account's ticket, `key|template` per line; blank lines and #-comments are
+# ignored (ADR-284: prose never lives in a .py). Read by src/domains/workboard/notifications.py.
+#
+# The person is shown the notice with the ticket's title. Their model is given the fact, the
+# ticket's id and its lane, and none of the words another account wrote: what other accounts
+# file stays out of an administrator's own assistant (owner, 2026-12-22).
+#
+# What only the model reads is technical English (ADR-323).
+
+notice|Administration notice shown to the user, who administers this instance: {happened}. Ticket id: {ticket_id}. Built-in lane: {lane}. The ticket's words belong to another account and are left out here: they were shown to the user, not to you. If the user asks about this ticket, read it by its id with the Workboard tools.
+
+# What happened: one line per event an administrator is told of such a ticket.
+assigned|another account filed a ticket for the administrators
+status_changed|a ticket the administrators hold moved to another column
+commented|somebody commented on a ticket the administrators hold

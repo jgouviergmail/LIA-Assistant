@@ -31,9 +31,39 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # --- Power: the processor slows to APP_POWER_LOW_FREQ_MHZ while both cores rest, at its full
 # speed whenever either runs anything (sys/power.h). Measured at rest (2026-12-19, with
 # CONFIG_PM_PROFILING in a measurement build, never in this one): 61 % of the time at 80 MHz,
-# every frame on time. No automatic light sleep: the console's USB link, the 60 Hz drawing and
-# the 100 Hz sensors stand in its way, to be measured first.
+# every frame on time.
 CONFIG_PM_ENABLE=y
+# Automatic light sleep: the processor may sleep when both cores have nothing to do for a few
+# milliseconds. The firmware holds it off except on the battery, the eyes asleep, out of a
+# conversation (sys/sleep_rule.h, sys/power.h). Measured on the 1.75C, 2026-12-24, a cell from
+# full to 6 %, the eyes asleep: the processor asleep 69 % of that time, two thirds of what the
+# same hours cost without it (docs/technical/COMPANION_QUALITY.md, R41).
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# A sleep worth taking from 3 ms of rest: the sensors' round comes every 10 ms and the face's
+# frame crosses it, and ESP-IDF's own 8 ms (at this tick rate, the sleep's code left in flash)
+# would give up every round a frame falls into.
+CONFIG_FREERTOS_IDLE_TIME_BEFORE_SLEEP=3
+# Not taken: the sleep's code in internal RAM (CONFIG_PM_SLP_IRAM_OPT, CONFIG_PM_RTOS_IDLE_OPT:
+# 0.3 ms more of sleep at each waking for 9.8 KB of internal RAM, measured on the first build of
+# the trial, 97,551 bytes of .iram0.text against 87,727; a voice's session has 12 KB over the
+# upkeep's floor).
+# The time slept is counted at each waking (the battery's journal, its ninth field).
+CONFIG_PM_LIGHT_SLEEP_CALLBACKS=y
+# Not taken: the processor powered down while it sleeps (8.6 KB of internal RAM, and 9 KB more for
+# the caches' tags, for 0.65 mA), and the PSRAM's half sleep (a wait at each of the wakings).
+CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=n
+CONFIG_PM_SLP_SPIRAM_HALFSLEEP_ENABLED=n
+# Plugged into a computer, no sleep: the console's USB link would not survive one.
+CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
+# Every pad keeps its state through a sleep. ESP-IDF's default on this chip, once it sleeps,
+# cuts every pad off for the sleep's time (sleep_gpio.c; its workaround of a restart at waking
+# when a pad that only reads takes an electrostatic pulse over 6 V): the panel's bus and reset,
+# the amplifier's enable and the touch controller's reset would float at each of the hundred
+# sleeps a second. The board answers that restart pad by pad instead: what it uses ends at a chip
+# or a button and keeps its state, what it leaves unused is made no input at all, once, at start
+# (components/board, board_pads.h).
+CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND=n
+CONFIG_PM_SLP_DISABLE_GPIO=n
 
 # --- RTOS ---
 CONFIG_FREERTOS_HZ=1000
@@ -63,6 +93,30 @@ CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 CONFIG_WS_BUFFER_SIZE=10240
 CONFIG_WS_DYNAMIC_BUFFER=y
 CONFIG_LWIP_SNTP_MAX_SERVERS=2
+# What TCP may leave on its way, unanswered: a connection carries that much at each round trip and
+# no more. ESP-IDF's four segments (5,760 bytes) carry a WebSocket voice, 64 KB/s each way at
+# 24 kHz, over 88 ms at most: measured on the emulator's bench (2026-12-25, nothing lost), a
+# round trip of 160 ms let 15.7 of 30 s of the person's voice through, 300 ms 8.6 s. Sixteen
+# segments carry it whole at both, LIA's voice too; twenty-four gave nothing more. What waits is in
+# PSRAM (over CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL), but the Wi-Fi's copy of what it is sending:
+# 26 KB of internal memory at the very most. On the 1.75C a conversation left 31 to 40 KB of it
+# free at its lowest with four frames in a hundred lost, 19 KB once the network carried nothing
+# (2026-12-26). The receiving side goes with it: its mailbox (window / segment + 2, ESP-IDF's own
+# advice), the segments kept while one before them is missing, and the word to the sender of
+# which ones those are.
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=23040
+CONFIG_LWIP_TCP_WND_DEFAULT=23040
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=18
+CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=12
+CONFIG_LWIP_TCP_SACK_OUT=y
+# How soon what the network lost is sent again: three ticks of twice this interval at the least,
+# 0.6 s where ESP-IDF's 250 ms make it 1.5 s, and the voice waits behind it all that while. Its
+# own help: « a lower value will redeliver unacked packets faster », on bad networks. Measured on
+# the same bench, four or five runs of each setting in turn, one frame in twenty-five lost at a
+# round trip of 40 ms: 27.3 of 30 s of the person's voice through against 16.9 (Fish Audio),
+# 29.7 against 28.8 (ElevenLabs), 28.4 against 21.7 (Gemini); the same at 300 ms, nothing lost.
+# The device's waits are set against these instants (NET_TCP_TICK_MS, config/constants.h).
+CONFIG_LWIP_TCP_TMR_INTERVAL=100
 # Not taken from the examples: CONFIG_IDF_EXPERIMENTAL_FEATURES (nothing of the voice's chain
 # depends on it, measured on ESP-IDF 5.5.6's and the components' Kconfig).
 # Not taken from the examples: CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP. Measured on the device
@@ -91,7 +145,8 @@ CONFIG_ESP_COREDUMP_LOGS=n
 
 # --- Each task's share of each core, logged once a minute (sys/cpu_census): a conversation
 # filled one core past its whole twice on 2026-12-16 while the other idled; a budget is measured,
-# never guessed. The run-time counter reads esp_timer at each switch of task.
+# never guessed. The run-time counter reads esp_timer at each switch of task; the idle task's says
+# when a core has time to spare (display_out.c, voice_player.c).
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 CONFIG_FREERTOS_VTASKLIST_INCLUDE_COREID=y

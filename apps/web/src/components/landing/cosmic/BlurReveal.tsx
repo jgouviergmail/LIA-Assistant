@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { wasSeen } from '@/lib/in-view';
 import { cn } from '@/lib/utils';
 
 const REVEAL_THRESHOLD = 0.25;
@@ -31,8 +32,8 @@ export function BlurReveal({ children, delay = 0, className }: BlurRevealProps) 
     if (!el) return;
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
+      entries => {
+        if (wasSeen(entries)) {
           setInView(true);
           observer.unobserve(el);
         }

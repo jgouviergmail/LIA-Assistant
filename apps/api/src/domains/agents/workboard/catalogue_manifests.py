@@ -54,7 +54,6 @@ from src.domains.agents.registry.value_dispositions import (
 from src.domains.agents.workboard.category_manifest import (
     MANAGED_ON_THE_BOARD,
     category_name_parameter,
-    category_output,
 )
 from src.domains.agents.workboard.contract_manifest import (
     TICKET_DESIGNATION,
@@ -68,6 +67,12 @@ from src.domains.agents.workboard.contract_manifest import (
 from src.domains.agents.workboard.creation_manifest import (
     create_ticket_catalogue_manifest as create_ticket_catalogue_manifest,
 )
+from src.domains.agents.workboard.lane_manifest import (
+    BUILT_IN_LANES,
+    filed_by_output,
+    lane_parameter,
+)
+from src.domains.agents.workboard.summary_manifest import ticket_summary_outputs
 from src.domains.workboard.constants import STATUS_ORDER, ticket_columns_line
 
 #: Every column of the board with what it means, for a model that must pick one
@@ -82,7 +87,8 @@ TICKET_AGENT_MANIFEST = AgentManifest(
         "Create a ticket, move it between columns, comment on it, list what is "
         "on the board or overdue, hand one to LIA or to a connected user, "
         "delete one. The board is split into CATEGORIES (its lanes): list them, "
-        "narrow the board to one, file a ticket under one. NOT the user's "
+        f"narrow the board to one, file a ticket under one. {BUILT_IN_LANES}. "
+        "NOT the user's "
         "provider to-do list (use task), NOT a "
         "timed notification (use reminder), NOT a recurring scheduled job "
         "(use automation)."
@@ -135,48 +141,6 @@ _HOLDER = SemanticDisposition(
 _STATE_FILTER = SemanticDisposition("control", "Keeps only the tickets of one state")
 
 
-def _ticket_outputs(prefix: str) -> list[OutputFieldSchema]:
-    """Expose the same summary leaves every workboard tool actually produces."""
-    return [
-        OutputFieldSchema(
-            path=f"{prefix}.id",
-            type="string",
-            description="Ticket UUID",
-            semantic_type="ticket_id",
-        ),
-        OutputFieldSchema(
-            path=f"{prefix}.title", type="string", description="Ticket title", semantic_type="Text"
-        ),
-        OutputFieldSchema(
-            path=f"{prefix}.status",
-            type="string",
-            description="Workboard column",
-            semantic_type="ticket_status",
-        ),
-        OutputFieldSchema(
-            path=f"{prefix}.priority",
-            type="string",
-            description="Priority",
-            semantic_type="ticket_priority",
-        ),
-        category_output(prefix),
-        OutputFieldSchema(
-            path=f"{prefix}.start_at",
-            type="string",
-            nullable=True,
-            description="Start instant (ISO 8601)",
-            semantic_type="datetime",
-        ),
-        OutputFieldSchema(
-            path=f"{prefix}.due_at",
-            type="string",
-            nullable=True,
-            description="Due instant (ISO 8601)",
-            semantic_type="datetime",
-        ),
-    ]
-
-
 update_ticket_catalogue_manifest = ToolManifest(
     name="update_ticket_tool",
     mutation_policy="draft",
@@ -188,7 +152,8 @@ update_ticket_catalogue_manifest = ToolManifest(
         "whether the user follows it. "
         "Use for 'move this ticket to in progress', 'close…', 'push… back to "
         "Thursday', 'give this ticket to Marie', 'hand this to LIA', 'put this "
-        "ticket in Home', 'take it out of its category', 'it is done when…', "
+        "ticket in Home', 'take it out of its category', 'move this ticket to "
+        "the bugs lane', 'it is done when…', "
         "'make it wait for X'. Set run_now=true to "
         "ask LIA to run a ticket it holds right away instead of waiting for "
         "the sweep. Only the fields given are changed."
@@ -199,7 +164,8 @@ update_ticket_catalogue_manifest = ToolManifest(
         "answer note or affected column requires a new proposal. LIA work remains subject to normal "
         "quotas and costs; requesting a run never claims its completion. Assignment notices follow commit. "
         f"{MANAGED_ON_THE_BOARD}: category files the ticket under an EXISTING category of the "
-        "user's, and an unknown name is refused."
+        f"user's, and an unknown name is refused. {BUILT_IN_LANES}: lane moves the ticket "
+        "into one, and category or clear_category takes it out."
     ),
     parameters=[
         replace(_TICKET_REFERENCE, required=False),
@@ -305,11 +271,19 @@ update_ticket_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description=(
-                "true takes the ticket out of its category, leaving it filed "
-                "under none. Only the ticket's OWNER may. Never together with "
-                "category."
+                "true takes the ticket out of its category, or out of a built-in "
+                "lane, leaving it filed under none. Only the ticket's OWNER may. "
+                "Never together with category or lane."
             ),
             semantic_disposition=BEHAVIOUR_SWITCH,
+        ),
+        lane_parameter(
+            "Move the ticket to a built-in lane, 'ideas' or 'bugs': the "
+            "administration of the instance then holds it and its "
+            "administrators read it. Only the ticket's OWNER may. Never "
+            "together with category or clear_category — either takes a ticket "
+            "OUT of a built-in lane — nor with assignee: the holder of such a "
+            "ticket is fixed, and naming one is refused."
         ),
         done_when_parameter(
             "REWRITES the ticket's contract — what must be TRUE for it to be "
@@ -397,11 +371,15 @@ list_tickets_catalogue_manifest = ToolManifest(
     description=(
         "Lists what is on the user's workboard, with the EXACT total beside "
         "the page. Filter by column, by what is still open, by who holds it, by "
-        "priority, by what is overdue, by category, or by words of the title or "
+        "priority, by what is overdue, by category, by built-in lane, or by words of the title or "
         "description. Use for 'what is on my board', 'my open tickets', 'what is "
         "overdue', 'what LIA is working on', 'Marie's tickets', 'my tickets in "
-        "Home', 'what is not categorized yet'. Each ticket carries the name of its "
-        "category."
+        "Home', 'what is not categorized yet', 'the bugs I reported'. Each ticket "
+        "carries the name of its category, or its built-in lane ('ideas' | "
+        "'bugs'), where the administration of the instance holds it "
+        "(assignee_kind 'admin'). To an administrator of the instance, a "
+        "built-in lane also lists what OTHER accounts filed there: filed_by "
+        "names whose ticket each is, and null means it is the user's own."
     ),
     parameters=[
         ParameterSchema(
@@ -477,10 +455,14 @@ list_tickets_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description=(
-                "true keeps only tickets filed under no category. Given with "
-                "category, both sets are returned."
+                "true keeps only tickets filed under no category and in no "
+                "built-in lane. Given with category, both sets are returned."
             ),
             semantic_disposition=_STATE_FILTER,
+        ),
+        lane_parameter(
+            "Only tickets filed in this built-in lane: 'ideas' or 'bugs'. Given "
+            "with category or uncategorized, the sets are returned together."
         ),
         ParameterSchema(
             name="limit",
@@ -496,7 +478,8 @@ list_tickets_catalogue_manifest = ToolManifest(
     ],
     outputs=[
         collection_output("tickets", "The page of tickets"),
-        *_ticket_outputs("tickets[]"),
+        *ticket_summary_outputs("tickets[]"),
+        filed_by_output("tickets[]"),
         waits_on_output(),
         count_output("total", "EXACT number matching the filters, not the page length"),
         OutputFieldSchema(
@@ -531,7 +514,8 @@ get_ticket_catalogue_manifest = ToolManifest(
     context_key=CONTEXT_DOMAIN_TICKETS,
     agent="ticket_agent",
     description=(
-        "Reads ONE ticket in full: its description, its category, its steps, "
+        "Reads ONE ticket in full: its description, its category or built-in "
+        "lane (and, for an administrator, whose ticket it is), its steps, "
         "its comment thread, what the last LIA run produced — its outcome, "
         "what it cost, and the error code when it failed — its contract "
         "('done when…') with what the last check found for each point, and the "
@@ -542,7 +526,8 @@ get_ticket_catalogue_manifest = ToolManifest(
     parameters=[_TICKET_REFERENCE],
     outputs=[
         collection_output("ticket", "The ticket itself", kind="object", of="Ticket"),
-        *_ticket_outputs("ticket"),
+        *ticket_summary_outputs("ticket"),
+        filed_by_output("ticket"),
         OutputFieldSchema(
             path="ticket.description",
             type="string",
@@ -551,7 +536,7 @@ get_ticket_catalogue_manifest = ToolManifest(
             semantic_type="Text",
         ),
         collection_output("children", "Its steps, when it has any", of="Ticket"),
-        *_ticket_outputs("children[]"),
+        *ticket_summary_outputs("children[]"),
         collection_output("comments", "The thread, oldest first"),
         OutputFieldSchema(
             path="comments[].body",

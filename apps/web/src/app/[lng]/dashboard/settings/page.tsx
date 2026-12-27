@@ -3,11 +3,12 @@
 /**
  * Settings — master-detail shell.
  *
- * A rail of every visible section (grouped by tab and group, one activation
- * away at all times) beside a pane that mounts ONE section, resolved through
- * `SETTINGS_SECTION_REGISTRY`. With no selection the pane shows the overview
- * cards; below `lg` the rail itself is the landing and the pane takes over
- * the screen with a back control (drill-down).
+ * A rail of every visible section (grouped by tab and group, each group
+ * folded until its band is pressed or one of its sections is opened) beside a
+ * pane that mounts ONE section, resolved through `SETTINGS_SECTION_REGISTRY`.
+ * With no selection the pane shows the overview cards; below `lg` the rail
+ * itself is the landing and the pane takes over the screen with a back control
+ * (drill-down).
  *
  * The page renders from the tables (`SETTINGS_SECTIONS` order, shell model
  * groups) — it hand-lists nothing, so a section exists here if and only if
@@ -34,6 +35,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useFeedReturn } from '@/components/feed/FeedVisit';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
+import {
+  EXISTING_MAIL_UNACKNOWLEDGED,
+  connectorOAuthErrorKey,
+} from '@/lib/connectors/oauth-errors';
+import { askExistingMailConfirmation } from '@/stores/liaMailboxStore';
 import {
   COMPOSIO_RETURN_PARAM,
   COMPOSIO_RETURN_TOOLKIT_PARAM,
@@ -130,25 +136,17 @@ function showComposioReturn(params: ReturnParams, t: Translate): boolean {
   return true;
 }
 
-/** The connector authorization errors a message names; any other reads « default ». */
-const CONNECTOR_OAUTH_ERRORS: readonly string[] = [
-  'invalid_state',
-  'connector_disabled',
-  'code_exchange_failed',
-];
-
-function connectorOAuthErrorKey(error: string): string {
-  return `settings.connectors.oauth_errors.${
-    CONNECTOR_OAUTH_ERRORS.includes(error) ? error : 'default'
-  }`;
-}
-
 function showConnectorOAuthError(error: string, t: Translate): void {
-  const key =
-    error === 'account_mismatch'
-      ? 'settings.connectors.bulk_reconnect.account_mismatch'
-      : connectorOAuthErrorKey(error);
-  toast.error(t(key));
+  if (error === EXISTING_MAIL_UNACKNOWLEDGED) {
+    // Not an error to say but a question to ask: the mailbox's card asks it.
+    askExistingMailConfirmation();
+  } else {
+    const key =
+      error === 'account_mismatch'
+        ? 'settings.connectors.bulk_reconnect.account_mismatch'
+        : connectorOAuthErrorKey(error);
+    toast.error(t(key));
+  }
   clearParams('connector_error');
 }
 
@@ -280,9 +278,12 @@ export default function SettingsPage({ params }: SettingsPageProps) {
     writeSectionParam(null);
     requestAnimationFrame(() => {
       const previous = returnRef.current;
+      // No row to go back to (the section came from a link): the rail's first
+      // band. Never its first `button`: that is a row, and a row of a folded
+      // group takes no focus, which would drop the keyboard on `<body>`.
       const target = previous.element?.isConnected
         ? previous.element
-        : railRef.current?.querySelector<HTMLElement>('button');
+        : railRef.current?.querySelector<HTMLElement>('summary');
       target?.focus({ preventScroll: true });
       window.scrollTo({ top: previous.scroll });
     });

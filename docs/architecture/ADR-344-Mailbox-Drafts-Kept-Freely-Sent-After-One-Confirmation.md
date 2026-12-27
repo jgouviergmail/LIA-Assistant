@@ -200,7 +200,10 @@ owner's dev account) or read from their documentation:
    what became of each draft (`failed[]`: `not_found`, `refused`,
    `unavailable`). Trashing none of the named ones is a failure; trashing some
    is a success stating its partial (ADR-303). An invalid explicit count is
-   refused before selection; it never becomes a default-sized deletion.
+   refused before selection; it never becomes a default-sized deletion. The
+   drafts a search names are read through `connectors/readable_mail`, as the
+   listing's are: a page Outlook checked after its search held fewer than
+   asked, and the deletion said none remained (ADR-427, amendment 2026-12-25).
 
 7. **A bound is published to both readers from one wording** (ADR-318): the
    listing's and the deletion's `max_results` read the same text in the

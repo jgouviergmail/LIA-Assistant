@@ -20,8 +20,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from structlog.testing import capture_logs
 
 from src.core.constants import REDIS_KEY_OUTLOOK_MESSAGE_PREFIX
+from src.core.exceptions import ConnectorAPIError
 from src.core.field_names import FIELD_CACHED_AT
 from src.domains.connectors.clients.mail_unsubscribe import Unsubscribe
 from src.domains.connectors.clients.microsoft_outlook_client import MicrosoftOutlookClient
@@ -107,6 +109,29 @@ async def _with_graph(graph: _Graph, *reads: Any) -> list[Any]:
             patch.object(client, "_is_circuit_breaker_enabled", return_value=False),
         ):
             return list(await asyncio.gather(*(read(client) for read in reads)))
+
+
+@pytest.mark.parametrize("shared", [False, True])
+@pytest.mark.parametrize("may_be_gone", [False, True])
+async def test_a_message_no_longer_there_is_an_error_unless_its_reader_expects_it(
+    redis: FakeRedis, may_be_gone: bool, shared: bool
+) -> None:
+    """The same answer as Gmail's: raised either way, logged when nobody expected it."""
+    client = _client()
+    gone = httpx.MockTransport(lambda _request: httpx.Response(404, json={}))
+    async with httpx.AsyncClient(transport=gone) as http:
+        client._http_client = http
+        with (
+            patch.object(client, "_rate_limit", AsyncMock()),
+            patch.object(client, "_is_circuit_breaker_enabled", return_value=False),
+            capture_logs() as logs,
+            pytest.raises(ConnectorAPIError) as refused,
+        ):
+            await client.get_message("m1", shared=shared, may_be_gone=may_be_gone)
+
+    assert refused.value.status_code == 404
+    errors = [line["event"] for line in logs if line["log_level"] == "error"]
+    assert errors == ([] if may_be_gone else ["api_client_error"])
 
 
 def _fresh(client: MicrosoftOutlookClient) -> Any:

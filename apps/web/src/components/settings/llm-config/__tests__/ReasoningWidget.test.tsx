@@ -77,9 +77,15 @@ describe('a model that does not reason', () => {
 });
 
 describe('the level control', () => {
-  it('shows the default when there is no override', () => {
+  it('names no level when none is given: it has no entry of its own to fall back on', () => {
+    // The entry « Default (model) » stood here until 2026-12-22. It stored
+    // nothing, which the server reads as the SLOT's default level: on a model
+    // that does not offer that level, the dropdown promised what never ran.
     render(<ReasoningWidget caps={LADDER} value={null} onChange={vi.fn()} t={t} />);
-    expect(screen.getByText('settings.admin.llmConfig.fields.reasoningDefault')).toBeTruthy();
+    const trigger = screen.getByRole('combobox', {
+      name: 'settings.admin.llmConfig.fields.reasoningEffort',
+    });
+    expect(trigger.textContent).toBe('');
   });
 
   it('shows the configured level when there is one', () => {
@@ -249,11 +255,11 @@ describe('the exclude-from-output control', () => {
 
 describe('a model that cannot stop reasoning', () => {
   it('offers no "none", because the API would refuse it', () => {
-    render(<ReasoningWidget caps={GEMINI} value={null} onChange={vi.fn()} t={t} />);
+    render(<ReasoningWidget caps={GEMINI} value={INTENT} onChange={vi.fn()} t={t} />);
     // The trigger shows the current selection; the ladder itself is what the
     // profile published, and 'none' is not on it.
     expect(GEMINI.reasoning_levels).not.toContain('none');
-    expect(screen.getByText('settings.admin.llmConfig.fields.reasoningDefault')).toBeTruthy();
+    expect(screen.getByText('settings.admin.llmConfig.reasoningLevels.high')).toBeTruthy();
   });
 });
 

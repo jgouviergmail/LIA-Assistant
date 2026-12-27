@@ -14,10 +14,16 @@ from prometheus_client import REGISTRY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.constants import (
+    INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
+    INSTANCE_DAILY_BUDGET_LIMIT_NAME,
+)
+from src.core.exceptions_domains import UsageLimitExceededError
 from src.core.i18n import resolve_language
 from src.domains.agents.api.error_messages import SSEErrorMessages
 from src.domains.agents.api.hitl_pending import HITL_DECISION_STALE_ERROR_CODE
 from src.domains.agents.api.schemas import ChatStreamChunk
+from src.domains.agents.api.stream_gates import failed_turn_chunk
 from src.domains.agents.services.hitl.interactions.text_tokens import text_tokens
 from src.domains.channels.abstractions import ChannelInboundMessage, ChannelOutboundMessage
 from src.domains.channels.inbound_handler import InboundMessageHandler, interaction_type_of
@@ -353,24 +359,168 @@ class TestTextMessageHandling:
         mock_sender: AsyncMock,
         text_message: ChannelInboundMessage,
     ) -> None:
-        """A usage refusal carries technical text the chat localises from its
-        code: the channel logs the code and sends none of the text."""
+        """A usage refusal carries technical text the chat words from its code:
+        the channel words it too, in the person's language, logs the code and
+        sends none of the text."""
         from structlog.testing import capture_logs
 
-        chunks = [
-            _make_chunk("error", "Usage limit exceeded", {"error_code": "usage_limit_exceeded"}),
-        ]
+        refusal = failed_turn_chunk(
+            UsageLimitExceededError(
+                limit_name="cycle_cost", reason="Usage limit exceeded: cycle_cost"
+            ),
+            "fr",
+        )
+        mock_agent_cls.return_value.stream_chat_response = MagicMock(
+            return_value=_mock_stream(refusal)
+        )
+        person = next(code for code in ("it", "es") if code != settings.default_language)
+
+        with capture_logs() as logs:
+            await _handle(handler, text_message, conversation_id=None, language=person)
+
+        told = _sent(mock_sender)
+        assert told.text == get_bot_message("usage_limit", person)
+        assert told.text
+        assert "cycle_cost" not in told.text and "Usage limit exceeded" not in told.text
+        (logged,) = [e for e in logs if e["event"] == "channel_inbound_stream_error"]
+        assert logged["error_code"] == "usage_limit_exceeded"
+        assert "Usage limit exceeded" not in str(logged)
+
+    @pytest.mark.asyncio
+    @patch(_PATCH_MD_TO_HTML, side_effect=lambda text, language=None: text)
+    @patch(_PATCH_AGENT_SERVICE)
+    async def test_the_instance_s_pause_is_not_told_as_the_person_s_limit(
+        self,
+        mock_agent_cls: MagicMock,
+        mock_md_html: MagicMock,
+        handler: InboundMessageHandler,
+        mock_sender: AsyncMock,
+        text_message: ChannelInboundMessage,
+    ) -> None:
+        """The instance reached its day: nothing is wrong with the account, so
+        the sentence is the instance's own, never « contact your administrator »."""
+        pause = failed_turn_chunk(
+            UsageLimitExceededError(
+                limit_name=INSTANCE_DAILY_BUDGET_LIMIT_NAME,
+                reason="Instance daily budget exhausted",
+                error_code=INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
+            ),
+            "fr",
+        )
+        mock_agent_cls.return_value.stream_chat_response = MagicMock(
+            return_value=_mock_stream(pause)
+        )
+        person = next(code for code in ("it", "es") if code != settings.default_language)
+
+        await _handle(handler, text_message, conversation_id=None, language=person)
+
+        told = _sent(mock_sender)
+        assert told.text == get_bot_message("instance_budget", person)
+        assert told.text
+        assert told.text != get_bot_message("usage_limit", person)
+
+    @pytest.mark.asyncio
+    @patch(_PATCH_MD_TO_HTML, side_effect=lambda text, language=None: text)
+    @patch(_PATCH_AGENT_SERVICE)
+    async def test_a_turn_that_failed_says_so_in_the_sentence_it_wrote(
+        self,
+        mock_agent_cls: MagicMock,
+        mock_md_html: MagicMock,
+        handler: InboundMessageHandler,
+        mock_sender: AsyncMock,
+        text_message: ChannelInboundMessage,
+    ) -> None:
+        """A turn that fails writes a sentence in the person's language (the
+        chat's bubble): the channel sends those words, never silence."""
+        person = next(code for code in ("it", "es") if code != settings.default_language)
+        failure = failed_turn_chunk(RuntimeError("boom"), resolve_language(person))
+        mock_agent_cls.return_value.stream_chat_response = MagicMock(
+            return_value=_mock_stream(failure)
+        )
+
+        await _handle(handler, text_message, conversation_id=None, language=person)
+
+        told = _sent(mock_sender)
+        assert told.text == SSEErrorMessages.stream_error(
+            RuntimeError("boom"), language=resolve_language(person)
+        )
+        assert told.text
+
+    @pytest.mark.asyncio
+    @patch(_PATCH_AGENT_SERVICE)
+    async def test_a_failure_s_sentence_is_drawn_like_an_answer(
+        self,
+        mock_agent_cls: MagicMock,
+        handler: InboundMessageHandler,
+        mock_sender: AsyncMock,
+        text_message: ChannelInboundMessage,
+    ) -> None:
+        """The channel sends HTML: a sentence holding a mark of that language goes
+        through Telegram's one door, or the send itself would be refused."""
+        from src.infrastructure.channels.telegram.formatter import telegram_answer_html
+
+        chunks = [_make_chunk("error", "Budget < 5 & rien d'autre")]
         mock_agent_cls.return_value.stream_chat_response = MagicMock(
             return_value=_mock_stream(*chunks)
         )
 
-        with capture_logs() as logs:
-            await _handle(handler, text_message, conversation_id=None)
+        await _handle(handler, text_message, conversation_id=None)
 
-        mock_sender.send_message.assert_not_called()
-        (logged,) = [e for e in logs if e["event"] == "channel_inbound_stream_error"]
-        assert logged["error_code"] == "usage_limit_exceeded"
-        assert "Usage limit exceeded" not in str(logged)
+        told = _sent(mock_sender)
+        assert told.parse_mode == "HTML"
+        assert told.text == telegram_answer_html("Budget < 5 & rien d'autre", "fr")
+        assert "&lt;" in told.text and "&amp;" in told.text
+
+    @pytest.mark.asyncio
+    @patch(_PATCH_MD_TO_HTML, side_effect=lambda text, language=None: text)
+    @patch(_PATCH_AGENT_SERVICE)
+    async def test_a_failure_that_wrote_no_sentence_is_told_in_the_channel_s_own(
+        self,
+        mock_agent_cls: MagicMock,
+        mock_md_html: MagicMock,
+        handler: InboundMessageHandler,
+        mock_sender: AsyncMock,
+        text_message: ChannelInboundMessage,
+    ) -> None:
+        """An error with neither a code the channel knows nor a sentence still
+        ends on words: the channel's generic sentence, never nothing."""
+        chunks = [_make_chunk("error", "", {"error_code": "something_new"})]
+        mock_agent_cls.return_value.stream_chat_response = MagicMock(
+            return_value=_mock_stream(*chunks)
+        )
+        person = next(code for code in ("it", "es") if code != settings.default_language)
+
+        await _handle(handler, text_message, conversation_id=None, language=person)
+
+        assert _sent(mock_sender).text == get_bot_message("error", person)
+
+    @pytest.mark.asyncio
+    @patch(_PATCH_MD_TO_HTML, side_effect=lambda text, language=None: text)
+    @patch(_PATCH_AGENT_SERVICE)
+    async def test_what_was_written_before_a_failure_comes_first(
+        self,
+        mock_agent_cls: MagicMock,
+        mock_md_html: MagicMock,
+        handler: InboundMessageHandler,
+        mock_sender: AsyncMock,
+        text_message: ChannelInboundMessage,
+    ) -> None:
+        """A turn that wrote words and then failed sends both: the words, then
+        the failure, so a partial answer is never read as the whole one."""
+        person = next(code for code in ("it", "es") if code != settings.default_language)
+        failure = failed_turn_chunk(RuntimeError("boom"), resolve_language(person))
+        chunks = [_make_chunk("token", "Voici le début"), failure]
+        mock_agent_cls.return_value.stream_chat_response = MagicMock(
+            return_value=_mock_stream(*chunks)
+        )
+
+        await _handle(handler, text_message, conversation_id=None, language=person)
+
+        sent = [call.args[1].text for call in mock_sender.send_message.await_args_list]
+        assert sent == [
+            "Voici le début",
+            SSEErrorMessages.stream_error(RuntimeError("boom"), language=resolve_language(person)),
+        ]
 
     @pytest.mark.asyncio
     @patch(_PATCH_MD_TO_HTML, side_effect=lambda text, language=None: text)

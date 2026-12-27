@@ -24,6 +24,7 @@ __all__ = [
     "raise_live_model_unpriced",
     "raise_live_provider_refused",
     "raise_live_session_awake",
+    "raise_live_session_closing",
     "raise_live_session_expired",
     "raise_live_opening_unsettled",
     "raise_live_phone_call_in_progress",
@@ -68,6 +69,19 @@ def raise_live_session_in_progress(language: str) -> NoReturn:
         status_code=status.HTTP_409_CONFLICT,
         code="session_in_progress",
         message=get_live_phrases(language)["session_in_progress"],
+    )
+
+
+def raise_live_session_closing(language: str) -> NoReturn:
+    """Raise 409: the account's last session is closing its books and still holds the slot.
+
+    Told apart from « in progress »: there is no session left to end, and the slot frees
+    itself once the session's words have been relayed — the caller comes back shortly.
+    """
+    raise LiveRefusedError(
+        status_code=status.HTTP_409_CONFLICT,
+        code="session_closing",
+        message=get_live_phrases(language)["session_closing"],
     )
 
 

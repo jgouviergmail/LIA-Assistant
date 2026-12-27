@@ -185,9 +185,10 @@ describe('ComparisonExplorer', () => {
       '/comparison-icons/openai-dots.svg',
       '/comparison-icons/claude-duet.svg',
     ]);
-    expect(marks(stage())).toEqual(['/v4-lia-brain.svg', '/comparison-icons/openclaw.svg']);
+    // LIA's mark is the badge with « LIA » written on it, the favicon's file (owner, 2026-12-20).
+    expect(marks(stage())).toEqual(['/icon.svg', '/comparison-icons/openclaw.svg']);
     expect(marks(itemOf(criteriaOf(words, 'OpenClaw'), words.rows.voice.label))).toEqual([
-      '/v4-lia-brain.svg',
+      '/icon.svg',
       '/comparison-icons/openclaw.svg',
     ]);
     for (const image of Array.from(document.querySelectorAll('img'))) {

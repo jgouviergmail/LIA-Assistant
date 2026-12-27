@@ -25,8 +25,9 @@ Every person who turned the analysis on sees their new mails arrive unanalysed, 
    not read; a provider error (not found, unauthorized, timeout) is the model itself.
 3. The two slots' model in **Configuration LLM**: a model the provider no longer serves
    answers « not found » to every call; a key withdrawn answers « unauthorized ».
-4. The structured-output door: `llm_structured_output_form_fallback_total` by provider and
-   outcome — a native form refused, and its tolerant form failing too.
+4. The structured-output door: `llm_structured_output_outcomes_total` by provider and
+   outcome — `form_refused` is a schema the provider refused in every form, `call_failed` a call
+   that brought no answer back.
 5. The rows: `SELECT status, error_code, count(*) FROM mail_analysis_items WHERE updated_at >
    now() - interval '6 hours' GROUP BY 1, 2;` (read-only).
 

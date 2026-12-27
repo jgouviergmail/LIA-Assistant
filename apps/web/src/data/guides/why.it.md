@@ -4,7 +4,7 @@
 
 **Versione**: 7.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v7.1.0
+**Applicazione**: LIA v7.2.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -16,9 +16,9 @@
 3. [A casa tua, per i tuoi cari](#3-a-casa-tua-per-i-tuoi-cari)
 4. [Semplice da amministrare](#4-semplice-da-amministrare)
 5. [Niente di nascosto](#5-niente-di-nascosto)
-6. [Un'assistente che ti conosce](#6-unassistente-che-ti-conosce)
-7. [Agisce lei, decidi tu](#7-agisce-lei-decidi-tu)
-8. [Aperta](#8-aperta)
+6. [Un assistente che ti conosce](#6-un-assistente-che-ti-conosce)
+7. [LIA agisce, decidi tu](#7-lia-agisce-decidi-tu)
+8. [Apertura](#8-apertura)
 9. [Cosa LIA non è, e dove va](#9-cosa-lia-non-è-e-dove-va)
 
 ---
@@ -35,7 +35,7 @@ Il meccanismo è spiegato nella [guida tecnica](/it/how). Il modo in cui il codi
 
 Apri **Strumenti** quando vuoi fare da te: posta, calendario, attività, contatti, file e luci Hue utilizzano i servizi che hai collegato. Fai clic, modifichi e invii direttamente, senza una chiamata IA, e le stelle gialle chiedono a LIA di riassumere o di scrivere quando vuoi, con il costo mostrato; ovunque in LIA, parole selezionate si spiegano, si traducono o diventano un'attività o un evento. Ogni schermata offre solo ciò che supporta il fornitore; i tuoi gesti non entrano nei registri di attività di LIA.
 
-Le parli normalmente, per iscritto o a voce, una conversazione per argomento, anche mentre risponde. L'interfaccia esiste in sei lingue (francese, inglese, tedesco, spagnolo, italiano, cinese) e la tua dettatura viene trascritta nella lingua del tuo account. Una ventina di agenti specializzati si dividono il lavoro: i tuoi dati personali, il web, la creazione, la casa connessa, la navigazione sui siti e l'anticipazione.
+Parli con LIA normalmente, per iscritto o a voce, una conversazione per argomento, anche mentre risponde. L'interfaccia esiste in sei lingue (francese, inglese, tedesco, spagnolo, italiano, cinese) e la tua dettatura viene trascritta nella lingua del tuo account. Una ventina di agenti specializzati si dividono il lavoro: i tuoi dati personali, il web, la creazione, la casa connessa, la navigazione sui siti e l'anticipazione.
 
 Il menu della chat offre **Pipeline**, **ReAct** o **Automatico**, che lascia a LIA la scelta per ogni richiesta. La modalità **Pipeline**, predefinita, prepara tutti i passaggi, li verifica e poi li esegue in parallelo: è prevedibile e consuma da 4 a 8 volte meno token. La modalità **ReAct** procede passo dopo passo, più autonoma e più costosa, per una ricerca aperta; quando un passaggio richiede un vero calcolo, scrive alcune righe di Python e le lancia in una sandbox blindata, che esce sul web solo attraverso un unico proxy e senza le tue chiavi ([privacy](/it/faq#faq-privacy), [il percorso di un messaggio](/it/how#pipeline)).
 
@@ -61,9 +61,9 @@ Ciò che produce, lo conservi, lo invii per email con un clic, condividi un'imma
 
 ### Prendere l'iniziativa
 
-Se glielo permetti, LIA non si limita ad aspettare. Ti scrive quando la tua agenda, il meteo, le tue attività, le tue email o i tuoi interessi lo giustificano, e può avviare di sua iniziativa una conversazione personale. Alla fine di una riunione, ti chiede com'è andata. Quando la tua casella o la tua agenda si muovono, può reagire in pochi minuti, e «Sorveglia» tiene d'occhio una mail attesa fino al suo arrivo. Se sabato è prevista pioggia, guarda le tue attività all'aperto. Ricorda ciò a cui tieni davvero, un argomento che rifiuti non torna, e ciò che chiedi in molti giorni diventa una proposta che accetti con un clic.
+Se glielo permetti, LIA non si limita ad aspettare. Ti scrive quando la tua agenda, il meteo, le tue attività, le tue email o i tuoi interessi lo giustificano, può portare il lavoro fatto e avviare conversazioni personali. Alla fine di una riunione, ti chiede com'è andata. Quando la tua casella o la tua agenda si muovono, può reagire in pochi minuti, e «Sorveglia» tiene d'occhio una mail attesa fino al suo arrivo. Se sabato è prevista pioggia, guarda le tue attività all'aperto. Ricorda ciò a cui tieni davvero, un argomento che rifiuti non torna, e ciò che chiedi in molti giorni diventa una proposta che accetti con un clic.
 
-Le affidi un ticket: lo prende in carico al suo ritmo e ti restituisce un risultato da accettare. Per un compito complesso, delega a sub-agenti che lavorano in parallelo. Routine e promemoria seguono ritmi ricchi (un martedì su due, fino a una data); una routine può anche sorvegliare una pagina web o attendere la chiamata di un altro sistema, e una vista della settimana mostra ciò che è realmente successo ([l'iniziativa](/it/how#proactivity)).
+Affidi un ticket a LIA: lo prende in carico al suo ritmo e ti restituisce un risultato da accettare. Per un compito complesso, delega a sub-agenti che lavorano in parallelo. Routine e promemoria seguono ritmi ricchi (un martedì su due, fino a una data); una routine può anche sorvegliare una pagina web o attendere la chiamata di un altro sistema, e una vista della settimana mostra ciò che è realmente successo ([l'iniziativa](/it/how#proactivity)).
 
 ### Gli altri
 
@@ -91,7 +91,7 @@ I tuoi dati vivono nel database del tuo server. Li esporti (segreti esclusi), li
 
 Sul telefono, un'unica app per store fa da finestra sul tuo server. Inserisci il suo indirizzo una volta, e su Android le sue notifiche non passano dall'editore dell'app; su iOS, un relay minimale sveglia il telefono con una frase fissa ([self-hosting](/it/faq#faq-self_hosting)).
 
-Il **mondo di LIA** dà all'istanza una casa e un giardino condivisi. Ci passeggi con il tuo avatar, incontri gli altri, giochi a un cabinato arcade, ti siedi a un tavolo dove LIA ti porta la tua dashboard. La tua casa, i tuoi documenti e la tua assistente restano privati, e una stanza del mondo apre le stesse funzioni dell'app, con gli stessi diritti e le stesse conferme ([il mondo](/it/faq#faq-world)).
+Il **mondo di LIA** dà all'istanza una casa e un giardino condivisi. Ci passeggi con il tuo avatar, incontri gli altri, giochi a un cabinato arcade, ti siedi a un tavolo dove LIA ti porta la tua dashboard. La tua casa, i tuoi documenti e il tuo assistente restano privati, e una stanza del mondo apre le stesse funzioni dell'app, con gli stessi diritti e le stesse conferme ([il mondo](/it/faq#faq-world)).
 
 ## 4. Semplice da amministrare
 
@@ -107,27 +107,27 @@ L'accessibilità punta al livello AA delle WCAG 2.2, il colore non porta da solo
 
 ## 5. Niente di nascosto
 
-Vedi quali modelli vengono chiamati, quanti token, quale costo e perché una certa decisione. Ogni messaggio mostra il suo costo in euro, una riga compressa sotto ogni risposta, una volta aperta, mostra ciò che è realmente successo, e quando uno dei tuoi server MCP tarda a prepararsi, LIA lo nomina invece di farti aspettare in silenzio. Se l'amministratore lo attiva, un pannello di debug mostra in diretta il piano, ogni strumento e ogni chiamata al modello. Nessun abbonamento che nasconde i costi: puoi mettere un modello economico dove basta, e LIA ottimizza da sola ciò che consuma. Tutto ciò che la piattaforma paga per te, chiamata, sessione live o sintesi vocale, entra nel tuo utilizzo, al prezzo che il fornitore fattura davvero. Il tuo parere su una risposta (👍 o 👎) resta nel tuo database, senza analytics di terzi.
+Vedi quali modelli vengono chiamati, quanti token, quale costo e perché una certa decisione. Ogni messaggio mostra il suo costo in euro, una riga compressa sotto ogni risposta, una volta aperta, mostra ciò che è realmente successo, e quando uno dei tuoi server MCP tarda a prepararsi, LIA lo nomina invece di farti aspettare in silenzio. Se l'amministratore lo attiva, un pannello di debug mostra in diretta il piano, ogni strumento e ogni chiamata al modello. Nessun abbonamento che nasconde i costi: puoi mettere un modello economico dove basta, e LIA ottimizza in automatico ciò che consuma. Tutto ciò che la piattaforma paga per te, chiamata, sessione live o sintesi vocale, entra nel tuo utilizzo, al prezzo che il fornitore fattura davvero. Il tuo parere su una risposta (👍 o 👎) resta nel tuo database, senza analytics di terzi.
 
 LIA non ti presenta come fatto ciò che i suoi strumenti hanno rifiutato, e ciò che una schermata afferma sui tuoi dati è esatto o assente. Ogni protezione dichiarata poggia su un test che fallisce se essa scompare. L'audit tecnico completo, punti deboli compresi, è pubblico con il suo protocollo, e la FAQ ha una sezione per ogni funzione.
 
-Ciò che LIA conclude su di te, lo correggi tu. Ricordi, diari e interessi si rileggono, si correggono o si cancellano, e la correzione vale ovunque. LIA conserva un rimando a ciò che l'ha portata a una conclusione, non una copia, quindi una conversazione cancellata non ricompare da nessuna parte. Ciò che crede di sapere sul tuo ritmo si ispeziona, si mette in pausa o si cancella in un pannello delle abitudini, spento finché non lo attivi, e le routine che propone aspettano il tuo consenso. Una regola tratta dalle tue istruzioni («rispondi più breve») diventa un ricordo che puoi modificare.
+Ciò che LIA conclude su di te, lo correggi tu. Ricordi, diari e interessi si rileggono, si correggono o si cancellano, e la correzione vale ovunque. LIA conserva un rimando a ciò che ha portato a una conclusione, non una copia, quindi una conversazione cancellata non ricompare da nessuna parte. Ciò che crede di sapere sul tuo ritmo si ispeziona, si mette in pausa o si cancella in un pannello delle abitudini, spento finché non lo attivi, e le routine che propone aspettano il tuo consenso. Una regola tratta dalle tue istruzioni («rispondi più breve») diventa un ricordo che puoi modificare.
 
-Infine, LIA tiene tre **registri**: ciò che ha fatto per te, ciò che ha consultato («la tua agenda», senza ciò che è stato cercato) e ogni scambio. Ciò che intraprende di sua iniziativa ha la sua scheda. Un'azione viene registrata prima di avvenire e chiusa solo su un risultato reale. I registri si leggono in grafici, si esportano per intero, possono essere sigillati con impronte che verifichi in prima persona, e LIA li usa per risponderti quando le chiedi cosa ha fatto ([i registri](/it/faq#faq-registers)). Con i parametri inviati ai modelli e le lacune del registro, fanno cinque forme di prova. Il regolamento europeo sull'IA non classifica automaticamente un assistente personale tra i sistemi ad alto rischio: queste prove sono una scelta di trasparenza, non una certificazione.
+Infine, LIA tiene tre **registri**: ciò che ha fatto per te, ciò che ha consultato («la tua agenda», senza ciò che è stato cercato) e ogni scambio. Ciò che intraprende di sua iniziativa ha la sua scheda. Un'azione viene registrata prima di avvenire e chiusa solo su un risultato reale. I registri si leggono in grafici, si esportano per intero, possono essere sigillati con impronte che verifichi in prima persona, e LIA li usa per risponderti quando chiedi cosa ha fatto ([i registri](/it/faq#faq-registers)). Con i parametri inviati ai modelli e le lacune del registro, fanno cinque forme di prova. Il regolamento europeo sull'IA non classifica automaticamente un assistente personale tra i sistemi ad alto rischio: queste prove sono una scelta di trasparenza, non una certificazione.
 
-## 6. Un'assistente che ti conosce
+## 6. Un assistente che ti conosce
 
 Al di là dei fatti, LIA si costruisce una comprensione psicologica di te. Ogni ricordo porta un peso emotivo e un'importanza, e puoi consultare, fissare, correggere o cancellare tutto, oppure spegnere l'estrazione automatica.
 
 Il **Psyche Engine** le dà uno stato interiore che evolve a ogni scambio, laddove i grandi assistenti mantengono una personalità fissa. Il rapporto si approfondisce, e le sue emozioni si leggono senza essere dette: un vocabolario che si fa più caldo, frasi che si accorciano sotto tensione, umorismo quando lo scambio è leggero. Regoli tu i suoi tratti caratteriali. Impara anche, ambito per ambito e in via sperimentale, dove è affidabile, a partire da prove e non dal proprio voto; dove le prove mancano, verifica, chiede o dichiara il suo limite. Fuori dalla chat, un compagno animato resta al tuo fianco sulla dashboard, dove l'hai messo.
 
-Tiene i propri **diari** in prima persona, e da questi taccuini nasce un tuo ritratto che l'accompagna ovunque parli. Li leggi, li modifichi, segnali un errore o avvii un consolidamento; il ritratto in sé non si modifica direttamente, per restare coerente. Quando riaffiora un ricordo doloroso, passa in modalità protettiva: niente battute, niente minimizzazioni. E se le chiedi cosa sa fare, risponde attingendo a una base di conoscenza sulle proprie funzioni ([la memoria](/it/how#memory)).
+Tiene i propri **diari** in prima persona, e da questi taccuini nasce un tuo ritratto che l'accompagna ovunque parli. Li leggi, li modifichi, segnali un errore o avvii un consolidamento; il ritratto in sé non si modifica direttamente, per restare coerente. Quando riaffiora un ricordo doloroso, passa in modalità protettiva: niente battute, niente minimizzazioni. E se chiedi cosa sa fare, risponde attingendo a una base di conoscenza sulle proprie funzioni ([la memoria](/it/how#memory)).
 
-## 7. Agisce lei, decidi tu
+## 7. LIA agisce, decidi tu
 
 Per **MCP**, scegli le conferme a livello di account, server e strumento. La sintesi del comportamento spiega la regola effettiva prima di modificarla. Un agente dedicato chiede prima del compito se uno dei suoi strumenti richiede approvazione; la risposta copre le chiamate di quel compito. «Non chiedere mai» viene sospeso se cambia la dichiarazione. La chat può rafforzare le protezioni; solo Impostazioni può ridurle. Una routine può usare i server che hai espressamente preapprovato nel suo modulo.
 
-Prima di un'azione sensibile, LIA te la sottopone. Ciò che approvi è esattamente ciò che verrà eseguito, anche dopo diversi ritocchi, e la conferma mostra tutto ciò che sta per partire. Davanti a un'azione che non ha il diritto di fare da sola, ti chiede sul ticket; una routine che gira senza nessuno davanti allo schermo rifiuta l'azione e lo dice. Il codice di una skill gira in un container usa e getta, senza accesso ai tuoi file né alle tue chiavi, e senza rete al di fuori degli host autorizzati.
+Prima di un'azione sensibile, LIA te la sottopone. Ciò che approvi è esattamente ciò che verrà eseguito, anche dopo diversi ritocchi, e la conferma mostra tutto ciò che sta per partire. Davanti a un'azione che non ha il diritto di fare senza di te, ti chiede sul ticket; una routine che gira senza nessuno davanti allo schermo rifiuta l'azione e lo dice. Il codice di una skill gira in un container usa e getta, senza accesso ai tuoi file né alle tue chiavi, e senza rete al di fuori degli host autorizzati.
 
 Si attiene a ciò che ha realmente ottenuto. La risposta si basa sui risultati reali degli strumenti, un'informazione introvabile viene dichiarata mancante, e un fallimento viene nominato insieme al servizio in causa. I calcoli, le durate tra due date e le conversioni di valuta passano da strumenti esatti.
 
@@ -135,7 +135,7 @@ Una domanda continua a essere elaborata se chiudi la scheda, e il pulsante stop 
 
 L'operatore può affidare alcune decisioni precise a un motore dedicato, come scegliere il formato di un verbale. Quando questo motore è in dubbio, il compito torna all'elaborazione abituale, i permessi restano in LIA, e ogni uso è visibile e si può ritirare.
 
-## 8. Aperta
+## 8. Apertura
 
 LIA lavora con OpenAI, Anthropic, Google, DeepSeek, Perplexity, Qwen e, per i modelli locali, Ollama. Li combini ruolo per ruolo, e se uno cambia i prezzi o peggiora, passi subito a un altro ([i modelli](/it/how#llm)).
 

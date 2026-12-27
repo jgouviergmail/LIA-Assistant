@@ -10,11 +10,15 @@ would mint a new series.
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 
 from src.core.constants import PIPELINE_STEP_FAILURE_UNCLASSIFIED
+from src.domains.agents.orchestration import parallel_executor as pe
+from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
 from src.domains.agents.orchestration.step_failure_metrics import (
     record_pipeline_step_failures,
 )
@@ -77,3 +81,38 @@ def test_a_native_tool_refusal_keeps_its_typed_pipeline_metric_label() -> None:
 )
 def test_nothing_to_count_counts_nothing(completed_steps: dict[str, Any] | None) -> None:
     assert record_pipeline_step_failures(completed_steps) == 0
+
+
+@pytest.mark.parametrize(
+    ("ended", "code"),
+    [
+        ({"success": True}, None),
+        ({"success": False, "error_code": ToolErrorCode.INVALID_INPUT}, "INVALID_INPUT"),
+        # A free-form code has no member of the taxonomy: the payload alone holds it.
+        ({"success": False, "result": {"error_code": "RATE_LIMITED"}}, "RATE_LIMITED"),
+        ({"success": False}, None),
+    ],
+    ids=["a success", "a typed code", "a free-form code", "no code at all"],
+)
+async def test_the_line_that_ends_a_step_says_the_code_of_a_failure_never_its_words(
+    ended: dict[str, Any], code: str | None
+) -> None:
+    """« success: false » alone left the reason of a refused step to be guessed (ADR-303)."""
+    words = "PRIVATE words of a refusal"
+    result = pe.StepResult(step_id="s1", step_type=StepType.TOOL, error=words, **ended)
+
+    async def _tool_step(**_: Any) -> pe.StepResult:
+        return result
+
+    step = ExecutionStep(
+        step_id="s1",
+        step_type=StepType.TOOL,
+        agent_name="email_agent",
+        tool_name="get_emails_tool",
+    )
+    with patch.object(pe, "_execute_tool_step", new=_tool_step), capture_logs() as logs:
+        await pe._execute_single_step_async(step, {}, {}, 1, None)
+
+    line = next(entry for entry in logs if entry["event"] == "step_execution_completed")
+    assert (line["success"], line["error_code"]) == (ended["success"], code)
+    assert words not in str(logs)

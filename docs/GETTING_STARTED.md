@@ -6,7 +6,7 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v7.1.0
+**Compatibility**: LIA v7.2.0
 
 ## Table of Contents
 
@@ -61,7 +61,7 @@ model the same way, or switch it off and the authored lines speak. Full environm
 World; the guided installer and minimal production template keep it off by
 default. See [World activation, architecture and qualification limits](technical/WORLD_PROTOTYPE.md).
 
-**Writing, the personal growth spaces, Media and News are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`, and `news` sets `NEWS_ENABLED` and `NEWS_AI_ENABLED`. Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md), [Media](technical/MEDIA.md) and [News](technical/NEWS.md).
+**Writing, the personal growth spaces, Media, News and LIA's own mailbox are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`, `news` sets `NEWS_ENABLED` and `NEWS_AI_ENABLED`, and `lia_mailbox` sets `LIA_MAILBOX_ENABLED` (LIA's own mailbox, connected through the Google OAuth client set up after installation). Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md), [Media](technical/MEDIA.md) and [News](technical/NEWS.md).
 
 **Composio and external access are optional.** The installer asks about each and leaves them off until the operator opts in: `composio` sets `COMPOSIO_ENABLED` (each person then connects the apps of their own Composio project with their own Composio key; no instance key) and `external_access` sets `EXTERNAL_ACCESS_ENABLED` (each person's own devices then talk to LIA in plain text over REST, each with a revocable key; the API must be reachable from those devices). When external access and Live are both offered, `external_audio_direct` sets `EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED`: a device of the person's own, such as the LIA companion (an ESP32-S3 board, firmware in `devices/companion`), then holds their Live direct session with a key of its own. None adds a Compose service or a boot step. See [MCP integration](technical/MCP_INTEGRATION.md) and [external access](technical/EXTERNAL_ACCESS.md).
 
@@ -85,15 +85,15 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | Voice providers | ElevenLabs (STT/TTS), Fish Audio (STT/TTS), Edge TTS (free), OpenAI (STT/TTS), Gemini TTS + local Whisper STT |
 | Configurable model and decision slots | [Model registry](../apps/api/src/domains/llm_config/constants.py) and [native JEV usages](../apps/api/src/domains/llm_config/jev_registry.py), administered per slot |
 | UI languages | 6 — fr, en, es, de, it, zh |
-| Prometheus metrics | 715 |
+| Prometheus metrics | 730 |
 | Grafana dashboards | 35 |
-| Built-in FAQ knowledge base | 694 questions in six languages; the English help corpus is indexed at startup |
+| Built-in FAQ knowledge base | 709 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 
 | Layer | Technologies | Versions |
 |-------|--------------|----------|
-| **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.163.2, LangGraph 1.2.14, LangChain 1.3.15, SQLAlchemy 2.0.59, Python 3.14 |
+| **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.163.2, LangGraph 1.3.0, LangChain 1.5.3, SQLAlchemy 2.0.59, Python 3.14 |
 | **Frontend** | Next.js + React + TailwindCSS | Next.js 16.5.2, React 19.3.1 |
 | **Database** | PostgreSQL + pgvector | PostgreSQL 16 (`pgvector/pgvector`, pinned by version and digest) |
 | **Cache/Sessions** | Redis | Redis 7.4 |
@@ -1056,7 +1056,7 @@ RAG_SPACES_CHUNK_SIZE=1000
 RAG_SPACES_CHUNK_OVERLAP=200
 RAG_SPACES_RETRIEVAL_LIMIT=5
 RAG_SPACES_RETRIEVAL_MIN_SCORE=0.62   # Minimum SEMANTIC similarity (ADR-242)
-RAG_SPACES_BM25_BONUS_WEIGHT=0.05     # BM25 re-ordering bonus, never a gate
+RAG_SPACES_BM25_BONUS_WEIGHT=0.05     # Rare-word re-ordering bonus, never a gate (0 = off)
 RAG_SPACES_DRIVE_SYNC_ENABLED=true
 RAG_DRIVE_MAX_SOURCES_PER_SPACE=5
 ```
@@ -1327,7 +1327,6 @@ The tables below show the **reference configuration a fresh install starts from*
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
-| `query_agent` | Anthropic | `claude-haiku-5-5` | 0.2 | 10 000 | none |
 | `response` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
 
 #### Domain Agents
@@ -1423,6 +1422,7 @@ The tables below show the **reference configuration a fresh install starts from*
 |------|----------|-------|------|------------|-----------|
 | `document_generation` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
 | `interactive_page` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `document_extraction` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
 | `document_ocr` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
 | `vision_analysis` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
 | `image_generation` | OpenAI | `gpt-image-2.6-flare` | — | — | — |
@@ -1463,12 +1463,13 @@ The tables below show the **reference configuration a fresh install starts from*
 | `broadcast_translator` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | medium |
 | `personality_translation` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | medium |
 | `diagnostician` | Anthropic | `claude-sonnet-5-5` | 0.0 | 100 000 | medium |
+| `resident_mind` | DeepSeek | `deepseek-flash` | 0.5 | 100 000 | low |
 
 #### How the Reference Configuration Is Laid Out
 
-1. **Claude Haiku 5.5** (34 slots) takes the short, structured work: query analysis, planning, semantic validation, HITL classification and questions, the memory, interest and journal extractions, the heartbeat and discussion decisions, the translations, the news articles.
-2. **Claude Sonnet 5.5** (23 slots) writes and reasons at length: the browser and MCP agents, documents and interactive pages, meeting synthesis, the briefing and the initiative, the radio's writer, analyst and verifier, the Writing assistant, focus coaching, the Theatre and the Language Quarter.
-3. **DeepSeek Flash** (12 slots) writes the chat answer (`response`), drives the ReAct loop (`react_agent`) and the sub-agents, and serves the inbox analysis, the e-mail digest, the journal consolidation, picture reading (vision, OCR), the Tools' assists and the news curation.
+1. **Claude Haiku 5.5** takes the short, structured work: query analysis, planning, semantic validation, HITL classification and questions, the memory, interest and journal extractions, the heartbeat and discussion decisions, the translations, the news articles.
+2. **Claude Sonnet 5.5** writes and reasons at length: the browser and MCP agents, documents and interactive pages, meeting synthesis, the briefing and the initiative, the radio's writer, analyst and verifier, the Writing assistant, focus coaching, the Theatre and the Language Quarter.
+3. **DeepSeek Flash** writes the chat answer (`response`), drives the ReAct loop (`react_agent`) and the sub-agents, and serves the inbox analysis, the e-mail digest, the journal consolidation, picture reading (vision, OCR), the transcription of documents into records, the Tools' assists, the news curation and the mind of an autonomous account.
 4. **OpenAI** serves the optional image slot (`image_generation`), and speech runs on **Fish Audio** (synthesis) and **ElevenLabs** (remote dictation): each waits for its provider's key, added in the Admin UI.
 
 > **Cost tip**: the dominant cost drivers are `response`, `planner` and the ReAct/browser loops. Any slot can be repointed at runtime from the Admin UI — including to a local Ollama model — without restart.

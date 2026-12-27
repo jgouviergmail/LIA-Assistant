@@ -87,7 +87,8 @@ extraction_action_rejected_total = Counter(
 memory_consolidation_pairs_total = Counter(
     "memory_consolidation_pairs_total",
     "Near-duplicate memory pairs examined by the consolidation job, by outcome.",
-    ["outcome"],  # merged | skipped_category | skipped_emotional | stale
+    # merged | skipped_distinct | skipped_category | skipped_emotional | stale
+    ["outcome"],
 )
 
 email_attachment_reads_total = Counter(

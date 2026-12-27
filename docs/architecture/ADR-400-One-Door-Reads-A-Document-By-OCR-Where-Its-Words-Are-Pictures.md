@@ -70,7 +70,7 @@ on the `document_ocr` slot (vision required; prompt `prompts/v1/document_ocr_pro
 as written, in its own language, its structure in Markdown, `[illegible]` rather than a guess, one
 bracketed sentence for a page with no text). Each answer is bounded by the slot's output budget,
 and a page that goes unread is named for WHY: its call FAILED (the provider raised: a later attempt
-may read it) or its answer was REFUSED (cut at the budget, or empty: it would be again,
+may read it) or its answer was REFUSED (cut at the budget, declined or empty: it would be again,
 [ADR-275](ADR-275-Truncated-Structured-Output-Is-A-Refusal.md)). Migration
 `81f9af4b94d7` starts the slot on the vision slot's row (the model an instance already pays to see
 pictures), its output cap held to a floor a dense page needs; the reference seed carries the row.
@@ -161,6 +161,108 @@ the file again.
 - **Retrying a whole document when one page failed**: every page read would be paid again; the page
   is named in the text and counted on the row instead, and only a document of which NOTHING was read
   is retried by the durable job.
+
+## Amendment 2026-12-21 — a PDF page's ruled tables are read as rows
+
+**Why.** `page.get_text()` returns a ruled table one cell per line: an invoice's line becomes
+scattered words, and a question about one of its rows meets a passage where nothing says which
+price belongs to which item. Measured on the production PDFs (read-only aggregates, 2026-12-18
+and 2026-12-21): 56 PDFs, 339 pages with a text layer, 97 of them holding a plausible ruled table
+(160 tables, in 19 PDFs). Plan of record: `docs/superpowers/plans/2026-12-18-rag-espaces-plan.md`
+(lot 4).
+
+**Decision.**
+
+1. ONE function reads a native PDF page for both readers: `document_ocr/page_tables.page_text`,
+   called by `document_ocr/pages.pdf_pages` for the text it keeps of a page that is no scan (the
+   scan decision still reads the plain layer) and by `rag_spaces/extraction.extract_text_pdf`. A
+   page whose drawings hold at least `PDF_TABLE_MIN_DRAWING_ITEMS` lines and rectangles asks
+   PyMuPDF's table finder; a table is kept when it has the rows, the columns and the filled cells
+   of a real one (`PDF_TABLE_MIN_ROWS`, `PDF_TABLE_MIN_COLUMNS`, `PDF_TABLE_MIN_FILLED_SHARE`), and
+   written as Markdown rows in the place of its first block. The page's other blocks keep the
+   plain reading's order, the content stream's: sorting blocks by position interleaved the
+   paragraphs of two columns.
+2. A row is made of the page's own WORDS, each placed whole in the cell holding its centre. The
+   library's cell text (`Table.extract`, `Table.to_markdown`) cuts a word crossing a cell border,
+   writes emphasis marks (`_word_`) and names a blank header `Col1`: with it, 57 of the 97
+   production table pages kept every word; with the page's words, 97 of 97.
+3. If a single word of the plain reading is missing from the composed one, the plain reading
+   wins: a table is only ever an improvement.
+4. `PDF_TABLE_MIN_DRAWING_ITEMS` is the largest value letting every production table page through
+   (the fewest drawings measured on such a page); below it the finder is never asked, since it
+   costs about 100 ms even on a page of text.
+5. A PDF indexed before keeps its passages until it is read again:
+   `apps/api/scripts/rag/reread_pdf_tables.py` selects the READY native PDFs (no page read, or to
+   be read, by OCR) whose original is stored, holding a table page, whose stored passages differ
+   from the ones the processing would store today. It reports counts and the embedding estimate,
+   never a name; with `--apply` it puts the selection back in the durable queue
+   (`RAGJobsRepository.requeue_documents_for_reindex`) and the reaper re-reads each document
+   through the processing door. It runs once at deployment; a second run selects nothing.
+6. A reading someone waits for — a mail attachment, a Drive file, a document joined to a
+   message, a copy's text — declares it (`page_tables.waited_reading`, owner arbitration of the
+   same day): from the moment its PDF is opened, no page's table search starts past
+   `PDF_TABLE_WAITED_SECONDS` (a page begun within it is finished); the remaining pages are read
+   plain — every word kept, only the rows' layout lost — and counted (`pdf_table_reading_cut`).
+   A space's indexing declares nothing and reads every table.
+7. A PDF joined to a message has a third reader, the upload's own
+   (`AttachmentService._extract_pdf_text`): a page read plain, the text stored at once and the
+   baseline when the door fails. The door reads the document right after
+   (`attachments/picture_text.read_pictures`), and its reading of a PDF now stands in for the
+   upload's whenever the two differ: until 2026-12-22 it was kept only when a page had been read
+   by OCR, so a native PDF's tables were looked for and thrown away, and the same file read as
+   rows in a space and plain in a chat.
+
+**Consequences.**
+
+- Measured on the production Raspberry Pi, per page with a text layer: the drawings count 1.8 ms
+  (median), the whole reading 105 ms (median), 402 ms (p95), 868 ms at most; per PDF, the
+  table reading adds 0.29 s (median), 2.35 s (p95), 11.5 s for 55 pages. It runs in the
+  readers' worker thread, at indexing time and when a document is joined to a message, the
+  latter within the waited budget (decision 6).
+- Stated limits: a table drawn with no line is not found (the finder's text strategy invents
+  tables on ordinary prose) and reads as before; a PDF holding a scanned page keeps its passages,
+  since re-reading it would pay a transcription again.
+- Each re-read document's embedding is billed to its owner, as any reindex.
+
+**Rejected.** The library's Markdown and cell text, measured above. A tolerance of lost words: the
+bench of 2026-12-18 counted a page as kept when it lost at most 2 % of its words (92 of 97), but a
+lost identifier is a search that no longer finds its passage. Re-reading every PDF: paid
+embeddings for documents the change leaves equal.
+
+## Amendment 2026-12-25 — a merged cell is one cell, and a table is rows that relate cells
+
+**Why.** A page built on a set of documents ([ADR-428](ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md))
+gave most values of four of them to the wrong record. The transcription had copied what it was
+given: a text where the figures of a table stood on one side and their labels on the other.
+PyMuPDF answers `None` for every position a merged cell covers, and the filled share of decision 1
+counted those positions as EMPTY cells. A table whose first column or heading spans several rows
+fell under `PDF_TABLE_MIN_FILLED_SHARE` and was read cell by cell, for the search as for the
+transcription.
+
+**Decision.** `page_tables._plausible` judges what a table holds, never its grid. The bounds keep
+their values.
+
+1. A position a merged cell covers is no cell: the cells the finder found are counted, filled or
+   empty.
+2. A table has at least `PDF_TABLE_MIN_ROWS` rows holding `PDF_TABLE_MIN_COLUMNS` filled cells:
+   rows that RELATE cells, which is what reading by rows is for.
+3. A row with nothing in it is not written, and the heading's rule follows the first row written.
+
+**Consequences.**
+
+- Measured on the production PDFs (read-only aggregates, 2026-12-25): 56 PDFs, 250 ruled tables
+  found, 147 of them read as rows until then. 68 more are; 27 of the 147 no longer are, frames and
+  boxes relating less than two rows of cells, whose text reads the same plain.
+- On four documents of one layout, 44 lines of their tables: 6 were transcribed right, 44 are.
+- The PDFs indexed before are re-read by the same script, which selects what differs from today's
+  reading: after the deployment, `python -m scripts.rag.reread_pdf_tables`, then `--apply`
+  (measured the same day: 15 PDFs, 276 passages). A page or a file built on one of them before it
+  was re-read is to be made again.
+- A document no page of which holds a table any more keeps the passages it has.
+- In a large merged heading, the words keep the content stream's order.
+
+**Rejected.** Counting a merged cell once without asking for rows that relate cells: seven frames
+of prose became one-row tables on the same PDFs.
 
 ## References
 

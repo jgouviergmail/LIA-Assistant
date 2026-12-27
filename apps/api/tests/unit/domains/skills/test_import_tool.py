@@ -9,7 +9,9 @@ Covers the tool-level contract that wraps the proposal service:
 - a cache that fails offers nothing, and says so
 
 The proposal service is unit-tested in ``test_proposal_service.py``; here it is
-mocked so the tool wiring is what's under test.
+mocked so the tool wiring is what's under test. How the proposal gets installed
+on each surface (a card in the chat, by asking where none is drawn, nothing in a
+run nobody reads) is in ``test_import_user_skill_surface.py``.
 """
 
 from __future__ import annotations
@@ -167,8 +169,8 @@ class TestImportUserSkillTool:
             )
 
         assert result.success is True
-        assert result.metadata["proposal_id"] == "c" * 32
-        assert result.metadata["replaces"] is False
+        assert result.structured_data["proposal_id"] == "c" * 32
+        assert result.structured_data["replaces"] is False
         assert "NOTHING is installed" in result.message
         assert "never say the skill is installed" in result.message
         propose.assert_awaited_once_with(
@@ -207,33 +209,8 @@ class TestImportUserSkillTool:
         assert result.error_code == "DEPENDENCY_ERROR"
         assert "nothing was proposed" in result.message
 
-    @pytest.mark.asyncio
-    async def test_where_no_card_reaches_the_person_nothing_is_proposed(self) -> None:
-        """A ticket run's rows stay out of the chat, a channel renders plain text:
-        a card queued there would never be seen, and the model would announce it."""
-        from src.domains.agents.api.run_origin import AnswerSurface, answer_surface_ctx
-
-        settings = MagicMock(skills_chat_import_enabled=True)
-        propose = AsyncMock()
-        token = answer_surface_ctx.set(AnswerSurface.TELEGRAM)
-        try:
-            with (
-                patch("src.core.config.get_settings", return_value=settings),
-                patch("src.domains.skills.proposal_service.propose", propose),
-            ):
-                result = await import_user_skill.coroutine(
-                    files={"SKILL.md": _VALID_SKILL_MD}, runtime=_runtime()
-                )
-        finally:
-            answer_surface_ctx.reset(token)
-
-        assert result.success is False
-        assert result.error_code == "CONFIGURATION_ERROR"
-        assert "chat" in result.message
-        propose.assert_not_awaited()
-
     async def test_without_a_conversation_nothing_is_proposed(self) -> None:
-        """A card needs an answer to sit under."""
+        """A proposal waits in a conversation: without one, nobody could install it."""
         settings = MagicMock(skills_chat_import_enabled=True)
         propose = AsyncMock()
         with (
@@ -245,4 +222,5 @@ class TestImportUserSkillTool:
             )
 
         assert result.success is False
+        assert result.error_code == "CONFIGURATION_ERROR", "said as it is, not as a failed cache"
         propose.assert_not_awaited()

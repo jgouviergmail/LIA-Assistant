@@ -1,0 +1,14 @@
+CURRENT CONTEXT:
+{context}
+
+RECENT HEARTBEAT NOTIFICATIONS (contents shown, with the user's reaction when they gave one — never repeat their topics, activities or products):
+{recent_heartbeats}
+
+LOOKED INTO RECENTLY (subjects your second step worked and found nothing worth telling — never retain them again unless something new about them appears):
+{recent_worked}
+
+RECENT INTEREST NOTIFICATIONS (avoid overlapping topics):
+{recent_interests}
+
+OTHER RECENT PROACTIVE MESSAGES (reminders, alerts, automations, board and meeting notices, opened discussions, call reports — the user already received these, do not pile up on the same topics):
+{recent_other}

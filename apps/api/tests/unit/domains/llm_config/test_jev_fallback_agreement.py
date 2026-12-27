@@ -37,6 +37,7 @@ _COMPARED_IN: dict[tuple[JevUsage, str], str] = {
     (JevUsage.CONSULTATION_PATH, "path"): _CONSULTATION,
     (JevUsage.CONSULTATION_BOUNDED, "path"): _CONSULTATION,
     (JevUsage.STORY_REPEAT, "repeat"): "domains/interests/story_repeat.py",
+    (JevUsage.PASSAGE_RERANK_OBSERVATION, "useful"): "domains/rag_spaces/jev_rerank.py",
     **{
         (JevUsage.PSYCHE_APPRAISAL, key): "domains/agents/services/jev_psyche_appraisal.py"
         for key in ("valence", "energy", "initiative", "quality")

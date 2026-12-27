@@ -70,6 +70,7 @@ Key classes: `BaseAppleClient` (ABC), `AppleAuthenticationError` (exception).
 ### Email (IMAP + SMTP)
 
 - **Read**: `imap-tools` for IMAP search/fetch, wrapped via `asyncio.to_thread()` (synchronous library)
+- **Search words beyond ASCII**: one door, `apple_imap.search_uids`, sends them as UTF-8 literals under `CHARSET UTF-8`; a server that refuses them is told to the assistant, never read as « no mail » (ADR-287, amendment 2026-12-27). Proven on a simulated server only: iCloud's own answer is not measured
 - **Send**: `smtplib` with STARTTLS, also wrapped via `asyncio.to_thread()`
 - Server: `imap.mail.me.com:993` (SSL) / `smtp.mail.me.com:587` (STARTTLS)
 

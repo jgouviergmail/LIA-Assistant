@@ -20,8 +20,13 @@ typedef struct {
     int count;     /**< Points across the eye; 0 when it shows nothing. */
     float x_first; /**< Screen x of the first point: the eye's left side. */
     float step;    /**< Pixels between two points. */
+    /** Where the light begins and ends across the screen: the eye's two sides, or where rounding
+     *  stopped in a corner, between two points most often. */
+    float x_from;
+    float x_to;
     float top[EYES_OUTLINE_MAX_POINTS];    /**< Upper edge at each point. */
-    float bottom[EYES_OUTLINE_MAX_POINTS]; /**< Lower edge; above `top` where nothing is lit. */
+    /** Lower edge. At `top` where the eye comes to nothing, above it where nothing is lit. */
+    float bottom[EYES_OUTLINE_MAX_POINTS];
     /** How far rounding moved each edge inwards at each point, in pixels (0 where it changed
      *  nothing): the shape's own column, less these, is the outline. Between two points the
      *  shape is better read from the shape itself, these added: they vary slowly, it may not. */

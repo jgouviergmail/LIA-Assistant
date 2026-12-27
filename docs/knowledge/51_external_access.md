@@ -84,16 +84,21 @@ Audio Direct key send a text message.
 
 ## What is the LIA companion, and how do I get one?
 
-A small connected medallion that is LIA's face and voice: a **Waveshare ESP32-S3-Touch-AMOLED-1.8** board,
-with two living white eyes on black and a button that opens a spoken conversation.
+A small connected medallion that is LIA's face and voice: a **Waveshare ESP32-S3-Touch-AMOLED-1.8** or
+**ESP32-S3-Touch-AMOLED-1.75C** board (round screen), one firmware for both, with two living white eyes
+on black and a button that opens a spoken conversation.
 
 • **What it does**: the BOOT button, or a double tap on the screen, opens your Live direct session on
-  the provider and model chosen in LIA; a finger on the eyes cuts the voice short, a slide sets the
-  volume, and the session's duration and cost show beside the green dot
+  the provider and model chosen in LIA, and closes it; a finger on the eyes cuts the voice short, its
+  status card (the PWR button) sets the volume and the microphone, and the session's duration and
+  cost show beside the green dot
+• **When the Wi-Fi is too weak for a conversation**: the red dot at the top blinks and nothing
+  opens, the screen says "Weak Wi-Fi"; bring it closer to your router
 • **Its eyes** have a mood that kindness warms and roughness sours; they fall asleep at night and
   wake when the device is shaken or picked up
 • **Building it**: its free firmware is in LIA's repository, in `devices/companion`; you write your
   Wi-Fi, your server's address and the key made in **Settings › External access (Audio Direct)**
   into it, then build and flash it by following the companion guide
-• it runs on mains power (USB) today and keeps nothing but its settings and the id of a session in
-  progress
+• it runs on USB power or on a small battery plugged into it, which it charges itself; PWR held
+  turns it off, held again turns it on; it keeps nothing of what is said, only its settings, its
+  own readings (battery, last voice used) and the id of a session in progress

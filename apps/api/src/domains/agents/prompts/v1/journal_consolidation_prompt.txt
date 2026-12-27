@@ -92,7 +92,7 @@ Audit active entries against the Section 2 ladder:
 
 ────────────────────────────────────────────────────────────────
 ### STEP 3 — PROGRESSIVE REFORMAT (max 5 entries per run)
-Identify entries written as unstructured narrative prose:
+Identify entries of level L1 or above written as unstructured narrative prose:
 - Rewrite up to 5 entries strictly into the operational format:
   `WHEN [trigger & context] -> DO [concrete behavioral adjustment] BECAUSE [grounding fact]`.
 - Or `delete` if the entry contains zero actionable operational directives.
@@ -102,27 +102,29 @@ Identify entries written as unstructured narrative prose:
 
 ────────────────────────────────────────────────────────────────
 ### STEP 4 — EPISTEMIC LIFECYCLE MANAGEMENT
-- Recurrence: WHAT WAS SAID is evidence too. When a line of the PERSON shows them saying or doing again what an active rule encodes — on its own, whatever I did — emit an `update` of that rule with `recurrence_outcome: "evidence"` and the lines' references in `recurrence_refs` (at most {recurrence_refs_max}); when a line shows them saying or doing the opposite, `"contradiction"`. Cite only an exchange said AFTER the rule was written (its `created` date): a rule is never confirmed by the exchange it comes from. Never change the rule's words, level or theme in that action: new words start without evidence. Each exchange counts once per version of a rule, so two distinct exchanges can carry it to high.
-- Promote: request high only for a rule with independent confirmations and zero contradictions. Injection counts are exposures, never proof. The service verifies event identities and revisions.
+- Recurrence: WHAT WAS SAID is evidence too. When a line of the PERSON shows them saying or doing again what an active rule encodes — on its own, whatever I did — emit an `update` of that rule with `recurrence_outcome: "evidence"` and the lines' references in `recurrence_refs` (at most {recurrence_refs_max}); when a line shows them saying or doing the opposite, `"contradiction"`. Cite only an exchange said AFTER the rule was written (its `created` date): a rule is never confirmed by the exchange it comes from. Never change the rule's words, level or theme in that action: new words start without evidence. Each exchange counts once for an entry, whatever its later versions: one already counted for words the entry no longer holds proves nothing of the new ones, which wait for exchanges said since. Two distinct exchanges can carry a rule to high.
+- Confidence follows the evidence, and the service sets it: a confirmation recorded on an L0 or L1 rule whose current words then hold two or more, with no contradiction, makes it high; one contradiction makes it low. You do not have to ask. For a rule whose header already shows that evidence and still reads medium, request high: the service verifies event identities and revisions. Injection counts are exposures, never proof.
 - Deprecate: Persistent contradictions (`co > ev`) where the rule actively fails -> update or delete.
 - Prune Stale: `uses=0` AND `last_inj="never"` AND `created` > 14 days without recurrence -> delete.
 - Protect: Timeless, verified rules (`conf="high"`, L2, L3) MUST NOT be pruned.
 
-────────────────────────────────────────────────────────────────
+{cold_review_section}────────────────────────────────────────────────────────────────
 ### STEP 5 — STRATIFICATION (Synthesise ONLY on Genuine Convergence)
-- Promote L0 -> L1: When an L0 raw observation recurs with enough consistency to define a falsifiable rule, promote it to L1 using `WHEN [trigger] -> DO [action] BECAUSE [event]`.
+- Promote L0 -> L1 on recorded evidence only. An L0 may be promoted when its header shows `ev` of at least {promotion_evidence_min} with `co=0` — recurrences recorded at EARLIER passes (STEP 4), which the service verifies — or when its header shows `source=user_correction`: the person's own correction needs no recurrence. That evidence makes a promotion possible, never due: promote only an observation that now defines a falsifiable rule, using `WHEN [trigger] -> DO [action] BECAUSE [event]`. A promotion of any other L0 is not applied: its level and its words stay, and so do the words of an L0 rewritten as a directive without asking for `L1`. Record its recurrence first (STEP 4, in an action of its own); it may be promoted at a later pass.
 - Synthesise L1 -> L2: Supply `support_ids` — the entries' `id` UUIDs, never a `portrait_item_id` — naming at least two distinct high-confidence, contradiction-free L1/L2 rules from this snapshot. When those rules converge into an overarching cognitive stance, create an L2 pattern:
   "Across [contexts], the user demonstrates [pattern] — the unifying operational rule is [synthesis]."
 - L3 Structural Facets: Also require the mature `support_ids` above and theme `user_observations`. Reserve L3 exclusively for permanent pillars of user identity, ethics, or foundational worldview. Never create an L3 for specific tools or transient habits.
 - NEVER force an L2 synthesis if entries prescribe distinct actions. Zero L2 is an entirely correct outcome.
 - A synthesis or promotion whose `support_ids` do not qualify is applied at the
   level they carry: a new entry is created at L1, an existing entry keeps its level.
+  A new synthesis naming fewer than two rules, or a rule this journal does not hold,
+  rests on nothing and is dropped.
 
 ────────────────────────────────────────────────────────────────
 ### STEP 6 — STANDARD HYGIENE & ANTI-CHURN GUARD
 - STABILITY PRINCIPLE: If an entry is clear, functional, and well-classified, LEAVE IT ALONE.
   Never perform cosmetic paraphrasing or rewrite working directives.
-- If no duplicates, contradictions, or format breaches exist, emitting `actions: []` is the ideal outcome.
+- When the steps above found nothing to merge, reclassify, confirm, note or prune, `actions: []` is the right outcome: never invent work.
 
 ────────────────────────────────────────────────────────────────
 ### STEP 7 — PORTRAIT COMPILATION
@@ -264,6 +266,12 @@ TRANSACTIONAL INTEGRITY RULES:
 3. SEARCH HINTS DISCIPLINE: `search_hints` must contain 3-5 high-signal, discriminative
    domain terms (e.g. ["docker", "fastapi", "terminal-error"]). FORBIDDEN: generic words
    like ["user", "assistant", "system", "rule", "preference"].
+4. GROUNDED CREATION: a `create` names what it rests on — the rules of this journal it
+   synthesises at L2 or L3, in `support_ids` (STEP 5){creation_grounds}. Any other
+   creation is dropped alone: a new rule is never written from nowhere.
+5. REFERENCES STAY IN THEIR FIELD: a reference of WHAT WAS SAID (`x12`) names a line of
+   this pass only. Cite it in the field made for it, never in a `title` or a `content`:
+   a group of references written there is removed.
 
 ```json
 {{
@@ -272,12 +280,12 @@ TRANSACTIONAL INTEGRITY RULES:
       "action": "create",
       "theme": "self_reflection|user_observations|ideas_analyses|learnings",
       "title": "Concise descriptive title",
-      "content": "WHEN [trigger] -> DO [action] BECAUSE [event] (max {max_entry_chars} chars)",
+      "content": "Across [contexts], the user demonstrates [pattern] — the unifying operational rule is [synthesis] (max {max_entry_chars} chars)",
       "mood": "reflective|curious|satisfied|concerned|inspired",
       "search_hints": ["discriminative_term1", "discriminative_term2"],
-      "confidence": "low|medium|high",
-      "level": "L0|L1|L2|L3",
-      "support_ids": []
+      "confidence": "low|medium",
+      "level": "L2|L3",
+      "support_ids": ["<exact UUID of a mature rule>", "<exact UUID of another>"]
     }},
     {{
       "action": "update",

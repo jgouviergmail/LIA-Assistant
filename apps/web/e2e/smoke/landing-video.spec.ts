@@ -17,6 +17,7 @@ import type { Page, Route } from '@playwright/test';
 
 import { scanPage } from '../a11y/scan';
 import { test, expect, waitForHydration } from '../fixtures';
+import fr from '../../locales/fr/translation.json';
 
 import { awaitStyledPage } from './overflow-report';
 
@@ -136,9 +137,21 @@ async function awaitAnimations(page: Page): Promise<void> {
   );
 }
 
-/** A plain scroll: a beating title is never « stable » for Playwright's click. */
-const scrollToCta = (page: Page) =>
-  page.evaluate(() => document.getElementById('cosmos-cta-title')?.scrollIntoView());
+/**
+ * A plain scroll to the home's last section, the ways in, far below the video: a beating title
+ * is never « stable » for Playwright's click.
+ */
+const scrollToTheWaysIn = (page: Page) =>
+  page.evaluate(() => document.getElementById('start-title')?.scrollIntoView());
+
+/** The companions drawn on the page that are told the beat themselves. */
+const beatingCompanions = (page: Page) =>
+  page
+    .locator('.cosmos .lia-eyes')
+    .evaluateAll(
+      companions =>
+        companions.filter(el => (el as HTMLElement).style.getPropertyValue('--beat') !== '').length
+    );
 
 test.describe('landing video — no video configured', () => {
   test('the section does not exist, nor any player', async ({ page }) => {
@@ -167,8 +180,10 @@ test('the complete presentation recovers on explicit refresh and restores its op
   await page.goto('/fr');
   await awaitStyledPage(page, 'landing presentation before recovery');
   await waitForHydration(page, '[data-testid="hero-cta-presentation"]');
+  // The hero's way to the film, a quiet link under its two calls since 2026-12-19; the « ways
+  // in » at the foot of the page open the same dialog.
   const opener = page.getByTestId('hero-cta-presentation').first();
-  await expect(opener).toHaveAccessibleName('Présentation');
+  await expect(opener).toHaveAccessibleName(fr.landing.home.hero.film);
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'La présentation de LIA' });
   await expect(dialog.getByText('La présentation est momentanément indisponible.')).toBeVisible();
@@ -290,7 +305,7 @@ test.describe('landing video — configured, motion allowed, the browser wants a
     await expect.poll(() => beating(page)).not.toBeNull();
 
     // Scrolling far away with the sound on: the music goes on, docked.
-    await scrollToCta(page);
+    await scrollToTheWaysIn(page);
     await expect(player(page)).toHaveAttribute('data-mode', 'docked');
     const dock = page.getByRole('group', { name: 'Vidéo en lecture' });
     await expect(dock).toBeVisible();
@@ -332,28 +347,46 @@ test.describe('landing video — configured, motion allowed, the browser allows 
     await beats.wait();
     await expect.poll(() => beating(page)).not.toBeNull();
 
-    // The hero title beats too — its lines, since the entrance animation owns
-    // the h1's own transform: a transform the stylesheet derives from --beat.
-    const heroTitle = page.locator('main h1 > span').first();
-    await expect
-      .poll(() => heroTitle.evaluate(el => getComputedStyle(el).transform), { timeout: 5_000 })
-      .not.toBe('none');
-    // So does the companion, told itself: a value on the document is inherited, and
-    // restyled the whole page at every frame (ten pictures a second, 2026-12-19).
-    const eyes = page.locator('.lia-eyes-widget .lia-eyes');
-    await expect
-      .poll(() => eyes.evaluate(el => (el as HTMLElement).style.getPropertyValue('--beat')))
-      .not.toBe('');
+    // The hero title beats too — its three drawn lines IN TURN (beat n → line n mod 3), since
+    // the entrance animation owns the h1's own transform: each line's transform derives from
+    // its own envelope. The sentence a screen reader hears is not drawn, and is not counted.
+    const heroLines = page.locator('main h1 > span[aria-hidden="true"]');
+    await expect(heroLines).toHaveCount(3);
+    const leaders = await heroLines.evaluateAll(async lines => {
+      const scaleOf = (line: Element) => {
+        const { transform } = getComputedStyle(line);
+        return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a;
+      };
+      const led = new Set<number>();
+      // Three seconds: every turn of the two-second fixture's beat map comes at least once.
+      const end = performance.now() + 3_000;
+      while (performance.now() < end) {
+        const scales = lines.map(scaleOf);
+        const top = Math.max(...scales);
+        if (top > 1.002) led.add(scales.indexOf(top));
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      return [...led].sort();
+    });
+    expect(leaders, 'each line of the title leads on a beat of its own').toEqual([0, 1, 2]);
+    // So does BIP, told itself: a value on the document is inherited, and restyled the whole
+    // page at every frame (ten pictures a second, 2026-12-19).
+    await expect.poll(() => beatingCompanions(page)).toBeGreaterThan(0);
     expect(
       await page.evaluate(() =>
         [...document.documentElement.style].filter(name => name.startsWith('--beat'))
       )
     ).toEqual([]);
 
-    await scrollToCta(page);
+    await scrollToTheWaysIn(page);
     const dock = page.getByRole('group', { name: 'Vidéo en lecture' });
     await expect(dock).toBeVisible();
     expect(await isPaused(page)).toBe(false);
+    // Past the hero the floating BIP takes over, and keeps the beat.
+    const floating = page.locator('.lia-eyes-widget .lia-eyes');
+    await expect
+      .poll(() => floating.evaluate(el => (el as HTMLElement).style.getPropertyValue('--beat')))
+      .not.toBe('');
 
     // Muting from the dock: a muted video off-screen pauses, the dock goes.
     await dock.getByRole('button', { name: 'Couper le son' }).click();

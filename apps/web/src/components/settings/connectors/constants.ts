@@ -160,6 +160,8 @@ export const CONNECTOR_ICONS: Record<string, ConnectorIconConfig> = {
   google_contacts: { emoji: '👥', color: 'blue' },
   google_gmail: { emoji: '📧', color: 'red' },
   gmail: { emoji: '📧', color: 'red' }, // Legacy type alias
+  // LIA's own mailbox: a letter box, apart from the envelope of the person's own mail.
+  google_lia_mailbox: { emoji: '📬', color: 'red' },
   google_calendar: { emoji: '📅', color: 'green' },
   google_drive: { emoji: '📁', color: 'yellow' },
   google_tasks: { emoji: '✅', color: 'purple' },

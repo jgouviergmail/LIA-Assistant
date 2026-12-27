@@ -1,7 +1,7 @@
 """Dependency watch: what the pull-request gates cannot see, read on a schedule.
 
 Dependency programme, lot 4 (ADR-331, doctrine 2: what a gate cannot see is not
-safe, it is unseen). ``task deps:watch`` reads six sources the gates never
+safe, it is unseen). ``task deps:watch`` reads seven sources the gates never
 consult, the first five against the exact versions the repository pins:
 
 - the security advisories each dependency's OWN repository publishes. The review
@@ -28,7 +28,10 @@ consult, the first five against the exact versions the repository pins:
   2026-12-03). An alert is raised after a push, where no gate stands, and waits
   in a tab: twenty-two were open that day, thirteen of them for five days. It
   is fixed, or dismissed on GitHub with its written reason (ADR-326) — never
-  accepted here.
+  accepted here;
+- the age of the model registries vendored in the tree (amendment 2026-12-25).
+  Nothing refreshes them (ADR-244), and the catalogue vouches for every model
+  by what they said the day they were fetched.
 
 Every finding is accepted in ``dependency_watch_accepted.json`` — reason, owner,
 review date — or the run fails; so does an acceptance past its date, or one that
@@ -94,6 +97,7 @@ KINDS = frozenset(
         "browser-engine",
         "peer-rule",
         "update-hold",
+        "registry-snapshot",
     }
 )
 #: An exception the repository declares that mutes nothing any more. Deliberately
@@ -161,6 +165,11 @@ _IGNORE_VULN = re.compile(r"--ignore-vuln(?:=|\s+)(\S+)")
 _AUDITED_LOCK = re.compile(r"(?:^|\s)-r\s+(\S+)")
 #: OSV, the database pip-audit reads: PyPA's PYSEC ids among others.
 _OSV_VULN = "https://api.osv.dev/v1/vulns/"
+#: The model registries vendored in the tree (ADR-244), and the age past which they are
+#: due. Their one other warning stands in the unit suite, at 120 days: it was read on the
+#: 123rd, when four models on offer had already been withdrawn by their vendor.
+_REGISTRY_SNAPSHOT = "apps/api/src/infrastructure/llm/catalogue/snapshot.json"
+_SNAPSHOT_MAX_AGE_DAYS = 30
 #: An acceptance whose review date is this close is announced before it fails.
 _REVIEW_NOTICE_DAYS = 14
 _NESTED_COMPOSE = (
@@ -1044,6 +1053,8 @@ class Inventory:
     browser_bases: list[str]
     #: ``owner/name`` on GitHub: whose dismissed alerts are read.
     repository: str | None
+    #: The day the vendored model registries were fetched (UTC).
+    registries_fetched_on: date
     #: ``ecosystem:name@version`` -> the files that hold it (lockfiles, Dockerfiles,
     #: the Taskfile): where an acceptance was written for.
     origins: Mapping[str, frozenset[str]] = field(default_factory=dict)
@@ -1234,6 +1245,7 @@ def inventory(root: Path) -> Inventory:
         # A fork's workflow reads the fork's own alerts.
         os.environ.get("GITHUB_REPOSITORY")
         or github_repo(origin.get("url") if isinstance(origin, dict) else origin),
+        registries_fetched_on(root),
         {key: frozenset(places) for key, places in origins.items()},
     )
 
@@ -2080,6 +2092,35 @@ def eol_finding(line: Line, payload: Mapping[str, Any], today: date) -> Finding 
     return None
 
 
+# --------------------------------------------------------------------------- the model registries
+
+
+def registries_fetched_on(root: Path) -> date:
+    """The day (UTC) the vendored model registries were fetched, as the snapshot says."""
+    held = json.loads((root / _REGISTRY_SNAPSHOT).read_text(encoding="utf-8")).get("generated_at")
+    if not isinstance(held, str):
+        raise LookupError(f"{_REGISTRY_SNAPSHOT} no longer says when it was fetched")
+    return datetime.fromisoformat(held).astimezone(UTC).date()
+
+
+def registry_snapshot_finding(fetched_on: date, today: date) -> Finding | None:
+    """A finding when the vendored registries are due.
+
+    Its reference names the snapshot: an acceptance postpones the refresh of this
+    one, never of the next that ages.
+    """
+    age = (today - fetched_on).days
+    if age <= _SNAPSHOT_MAX_AGE_DAYS:
+        return None
+    return Finding(
+        "registry-snapshot",
+        _REGISTRY_SNAPSHOT,
+        f"{age} days old, and nothing refreshes it: `task llm:catalogue:fetch`, then "
+        "`task llm:catalogue:sync` and `task llm:catalogue:correct`",
+        f"fetched {fetched_on.isoformat()}",
+    )
+
+
 # --------------------------------------------------------------------------- images
 
 
@@ -2370,6 +2411,13 @@ def _end_of_life(
     return findings, cover
 
 
+def _model_registries(inv: Inventory, today: date) -> tuple[list[Finding], Coverage]:
+    cover = Coverage("vendored model registries")
+    cover.count(_REGISTRY_SNAPSHOT, None)
+    finding = registry_snapshot_finding(inv.registries_fetched_on, today)
+    return [finding] if finding else [], cover
+
+
 def _images(inv: Inventory, get: Get) -> tuple[list[Finding], Coverage]:
     findings: list[Finding] = []
     cover = Coverage("images")
@@ -2469,6 +2517,7 @@ def scan(
         _end_of_life(inv.lines, get, today, products),
         _images(inv, get),
         _browser_engine(inv, get, products, today),
+        _model_registries(inv, today),
     ):
         findings += found
         coverage.append(cover)

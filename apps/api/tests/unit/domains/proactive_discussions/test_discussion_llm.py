@@ -6,6 +6,7 @@ from uuid import UUID
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.messages import AIMessage
 
 from src.core.constants import (
     DISCUSSION_CONTEXT_PROPOSALS_MAX,
@@ -19,8 +20,11 @@ from src.domains.proactive_discussions.llm_contracts import (
     PromptBudgetExceeded,
 )
 from src.domains.proactive_discussions.rule_controls import RuleCompilation
+from src.infrastructure.llm.answer_text import NoFinishedAnswer
 from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
+from src.infrastructure.proactive import discussion_llm
 from src.infrastructure.proactive.discussion_llm import DiscussionLLM, prepare_call
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 from tests.helpers.owner_identity import FICTIONAL_OWNER
 
 pytestmark = pytest.mark.unit
@@ -146,6 +150,54 @@ async def test_native_structured_decision_uses_dedicated_slot_and_bills_even_ski
     assert billed.await_count == 1 and authorize.await_count >= 2
     # The register's authorship is the call site's declaration, never a default.
     assert billed.await_args.kwargs["source"] == source
+
+
+class TestTheOpeningIsAFinishedAnswer:
+    """The first words of a discussion nobody asked for: whole, or not said."""
+
+    @staticmethod
+    async def _opening(monkeypatch: pytest.MonkeyPatch, reply: AIMessage) -> tuple[str, AsyncMock]:
+        billed = AsyncMock(return_value=None)
+        for name, value in {
+            "get_effective_context_window_for_slot": lambda _slot: 1_000_000,
+            "get_llm": lambda *_args, **_kwargs: object(),
+            "invoke_with_instrumentation": AsyncMock(return_value=reply),
+            "bill_captured_usage": billed,
+        }.items():
+            monkeypatch.setattr(discussion_llm, name, value)
+        model = DiscussionLLM(
+            UUID(int=1),
+            UUID(int=2),
+            Permit(),
+            authorize=AsyncMock(),
+            source="proactive",
+            identity=FICTIONAL_OWNER,
+        )
+        try:
+            return await model.message("Only a fictional fact."), billed
+        finally:
+            assert billed.await_count == 1
+
+    async def test_it_is_the_words_of_the_answer(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        words, billed = await self._opening(monkeypatch, in_blocks("How did it go?"))
+
+        assert words == "How did it go?"
+        assert billed.await_args.kwargs["failed"] is False
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    async def test_an_unfinished_one_is_refused_and_billed(
+        self, monkeypatch: pytest.MonkeyPatch, reply: AIMessage
+    ) -> None:
+        with pytest.raises(NoFinishedAnswer):
+            await self._opening(monkeypatch, reply)
+
+    async def test_words_that_come_with_a_tool_call_are_not_an_opening(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        reply = AIMessage("Let me look.", tool_calls=[{"name": "f", "args": {}, "id": "c1"}])
+
+        with pytest.raises(ValueError, match="not a complete assistant message"):
+            await self._opening(monkeypatch, reply)
 
 
 @pytest.mark.parametrize(

@@ -282,7 +282,7 @@ async def _parse_nl(message: str, pending: dict | None) -> dict:
         patch("src.domains.agents.utils.HITLStore", return_value=store),
     ):
         return await parse_approval_decision(
-            user_message=message, runtime_id=uuid4(), run_id="test"
+            user_message=message, runtime_id=uuid4(), run_id="test", user_timezone="Europe/Paris"
         )
 
 

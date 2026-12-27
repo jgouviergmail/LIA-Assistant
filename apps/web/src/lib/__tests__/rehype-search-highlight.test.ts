@@ -76,7 +76,8 @@ describe('rehypeSearchHighlight', () => {
 
     run(tree, 'cafe au');
 
-    expect(flatten(tree.children[0])).toBe('un [café au] lait');
+    // Two words, two marks: the search is read word by word (ADR-417).
+    expect(flatten(tree.children[0])).toBe('un [café] [au] lait');
   });
 
   it('leaves non-matching nodes untouched', () => {
@@ -87,6 +88,16 @@ describe('rehypeSearchHighlight', () => {
 
     expect(paragraph.children).toHaveLength(1);
     expect(paragraph.children![0].value).toBe('rien à voir');
+  });
+
+  it('marks every word of the search, wherever each stands', () => {
+    // The search reads every word in any order (ADR-417): so does what it marks.
+    const tree = root(el('p', [text('Le devis de la TOITURE')]), el('p', [text('toiture seule')]));
+
+    run(tree, 'toiture, devis');
+
+    expect(flatten(tree.children[0])).toBe('Le [devis] de la [TOITURE]');
+    expect(flatten(tree.children[1])).toBe('[toiture] seule');
   });
 
   it('treats the query as a literal, never a pattern', () => {

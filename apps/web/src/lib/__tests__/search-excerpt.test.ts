@@ -8,16 +8,22 @@ import {
   plainTextLines,
   plainTextPiece,
   searchPlainText,
+  type SearchExcerpt,
 } from '../search-excerpt';
+
+/** The words an excerpt marks, as the reader sees them. */
+function marked(excerpt: SearchExcerpt | null): string[] {
+  if (excerpt === null) return [];
+  return excerpt.marks.map(({ start, end }) => excerpt.text.slice(start, end));
+}
 
 describe('buildSearchExcerpt', () => {
   it('returns the match with its surrounding window', () => {
     const excerpt = buildSearchExcerpt('Bonjour, la réunion de demain est confirmée.', 'reunion');
 
     expect(excerpt).toEqual({
-      prefix: 'Bonjour, la ',
-      match: 'réunion',
-      suffix: ' de demain est confirmée.',
+      text: 'Bonjour, la réunion de demain est confirmée.',
+      marks: [{ start: 12, end: 19 }],
     });
   });
 
@@ -26,10 +32,20 @@ describe('buildSearchExcerpt', () => {
 
     const excerpt = buildSearchExcerpt(long, 'pizza', 10);
 
-    expect(excerpt?.prefix.startsWith('…')).toBe(true);
-    expect(excerpt?.prefix.length).toBeLessThanOrEqual(11);
-    expect(excerpt?.match).toBe('pizza');
-    expect(excerpt?.suffix.endsWith('…')).toBe(true);
+    expect(excerpt?.text).toBe(`…${'a'.repeat(9)} pizza ${'b'.repeat(9)}…`);
+    expect(marked(excerpt)).toEqual(['pizza']);
+  });
+
+  it('opens on the first word found and marks every word the window holds', () => {
+    // The words of a search are rarely side by side (ADR-417): each is marked where
+    // the window shows it, and the window opens on the first one the message holds.
+    const content = `${'début '.repeat(40)}le devis de la toiture ${'milieu '.repeat(40)}la toiture encore`;
+
+    const excerpt = buildSearchExcerpt(content, 'toiture, devis', 20);
+
+    expect(marked(excerpt)).toEqual(['devis', 'toiture']);
+    expect(excerpt?.text.startsWith('…')).toBe(true);
+    expect(excerpt?.text.endsWith('…')).toBe(true);
   });
 
   it('strips HTML before matching (assistant bubbles are HTML)', () => {
@@ -38,9 +54,9 @@ describe('buildSearchExcerpt', () => {
       'pizza'
     );
 
-    expect(excerpt?.match).toBe('pizza');
-    expect(excerpt?.prefix).toContain('Ta ');
-    expect(excerpt?.prefix).not.toContain('<');
+    expect(marked(excerpt)).toEqual(['pizza']);
+    expect(excerpt?.text).toContain('Ta ');
+    expect(excerpt?.text).not.toContain('<');
   });
 
   it('returns null when the term only matched markup', () => {
@@ -61,17 +77,15 @@ describe('buildSearchExcerpt', () => {
       'copper lanterns'
     );
 
-    expect(excerpt).toEqual({
-      prefix: 'The quote Yes: the ',
-      match: 'Copper Lanterns',
-      suffix: ' quote arrived, see quote.pdf.',
-    });
+    expect(excerpt?.text).toBe('The quote Yes: the Copper Lanterns quote arrived, see quote.pdf.');
+    expect(marked(excerpt)).toEqual(['Copper', 'Lanterns']);
   });
 
   it('leaves a hash and a star that are no marks where they were typed', () => {
     const excerpt = buildSearchExcerpt('Ticket #42: 3 * 4 is twelve, said the pizza man', 'pizza');
 
-    expect(excerpt?.prefix).toBe('Ticket #42: 3 * 4 is twelve, said the ');
+    expect(excerpt?.text).toBe('Ticket #42: 3 * 4 is twelve, said the pizza man');
+    expect(marked(excerpt)).toEqual(['pizza']);
   });
 });
 

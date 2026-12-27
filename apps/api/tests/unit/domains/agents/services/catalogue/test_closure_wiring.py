@@ -1,11 +1,10 @@
 """The closure must survive the max_tools cap inside the real filtering pass.
 
-Computing the right providers is useless if the cap silently drops them.
-``max_tools`` defaults to 5 (10 for multi-domain), and the production
-catalogues measured 3-4 tools — so the cap genuinely binds. A catalogue that
-honours the cap but offers no runnable plan is worth nothing, which is why a
-closure provider outranks a filler tool, and why a closure that cannot be
-applied is logged rather than silently skipped.
+Computing the right providers is useless if the cap silently drops them, and
+the cap genuinely binds: four detected domains fill it on their own. A
+catalogue that honours the cap but offers no runnable plan is worth nothing,
+which is why a closure provider outranks a filler tool, and why it sits past
+the cap, said in the log, when no seated tool may leave.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ from dataclasses import dataclass, field
 from unittest.mock import MagicMock, patch
 
 import pytest
+from structlog.testing import capture_logs
 
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence, UserGoal
 from src.domains.agents.registry.catalogue import (
@@ -214,6 +214,64 @@ class TestMaxToolsArbitration:
 
         assert "get_contacts_tool" in {tool["name"] for tool in result.tools}
 
+    def test_a_source_sits_past_the_cap_when_no_tool_may_leave(self) -> None:
+        """Every seat held by a tool coverage protects: the source is still offered.
+
+        Dropped, it left a real plan a transcription nothing could feed (2026-12-24,
+        ``test_closure_over_a_full_cap``). The menu grows by the source alone, and no
+        seated tool pays for it.
+        """
+        contacts = [
+            _manifest(f"contact_{index}_tool", agent="contact_agent", tool_category="search")
+            for index in (1, 2)
+        ]
+        scores = {
+            "reply_email_tool": 0.9,
+            "send_email_tool": 0.8,
+            "contact_1_tool": 0.5,
+            "contact_2_tool": 0.4,
+            "get_emails_tool": 0.01,
+        }
+        service = _build_service([GET_EMAILS, REPLY_EMAIL, SEND_EMAIL, *contacts])
+        strategy = NormalFilteringStrategy(service=service)
+        with (
+            pytest.MonkeyPatch.context() as mp,
+            patch(
+                "src.domains.agents.semantic.expansion_service.get_semantic_provider_tool_names",
+                return_value=set(),
+            ),
+            capture_logs() as logs,
+        ):
+            mp.setattr(
+                "src.domains.agents.services.catalogue.strategies.normal_filtering"
+                ".ToolFilter.from_intelligence",
+                lambda intel: MockToolFilter(domains=["email", "contact"], max_tools=4),
+            )
+            result = strategy.filter(
+                _intelligence(domains=["email", "contact"]), {"all_scores": scores}
+            )
+
+        names = [tool["name"] for tool in result.tools]
+        seated = {"reply_email_tool", "send_email_tool", "contact_1_tool", "contact_2_tool"}
+        assert set(names) == seated | {"get_emails_tool"}
+        assert len(names) == 5
+        (applied,) = [log for log in logs if log["event"] == "catalogue_closure_applied"]
+        # The excess is stated: a menu over its cap with no word of it would read as a leak.
+        assert (applied["added"], applied["over_cap"]) == (["get_emails_tool"], 1)
+
+    @pytest.mark.parametrize("max_tools", [4, 30], ids=["a filler left", "seats were free"])
+    def test_a_source_that_found_room_is_not_told_as_an_excess(self, max_tools: int) -> None:
+        with capture_logs() as logs:
+            _run(
+                [GET_EMAILS, REPLY_EMAIL, *FILLERS],
+                {"reply_email_tool": 0.9, "get_emails_tool": 0.01}
+                | {f"filler_{index}_tool": 0.5 for index in range(1, 6)},
+                max_tools=max_tools,
+            )
+
+        (applied,) = [log for log in logs if log["event"] == "catalogue_closure_applied"]
+        assert applied["over_cap"] == 0
+
     def test_the_lowest_scoring_filler_is_the_one_dropped(self) -> None:
         manifests = [GET_EMAILS, REPLY_EMAIL, *FILLERS]
         scores = {"reply_email_tool": 0.9, "get_emails_tool": 0.01}
@@ -321,6 +379,38 @@ class TestThePanicCatalogueIsClosedToo:
     retry meant to widen the menu offered no runnable plan, the class of the
     2026-07-30 production incident the normal closure exists for.
     """
+
+    def test_the_sole_tool_of_a_domain_stays_when_a_source_is_added(self) -> None:
+        # Nothing is protected by name here: being the only tool of its domain is.
+        lone_contact = _manifest("get_contacts_tool", agent="contact_agent")
+        scores = {"reply_email_tool": 0.9, "filler_1_tool": 0.5, "get_contacts_tool": 0.001}
+
+        names = self._panic([REPLY_EMAIL, FILLERS[0], lone_contact, GET_EMAILS], scores, cap=3)
+
+        assert set(names) == {"reply_email_tool", "get_contacts_tool", "get_emails_tool"}
+
+    @staticmethod
+    def _panic(manifests: list[ToolManifest], scores: dict[str, float], *, cap: int) -> list[str]:
+        """The tools a panic catalogue offers for the e-mail and contact domains."""
+        from src.core.context import panic_mode_used
+        from src.domains.agents.services.catalogue.strategies import panic_filtering
+        from src.domains.agents.services.catalogue.strategies.panic_filtering import (
+            PanicFilteringStrategy,
+        )
+
+        strategy = PanicFilteringStrategy(
+            service=_build_service(manifests), normal_strategy=MagicMock()
+        )
+        token = panic_mode_used.set(False)
+        try:
+            with pytest.MonkeyPatch.context() as mp:
+                mp.setattr(panic_filtering, "_panic_max_tools", lambda: cap)
+                result = strategy.filter(
+                    _intelligence(domains=["email", "contact"]), {"all_scores": scores}
+                )
+        finally:
+            panic_mode_used.reset(token)
+        return [tool["name"] for tool in result.tools]
 
     @pytest.mark.parametrize(
         "scores",

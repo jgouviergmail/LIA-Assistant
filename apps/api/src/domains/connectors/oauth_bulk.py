@@ -1,5 +1,6 @@
 """Provider-specific scope rules for a single OAuth reconnection journey."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -29,6 +30,8 @@ _SCOPES: dict[ConnectorType, list[str]] = {
     ConnectorType.GOOGLE_DRIVE: GOOGLE_DRIVE_SCOPES,
     ConnectorType.GOOGLE_CONTACTS: GOOGLE_CONTACTS_SCOPES,
     ConnectorType.GOOGLE_TASKS: GOOGLE_TASKS_SCOPES,
+    # LIA's own mailbox asks for the Gmail scopes: a refresh of its grant holds it to them.
+    ConnectorType.GOOGLE_LIA_MAILBOX: GOOGLE_GMAIL_SCOPES,
     ConnectorType.MICROSOFT_OUTLOOK: MICROSOFT_OUTLOOK_SCOPES,
     ConnectorType.MICROSOFT_CALENDAR: MICROSOFT_CALENDAR_SCOPES,
     ConnectorType.MICROSOFT_CONTACTS: MICROSOFT_CONTACTS_SCOPES,
@@ -41,8 +44,11 @@ _IDENTITY_SCOPES = {
     "microsoft": ("openid", "profile", "email"),
 }
 
+#: The services ONE grouped consent may carry: the person's own, on one provider account.
+#: A connector whose account is the assistant's is another account, so it has a journey
+#: of its own and is never offered nor reconnected with theirs.
 _PROVIDER_TYPES: dict[str, tuple[ConnectorType, ...]] = {
-    "google": tuple(kind for kind in _SCOPES if kind.is_google),
+    "google": tuple(kind for kind in _SCOPES if kind.is_google and not kind.is_assistant_owned),
     "microsoft": tuple(kind for kind in _SCOPES if kind.is_microsoft),
 }
 
@@ -121,6 +127,8 @@ def bulk_reconnect_provider(
         ``google`` or ``microsoft``, or None when the row is not eligible.
     """
     if status != ConnectorStatus.ERROR or connector_type not in _SCOPES:
+        return None
+    if connector_type.is_assistant_owned:
         return None
     return "google" if connector_type.is_google else "microsoft"
 
@@ -233,6 +241,45 @@ def scopes_cover_connector(connector_type: ConnectorType, granted: set[str]) -> 
         scope.lower() in normalized or bool(_IMPLIED.get(scope.lower(), frozenset()) & normalized)
         for scope in access_scopes
     )
+
+
+def dedicated_account_scopes(connector_type: ConnectorType) -> tuple[str, ...]:
+    """What ONE consent asks for a connector that has a provider account of its own.
+
+    The identity scopes first, so the account authorised is known by its signed
+    identity, then the connector's own.
+
+    Args:
+        connector_type: A connector whose account is the assistant's.
+
+    Returns:
+        The scopes of its authorization, in order, each once.
+
+    Raises:
+        ValueError: The connector lives on the person's account, or is no OAuth one.
+    """
+    if connector_type not in _SCOPES or not connector_type.is_assistant_owned:
+        raise ValueError("Only a connector with an account of its own has a consent of its own")
+    provider = "google" if connector_type.is_google else "microsoft"
+    return tuple(dict.fromkeys((*_IDENTITY_SCOPES[provider], *_SCOPES[connector_type])))
+
+
+def serves_assistant(grant_id: UUID, connectors: Iterable[Connector]) -> bool:
+    """Whether a provider grant is the account of a connector the assistant owns.
+
+    Such an account is never the account of one of the person's own services: what
+    they read and write there would be the assistant's mailbox, and removing their
+    service could take the assistant's grant with it.
+
+    Args:
+        grant_id: The grant.
+        connectors: The account's connector rows.
+
+    Returns:
+        True when one of the assistant's connectors is linked to that grant.
+    """
+    owned = ConnectorType.get_assistant_owned_types()
+    return any(row.oauth_grant_id == grant_id and row.connector_type in owned for row in connectors)
 
 
 def scopes_for_connector(connector_type: ConnectorType) -> tuple[str, ...]:

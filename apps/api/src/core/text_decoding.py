@@ -108,6 +108,22 @@ def _is_mostly_utf8(as_utf8: str) -> bool:
     return beyond_ascii - damaged > damaged
 
 
+def storable_text(text: str) -> str:
+    """The text without U+0000, the one character PostgreSQL refuses in a text.
+
+    A PDF whose font names no letter for a glyph reads it as U+0000, and one of them
+    made the database refuse the whole document (measured 2026-12-26 on two stored
+    PDFs). It shows a reader nothing: it is left out, every word stays.
+
+    Args:
+        text: What a document's reader returned.
+
+    Returns:
+        The same text without that character.
+    """
+    return text.replace("\x00", "")
+
+
 def misencoding_marks(text: str) -> frozenset[str]:
     """The marks of a text whose letters were read in the wrong encoding (see the module).
 

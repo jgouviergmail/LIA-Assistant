@@ -21,8 +21,10 @@ What the person approves is exactly what was proposed:
 - the card states what a replacement adds, changes and removes.
 
 A proposal lives in Redis under the conversation family: it is a question the
-conversation asked, and a reset forgets it with the card. An account holds at
-most ``skill_proposals_max_per_user`` live proposals — the oldest makes room.
+conversation asked, and a reset forgets it with the card. One version of a skill
+waits per discussion: a newer one takes its place, and the answer that proposed
+both shows the last card alone. An account holds at most
+``skill_proposals_max_per_user`` live proposals — the oldest makes room.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Final, Literal, TypedDict
+from typing import Any, Final, Literal, NamedTuple, TypedDict
 from uuid import UUID
 
 from src.core.constants import (
@@ -59,6 +61,10 @@ _STATUS_OF: Final[dict[str, ProposalStatus]] = {
 
 #: The message-metadata key the chat reads proposal cards from (done chunk and archive).
 SKILL_PROPOSALS_METADATA_KEY: Final = "skill_proposals"
+
+#: A proposal id is 32 hex characters (``uuid4().hex``): anything else names none.
+#: Published to whoever names one — the card's routes, the assistant's request.
+PROPOSAL_ID_PATTERN: Final = r"^[0-9a-f]{32}$"
 
 #: The manifest opens the card's file list; everything else follows by path.
 _MANIFEST: Final = "SKILL.md"
@@ -309,41 +315,58 @@ def describe_changes(current: Mapping[str, str], incoming: Mapping[str, str]) ->
 # The store
 # ---------------------------------------------------------------------------
 
+
+class Displaced(NamedTuple):
+    """The older proposals a new one displaced.
+
+    Attributes:
+        superseded: Versions of the same skill that still waited in the same
+            discussion: the new one takes their place.
+        evicted: The oldest of the account's others, to keep it under its cap.
+    """
+
+    superseded: int
+    evicted: int
+
+
 #: Keys/arguments 1/2 are the runtime authority. Keys 3/4 are index/record;
-#: arguments 3..8 are id, JSON, ttl, now, cap, record prefix. Protected installs
-#: never make room for another discussion's proposal. Refusal precedes eviction.
+#: arguments 3..10 are id, JSON, ttl, now, cap, record prefix, skill name and
+#: runtime. A version of that skill still waiting in that runtime gives way first:
+#: its place is free before anyone is evicted. Protected installs never make room
+#: for another discussion's proposal. Refusal precedes every removal.
 _SAVE_SCRIPT: Final = """
 if redis.call('EXISTS', KEYS[4]) ~= 0 then return -3 end
 local index_type = redis.call('TYPE', KEYS[3]).ok
 if index_type ~= 'none' and index_type ~= 'zset' then return -4 end
 redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', ARGV[6])
-local excess = redis.call('ZCARD', KEYS[3]) - tonumber(ARGV[7]) + 1
-if excess > 0 then
-  local evictable = {}
-  for _, id in ipairs(redis.call('ZRANGE', KEYS[3], 0, -1)) do
-    local raw = redis.call('GET', ARGV[8] .. id)
-    local ok, item = pcall(cjson.decode, raw or '')
-    if not raw or (ok and type(item) == 'table' and
-        (item.status == 'pending' or item.status == 'installed')) then
-      table.insert(evictable, id)
-    end
-    if #evictable == excess then break end
+local live = redis.call('ZRANGE', KEYS[3], 0, -1)
+local superseded, evictable = {}, {}
+for _, id in ipairs(live) do
+  local raw = redis.call('GET', ARGV[8] .. id)
+  local ok, item = pcall(cjson.decode, raw or '')
+  local known = raw and ok and type(item) == 'table'
+  if known and item.status == 'pending' and
+      item.name == ARGV[9] and item.runtime_id == ARGV[10] then
+    table.insert(superseded, id)
+  elseif not raw or (known and (item.status == 'pending' or item.status == 'installed')) then
+    table.insert(evictable, id)
   end
-  if #evictable < excess then return -2 end
-  for _, id in ipairs(evictable) do
-    redis.call('DEL', ARGV[8] .. id)
-    redis.call('ZREM', KEYS[3], id)
-  end
-else
-  excess = 0
 end
+local excess = math.max(0, #live - #superseded + 1 - tonumber(ARGV[7]))
+if #evictable < excess then return -2 end
+local function forget(id)
+  redis.call('DEL', ARGV[8] .. id)
+  redis.call('ZREM', KEYS[3], id)
+end
+for _, id in ipairs(superseded) do forget(id) end
+for position = 1, excess do forget(evictable[position]) end
 redis.call('SET', KEYS[4], ARGV[4], 'EX', ARGV[5])
 redis.call('ZADD', KEYS[3], tonumber(ARGV[6]) + tonumber(ARGV[5]), ARGV[3])
 local ttl = tonumber(ARGV[5]) * 1000
 if redis.call('PTTL', KEYS[3]) < ttl then redis.call('PEXPIRE', KEYS[3], ttl) end
 redis.call('SADD', KEYS[2], KEYS[4])
 if redis.call('PTTL', KEYS[2]) < ttl then redis.call('PEXPIRE', KEYS[2], ttl) end
-return excess
+return {#superseded, excess}
 """
 
 
@@ -416,8 +439,11 @@ class ProposalStore:
 
     async def save(
         self, proposal: SkillProposal, *, ttl_seconds: int, max_per_owner: int, now: float
-    ) -> int:
+    ) -> Displaced:
         """Keep a proposal for ``ttl_seconds``, making room among its owner's.
+
+        The version of this skill still waiting in this discussion gives way
+        first; then, past the account's cap, its oldest proposals.
 
         Args:
             proposal: The validated proposal.
@@ -426,9 +452,11 @@ class ProposalStore:
             now: The current epoch, in seconds.
 
         Returns:
-            How many older proposals made room for it.
+            How many older proposals made room for it, and why.
 
         Raises:
+            ProposalCapacityReached: Installs under way hold every place;
+                nothing was removed.
             Exception: Whatever the cache raised — a proposal nobody can install
                 must never be announced.
         """
@@ -436,7 +464,7 @@ class ProposalStore:
             raise ExecutionRevoked()
         if ttl_seconds <= 0 or max_per_owner <= 0:
             raise ValueError("Invalid proposal retention limits")
-        evicted = await run_runtime_mutation(
+        answer = await run_runtime_mutation(
             self._redis,
             owner_id=UUID(proposal.owner_id),
             runtime_id=UUID(proposal.runtime_id),
@@ -449,13 +477,17 @@ class ProposalStore:
                 str(int(now)),
                 str(max_per_owner),
                 _owner_prefix(proposal.owner_id),
+                proposal.name,
+                proposal.runtime_id,
             ),
         )
-        if evicted == -2:
+        if answer == -2:
             raise ProposalCapacityReached()
-        if type(evicted) is not int or evicted < 0:
-            raise ValueError("Proposal record or index is not writable")
-        return evicted
+        match answer:
+            case [int() as superseded, int() as evicted]:
+                return Displaced(superseded, evicted)
+            case _:
+                raise ValueError("Proposal record or index is not writable")
 
     async def load(self, owner_id: str, proposal_id: str) -> SkillProposal | None:
         """One of the account's proposals; None when it expired, never existed or is another's.
@@ -474,6 +506,39 @@ class ProposalStore:
         if proposal is None or proposal.owner_id != owner_id or proposal.id != proposal_id:
             return None
         return proposal
+
+    async def pending(self, owner_id: str) -> list[SkillProposal]:
+        """The account's proposals still waiting for the person, newest first.
+
+        Read through the account's index, which only the next save prunes: a
+        member whose record expired is skipped, like a record that is not that
+        account's proposal of that id.
+
+        Args:
+            owner_id: The account asking.
+
+        Returns:
+            Every ``pending`` proposal, whole: the save script keeps an account
+            under its cap, so there is no page to cut here.
+        """
+        ids = await self._redis.zrange(index_key(owner_id), 0, -1)
+        if not ids:
+            # MGET refuses an empty list of keys.
+            return []
+        records = await self._redis.mget(
+            [proposal_key(owner_id, proposal_id) for proposal_id in ids]
+        )
+        found: list[SkillProposal] = []
+        for proposal_id, raw in zip(ids, records, strict=True):
+            proposal = None if raw is None else SkillProposal.from_json(raw)
+            if proposal is None or proposal.status != "pending":
+                continue
+            if (proposal.owner_id, proposal.id) != (owner_id, proposal_id):
+                continue
+            found.append(proposal)
+        # ``propose`` stamps ``datetime.now(UTC).isoformat()``: one offset for
+        # every record, so the text order of two dates is their time order.
+        return sorted(found, key=lambda proposal: proposal.created_at, reverse=True)
 
     async def mark_installed(self, proposal: SkillProposal) -> bool:
         """Record the install on the proposal, for what is left of its life.
@@ -545,6 +610,16 @@ def queue_proposal_card(conversation_id: str, proposal: SkillProposal) -> None:
     _pending_proposals.add(conversation_id, proposal)
 
 
+def _cards(queued: list[SkillProposal]) -> list[ProposalCard]:
+    """One card per skill: proposed twice under one answer, its last version alone.
+
+    That version is the one the store keeps waiting; the other card would offer
+    what can no longer be installed.
+    """
+    latest = {proposal.name: proposal for proposal in queued}
+    return [proposal.to_card() for proposal in latest.values()]
+
+
 def attach_archived_proposals(metadata: dict[str, Any], conversation_id: str) -> None:
     """Copy the queued cards into the archived message (peek: the done chunk still needs them).
 
@@ -554,7 +629,7 @@ def attach_archived_proposals(metadata: dict[str, Any], conversation_id: str) ->
     """
     pending = _pending_proposals.peek(conversation_id)
     if pending:
-        metadata[SKILL_PROPOSALS_METADATA_KEY] = [p.to_card() for p in pending]
+        metadata[SKILL_PROPOSALS_METADATA_KEY] = _cards(pending)
 
 
 def attach_done_proposals(metadata: dict[str, Any], conversation_id: str) -> None:
@@ -566,4 +641,4 @@ def attach_done_proposals(metadata: dict[str, Any], conversation_id: str) -> Non
     """
     pending = _pending_proposals.take(conversation_id)
     if pending:
-        metadata[SKILL_PROPOSALS_METADATA_KEY] = [p.to_card() for p in pending]
+        metadata[SKILL_PROPOSALS_METADATA_KEY] = _cards(pending)

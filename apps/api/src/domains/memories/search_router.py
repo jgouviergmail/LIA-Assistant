@@ -22,6 +22,7 @@ from src.core.constants import (
 )
 from src.core.dependencies import get_db
 from src.core.session_dependencies import get_current_active_session
+from src.core.sql_search import SEARCH_WORDS_DESCRIPTION
 from src.domains.conversations.exchange_history_schemas import ExchangeListItem
 from src.domains.conversations.exchange_listing import ListedExchange
 from src.domains.journals.models import JournalEntry
@@ -58,7 +59,7 @@ _SearchWords = Annotated[
         min_length=CONVERSATION_SEARCH_MIN_LENGTH,
         max_length=CONVERSATION_SEARCH_MAX_LENGTH,
         pattern=NOT_BLANK_PATTERN,
-        description="Words to find (case- and accent-insensitive; wildcards are literals)",
+        description=SEARCH_WORDS_DESCRIPTION,
     ),
 ]
 _SearchLimit = Annotated[

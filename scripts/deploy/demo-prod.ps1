@@ -31,8 +31,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$typedTarget = @{} + $PSBoundParameters
 $localConfig = Join-Path $PSScriptRoot "deploy.local.ps1"
 if (Test-Path $localConfig) { . $localConfig }
+# What the operator TYPED wins over the file, which is sourced after parameter
+# binding: without this, `-SshHost X` was replaced without a word and the act
+# reached the file's host.
+foreach ($name in "SshHost", "SshPort", "SshUser", "RemoteDir") {
+    if ($typedTarget.ContainsKey($name)) { Set-Variable -Name $name -Value $typedTarget[$name] }
+}
 
 # ADR-250: meme regle que deploy-prod.ps1, meme bibliotheque. `up -d --build
 # --wait` construit les images SUR le Pi -- c'est une operation longue, donc

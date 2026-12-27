@@ -9,6 +9,7 @@ the eviction) is proven on a real server in the integration suite.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.testing import capture_logs
 
 from src.core.conversation_execution import ExecutionKind, RunAdmission
 from src.core.conversation_target import ConversationKind, ConversationRef
@@ -63,6 +65,8 @@ class FakeRedis:
     def __init__(self) -> None:
         self.keys: dict[str, str] = {}
         self.fail = False
+        #: What the save script answers: what it superseded, what it evicted.
+        self.displaced = [0, 0]
 
     async def get(self, key: str) -> str | None:
         if self.fail:
@@ -86,13 +90,13 @@ class FakeRedis:
         self.keys[key] = value
         return True
 
-    async def eval(self, script: str, numkeys: int, *args: str) -> int | list[int]:
+    async def eval(self, script: str, numkeys: int, *args: str) -> int | list[object]:
         if self.fail:
             raise ConnectionError("down")
         if _SAVE_SCRIPT in script:
             assert numkeys == 4
             self.keys[args[3]] = args[7]
-            return [1, 0]
+            return [1, list(self.displaced)]
         if script == RELEASE_SCRIPT:
             key, token = str(args[0]), str(args[1])
             if self.keys.get(key) == token:
@@ -166,6 +170,8 @@ def service_settings() -> Iterator[SimpleNamespace]:
 @pytest.fixture
 def importer() -> Iterator[MagicMock]:
     service = MagicMock()
+    # The pipeline runs on the caller's session, which the door ends on a refused attempt.
+    service.db = MagicMock(spec=AsyncSession)
     service.validate_files = AsyncMock(return_value={"name": "ma-skill", "description": "Useful."})
     service.import_files = AsyncMock(return_value={"name": "ma-skill"})
     with (
@@ -245,6 +251,21 @@ class TestPropose:
         assert [p.id for p in _pending_proposals.peek(str(RUNTIME))] == [proposal.id]
         importer.validate_files.assert_awaited_once_with(FILES, owner_id=OWNER)
         importer.import_files.assert_not_awaited()
+
+    async def test_what_a_proposal_displaced_is_logged_apart(
+        self, redis: FakeRedis, importer: MagicMock, service_settings: SimpleNamespace
+    ) -> None:
+        """An earlier version of the skill, or the account's oldest: two different losses."""
+        redis.displaced = [1, 2]
+
+        with _cache(None), capture_logs() as logs:
+            _, displaced = await proposal_service.propose(
+                FILES, owner_id=OWNER, runtime_id=RUNTIME, now=NOW, redis=redis
+            )
+
+        assert displaced == 3
+        (line,) = [entry for entry in logs if entry["event"] == "skill_proposed"]
+        assert (line["superseded"], line["evicted"]) == (1, 2)
 
     async def test_a_replacement_names_the_version_it_replaces(
         self,
@@ -517,6 +538,45 @@ class TestInstall:
         assert recorder.settled == [False]
         stored = await ProposalStore(redis).load(str(OWNER), "p" * 32)
         assert stored is not None and stored.status == "pending"
+
+    @pytest.mark.parametrize(
+        ("rollback_ends_with", "leaves_on"),
+        [
+            (OSError("connection lost"), ProposalRefusal),
+            (asyncio.CancelledError(), asyncio.CancelledError),
+        ],
+        ids=["the database is gone", "a cancellation lands"],
+    )
+    async def test_a_refused_attempt_is_given_back_whatever_becomes_of_its_rollback(
+        self,
+        redis: FakeRedis,
+        importer: MagicMock,
+        recorder: FakeRecorder,
+        service_settings: SimpleNamespace,
+        rollback_ends_with: BaseException,
+        leaves_on: type[BaseException],
+    ) -> None:
+        """The door ends the import's transaction before it calls the cache again (ADR-304).
+
+        That rollback may fail or be cancelled: the proposal must not stay
+        « installing » for it — nobody could ever install it — nor its claim
+        stay taken.
+        """
+        importer.import_files.side_effect = BaseAPIException(status_code=409, detail="taken")
+        session = MagicMock(spec=AsyncSession)
+        # In production the pipeline runs on the caller's session: one object.
+        importer.db = session
+        session.rollback.side_effect = rollback_ends_with
+        await _stored(redis, _proposal())
+
+        with _cache(None), pytest.raises(leaves_on):
+            await proposal_service.install(session, OWNER, "p" * 32, redis=redis)
+
+        stored = await ProposalStore(redis).load(str(OWNER), "p" * 32)
+        assert stored is not None and stored.status == "pending", "it can be asked again"
+        assert (
+            f"skill_proposal_claim:{OWNER}:{'p' * 32}" not in redis.keys
+        ), "the claim is given back"
 
     async def test_an_unreachable_cache_is_named(
         self, redis: FakeRedis, importer: MagicMock, service_settings: SimpleNamespace

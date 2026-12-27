@@ -183,3 +183,81 @@ three answers are, the same predicate the routes and `/config` read (decision 2)
 self-hoster's companion device needs no hand edit of the `.env`. The key stays each person's to
 make, in Settings › External access (Audio Direct). Held by `scripts/install/tests/test_envgen.py`
 and the defaults-to-Settings guard (`test_installer_wizard_backend_alignment.py`).
+
+## Amendment 2026-12-22 — a device's start takes the account's slot
+
+The owner, the day a session the companion had opened and lost track of kept it out until they
+ended it from LIA's page (the opening was granted, the device never ended it, and its next two
+starts were refused `session_in_progress`): « je souhaite que le démarrage d'une écoute ferme
+systématiquement toute session d'écoute en cours (sur le device ou ailleurs). Le device est
+prioritaire. Sinon le risque est qu'une session mal fermée ne puisse être fermée que dans LIA, or
+je n'y ai pas toujours accès. »
+
+Decision 5 had a device's opening refused while another session of the account is awake, « as for
+two tabs ». A tab that is refused offers « end this session »; a device has no page to offer it
+on. A start that names an Audio Direct key now closes the session the account holds, awake or
+asleep, wherever it runs (a browser's, another device's, one of its own it lost track of), then
+opens its own: `live/session_start._retire_and_open` supersedes where it refused, through the
+closing every end goes through (`LiveService._supersede`: the books closed with the outcome
+`superseded`, the slot freed, the person's open pages told at once so that the one holding the
+connection cuts it). A closing that fails still refuses the start `session_in_progress`: nothing
+opens beside a session that could not be closed.
+
+What it gives up: for a device's start, « a start is refused, never a running session cut »
+([ADR-301](ADR-301-Voice-Sessions-One-Policy-Per-Mode.md) amendment 2026-12-16) no longer holds: a
+Live session awake in a browser ends without a question when the device starts listening. What
+stays: a browser's start is refused while a session is awake, whoever holds it; a phone call
+dialing or under way still refuses the device's start (`phone_call_in_progress`): a call is no
+listening session, and a knock on a device does not hang up on whoever was called.
+
+Not covered: LIA closes its books and frees the slot; it does not hang up at the vendor, whose
+connection the session's holder cuts (a page at once, a device at its next request or by its
+silence). Held by `apps/api/tests/unit/domains/live/test_voice_exclusivity.py`.
+
+## Amendment 2026-12-22 (b) — a session closing its books says so, and a device asks again
+
+The owner, the same evening, after six presses in a row answered « already in a conversation »:
+« il affiche "dejà en conversation" alors qu'il doit arrêter toute conversation en cours si je
+le lance ! », then, of the three ways out offered: « option B ».
+
+Measured on the production instance that evening (its logs, read-only). A session that ends
+keeps the account's slot until its work has joined: a direct session's words leave as a turn of
+the chat, 17 to 28 s of an agent's run, and the reservation stays in its closing phase
+meanwhile. Five starts of the device were refused `session_in_progress` in those seconds,
+twice. The rule above did not cover it, and failed in a case of its own: a device's start that
+closes an awake direct session leaves that session's relay running, and the start itself was
+then refused beside it (`binding.refuse_occupied` knew « a session » and « an opening kept for
+checking », nothing else). The end it attempted on a session already closing was revoked, read
+as « could not be closed ».
+
+Decision. A start that meets a session closing its books is refused under a code of its own,
+`session_closing` (409): there is no session left to end, nothing a start may take, and the slot
+frees itself. Read where the truth is, the reservation's phase
+(`ConversationReservationRepository.is_closing`), by the door before it tries anything
+(`live/session_start._retire_and_open`, through `live_binding.live_session_closing`, a
+transaction of its own) and by the reservation's own refusal (`binding.refuse_occupied`), for a
+browser as for a device. The page says it (`live.error.session_closing`, six languages) where it
+offered an end that answered « not found ». The device asks the door again by itself, soon the
+first time then every ten seconds, four times at most, within what one key may ask in a minute
+(`devices/companion/components/companion_app/src/listening.c`), saying « Finishing the last
+one… »; it does the same of a plain « busy », which on a LIA of before is this same refusal.
+
+What it gives up: a start no longer succeeds at once after a session that had words to relay;
+it succeeds within the relay's time, without a second press.
+
+Rejected. The door waiting for the relay, bounded: a request held for half a minute across an
+agent's run, against the rule that nothing is held across a wait
+([ADR-304](ADR-304-No-Transaction-Across-A-Network-Call.md)), and a device whose
+call gives up after ten seconds. Cutting the relay short: the person's last request would be
+lost.
+
+Not covered: an opening LIA granted whose answer never reached the device is an awake session,
+not a closing one; the rule above closes it at the device's next start, which this amendment
+then lets through at its second try. Held by `test_voice_exclusivity.py` (the door, both
+callers; the reservation's refusal, four cases) and, on PostgreSQL,
+`apps/api/tests/integration/domains/conversations/test_live_reservation.py` (closing until the
+last relay has joined).
+
+**Provider calls (ADR-414).** A device's start that replaces a session costs that session's end
+first (the vendor record read, the relay's synthesis and the relayed turn when words were said),
+then its own opening; nothing more when the account held none.

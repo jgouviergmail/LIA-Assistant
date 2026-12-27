@@ -15,7 +15,9 @@ account's allowance (:mod:`~src.domains.voice.provider_capacity`), which
 synthesis shares: the merged list is cached under the account's digest and the
 pins it was built with, so a radio start or a picker rarely spends a slot. A
 voice that is not a trained speech model, or that the vendor took down, is not
-offered — and a pin that became one is logged, never silently kept.
+offered — and a pin that became one is logged, never silently kept, once: the list,
+rebuilt every few minutes, remembers per catalogue revision which pins the vendor no longer
+serves and asks about them again once a day, not at every rebuild (2026-12-26).
 """
 
 from __future__ import annotations
@@ -33,11 +35,13 @@ from redis.exceptions import RedisError
 
 from src.core.constants import (
     DEFAULT_FISHAUDIO_BASE_URL,
+    FISHAUDIO_PIN_RECHECK_SECONDS,
     FISHAUDIO_PROVIDER_NAME,
     FISHAUDIO_VOICES_CACHE_TTL_SECONDS,
     FISHAUDIO_VOICES_MAX_PAGES,
     FISHAUDIO_VOICES_PAGE_SIZE,
     FISHAUDIO_VOICES_TIMEOUT_SECONDS,
+    REDIS_KEY_FISHAUDIO_PIN_GONE_PREFIX,
     REDIS_KEY_FISHAUDIO_VOICES_PREFIX,
 )
 from src.domains.voice.fishaudio.catalogue_revision import catalogue_revision
@@ -315,8 +319,8 @@ async def list_fish_voices(
             entity = await _get_pin(client, api_key, voice_id)
             option = voice_option(entity, SOURCE_PINNED) if entity is not None else None
             if option is None:
-                # Taken down, retired or never a speech voice: say so, offer nothing.
-                logger.warning("fishaudio_pinned_voice_unavailable", voice_id=voice_id)
+                # Taken down, retired or never a speech voice: offered nowhere; said once,
+                # by whoever remembers it (``get_fish_voices``).
                 continue
             pins.append(option)
         licensed = await _pages(client, api_key, SOURCE_LICENSED, licensed=True)
@@ -362,13 +366,78 @@ async def get_fish_voices(api_key: str, pinned: Sequence[str] = ()) -> list[Voic
     Raises:
         FishVoicesError: When the vendor cannot be read and nothing is cached.
     """
-    key = _cache_key(api_key, pinned, await catalogue_revision())
+    revision = await catalogue_revision()
+    key = _cache_key(api_key, pinned, revision)
     voices = await cached_voice_list(key)
     if voices is not None:
         return voices
-    voices = await list_fish_voices(api_key, pinned)
+    memory = f"{_account_digest(api_key)}:{revision.hex if revision is not None else 'initial'}"
+    gone = await _pins_known_gone(pinned, memory)
+    asked = [voice_id for voice_id in pinned if voice_id not in gone]
+    voices = await list_fish_voices(api_key, asked)
+    await _say_pins_gone(set(asked) - {voice.voice_id for voice in voices}, memory)
     await keep_voice_list(key, voices, FISHAUDIO_VOICES_CACHE_TTL_SECONDS, catalogue="fishaudio")
     return voices
+
+
+def _pin_gone_key(voice_id: str, memory: str) -> str:
+    return f"{REDIS_KEY_FISHAUDIO_PIN_GONE_PREFIX}{memory}:{voice_id}"
+
+
+async def _pins_known_gone(pinned: Sequence[str], memory: str) -> frozenset[str]:
+    """The pins the vendor said it no longer serves, within the recheck period.
+
+    Remembered per account and catalogue revision: another key, or pinning or unpinning
+    anything, asks again. Redis unavailable, every pin is asked, as before.
+
+    Args:
+        pinned: The pinned voice ids.
+        memory: The account's digest and the catalogue's revision.
+
+    Returns:
+        The ids not to ask the vendor about now.
+    """
+    if not pinned:
+        return frozenset()
+    try:
+        redis = await get_redis_cache()
+        found = await redis.mget([_pin_gone_key(voice_id, memory) for voice_id in pinned])
+    except (RedisError, OSError) as error:
+        logger.debug("fishaudio_pin_memory_unreadable", error_type=type(error).__name__)
+        return frozenset()
+    return frozenset(voice_id for voice_id, value in zip(pinned, found, strict=True) if value)
+
+
+async def _say_pins_gone(missing: set[str], memory: str) -> None:
+    """Say once that a pinned voice is not served, and remember it for the recheck period.
+
+    Args:
+        missing: The pins the vendor answered as gone (404), or as no speech voice; a
+            failure of any other kind raised before this, so nothing transient is kept.
+        memory: The account's digest and the catalogue's revision.
+    """
+    if not missing:
+        return
+    try:
+        redis = await get_redis_cache()
+    except RedisError, OSError:
+        redis = None  # nothing remembers it: said, as before
+    for voice_id in sorted(missing):
+        first = True
+        if redis is not None:
+            try:
+                first = bool(
+                    await redis.set(
+                        _pin_gone_key(voice_id, memory),
+                        "1",
+                        nx=True,
+                        ex=FISHAUDIO_PIN_RECHECK_SECONDS,
+                    )
+                )
+            except RedisError, OSError:
+                first = True
+        if first:
+            logger.warning("fishaudio_pinned_voice_unavailable", voice_id=voice_id)
 
 
 async def peek_fish_voices(api_key: str, pinned: Sequence[str] = ()) -> list[VoiceOption] | None:

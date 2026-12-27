@@ -1,0 +1,142 @@
+[
+  {
+    "file": "components/board/src/board_models.c",
+    "original": ".tip = {1, 1}, .turn = {0, 1}, .spin = {2, -1}",
+    "mutant": ".tip = {1, 1}, .turn = {0, 1}, .spin = {2, 1}",
+    "test": "test_board_models",
+    "proves": "the 1.75C's spin sign"
+  },
+  {
+    "file": "components/board/src/board_models.c",
+    "original": "return any_of_the_1_75c ? BOARD_FAMILY_UNKNOWN : BOARD_FAMILY_AMOLED_1_8;",
+    "mutant": "return BOARD_FAMILY_AMOLED_1_8;",
+    "test": "test_board_models",
+    "proves": "a contradictory signature is no family"
+  },
+  {
+    "file": "components/board/src/board_models.c",
+    "original": "return !cst820 && ft3168 ? BOARD_MODEL_AMOLED_1_8_V1 : BOARD_MODEL_AMOLED_1_8_V2;",
+    "mutant": "return (void)cst820, ft3168 ? BOARD_MODEL_AMOLED_1_8_V1 : BOARD_MODEL_AMOLED_1_8_V2;",
+    "test": "test_board_models",
+    "proves": "both touch chips answering is the V2"
+  },
+  {
+    "file": "components/board/src/board_models.c",
+    "original": ".touch_scale = PITCH_1_8_MM / PITCH_1_75C_MM,",
+    "mutant": ".touch_scale = PITCH_1_75C_MM / PITCH_1_8_MM,",
+    "test": "test_board_models",
+    "proves": "the touch scale's direction"
+  },
+  {
+    "file": "components/board/src/touch_report.c",
+    "original": ".x = (uint16_t)(geometry->mirror_x ? last_x - x : x),",
+    "mutant": ".x = (uint16_t)(x),",
+    "test": "test_touch_report",
+    "proves": "the 1.75C's x mirrored"
+  },
+  {
+    "file": "components/board/src/touch_report.c",
+    "original": "if (data[CST9217_ACK_BYTE] != CST9217_ACK) {",
+    "mutant": "if (data[CST9217_ACK_BYTE] == 0x00) {",
+    "test": "test_touch_report",
+    "proves": "a frame without its acknowledgement is no report"
+  },
+  {
+    "file": "components/board/src/touch_report.c",
+    "original": "x = x < last_x ? x : last_x;",
+    "mutant": "(void)0;",
+    "test": "test_touch_report",
+    "proves": "a point past the edge kept on the screen"
+  },
+  {
+    "file": "components/board/src/touch_report.c",
+    "original": "(data[0] & CST9217_STATUS_MASK) == CST9217_TOUCHING;",
+    "mutant": "true;",
+    "test": "test_touch_report",
+    "proves": "a lift reported with its finger count"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "    if (e->cfg.screen_round) {\n        keep_pair_in_disc(e, pose);",
+    "mutant": "    if (false) {\n        keep_pair_in_disc(e, pose);",
+    "test": "test_round_screen",
+    "proves": "the pair kept in the disc"
+  },
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "original": "back = away - room_along(&moved, away_x / away, away_y / away, away, &disc);",
+    "mutant": "back = ((void)room_along(&moved, away_x / away, away_y / away, away, &disc), away);",
+    "test": "test_round_screen",
+    "proves": "the least move back, not the middle"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "    if (cfg->screen_round) {\n        /* The low edge is the disc's arc",
+    "mutant": "    if (false) {\n        /* The low edge is the disc's arc",
+    "test": "test_round_screen",
+    "proves": "the falls land on the arc"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": ".center_y_px = 0.5f * (float)screen_h - EYES_CENTER_ABOVE_MIDDLE_PX,",
+    "mutant": ".center_y_px = 212.0f,",
+    "test": "test_round_screen",
+    "proves": "the eye line from the screen's middle"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "const int played = scene_id == EYES_SCENE_CHECK_LIGHT && e->cfg.light_on_top",
+    "mutant": "const int played = scene_id == EYES_SCENE_CHECK_LIGHT && false",
+    "test": "test_round_screen",
+    "proves": "the light looked at on top"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "script->scene = (int16_t)scene_id;",
+    "mutant": "script->scene = (int16_t)played;",
+    "test": "test_round_screen",
+    "proves": "the status says the scene asked for"
+  },
+  {
+    "file": "components/display_out/src/layer_dot.c",
+    "original": "return dot->cfg.top ? dot->screen_w / 2 : dot->screen_w - dot->cfg.margin_px;",
+    "mutant": "return dot->screen_w - dot->cfg.margin_px;",
+    "test": "test_round_screen",
+    "proves": "the dot at the top of a round screen"
+  },
+  {
+    "file": "components/display_out/src/layer_notice.c",
+    "original": "    if (cfg->round) {\n        const int side",
+    "mutant": "    if (false) {\n        const int side",
+    "test": "test_round_screen",
+    "proves": "the notice fitted to the chord"
+  },
+  {
+    "file": "components/display_out/src/screen_layout.c",
+    "original": "eyes->light_on_top = dot->top;",
+    "mutant": "eyes->light_on_top = false;",
+    "test": "test_round_screen",
+    "proves": "the face's light where the dot is"
+  },
+  {
+    "file": "components/display_out/src/screen_layout.c",
+    "original": "layer_notice_config_round(notice);",
+    "mutant": "(void)notice;",
+    "test": "test_round_screen",
+    "proves": "the notice laid out for the disc"
+  },
+  {
+    "file": "components/inputs/src/gesture.c",
+    "original": "cfg->flick_min_move_px *= scale;",
+    "mutant": "(void)0;",
+    "test": "test_gesture",
+    "proves": "every distance scaled"
+  },
+  {
+    "file": "components/inputs/src/gesture.c",
+    "original": "if (!(scale > 0.0f) || !isfinite(scale)) {",
+    "mutant": "if (!(scale > 0.0f)) {",
+    "test": "test_gesture",
+    "proves": "an infinite scale refused"
+  }
+]

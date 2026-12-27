@@ -21,6 +21,7 @@ from fastapi import status
 
 from src.core.constants import CALENDAR_LIST_PAGE_MAX, CALENDAR_WINDOW_READ_MAX
 from src.core.exceptions import ConnectorAPIError
+from src.core.html_markdown import is_html_document
 from src.core.i18n_api_messages import APIMessages
 from src.core.wall_time import WallTime
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
@@ -390,7 +391,9 @@ class MicrosoftCalendarClient(BaseMicrosoftClient):
             event_body["subject"] = summary
         event_body.update(_changed_bounds(bounds))
         if description is not None:
-            event_body["body"] = {"contentType": "text", "content": description}
+            # Graph hands back the page it holds: sent as text, its tags would be read.
+            kind = "html" if is_html_document(description) else "text"
+            event_body["body"] = {"contentType": kind, "content": description}
         if location is not None:
             event_body["location"] = {"displayName": location}
         if attendees is not None:
@@ -490,7 +493,12 @@ class MicrosoftCalendarClient(BaseMicrosoftClient):
         return {"events": events, "truncated": more or len(raw) > bound}
 
     async def respond_to_event(
-        self, event_id: str, response: EventAnswer, calendar_id: str = "primary"
+        self,
+        event_id: str,
+        response: EventAnswer,
+        calendar_id: str = "primary",
+        *,
+        comment: str | None = None,
     ) -> dict[str, Any]:
         """Answer an invitation: Graph's own act, the organiser told.
 
@@ -498,6 +506,7 @@ class MicrosoftCalendarClient(BaseMicrosoftClient):
             event_id: The event, an occurrence's own id within a series.
             response: The answer.
             calendar_id: Unused: an event's id names it in any calendar.
+            comment: What the organiser reads in the answer; None sends it with no words.
 
         Returns:
             What was answered. Graph takes a declined event out of the calendar.
@@ -505,7 +514,7 @@ class MicrosoftCalendarClient(BaseMicrosoftClient):
         await self._make_request(
             "POST",
             f"/me/events/{_segment(event_id)}/{GRAPH_ACTS[response]}",
-            json_data={"sendResponse": True},
+            json_data={"sendResponse": True, **({"comment": comment} if comment else {})},
         )
         logger.info("microsoft_calendar_invitation_answered", user_id=str(self.user_id))
         return {"id": event_id, "response": response}

@@ -40,6 +40,12 @@ def detached_live_work(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("src.domains.live.session_start.prepare_live_retirement", prepare_owner)
 
+    async def not_closing(owner: UUID) -> bool:
+        """No session is closing its books; the exclusivity tests say otherwise."""
+        return False
+
+    monkeypatch.setattr("src.domains.live.session_start.live_session_closing", not_closing)
+
     async def no_phone_call(owner: UUID) -> bool:
         """No call is in flight; the exclusivity tests say otherwise, native tests read SQL."""
         return False

@@ -98,6 +98,7 @@ export function liveSummaryOf(metadata: Metadata): LiveSummaryFigures {
 export const LIVE_ERROR_CODES = [
   'connector_missing',
   'session_in_progress',
+  'session_closing',
   'phone_call_in_progress',
   'opening_unsettled',
   'instance_busy',

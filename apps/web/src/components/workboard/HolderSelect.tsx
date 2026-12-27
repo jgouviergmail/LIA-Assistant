@@ -13,6 +13,12 @@
  * hand the ticket BACK and nothing else, and a menu whose every entry but one
  * is refused is a question with one answer — the panel offers the return as
  * a button instead.
+ *
+ * A ticket filed in a built-in lane is held by the ADMINISTRATION, and the
+ * lane decides it: there is no list then, `HeldByAdministration` states the
+ * holder as a FACT. A list nobody can open is a control the keyboard skips
+ * and a question with no answer; taking the ticket out of its lane is what
+ * gives the choice back, and the caller may say so under the fact.
  */
 import { useTranslation } from 'react-i18next';
 
@@ -21,7 +27,7 @@ import type { PeerName } from '@/lib/workboard/display';
 import { partyIcon } from '@/lib/workboard/icons';
 
 export interface HolderSelectProps {
-  /** `me`, `lia` or a peer id — what `heldBy` returns. */
+  /** `me`, `lia` or a peer id — what `heldBy` returns for a holder one can choose. */
   value: string;
   peers: readonly PeerName[];
   /** The accessible name — a card in a list needs to say WHICH ticket. */
@@ -38,6 +44,27 @@ export interface HolderSelectProps {
 
 /** The badge's glyph, at the size of the line it sits on. */
 const GLYPH = 'h-3.5 w-3.5 shrink-0';
+
+/**
+ * The holder of a ticket filed in a built-in lane, stated as a fact.
+ *
+ * @param hint - What to say under it, e.g. how the choice comes back.
+ */
+export function HeldByAdministration({ hint }: { hint?: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2">
+      {/* A fact, not a field: a `<label>` with no control would name nothing. */}
+      {/* The label's own type, so the caption sits on the line of the labels beside it. */}
+      <p className="text-sm font-medium leading-none">{t('workboard.form.assignee')}</p>
+      <p className="flex min-h-10 items-center gap-2 text-sm" data-testid="wb-holder-fact">
+        {partyIcon('admin', 'h-4 w-4 shrink-0')}
+        {t('workboard.party.admin')}
+      </p>
+      {hint !== undefined && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
 
 export function HolderSelect({
   value,

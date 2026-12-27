@@ -14,6 +14,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from langchain_core.messages import AIMessageChunk
 
 from src.core.i18n_hitl import HitlMessages
 from src.domains.agents.drafts.card_html import card_surface
@@ -33,7 +34,7 @@ EMAIL = {"to": "paul@example.org", "subject": "Réunion de lundi", "body": "On s
 def _generator(*tokens: str) -> Any:
     async def astream(_prompt: Any, config: Any = None) -> AsyncGenerator[Any]:
         for token in tokens:
-            yield SimpleNamespace(content=token)
+            yield AIMessageChunk(token)
 
     llm = MagicMock()
     llm.astream = astream

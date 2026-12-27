@@ -113,6 +113,29 @@ async def test_closing_refuses_new_requests_but_its_owned_final_relay_can_finish
             await repo.require_current(child)
 
 
+async def test_a_slot_says_it_is_closing_until_its_last_relay_has_joined(
+    async_engine: AsyncEngine, sources: Sources
+) -> None:
+    # A direct session's words leave as a chat turn after its end: the slot is held by a
+    # session nobody can end any more, and a start must be told THAT, not « in progress ».
+    admission = await reserve(async_engine, sources)
+    owner = native_admission(admission).owner_id
+    async with AsyncSession(async_engine) as db:
+        repo = ConversationReservationRepository(db)
+        assert not await repo.is_closing(owner)
+        closing = await repo.begin_closing(admission, worker_id=uuid4())
+        relay = await repo.fork(closing, worker_id=uuid4(), purpose="relay")
+        await db.commit()
+        assert await repo.is_closing(owner)
+        assert await repo.finish(closing)
+        await db.commit()
+        assert await repo.is_closing(owner)
+        assert await repo.finish(relay)
+        await db.commit()
+        assert not await repo.is_closing(owner)
+        assert not await repo.is_closing(uuid4())
+
+
 async def test_a_stale_work_token_cannot_complete_or_publish(
     async_engine: AsyncEngine, sources: Sources
 ) -> None:

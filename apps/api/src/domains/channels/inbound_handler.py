@@ -17,14 +17,19 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from src.core.constants import CHANNEL_TYPE_TELEGRAM, TELEGRAM_TYPING_INTERVAL_SECONDS
+from src.core.constants import (
+    CHANNEL_TYPE_TELEGRAM,
+    INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
+    TELEGRAM_TYPING_INTERVAL_SECONDS,
+    USAGE_LIMIT_EXCEEDED_ERROR_CODE,
+)
 from src.core.conversation_execution import ConversationBusy
 from src.core.field_names import (
     FIELD_ERROR_CODE,
     FIELD_RUN_ID,
 )
 from src.core.hitl_question import interaction_type_of
-from src.core.stream_codes import RUN_STOPPED_ERROR_CODE
+from src.core.stream_codes import HITL_DECISION_STALE_ERROR_CODE, RUN_STOPPED_ERROR_CODE
 from src.domains.channels.abstractions import ChannelInboundMessage
 from src.domains.channels.channel_files import (
     FileRefusal,
@@ -61,6 +66,15 @@ logger = get_logger(__name__)
 _QUESTION_MESSAGE_ID = "message_id"
 #: The key under which the completion chunk carries the whole question.
 _GENERATED_QUESTION = "generated_question"
+#: The channel's own sentence for a spend ceiling's refusal, by the code the turn
+#: names it with (ADR-272): what the turn carries beside that code is technical.
+_CEILING_SENTENCES: Mapping[str, str] = {
+    USAGE_LIMIT_EXCEEDED_ERROR_CODE: "usage_limit",
+    INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE: "instance_budget",
+}
+#: The errors a turn is told about elsewhere: a stop where it was asked, a stale
+#: decision as « expired ».
+_TOLD_ELSEWHERE = frozenset({RUN_STOPPED_ERROR_CODE, HITL_DECISION_STALE_ERROR_CODE})
 
 
 def _position_of(message: ChannelInboundMessage) -> GeoPoint | None:
@@ -134,6 +148,9 @@ class _ChannelTurn:
         question: The question the completion chunk settled on, when it said.
         error_code: The code of the error the stream announced (``""`` for an
             error with none), None when it announced none.
+        error_said: The sentence the turn wrote for its failure, in the person's
+            language (the chat's bubble); ``""`` when it wrote none, and for a
+            spend ceiling, whose text is technical.
         made_files: The stored files the answer's cards show (lot 11).
     """
 
@@ -143,6 +160,7 @@ class _ChannelTurn:
     question_tokens: list[str] = field(default_factory=list)
     question: str = ""
     error_code: str | None = None
+    error_said: str = ""
     made_files: tuple[UUID, ...] = ()
 
     def feed(self, chunk: ChannelStreamChunk) -> None:
@@ -168,9 +186,27 @@ class _ChannelTurn:
             self.question = _text_of(metadata.get(_GENERATED_QUESTION))
         elif chunk.type == "error":
             self.error_code = _text_of(metadata.get(FIELD_ERROR_CODE))
+            # A ceiling's text names its limit in technical English: never kept.
+            self.error_said = "" if self.error_code in _CEILING_SENTENCES else text
         elif chunk.type == "done":
             # The files the answer's cards show: sent after it, from their rows (lot 11).
             self.made_files = generated_files_of(metadata)
+
+    @property
+    def failure_key(self) -> str | None:
+        """The channel sentence the failure this turn announced is told in.
+
+        A turn that failed says so (ADR-303): a spend ceiling in the channel's own
+        sentence, anything else in the channel's generic one unless the turn
+        wrote its own (``error_said``).
+
+        Returns:
+            The bot message key; None when the turn announced no failure, or one
+            told elsewhere (a stop, a stale decision).
+        """
+        if self.error_code is None or self.error_code in _TOLD_ELSEWHERE:
+            return None
+        return _CEILING_SENTENCES.get(self.error_code, "error")
 
     @property
     def question_text(self) -> str:
@@ -593,6 +629,8 @@ class InboundMessageHandler:
 
         A structured decision the pending question no longer matched is
         answered « expired », as the chat's card flips to its expired state.
+        A turn that failed says so after whatever it wrote, as the chat appends
+        its error bubble: silence would read as LIA never having answered.
 
         Args:
             turn: What the stream said.
@@ -601,9 +639,8 @@ class InboundMessageHandler:
             conversation_id: The person's conversation (None when none).
             user_language: The person's language.
             aloud: Read the answer aloud after it (a voice note, voice comments
-                on); a question and a refusal stay written.
+                on); a question, a refusal and a failed turn stay written.
         """
-        from src.core.stream_codes import HITL_DECISION_STALE_ERROR_CODE
         from src.domains.channels.abstractions import ChannelOutboundMessage
         from src.infrastructure.channels.telegram.formatter import (
             get_bot_message,
@@ -631,13 +668,14 @@ class InboundMessageHandler:
             aloud = False
         else:
             text = turn.answer
+        failure_key = turn.failure_key
         drawn = telegram_answer_html(text, user_language) if text else ""
         if drawn.strip():
             outbound = ChannelOutboundMessage(text=drawn, parse_mode="HTML")
             await self.sender.send_message(channel_user_id, outbound)
-            if aloud:
+            if aloud and failure_key is None:
                 await self._read_aloud(text, channel_user_id, user_id, user_language)
-        elif not turn.made_files:
+        elif not turn.made_files and failure_key is None:
             logger.warning(
                 "channel_inbound_empty_response",
                 user_id=str(user_id),
@@ -645,6 +683,14 @@ class InboundMessageHandler:
             )
             return
         await self._send_made_files(turn, channel_user_id, user_id, user_language)
+        if failure_key is not None:
+            # Last, drawn as the answer is: the sentence the turn wrote (the chat's
+            # bubble), else the channel's own.
+            said = turn.error_said or get_bot_message(failure_key, user_language)
+            failure = ChannelOutboundMessage(
+                text=telegram_answer_html(said, user_language), parse_mode="HTML"
+            )
+            await self.sender.send_message(channel_user_id, failure)
 
     async def _read_aloud(
         self, answer: str, channel_user_id: str, user_id: UUID, user_language: str

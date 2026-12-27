@@ -57,7 +57,7 @@ from scripts.llm_families import (  # noqa: E402
     prepare_bench,
     price_response,
 )
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 
 #: The slot a judge is asked through (the instance's own, unless a family is named).
 JUDGE_SLOT: Final = "response"
@@ -243,7 +243,7 @@ async def grade(llm: BaseChatModel, model: str, case: Case, answer: str, run_day
     if not facts:
         return Graded(facts=(), cost_eur=0.0)
     response = await llm.ainvoke([HumanMessage(content=judge_request(case, answer, run_day))])
-    verdict = read_verdict(coerce_content_to_text(response.content), len(facts))
+    verdict = read_verdict(answered_text(response), len(facts))
     return Graded(facts=verdict, cost_eur=price_response(response, model).cost_eur)
 
 

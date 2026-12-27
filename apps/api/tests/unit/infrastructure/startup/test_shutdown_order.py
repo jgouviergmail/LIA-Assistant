@@ -60,6 +60,18 @@ def test_every_held_execution_closes_while_its_pools_are_open() -> None:
     assert lines["report_executions_left_open"] < lines["close_db"]
 
 
+def test_the_lived_in_accounts_stop_before_the_turns_they_run_are_drained() -> None:
+    """A session holds the turn it is in, and would start another once that one ends.
+
+    Stopped first, it cancels its turn; its close is awaited with the worker's other
+    background tasks, whose wait is already in the stop budget, before any pool closes.
+    """
+    lines = _first_lines()
+    assert lines["leader_elector.pause_jobs"] < lines["stop_resident_sessions"]
+    assert lines["stop_resident_sessions"] < lines["drain_held_executions"]
+    assert lines["stop_resident_sessions"] < lines["wait_all_background_tasks"]
+
+
 def test_the_liveness_lock_goes_once_what_the_worker_leaves_open_is_named() -> None:
     """ADR-378 amendment 2026-12-04: from its release on, PostgreSQL attests the boot is gone.
 

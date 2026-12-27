@@ -278,6 +278,31 @@ class TestTheExtraBracketOfAWholeCallIsDropped:
         assert rescue_invalid_tool_call(refused, _Book) == (None, CallRepair())
 
 
+class TestALineBreakWrittenAsItIsIsRead:
+    """Every adapter reads one in a call's arguments; and a model that writes JSON inside JSON
+    escapes it once where twice is needed, which leaves a bare one in the text."""
+
+    _ROWS = [["first line\nsecond line"]]
+    _WHOLE = '[{"name": "S", "headers": ["A"], "rows": [["first line\nsecond line"]]}]'
+
+    def test_in_a_structure_written_as_text(self) -> None:
+        payload, found = decode_text_structures(_Book, {"title": "t", "sheets": self._WHOLE})
+        assert payload["sheets"][0]["rows"] == self._ROWS
+        assert found == TextStructures(decoded=1)
+
+    def test_in_a_structure_the_text_stopped_writing(self) -> None:
+        cut = self._WHOLE.removesuffix("}]")
+        payload, found = decode_text_structures(_Book, {"title": "t", "sheets": cut})
+        assert payload["sheets"][0]["rows"] == self._ROWS
+        assert found == TextStructures(decoded=1, closed=1)
+
+    def test_in_a_call_closed_once_too_often(self) -> None:
+        written = f'{{"title": "first line\nsecond line", "sheets": {self._WHOLE}}}}}'
+        instance, repair = rescue_invalid_tool_call(_refused(written), _Book)
+        assert instance is not None and instance.title == "first line\nsecond line"
+        assert repair == CallRepair(closers=1)
+
+
 class TestTheChainNamesEachRepair:
     def test_a_structure_read_back_is_its_own_outcome(self) -> None:
         args = {"title": "Budget", "sheets": _CUT_SHEETS, "columns": _COLUMNS}

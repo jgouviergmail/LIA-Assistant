@@ -1,9 +1,13 @@
 """
 OpenTelemetry tracing configuration.
 Integrates with Tempo for distributed tracing.
+
+The spans the exporter hands over, or gives up on once its retries ran out, are counted
+(``CountedSpanExporter``, ``trace_spans_export_total``): the exporter's own lines about an
+unreachable trace store are withheld from the log (ADR-333 amendment 2026-12-26).
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import structlog
@@ -12,13 +16,64 @@ from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
 
 from src.core.config import settings
 from src.core.run_config import run_id_of
+from src.infrastructure.observability.metrics_tracing import trace_spans_export_total
 
 logger = structlog.get_logger(__name__)
+
+
+class CountedSpanExporter(SpanExporter):
+    """An exporter whose spans are counted by how their batch ended.
+
+    ``exported``, or ``dropped`` when the delegate gave up on the batch (its retries ran
+    out, ``SpanExportResult.FAILURE``) or raised: those spans are lost, and
+    ``TracesNotDelivered`` says so while the trace store still answers its scrape.
+    """
+
+    def __init__(self, delegate: SpanExporter) -> None:
+        """Wrap the exporter that sends the spans.
+
+        Args:
+            delegate: The exporter that hands the spans to the trace store.
+        """
+        self._delegate = delegate
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        """Hand one batch over and count its spans by outcome.
+
+        Args:
+            spans: The batch the span processor hands over.
+
+        Returns:
+            The delegate's result, unchanged.
+        """
+        try:
+            result = self._delegate.export(spans)
+        except Exception:
+            trace_spans_export_total.labels(outcome="dropped").inc(len(spans))
+            raise
+        outcome = "exported" if result == SpanExportResult.SUCCESS else "dropped"
+        trace_spans_export_total.labels(outcome=outcome).inc(len(spans))
+        return result
+
+    def shutdown(self) -> None:
+        """Shut the delegate down."""
+        self._delegate.shutdown()
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        """Flush the delegate.
+
+        Args:
+            timeout_millis: How long the flush may take.
+
+        Returns:
+            Whether the delegate flushed in time.
+        """
+        return self._delegate.force_flush(timeout_millis)
 
 
 def _redacted_request_attributes(attributes: Mapping[str, Any]) -> dict[str, str]:
@@ -119,8 +174,8 @@ def configure_tracing(app: FastAPI) -> None:
             insecure=True,
         )
 
-        # Add span processor
-        tracer_provider.add_span_processor(BatchSpanProcessor(otlp_exporter))
+        # Add span processor; its batches are counted by outcome.
+        tracer_provider.add_span_processor(BatchSpanProcessor(CountedSpanExporter(otlp_exporter)))
 
         # Set global tracer provider
         trace.set_tracer_provider(tracer_provider)
@@ -134,9 +189,11 @@ def configure_tracing(app: FastAPI) -> None:
         )
 
     except Exception as exc:
+        # The error's type above DEBUG; the traceback's quoted values are withheld by
+        # the log filter (ADR-317).
         logger.error(
             "tracing_configuration_failed",
-            error=str(exc),
+            error_type=type(exc).__name__,
             exc_info=True,
         )
 

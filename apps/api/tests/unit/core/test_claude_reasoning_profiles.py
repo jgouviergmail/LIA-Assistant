@@ -45,6 +45,10 @@ EXPECTED: dict[str, tuple[str, tuple[str, ...], bool, str | None]] = {
     "claude-sonnet-5-5": ("anthropic_between_tools", ("none", *_FULL), True, "high"),
     # Opus 5's shape (``disabled`` accepted at ``high`` or below), ``medium`` unasked.
     "claude-haiku-5-5": ("anthropic_adaptive_display", ("none", *_FULL), True, "medium"),
+    # Opus 5.5's shape on both, the Sonnet included: no off switch, ``medium``
+    # unasked (migration guides, 2026-12-21).
+    "claude-opus-5-6": ("anthropic_adaptive_display", _FULL, False, "medium"),
+    "claude-sonnet-5-6": ("anthropic_adaptive_display", _FULL, False, "medium"),
 }
 
 
@@ -72,6 +76,8 @@ def test_no_later_generation_accepts_a_budget() -> None:
         "claude-fable-5-1",
         "claude-fable-5-2",
         "claude-opus-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
     ):
         assert resolve_reasoning_profile("anthropic", model).supports_budget is False
 

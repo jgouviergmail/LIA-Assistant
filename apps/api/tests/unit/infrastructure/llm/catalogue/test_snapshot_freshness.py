@@ -19,7 +19,7 @@ def test_snapshot_age_is_reported() -> None:
     if age > MAX_AGE:
         warnings.warn(
             f"the vendored catalogue snapshot is {age.days} days old — "
-            "run `task llm:catalogue:fetch` and review the diff",
+            "run `task llm:catalogue:fetch`, review the diff, then `task llm:catalogue:correct`",
             stacklevel=1,
         )
     assert age.days >= 0, "the snapshot claims to come from the future"

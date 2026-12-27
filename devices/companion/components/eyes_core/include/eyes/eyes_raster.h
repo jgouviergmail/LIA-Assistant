@@ -39,7 +39,14 @@ typedef struct {
     int16_t flat_from;  /**< Rows where every cell under the blur is whole, which all get the */
     int16_t flat_to;    /**< same value: [flat_from, flat_to), maybe none. */
     uint8_t flat_value; /**< That value, 0 black .. 255 lit. */
+    uint8_t alike;      /**< EYES_ALIKE_*: its soft rows are the column before's, pixel for pixel
+                             (a straight edge, a lid cut flat): drawn once, then copied. */
 } eyes_column_t;
+
+/** A column's soft rows above its flat ones are those of the column before it. */
+#define EYES_ALIKE_ABOVE 1u
+/** ... and those below its flat ones. */
+#define EYES_ALIKE_BELOW 2u
 
 /** One eye, ready to be drawn. */
 typedef struct {

@@ -536,7 +536,6 @@ class MessagesState(TypedDict):
     initiative_results: list[dict[str, Any]]  # Actions executed + reasoning per iteration
     initiative_skipped_reason: str | None  # Why initiative was skipped (debug panel)
     initiative_suggestion: str | None  # Proactive write suggestion for response_node
-    initiative_followups: list[str] | None  # Tappable follow-up chips (UXR A2)
 
     # ReAct Execution Mode (ADR-070)
     execution_mode: str | None  # "pipeline" | "react" (from user preference)
@@ -583,6 +582,9 @@ class MessagesState(TypedDict):
     # budget. The cut message is never written to `messages`; this flag is what
     # ends the loop and tells the finalize node why.
     react_output_truncated: bool
+    # ADR-310 amendment 2026-12-22: the provider declined the loop's last call. The
+    # declined reply is never written to `messages` either; this flag ends the loop.
+    react_output_refused: bool
     # ADR-385: the person's notes the loop read this turn, one record each (id,
     # text, written_at, anchor_id, passes_before) — shown per call after their
     # anchor, never written to `messages`, folded into the question at the exit.
@@ -773,7 +775,6 @@ def create_initial_state(
         initiative_results=[],
         initiative_skipped_reason=None,
         initiative_suggestion=None,
-        initiative_followups=None,
         # ReAct Execution Mode (ADR-070)
         execution_mode=None,
         exchange_rhythm=None,

@@ -3,9 +3,10 @@
  *
  * The backend registry (`domains/shared/notification_events.py`) is the authority: the order,
  * the groups and the members here are held equal to it by
- * `test_notification_events_frontend_sync.py`. Each event has three channels the
- * person switches — push, toast, banner — and a Lucide glyph (chrome, never a card's
- * Material symbol). An event is offered only where the instance offers its feature:
+ * `test_notification_events_frontend_sync.py`. Each event has the channels the person
+ * switches — push, toast, banner, and an e-mail where the account has a mailbox for LIA —
+ * and a Lucide glyph (chrome, never a card's Material symbol). An event is offered only
+ * where the instance offers its feature:
  * the grid never shows a row the person could not receive (gate-keeper, ADR-061).
  */
 
@@ -76,8 +77,12 @@ export const NOTIFICATION_GROUP_ICONS: Record<NotificationGroup, LucideIcon> = {
   administration: ShieldAlert,
 };
 
-/** The three ways a notification reaches the person, each switched on its own. */
-export const NOTIFICATION_CHANNELS = ['push', 'toast', 'banner'] as const;
+/**
+ * The ways a notification reaches the person, each switched on its own. The e-mail is LIA's
+ * own mailbox writing to the account's address: off until switched on, and offered only
+ * while the account has that mailbox (`NotificationPreferences.email_available`).
+ */
+export const NOTIFICATION_CHANNELS = ['push', 'toast', 'banner', 'email'] as const;
 
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 

@@ -18,6 +18,11 @@ contains the static inventory, exact domain menus, independent expectations,
 original and qualified decisions, database configurations, tariffs and all paid
 attempts. Failures remain failures under the same business oracle.
 
+The descriptions the menu shows have changed since: twenty were rewritten on 2026-12-25 and measured
+again ([ADR-404](../architecture/ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md),
+amendment 2026-12-25 (b)). The 50 native cases of this page's corpus name the same domains before and
+after.
+
 ## Taxonomic coverage and corrections
 
 The measured inventory contains 35 static domains, including 32 routable entries.

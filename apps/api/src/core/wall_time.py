@@ -78,14 +78,18 @@ class WallTime:
 
         Raises:
             ValueError: Anything else — a day alone, a loose spelling, an
-                impossible date. A value that cannot be read is never guessed.
+                impossible date, a time at the calendar's very edge that is no
+                instant. A value that cannot be read is never guessed.
         """
         if not _DAY_AND_TIME.fullmatch(written):
             raise ValueError("a wall time is YYYY-MM-DDTHH:MM[:SS], with or without an offset")
         moment = datetime.fromisoformat(written)
-        if moment.tzinfo is None:
-            return cls(moment, zone)
-        return cls.seen_from(moment, zone)
+        try:
+            wall = cls(moment, zone) if moment.tzinfo is None else cls.seen_from(moment, zone)
+            wall.instant()
+        except OverflowError as error:
+            raise ValueError("a wall time is an instant the calendar holds") from error
+        return wall
 
     @classmethod
     def seen_from(cls, instant: datetime, zone: ZoneInfo) -> WallTime:

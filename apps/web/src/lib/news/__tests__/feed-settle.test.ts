@@ -12,6 +12,7 @@ const item = (id: string, patch: Partial<NewsItem> = {}): NewsItem => ({
   source_label: 'Source',
   title: null,
   preview: null,
+  figures_to_check: [],
   translation: 'pending',
   published_at: null,
   first_seen_at: '2026-12-02T10:00:00Z',

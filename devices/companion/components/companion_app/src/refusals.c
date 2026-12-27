@@ -15,7 +15,10 @@ static const struct {
     {"external_access_capability_closed", NOTICE_KEY_REFUSED},
     {"connector_missing", NOTICE_NOT_CONNECTED},
     {"session_in_progress", NOTICE_BUSY},
-    {"phone_call_in_progress", NOTICE_BUSY},
+    /* No other conversation is under way: LIA still closes the last one's books, and the door
+     * is asked again (listening.c). */
+    {"session_closing", NOTICE_FINISHING},
+    {"phone_call_in_progress", NOTICE_ON_THE_PHONE},
     {"instance_busy", NOTICE_BUSY},
     {"external_access_admission_unavailable", NOTICE_BUSY},
     {"mint_rate_limited", NOTICE_TOO_SOON},
@@ -55,6 +58,10 @@ static const text_id_t TEXTS[] = {
     [NOTICE_BUDGET_REACHED] = TEXT_NOTICE_BUDGET_REACHED,
     [NOTICE_REFUSED] = TEXT_NOTICE_REFUSED,
     [NOTICE_WAITING] = TEXT_NOTICE_WAITING,
+    [NOTICE_FINISHING] = TEXT_NOTICE_FINISHING,
+    [NOTICE_VOICE_UNAVAILABLE] = TEXT_NOTICE_VOICE_UNAVAILABLE,
+    [NOTICE_ON_THE_PHONE] = TEXT_NOTICE_ON_THE_PHONE,
+    [NOTICE_WIFI_WEAK] = TEXT_NOTICE_WIFI_WEAK,
 };
 _Static_assert(sizeof(TEXTS) / sizeof(TEXTS[0]) == NOTICE_COUNT, "every notice has its text");
 

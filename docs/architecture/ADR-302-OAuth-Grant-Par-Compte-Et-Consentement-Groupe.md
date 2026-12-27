@@ -271,3 +271,42 @@ nine skips and zero errors. The API counters recorded eight successful connector
 refreshes and three successful shared-grant refreshes. These counts track
 successful exchanges regardless of whether the provider replaced the refresh token.
 AC-029 remains remediated pending independent audit.
+
+## Amendment 2026-12-27 — One reminder per authorization to give again
+
+**Finding.** The health check reminded a person of each connector in error, each under its
+own cooldown. A provider revokes an account, so its services fail together: production sent
+145 reminders in seven days to three accounts (2026-12-26). Each carried the authorization
+address of ONE service, which leaves the others broken, and tapping the push opened the chat.
+
+**Decision.**
+
+- **The unit is what one reconnection repairs** (`infrastructure/scheduler/oauth_health.py`):
+  the connectors of one `oauth_grant_id`; for services connected before the grants, those of
+  one provider for one person, when `bulk_reconnect_provider` says its consent takes them
+  together; else the connector alone (the legacy `gmail` row). LIA's own mailbox holds a
+  grant of its own, so it is never told with the person's services. A test holds every group
+  of several to `plan_reconnection`: what the reminder promises, the consent accepts.
+- **One reminder names them all**, in the person's language, and says one reconnection is enough.
+- **Its tap opens the connectors' settings**, the one place that repairs every case: the
+  grouped consent for several, the service's own button for one. The payload the page reads
+  keeps its fields; `authorize_url` is empty for several services, no single address
+  repairing them, and `connector_id` / `connector_type` are the first one's.
+- **One cooldown per authorization, which remembers whom it named.** A service that fails
+  during the cooldown was not named: the reminder leaves again at once, names the whole
+  authorization, and the cooldown restarts. A service repaired meanwhile reminds of nothing.
+- **A failed exchange names its provider**: `oauth_token_refresh_rejected` and
+  `oauth_token_refresh_network_failure` carry `provider`, a closed list
+  (`oauth_refresh_exchange.TokenProvider`), never an address nor a client.
+
+**At deployment.** The former keys named a connector and are read by nobody: each account
+still in error may receive one reminder more, and they expire within their own cooldown.
+No migration.
+
+**Limits.** Two provider accounts are two reminders, each needing its own consent. Services
+connected one by one before the grants may belong to different accounts of one provider,
+which nothing stored tells apart: one consent repairs them on the account then chosen.
+
+**Proof.** `tests/unit/infrastructure/scheduler/test_oauth_health_reminders.py`,
+`tests/unit/infrastructure/scheduler/test_oauth_health_observability.py`,
+`tests/unit/domains/connectors/test_oauth_refresh_exchange.py`.

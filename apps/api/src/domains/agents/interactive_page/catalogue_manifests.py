@@ -11,7 +11,9 @@ The wording of the tool and of its parameters is read by the manifest AND by the
 
 from typing import Final, Literal
 
+from src.core.config import settings
 from src.domains.agents.constants import AGENT_INTERACTIVE_PAGE
+from src.domains.agents.documents.dataset_manifest import DOCUMENT_DATASET_ID, EXTRACT_TOOL_NAME
 from src.domains.agents.registry.catalogue import (
     REASON_LOCAL_ARTEFACT,
     AgentManifest,
@@ -45,6 +47,16 @@ PAGE_TOOL_DESCRIPTION: Final = (
     "what it holds. A map is drawn by the page itself, on map tiles when this "
     "deployment allows a tile source: give every place to draw with its latitude "
     "and longitude, the page cannot look one up.\n"
+    "**Data of documents**: a page that presents what a SET of the user's documents "
+    "gives (every invoice line, every decision) is built on a dataset: transcribe the "
+    f"documents with {EXTRACT_TOOL_NAME}, then pass the reference it returns as "
+    "source_dataset. The page then holds ALL the records; never copy them into "
+    "source_data.\n"
+    "**Checked before it is shown**: a page that is written is RUN first (its frame, "
+    "every control pressed, what its views show held to the data it is built on), and "
+    "goes back to its writer once when the run finds it at fault. The result says what "
+    "the run established: tell the person a fault it says remains, and what the page "
+    "shows of the data only as far as the result says it.\n"
     "**Output**: the page is displayed below the response. Never repeat its code."
 )
 PAGE_INSTRUCTIONS_DESCRIPTION: Final = (
@@ -60,6 +72,13 @@ PAGE_SOURCE_DATA_DESCRIPTION: Final = (
     "Facts the page must use, typically the result of earlier steps "
     "(e.g. $steps.step_1.web_searches). For a map: each place with its latitude "
     "and longitude. With show or code: HTML code the person pasted, shown as it is."
+)
+PAGE_SOURCE_DATASET_DESCRIPTION: Final = (
+    f"The reference of a dataset (the dataset value {EXTRACT_TOOL_NAME} returned): the "
+    "page is built on ALL its records, which the host puts in the page. A page carries "
+    f"at most {settings.interactive_page_data_max_bytes // 1024} KB of data (the "
+    "dataset's data_bytes). With revise: only to give the page other data; revised "
+    "without it, a page keeps the data it carries."
 )
 PAGE_FILENAME_DESCRIPTION: Final = "Filename requested by the user, without extension."
 
@@ -118,6 +137,13 @@ generate_interactive_page_catalogue_manifest = ToolManifest(
             required=False,
             description=PAGE_SOURCE_DATA_DESCRIPTION,
             semantic_type="Text",
+        ),
+        ParameterSchema(
+            name="source_dataset",
+            type="string",
+            required=False,
+            description=PAGE_SOURCE_DATASET_DESCRIPTION,
+            semantic_type=DOCUMENT_DATASET_ID,
         ),
         ParameterSchema(
             name="filename",

@@ -1,7 +1,8 @@
 # blackbox-exporter configuration — LIA (ADR-119)
-# One module is enough for the alerting core: plain HTTP(S) probe expecting 2xx.
-# Used by the 'blackbox-backup' (sidecar healthcheck webhook) and
-# 'blackbox-public' (end-to-end public URL, TLS metrics included) scrape jobs.
+# Plain HTTP(S) probes expecting 2xx. `http_2xx` checks certificates and is used
+# by the 'blackbox-backup' (sidecar healthcheck webhook), 'blackbox-egress'
+# (sandbox proxy) and 'blackbox-public' (end-to-end public URL, TLS metrics
+# included) scrape jobs; `http_2xx_internal` does not, for 'blackbox-api' alone.
 modules:
   http_2xx:
     prober: http
@@ -11,3 +12,15 @@ modules:
       follow_redirects: true
       # Default status acceptance is 2xx; TLS certificate metrics
       # (probe_ssl_earliest_cert_expiry) are exported automatically on https.
+
+  # The API on the compose network: plain HTTP in production, HTTPS with a
+  # self-signed certificate in development. What is asked is whether it serves,
+  # and an unchecked certificate changes nothing between two containers of one
+  # network (guard: test_api_readiness_probe_wiring_guard.py).
+  http_2xx_internal:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      tls_config:
+        insecure_skip_verify: true

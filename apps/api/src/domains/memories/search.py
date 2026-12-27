@@ -20,17 +20,27 @@ They now all come here. Two rules are load-bearing:
 The embedding's cost is recorded by the embeddings wrapper into whatever
 ``TrackingContext`` is active — the chat turn, the routine run, the phone call
 — so no caller hands tracking of its own.
+
+A second read goes through this door (plan 2026-12-22): ``nearest_facts``, what a
+turn's memory judge is offered — the facts a message's vector ranks, with no
+similarity floor, for the judge and not a floor to say which ones matter. It takes
+the vector the turn already computed for its message, and owns a short session too.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection
+from typing import Final
 from uuid import UUID
 
 from src.domains.memories.models import Memory
+from src.domains.memories.protection import FACT_CATEGORIES
 from src.domains.memories.repository import MemoryRepository
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.llm.user_message_embedding import get_or_compute_embedding
+
+#: The similarity of a fact a vector does not rank: nothing chose it.
+_UNRANKED: Final = 0.0
 
 
 async def embed_lookup(query: str, *, user_id: str | None = None) -> list[float] | None:
@@ -83,4 +93,37 @@ async def search_memories(
         )
 
 
-__all__ = ["embed_lookup", "search_memories"]
+async def nearest_facts(
+    user_id: UUID, embedding: list[float], *, limit: int
+) -> list[tuple[Memory, float]]:
+    """The owner's live facts a vector ranks, nearest first, with no similarity floor.
+
+    Facts alone: a directive is read whole at every turn through its own door
+    (``memories/directives``, ADR-415), never offered to a judge. A fact the vector does
+    not rank at all (a similarity of zero) is left out: served on such a read, it would
+    count as recalled by a search that never chose it.
+
+    Args:
+        user_id: Whose facts.
+        embedding: The vector to rank them by (the message's, already computed).
+        limit: Most facts read.
+
+    Returns:
+        ``(fact, similarity)`` pairs, nearest first; none without a vector. The rows
+        carry no vector, and the session that read them is closed.
+    """
+    if not embedding:
+        return []
+    async with get_db_context() as db:
+        found = await MemoryRepository(db).search_by_relevance(
+            user_id=user_id,
+            query_embedding=embedding,
+            limit=limit,
+            min_score=_UNRANKED,
+            categories=FACT_CATEGORIES,
+            with_vectors=False,
+        )
+    return [(memory, similarity) for memory, similarity in found if similarity > _UNRANKED]
+
+
+__all__ = ["embed_lookup", "nearest_facts", "search_memories"]

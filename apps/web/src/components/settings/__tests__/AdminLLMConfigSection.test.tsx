@@ -586,6 +586,180 @@ describe('dialog sampling-param visibility', () => {
   });
 });
 
+// --- dialog: a model shows only the levels it runs -------------------------------
+
+/** What the server publishes for `claude-sonnet-5-6`: thinking cannot be switched off. */
+const CAPS_ALWAYS_ON: ModelCapabilities = {
+  ...CAPS_FULL,
+  model_id: 'claude-always-on',
+  is_reasoning_model: true,
+  reasoning_family: 'anthropic_adaptive_display',
+  reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  reasoning_can_disable: false,
+  reasoning_supports_exclude: true,
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'low',
+    minimal: 'low',
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'xhigh',
+    max: 'max',
+  },
+};
+
+/** `claude-sonnet-5-5` as published: the same ladder, with an off switch. */
+const CAPS_CAN_STOP: ModelCapabilities = {
+  ...CAPS_ANTHROPIC,
+  model_id: 'claude-can-stop',
+  reasoning_levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'none',
+    minimal: 'low',
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'xhigh',
+    max: 'max',
+  },
+};
+
+const NO_THINKING = { level: 'none', budget_tokens: null, exclude_from_output: false } as const;
+const LOW_THINKING = { ...NO_THINKING, level: 'low' } as const;
+const LEVEL_KEY = 'settings.admin.llmConfig.reasoningLevels';
+const EFFORT_NAME = 'settings.admin.llmConfig.fields.reasoningEffort';
+
+function renderWithBothClaudes(configs: LLMTypeConfig[]) {
+  setLLMConfigMock(configs, { ...METADATA, anthropic: [CAPS_CAN_STOP, CAPS_ALWAYS_ON] });
+  return render(<AdminLLMConfigSection lng="en" />);
+}
+
+/** A slot whose shipped default asks for no thinking, on a model that can stop. */
+const SLOT_WITHOUT_THINKING = {
+  provider: 'anthropic',
+  model: 'claude-can-stop',
+  reasoning_effort: NO_THINKING,
+} as const;
+
+describe('a model shows only the levels it runs (owner rule, 2026-12-22)', () => {
+  it('moves a slot asking for no thinking to a model that cannot stop, and saves what it runs', async () => {
+    // The incident's own gesture: the model changed, nothing else touched. The
+    // save used to store no level, which the server reads as the slot's
+    // default « none »: a level this model does not offer.
+    const user = userEvent.setup();
+    renderWithBothClaudes([
+      typeConfig('briefing', 'Briefing', {
+        effective: SLOT_WITHOUT_THINKING,
+        defaults: SLOT_WITHOUT_THINKING,
+      }),
+    ]);
+    const dialog = await openDialog('Briefing');
+    const effort = () => within(dialog).getByRole('combobox', { name: EFFORT_NAME });
+    expect(effort().textContent).toBe(`${LEVEL_KEY}.none`);
+
+    const modelSelect = within(dialog)
+      .getAllByRole('combobox')
+      .find(combobox => combobox.textContent?.includes('claude-can-stop'));
+    await user.click(modelSelect as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: 'claude-always-on' }));
+
+    expect(effort().textContent).toBe(`${LEVEL_KEY}.low`);
+
+    fireEvent.click(screen.getByText('common.save'));
+    await waitFor(() => expect(updateConfig).toHaveBeenCalledTimes(1));
+    expect(updateConfig).toHaveBeenCalledWith('briefing', {
+      model: 'claude-always-on',
+      reasoning_effort: LOW_THINKING,
+    });
+  });
+
+  it('lists the levels of the chosen model and no other choice', async () => {
+    const user = userEvent.setup();
+    renderWithBothClaudes([
+      typeConfig('briefing', 'Briefing', {
+        effective: { ...SLOT_WITHOUT_THINKING, model: 'claude-always-on' },
+        defaults: SLOT_WITHOUT_THINKING,
+        isOverridden: true,
+      }),
+    ]);
+    const dialog = await openDialog('Briefing');
+
+    await user.click(within(dialog).getByRole('combobox', { name: EFFORT_NAME }));
+
+    const listed = (await screen.findAllByRole('option')).map(option => option.textContent);
+    expect(listed).toEqual(CAPS_ALWAYS_ON.reasoning_levels.map(level => `${LEVEL_KEY}.${level}`));
+  });
+
+  it('opens a slot stored on such a model at the level it runs, and repairs it on save', async () => {
+    // What production and development held on 2026-12-22: the model stored,
+    // no level, « none » inherited. Opening the dialog showed an empty list.
+    renderWithBothClaudes([
+      typeConfig('briefing', 'Briefing', {
+        effective: { ...SLOT_WITHOUT_THINKING, model: 'claude-always-on' },
+        defaults: SLOT_WITHOUT_THINKING,
+        isOverridden: true,
+      }),
+    ]);
+    const dialog = await openDialog('Briefing');
+    expect(within(dialog).getByRole('combobox', { name: EFFORT_NAME }).textContent).toBe(
+      `${LEVEL_KEY}.low`
+    );
+
+    fireEvent.click(screen.getByText('common.save'));
+    await waitFor(() => expect(updateConfig).toHaveBeenCalledTimes(1));
+    expect(updateConfig).toHaveBeenCalledWith('briefing', {
+      model: 'claude-always-on',
+      reasoning_effort: LOW_THINKING,
+    });
+  });
+
+  it('says on the card the level the slot runs at, not the one it inherited', () => {
+    renderWithBothClaudes([
+      typeConfig('briefing', 'Briefing', {
+        effective: { ...SLOT_WITHOUT_THINKING, model: 'claude-always-on' },
+        defaults: SLOT_WITHOUT_THINKING,
+        isOverridden: true,
+      }),
+      typeConfig('router', 'Router', {
+        effective: SLOT_WITHOUT_THINKING,
+        defaults: SLOT_WITHOUT_THINKING,
+      }),
+    ]);
+    // The first card thinks at « low » whatever was asked; the second does not think.
+    expect(screen.getByText('E:low')).toBeTruthy();
+    expect(screen.queryByText('E:none')).toBeNull();
+  });
+
+  it('never loses what the slot asks: a model that can stop shows « none » again', async () => {
+    const user = userEvent.setup();
+    renderWithBothClaudes([
+      typeConfig('briefing', 'Briefing', {
+        effective: { ...SLOT_WITHOUT_THINKING, model: 'claude-always-on' },
+        defaults: SLOT_WITHOUT_THINKING,
+        isOverridden: true,
+      }),
+    ]);
+    const dialog = await openDialog('Briefing');
+    const effort = () => within(dialog).getByRole('combobox', { name: EFFORT_NAME });
+    expect(effort().textContent).toBe(`${LEVEL_KEY}.low`);
+
+    const modelSelect = within(dialog)
+      .getAllByRole('combobox')
+      .find(combobox => combobox.textContent?.includes('claude-always-on'));
+    await user.click(modelSelect as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: 'claude-can-stop' }));
+
+    // « low » was how the other model served « none »: nobody chose it, so it
+    // does not travel. Back on the slot's own model the save stores nothing.
+    expect(effort().textContent).toBe(`${LEVEL_KEY}.none`);
+    fireEvent.click(screen.getByText('common.save'));
+    await waitFor(() => expect(updateConfig).toHaveBeenCalledTimes(1));
+    expect(updateConfig).toHaveBeenCalledWith('briefing', {});
+  });
+});
+
 // --- dialog: reset ---------------------------------------------------------------
 
 describe('dialog reset', () => {

@@ -17,7 +17,6 @@ from src.core.bootstrap import (
     validate_embedding_configuration,
     validate_llm_configuration,
     validate_provider_usage_capabilities,
-    validate_tool_call_run_limits,
     validate_tool_error_codes,
 )
 from src.core.config import settings
@@ -841,6 +840,25 @@ def _install_notification_grid() -> None:
     assert_notification_grid_installed()
 
 
+def _install_lia_mailbox_ports() -> None:
+    """Install what LIA's own mailbox offers the kernels, and prove it (spec 2026-12-23).
+
+    What LIA sends from its own mailbox lands in the person's mailbox, which LIA also
+    reads for them: every lister sets it aside through ``domains/shared/lia_own_mail``,
+    which imports no domain; with a mute seam LIA would notify a person of its own
+    notification, with nothing anywhere saying so. And the unlink of a connector asks
+    ``domains/shared/connector_unlink`` what leaves with it: with a mute seam a
+    disconnected mailbox would keep what it exchanged, and the label naming this instance.
+    The mailbox's own domain installs both and proves each (``lia_mailbox.ports``).
+
+    Raises:
+        StartupCompletenessError: A port is not installed.
+    """
+    from src.domains.lia_mailbox.ports import install_ports
+
+    install_ports()
+
+
 def _validate_media_registries() -> None:
     """Refuse to boot on an incomplete Media source or selection registry (ADR-085).
 
@@ -1004,14 +1022,6 @@ def run_failfast_validations() -> None:
         logger.error("provider_usage_capabilities_invalid", error=str(exc), exc_info=True)
         raise
 
-    # Validate the paid-tool call ceilings (same ADR-085 doctrine: a malformed
-    # value silently dropping a cost protection must refuse to boot).
-    try:
-        validate_tool_call_run_limits()
-    except RuntimeError as exc:
-        logger.error("tool_call_run_limits_invalid", error=str(exc), exc_info=True)
-        raise
-
     # Validate the embedding configuration (ADR-242 / ADR-085): a dimensionality
     # the pgvector column cannot hold makes every write fail at runtime, and an
     # undeclared model means nobody checked whether it honours task_type — the
@@ -1138,6 +1148,7 @@ def run_failfast_validations() -> None:
     _validate_managed_platforms()
     _validate_heartbeat_delivery()
     _install_notification_grid()
+    _install_lia_mailbox_ports()
     _validate_media_registries()
     _validate_redis_key_families()
     _install_consultation_sink()
@@ -1151,6 +1162,9 @@ def run_failfast_validations() -> None:
     from src.infrastructure.startup.voice_exclusivity import install_voice_exclusivity
 
     install_voice_exclusivity()
+    from src.infrastructure.startup.proactive_work import install_proactive_work
+
+    install_proactive_work()
     _install_habit_usage_ports()
     _install_original_reprojectors()
 

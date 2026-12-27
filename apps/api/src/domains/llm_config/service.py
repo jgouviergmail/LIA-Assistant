@@ -625,6 +625,8 @@ class LLMConfigService:
         Returns:
             The keyword arguments to splat into ``ModelCapabilities``.
         """
+        from src.core.reasoning_intent import LEVELS
+        from src.infrastructure.llm.reasoning.coerce import coerce
         from src.infrastructure.llm.reasoning.profiles import resolve_reasoning_profile
         from src.infrastructure.llm.reasoning.translate import honours_exclude_from_output
 
@@ -651,6 +653,11 @@ class LLMConfigService:
             "reasoning_family": resolved.family,
             "reasoning_levels": levels,
             "reasoning_can_disable": resolved.can_disable,
+            # A slot keeps its own level when its model changes, and the runtime
+            # serves it through the new model's ladder (ADR-245). The page shows
+            # the level a slot RUNS at, so it is told by that same function: a
+            # second rule on the page would be a second authority.
+            "reasoning_applied_levels": {level: coerce(level, resolved)[0] for level in LEVELS},
             "reasoning_supports_budget": resolved.supports_budget,
             "reasoning_supports_exclude": honours_exclude_from_output(resolved.family),
             "reasoning_budget_range": budget,

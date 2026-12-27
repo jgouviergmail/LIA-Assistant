@@ -97,6 +97,179 @@
     "channels"
    ]
   },
+  "/connectors": {
+   "GET": []
+  },
+  "/connectors/admin/global-config": {
+   "GET": []
+  },
+  "/connectors/admin/global-config/{connector_type}": {
+   "PUT": []
+  },
+  "/connectors/api-key/activate": {
+   "POST": []
+  },
+  "/connectors/api-key/validate": {
+   "POST": []
+  },
+  "/connectors/api-key/{connector_id}/info": {
+   "GET": []
+  },
+  "/connectors/api-key/{connector_id}/rotate": {
+   "PUT": []
+  },
+  "/connectors/apple/activate": {
+   "POST": []
+  },
+  "/connectors/apple/validate": {
+   "POST": []
+  },
+  "/connectors/gmail/attachment/{message_id}/{attachment_id}": {
+   "GET": []
+  },
+  "/connectors/gmail/authorize": {
+   "GET": []
+  },
+  "/connectors/gmail/callback": {
+   "GET": []
+  },
+  "/connectors/google-calendar/authorize": {
+   "GET": []
+  },
+  "/connectors/google-calendar/callback": {
+   "GET": []
+  },
+  "/connectors/google-contacts/activate": {
+   "POST": []
+  },
+  "/connectors/google-contacts/authorize": {
+   "GET": []
+  },
+  "/connectors/google-contacts/callback": {
+   "GET": []
+  },
+  "/connectors/google-drive/authorize": {
+   "GET": []
+  },
+  "/connectors/google-drive/callback": {
+   "GET": []
+  },
+  "/connectors/google-location/static-map": {
+   "GET": []
+  },
+  "/connectors/google-maps/load-admissions": {
+   "POST": []
+  },
+  "/connectors/google-maps/load-reports": {
+   "POST": []
+  },
+  "/connectors/google-maps/place-route": {
+   "POST": []
+  },
+  "/connectors/google-places/photo/{photo_name:path}": {
+   "GET": []
+  },
+  "/connectors/google-routes/static-map": {
+   "GET": []
+  },
+  "/connectors/google-tasks/authorize": {
+   "GET": []
+  },
+  "/connectors/google-tasks/callback": {
+   "GET": []
+  },
+  "/connectors/health": {
+   "GET": []
+  },
+  "/connectors/health/settings": {
+   "GET": []
+  },
+  "/connectors/lia-mailbox/authorize": {
+   "GET": [
+    "lia_mailbox"
+   ]
+  },
+  "/connectors/microsoft-calendar/authorize": {
+   "GET": []
+  },
+  "/connectors/microsoft-calendar/callback": {
+   "GET": []
+  },
+  "/connectors/microsoft-contacts/authorize": {
+   "GET": []
+  },
+  "/connectors/microsoft-contacts/callback": {
+   "GET": []
+  },
+  "/connectors/microsoft-onedrive/authorize": {
+   "GET": []
+  },
+  "/connectors/microsoft-onedrive/callback": {
+   "GET": []
+  },
+  "/connectors/microsoft-outlook/authorize": {
+   "GET": []
+  },
+  "/connectors/microsoft-outlook/callback": {
+   "GET": []
+  },
+  "/connectors/microsoft-tasks/authorize": {
+   "GET": []
+  },
+  "/connectors/microsoft-tasks/callback": {
+   "GET": []
+  },
+  "/connectors/oauth-bulk/{provider}/authorize": {
+   "POST": []
+  },
+  "/connectors/oauth-bulk/{provider}/callback": {
+   "GET": []
+  },
+  "/connectors/oauth-bulk/{provider}/connect-all/authorize": {
+   "POST": []
+  },
+  "/connectors/philips-hue/activate/local": {
+   "POST": []
+  },
+  "/connectors/philips-hue/authorize": {
+   "GET": []
+  },
+  "/connectors/philips-hue/callback": {
+   "GET": []
+  },
+  "/connectors/philips-hue/discover": {
+   "POST": []
+  },
+  "/connectors/philips-hue/pair": {
+   "POST": []
+  },
+  "/connectors/philips-hue/test": {
+   "POST": []
+  },
+  "/connectors/street-view": {
+   "GET": []
+  },
+  "/connectors/types": {
+   "GET": []
+  },
+  "/connectors/{connector_id}": {
+   "DELETE": [],
+   "GET": [],
+   "PATCH": []
+  },
+  "/connectors/{connector_id}/calendars": {
+   "GET": []
+  },
+  "/connectors/{connector_id}/preferences": {
+   "GET": [],
+   "PATCH": []
+  },
+  "/connectors/{connector_id}/refresh": {
+   "POST": []
+  },
+  "/connectors/{connector_id}/task-lists": {
+   "GET": []
+  },
   "/email-share": {
    "POST": [
     "email_share"
@@ -1473,6 +1646,32 @@
    "PATCH": [
     "rag_spaces"
    ]
+  },
+  "/residents/admin": {
+   "GET": []
+  },
+  "/residents/admin/{user_id}": {
+   "PUT": []
+  },
+  "/residents/admin/{user_id}/pause": {
+   "POST": []
+  },
+  "/residents/admin/{user_id}/resume": {
+   "POST": []
+  },
+  "/residents/admin/{user_id}/sessions": {
+   "GET": []
+  },
+  "/residents/admin/{user_id}/wake": {
+   "POST": [
+    "resident"
+   ]
+  },
+  "/residents/me": {
+   "GET": []
+  },
+  "/residents/me/notebook": {
+   "GET": []
   },
   "/scheduled-actions": {
    "GET": [],

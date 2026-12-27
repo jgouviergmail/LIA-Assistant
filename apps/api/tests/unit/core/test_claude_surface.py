@@ -55,6 +55,11 @@ MEASURED: dict[str, tuple[str, bool, bool, bool]] = {
     # a replayed thinking block bound to its conversation -- and yet a forced
     # ``tool_choice`` ACCEPTED (the response then opens on the tool call).
     "claude-haiku-5-5": ("default_on", False, True, True),
+    # Read on the vendor's migration guides and pricing page (2026-12-21); what LIA
+    # sends them was accepted on 2026-12-22 (ADR-306, ADR-404). Both keep Opus 5.5's
+    # surface, the Sonnet included (``between_tools`` stays Sonnet 5.5's alone).
+    "claude-opus-5-6": ("always_on", False, False, True),
+    "claude-sonnet-5-6": ("always_on", False, False, True),
 }
 
 
@@ -91,6 +96,11 @@ def test_a_newer_name_is_never_captured_by_its_older_prefix() -> None:
     # would send ``disabled`` and force the structured-output tool, two 400s.
     assert claude_surface("claude-sonnet-5-5").thinking == "between_tools"
     assert claude_surface("claude-sonnet-5").thinking == "default_on"
+    # The same two prefixes start ``claude-opus-5-6`` and ``claude-sonnet-5-6``:
+    # matched there, ``none`` would send ``disabled`` and the structured-output
+    # door would force its tool, two 400s on each of them.
+    assert claude_surface("claude-opus-5-6").thinking == "always_on"
+    assert claude_surface("claude-sonnet-5-6").thinking == "always_on"
 
 
 def _facts(model: str) -> tuple[object, ...]:
@@ -120,6 +130,13 @@ def test_fable_5_2_keeps_the_surface_of_fable_5_1() -> None:
     assert _facts("claude-fable-5-2") != _facts("claude-fable-5")
 
 
+def test_the_5_6_pair_keeps_the_surface_of_opus_5_5() -> None:
+    """One row for the three names: Sonnet 5.6 left its predecessor's off switch."""
+    assert _facts("claude-opus-5-6") == _facts("claude-opus-5-5")
+    assert _facts("claude-sonnet-5-6") == _facts("claude-opus-5-5")
+    assert _facts("claude-sonnet-5-6") != _facts("claude-sonnet-5-5")
+
+
 def test_the_implicit_effort_is_the_one_the_api_applies_unasked() -> None:
     """Opus 5.5 defaults to ``medium``, every other thinking-by-default model to
     ``high`` (models overview, 2026-09-23); a model that does not think unasked
@@ -133,6 +150,9 @@ def test_the_implicit_effort_is_the_one_the_api_applies_unasked() -> None:
     assert claude_surface("claude-sonnet-5-5").implicit_effort == "high"
     # Haiku 5.5's default is ``medium`` too (effort reference, 2026-10-08).
     assert claude_surface("claude-haiku-5-5").implicit_effort == "medium"
+    # So is the 5.6 pair's, the Sonnet included (migration guides, 2026-12-21).
+    assert claude_surface("claude-opus-5-6").implicit_effort == "medium"
+    assert claude_surface("claude-sonnet-5-6").implicit_effort == "medium"
     assert claude_surface("claude-opus-4-8").implicit_effort is None
     assert claude_surface("claude-opus-4-6").implicit_effort is None
 
@@ -148,6 +168,8 @@ def test_an_undeclared_claude_model_gets_the_strictest_surface() -> None:
     assert surface.accepts_forced_tool_choice is False
     assert surface.binds_thinking_to_conversation is False
     assert surface.implicit_effort is None
+    # A prompt that asks for no written reasoning is accepted by every generation.
+    assert surface.refuses_written_reasoning is True
 
 
 #: model -> whether the API keeps a previous turn's thinking in the model's
@@ -179,6 +201,8 @@ PRESERVES_PRIOR_TURN_THINKING: dict[str, bool] = {
     "claude-opus-5-5": True,
     "claude-sonnet-5-5": True,
     "claude-haiku-5-5": True,
+    "claude-opus-5-6": True,
+    "claude-sonnet-5-6": True,
 }
 
 
@@ -200,3 +224,50 @@ def test_opus_4_5_is_not_captured_by_the_older_opus_4_prefix() -> None:
 def test_an_undeclared_claude_model_keeps_no_prior_thinking() -> None:
     """Unknown retention reads as none: the history is sent without it."""
     assert claude_surface("claude-opus-6").preserves_prior_turn_thinking is False
+
+
+#: model -> whether the provider may decline a request whose PROMPT asks the model
+#: to write its reasoning in the answer (HTTP 200, ``stop_reason: refusal``, category
+#: ``reasoning_extraction``). Read on the vendor's refusal pages (2026-12-22): Opus 5
+#: is listed, Sonnet 5 is not. Seen on three of them with the ReAct loop's own
+#: ``<thought>`` instruction: Opus 5.6 declined 3 calls of 3 with it and none of 2
+#: without (2026-12-22); in service since 2026-12-07, Haiku 5.5 answered nothing to 24
+#: calls of 869 and Sonnet 5.5 to 2 of 20.
+REFUSES_WRITTEN_REASONING: dict[str, bool] = {
+    "claude-3-5-sonnet": False,
+    "claude-opus-4-1": False,
+    "claude-haiku-4-5": False,
+    "claude-sonnet-4-5-20250929": False,
+    "claude-opus-4-5": False,
+    "claude-opus-4-6": False,
+    "claude-sonnet-4-6": False,
+    "claude-opus-4-7": False,
+    "claude-opus-4-8": False,
+    "claude-sonnet-5": False,
+    "claude-opus-5": True,
+    "claude-fable-5": True,
+    "claude-mythos-5": True,
+    "claude-fable-5-1": True,
+    "claude-mythos-5-1": True,
+    "claude-fable-5-2": True,
+    "claude-mythos-5-2": True,
+    "claude-opus-5-5": True,
+    "claude-sonnet-5-5": True,
+    "claude-haiku-5-5": True,
+    "claude-opus-5-6": True,
+    "claude-sonnet-5-6": True,
+}
+
+
+@pytest.mark.parametrize(("model", "expected"), sorted(REFUSES_WRITTEN_REASONING.items()))
+def test_each_generation_says_whether_it_declines_to_write_its_reasoning(
+    model: str, expected: bool
+) -> None:
+    assert claude_surface(model).refuses_written_reasoning is expected
+
+
+def test_opus_5_and_sonnet_5_share_every_other_fact() -> None:
+    """Two rows for one request surface: only the safeguards tell them apart."""
+    assert _facts("claude-opus-5") == _facts("claude-sonnet-5")
+    assert claude_surface("claude-opus-5-20260401").refuses_written_reasoning is True
+    assert claude_surface("claude-sonnet-5-20260401").refuses_written_reasoning is False

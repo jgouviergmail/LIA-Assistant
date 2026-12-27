@@ -4,24 +4,24 @@
 
 **Versión**: 3.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v7.1.0
+**Aplicación**: LIA v7.2.0
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---
 
 ## 1. Lo esencial
 
-LIA es un asistente de IA multiagente completo. Tiene conectores de negocio, habla, recuerda, pone en contacto a sus usuarios entre sí y funciona en seis idiomas, en el navegador, en iOS y Android, y en un pequeño compañero ESP32-S3. La diseñé, dirigí su desarrollo y la opero en producción de forma continua, como proyecto personal.
+LIA es un asistente de IA multiagente completo. Tiene conectores de negocio, habla, recuerda, pone en contacto a sus usuarios entre sí y funciona en seis idiomas, en el navegador, en iOS y Android, y en un pequeño compañero ESP32-S3. Diseñé LIA, dirigí su desarrollo y me encargo de su operación en producción de forma continua, como proyecto personal.
 
 Casi todo el código lo escribió una IA. Mi trabajo consistió en dirigirla: un referencial de ingeniería escrito, controles automáticos que bloquean lo que no cumple las reglas, una revisión de cada cambio y auditorías periódicas. El resultado se mide: la última auditoría técnica da **7,9/10** sobre 24 perímetros. El repositorio es open source, y el informe completo de la auditoría es público, con sus puntos fuertes y sus debilidades, que asumo.
 
 | Indicador | Valor |
 | --- | --- |
 | Código escrito por una IA, dirigida, encuadrada y controlada | **≈ 100 %** |
-| Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.590.370** |
-| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **118.441** |
-| Decisiones de arquitectura documentadas (ADR) | **422** |
-| Versiones entregadas a ritmo regular | **304** |
+| Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.654.075** |
+| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **128.942** |
+| Decisiones de arquitectura documentadas (ADR) | **428** |
+| Versiones entregadas a ritmo regular | **305** |
 | Idiomas, con una paridad verificada automáticamente | **6** |
 | Auditoría técnica sobre 24 perímetros | **7,9/10** |
 
@@ -31,7 +31,7 @@ Apliqué la misma disciplina al producto. Cuando LIA confía una pequeña decisi
 
 Las funciones pensadas para el largo plazo también dejan ver sus límites. Una decisión se puede recuperar en el acta completa de una reunión. Un saber hacer reutilizable se puede transmitir a una persona de confianza: una capacidad compartida llega desactivada, sin las credenciales de quien la envía. LIA puede evaluar un correo, pero esa evaluación sigue siendo un indicio y no demuestra que el correo sea seguro. Puede situar en un mismo mapa los lugares que propone; abrir ese mapa interactivo sigue siendo decisión de la persona, y su coste se muestra. Un lugar elegido en el mapa ofrece sus detalles y una ruta, facturada una sola vez y contabilizada. En Redacción, una propuesta de LIA se refiere a la revisión que leyó y llega como control de cambios que solo la aceptación de la persona escribe; en News, un veredicto sobre los hechos de un artículo no dice más que sus fuentes; un ensayo o una sesión de idiomas, en cambio, no alimenta ni la memoria ni los diarios.
 
-LIA también puede abrir por su cuenta una conversación personal, pero solo en las horas, a partir de las fuentes y sobre los temas que la persona ha permitido. Muestra por qué escribe, en qué contexto se apoya y cuánto cuesta, y cuatro reacciones permiten responderle. Los SMS que reenvía un teléfono se suman a un archivo privado, que la asistente solo lee con un consentimiento aparte.
+LIA también puede abrir por su cuenta una conversación personal, pero solo en las horas, a partir de las fuentes y sobre los temas que la persona ha permitido. Muestra por qué escribe, en qué contexto se apoya y cuánto cuesta, y cuatro reacciones permiten responderle. Los SMS que reenvía un teléfono se suman a un archivo privado, que LIA solo lee con un consentimiento aparte.
 
 ## 2. El enfoque
 
@@ -56,7 +56,7 @@ Hoy hago trabajar a varios agentes de desarrollo a la vez sobre el mismo reposit
 
 En el producto, una interfaz conversacional resulta útil cuando puede actuar sobre sus propias herramientas: pedir «Cambia mis respuestas a HTML + tarjetas» debe llevar al mismo ajuste que el formulario. La conversación ofrece un camino más sencillo, pero no añade ningún derecho ni ningún permiso implícito. Cuando LIA da cuenta de lo que hace, preparar no es completar: una solicitud en espera, un cambio guardado y un conflicto deben nombrarse cada uno por lo que es. Los compañeros animados hacen visible este trabajo, con diseños originales y expresiones que siguen la actividad, sin hacer pasar una intención por una acción realizada.
 
-El mundo compartido le da a la asistente lugares: una biblioteca para el conocimiento, una sala multimedia para crear, un jardín para explorar en compañía. La verdadera decisión de ingeniería trata de lo que cruza cada frontera. Un avatar público expresa la elección de una persona, sin exponer el contexto de su asistente ni su casa privada. Una sala abre una herramienta que ya existe, sin conceder ningún permiso nuevo. Los mensajes que se intercambian las personas tienen su propia vida útil, limitada y separada del resto. La traducción es una elección y se contabiliza, mientras que los desplazamientos y la representación de la escena no llaman a ningún modelo. En una partida, el servidor confirma cada jugada, y el rival que maneja el ordenador es una búsqueda acotada, no un modelo. Una foto se dibuja a partir de lo que la persona eligió mostrar, nunca se copia de la pantalla. Una interfaz más rica sigue siendo gobernable mientras sus costes, su propiedad y sus confirmaciones conserven el mismo significado.
+El mundo compartido le da a LIA lugares: una biblioteca para el conocimiento, una sala multimedia para crear, un jardín para explorar en compañía. La verdadera decisión de ingeniería trata de lo que cruza cada frontera. Un avatar público expresa la elección de una persona, sin exponer el contexto de su asistente ni su casa privada. Una sala abre una herramienta que ya existe, sin conceder ningún permiso nuevo. Los mensajes que se intercambian las personas tienen su propia vida útil, limitada y separada del resto. La traducción es una elección y se contabiliza, mientras que los desplazamientos y la representación de la escena no llaman a ningún modelo. En una partida, el servidor confirma cada jugada, y el rival que maneja el ordenador es una búsqueda acotada, no un modelo. Una foto se dibuja a partir de lo que la persona eligió mostrar, nunca se copia de la pantalla. Una interfaz más rica sigue siendo gobernable mientras sus costes, su propiedad y sus confirmaciones conserven el mismo significado.
 
 ---
 
@@ -64,7 +64,7 @@ El mundo compartido le da a la asistente lugares: una biblioteca para el conocim
 
 También quería que un asistente dejara espacio para hacer las cosas uno mismo. Herramientas utiliza los mismos servicios conectados, pero un gesto a mano no llama a ningún modelo ni se registra como un acto de LIA; lo que un clic le pide sigue siendo una propuesta, registrada y facturada a quien la pidió. Delegar y mantener el control pueden compartir interfaz si queda claro quién decidió, quién actuó y qué se aprobó.
 
-Estas son tres decisiones estructurantes, entre las 422 documentadas.
+Estas son tres decisiones estructurantes, entre las 428 documentadas.
 
 La primera trata de la **soberanía**: no quería ninguna dependencia irreversible de un proveedor. Los modelos de IA (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity y modelos locales con Ollama) pasan todos por una misma abstracción, de modo que cada uso puede cambiar de proveedor con un simple cambio de configuración, comparando costes. En cuanto a los servicios, Google, Apple y Microsoft son intercambiables en cada categoría, ya se trate del correo, de la agenda o de los contactos. El autoalojamiento da el control del servidor: los datos de la cuenta se guardan en la instancia y las credenciales de los conectores están cifradas. Aun así, los servicios remotos que la persona elige reciben los datos útiles para su parte de la petición.
 
@@ -76,14 +76,14 @@ La tercera trata del **control del riesgo**: ninguna acción irreversible sin va
 
 En las llamadas telefónicas, la tarjeta de confirmación sirve para proteger a un tercero. Cuando LIA llama a la propia persona, a un número que esta ha declarado y verificado con un código leído en voz alta, es la persona quien hace de tarjeta. Para sus llamadas, igual que para una sesión de voz live del navegador abierta con su propia clave de Gemini, OpenAI o ElevenLabs, es ella quien elige el modo: o bien la voz confía cada petición al chat en el momento en que se dice, con sus confirmaciones, o bien lee sola y no actúa sobre nada. Lo que funciona con su clave personal lo factura el proveedor y se muestra una vez, pero no se contabiliza aquí. En cambio, lo que la plataforma paga por ella queda registrado en su cuenta, sea cual sea el camino: un mapa consultado durante una llamada, el tiempo del briefing, una foto mostrada.
 
-Lo que envía un desconocido, un correo o su adjunto, sigue siendo un dato que leer y nunca una instrucción que seguir. Un script escrito por la asistente solo sale a la web por una única puerta, y allí las claves de la persona se intercambian fuera del alcance del script; para un sitio que nadie ha autorizado, LIA pregunta primero a la persona, que tiene tres respuestas posibles: con los datos, sin ellos o de ninguna manera. Una página que escribe se ejecuta en un marco que no alcanza ni la cuenta de la persona ni ningún sitio de su elección. Cuando el agente autónomo no puede obtener lo que se le pide, lo dice, junto con lo que ha intentado, en lugar de rellenar el hueco. Lo que debe ser exacto, como un importe, una duración o una conversión, lo calcula una herramienta y nunca lo estima el modelo. Lo que sale sin confirmación solo va dirigido a la propia persona, un correo a sí misma o una llamada a su número verificado: el destinatario no es ahí un parámetro, así que nada puede desviarlo. Una competencia escrita en otro lugar, tomada de una biblioteca pública o de un plugin, trabaja aparte: nunca accede a los conectores de la persona y solo contacta con los hosts permitidos. Y una competencia que escribe la IA solo entra en el espacio de la persona cuando esta hace clic.
+Lo que envía un desconocido, un correo o su adjunto, sigue siendo un dato que leer y nunca una instrucción que seguir. Un script escrito por LIA solo sale a la web por una única puerta, y allí las claves de la persona se intercambian fuera del alcance del script; para un sitio que nadie ha autorizado, LIA pregunta primero a la persona, que tiene tres respuestas posibles: con los datos, sin ellos o de ninguna manera. Una página que escribe se ejecuta en un marco que no alcanza ni la cuenta de la persona ni ningún sitio de su elección. Cuando el agente autónomo no puede obtener lo que se le pide, lo dice, junto con lo que ha intentado, en lugar de rellenar el hueco. Lo que debe ser exacto, como un importe, una duración o una conversión, lo calcula una herramienta y nunca lo estima el modelo. Lo que sale sin confirmación solo va dirigido a la propia persona, un correo a sí misma o una llamada a su número verificado: el destinatario no es ahí un parámetro, así que nada puede desviarlo. Una competencia escrita en otro lugar, tomada de una biblioteca pública o de un plugin, trabaja aparte: nunca accede a los conectores de la persona y solo contacta con los hosts permitidos. Y una competencia que escribe la IA solo entra en el espacio de la persona cuando esta hace clic.
 
 ## 5. La explotación
 
 Piloto este sistema por instrumentos.
 
 - **Observabilidad**: unos treinta y cinco paneles cubren la salud de la aplicación, los compromisos de servicio, los costes de IA, el comportamiento de los agentes y la infraestructura. Se apoyan en casi 700 métricas, logs estructurados centralizados y un trazado distribuido de extremo a extremo. Logs, métricas y trazas solo guardan hechos, nunca las palabras ni los nombres de las personas. Hay más de cincuenta procedimientos de explotación escritos, para el diagnóstico, la remediación y la restauración. Los instrumentos llegan hasta los procesos: cada worker de la API publica lo que ocupa en memoria, de modo que el total de un contenedor se lee proceso a proceso. Un instrumento mide también lo que anuncia: una alerta solo entra en el núcleo con casos en los que debe saltar y otros en los que debe callar, un panel se comprueba contra las series que lee, la alerta de latencia solo cuenta los turnos que una persona espera, y el informe diario del servidor empieza por lo que ha registrado la supervisión, en lugar de por una instantánea.
-- **Autodiagnóstico**: la asistente lee ella misma esta telemetría. Se comprueba a intervalos regulares, guarda la memoria de los incidentes que ha diagnosticado a partir de esos procedimientos y sortea en sus respuestas una avería conocida. Cada diagnóstico muestra las pruebas en las que se basa.
+- **Autodiagnóstico**: LIA también lee esta telemetría. Se comprueba a intervalos regulares, guarda la memoria de los incidentes que ha diagnosticado a partir de esos procedimientos y sortea en sus respuestas una avería conocida. Cada diagnóstico muestra las pruebas en las que se basa.
 - **Entrega**: despliegue en contenedores, migraciones de esquema automatizadas, imágenes publicadas para dos arquitecturas de hardware (amd64 y arm64).
 - **Cadena de suministro**: cada pieza del servidor está fijada por su huella e inventariada en cada versión. Una vigilancia semanal lee los avisos de seguridad que publica cada dependencia, incluidos los que ninguna base pública recoge. Una actualización espera un plazo de prudencia y nunca vuelve atrás, y cada versión se instala en máquinas vírgenes antes de publicarse.
 - **Costes**: una infraestructura frugal por elección, con unos 150 € de hardware, ninguna licencia y piezas open source dimensionadas según la necesidad real.

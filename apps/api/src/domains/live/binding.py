@@ -25,6 +25,7 @@ from src.domains.conversations.reservation_repository import ConversationReserva
 from src.domains.live.errors import (
     raise_live_instance_busy,
     raise_live_opening_unsettled,
+    raise_live_session_closing,
     raise_live_session_in_progress,
     raise_live_session_not_found,
 )
@@ -137,10 +138,15 @@ async def refuse_occupied(service: LiveService, user: User, *, language: str) ->
     A session of the account (another tab, a device) is « in progress », and the
     person may end it. A reservation with no session behind it was retained after a
     credential whose answer was lost: there is nothing to end, and the refusal says so.
+    A session that is closing its books (the one a device's start has just closed
+    included) keeps the slot until its words have been relayed: the start comes back.
 
     Raises:
-        LiveRefusedError: ``session_in_progress`` or ``opening_unsettled``.
+        LiveRefusedError: ``session_closing``, ``session_in_progress`` or
+            ``opening_unsettled``.
     """
+    if await ConversationReservationRepository(service.db).is_closing(user.id):
+        raise_live_session_closing(language)
     if await (await service._store()).get(user.id) is None:
         raise_live_opening_unsettled(language)
     raise_live_session_in_progress(language)

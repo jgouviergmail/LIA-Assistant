@@ -164,3 +164,59 @@ Configuration LLM (admin)  ->  llm_models matrix (reasoning_widget, effort_value
 - `docs/technical/LLM_PROVIDER_CONSTRAINTS.md`
 - Anthropic docs: extended-thinking, adaptive-thinking, effort (platform.claude.com, 2026-05)
 - ADR-078 (LLM Catalogue DB Source of Truth)
+
+---
+
+## Amendment 2026-12-22 — the live reasoning has not shown since 2026-06-02
+
+This ADR brought the live reasoning on 2026-05-31, under langchain-core 1.2.31. Version 1.4.0, taken
+on 2026-06-02, answers in one piece, even to `astream_events`, any client whose `streaming` is set
+to `False`. The factory sets it on every slot but the three whose words are shown as they come. So
+the planner, the ReAct loop and the initiative ask for a stream, receive one piece, and show nothing
+of what the model thinks. Probed on the installed clients: six providers of seven are in this case,
+Ollama alone still streams. On the development instance, 67 chat slots of 71 show nothing. The
+answers are the same and nothing failed, so nothing said it.
+
+The code and the documents now say it (`infrastructure/llm/reasoning_stream.py`). Bringing the
+display back changes how each of these calls is made: that is the owner's decision, and it is not
+taken here.
+
+What a stream answers is judged like an answer in one piece (ADR-275 amendment 2026-12-22 (b)). Its
+calls are read again from the text they were written in, and a stream that brings no answer raises:
+nothing is bought a second time.
+
+## Amendment 2026-12-23 — the live reasoning is retired
+
+The owner decided it on 2026-12-23: « on retire le chemin mort ». Decision 2 keeps its first half,
+reasoning is config-driven and never injected, and loses the display it was written for.
+
+What left:
+
+- the module `reasoning_stream` whole: the capture of a model's reasoning through
+  `astream_events`, its coalescer, and the `reasoning` sub-type of the `execution_step` channel;
+- its four callers: the ReAct call node, the planner, the initiative node and the structured
+  door's `reasoning_emit` parameter. Each asks ONE request, in one piece, whose failure is its
+  caller's: the « buffered twin of a failed stream » no longer exists, so the rule of ADR-221
+  (never a second generation after a call that may have run) holds there by construction;
+- what only that path kept alive: the module `streamed_calls`, the « stream began » note of
+  `client_retries`, `enrich_config_preserving_callbacks`, and the OpenAI branch of the auto-tool
+  door, which existed only for whoever watched. Decision 3 now holds for Claude alone, whose
+  auto-tool request is its last door: a refusal is final and a reply with no usable call is
+  refused there;
+- on the web: the « 💭 » block of the progress bubble, the reasoning field of the per-message
+  trace ([ADR-133](ADR-133-Execution-Trace-Per-Message.md)) and the step kind the companion's
+  face recorded for it.
+
+What stays: the administrator's setting (`ReasoningIntent.exclude_from_output`,
+[ADR-245](ADR-245-Reasoning-Unification.md)) and what each provider is asked for it. The reasoning
+a reply carries is read where it always could be, in the administrator's debug panel
+(`observability/debug_values.py`).
+
+What is lost: on Ollama alone the display still worked, its client having no `streaming` field
+to switch off. It leaves with the rest.
+
+Nothing in `src` asks a model for a stream of events any more
+(`tests/unit/infrastructure/llm/test_one_request_per_model_call.py`). A display that comes back
+brings back what a streamed call owes: no relaunch after its first byte (ADR-221), a tool call
+read again from the text it was written in (ADR-275 amendment 2026-12-22), a silence bound and
+an end signal of its own.

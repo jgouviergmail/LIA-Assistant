@@ -1054,7 +1054,7 @@ class TestAConfirmationLandsOnTheTicket:
             timezone="Europe/Paris",
         )
         assert plan.status == TicketStatus.CONFIRMING.value
-        assert "Je me suis arrêtée" not in (plan.comment or "")
+        assert "Je m'arrête ici" not in (plan.comment or "")
 
     def test_a_question_that_is_not_a_draft_stays_waiting_and_quotes_it(self) -> None:
         """A clarification cannot be answered by « oui »: the ticket waits, and
@@ -1072,7 +1072,7 @@ class TestAConfirmationLandsOnTheTicket:
         assert plan.pending_action is None
         assert plan.comment is not None
         assert plan.comment.endswith("Quel jour, exactement ?")
-        assert "Je me suis arrêtée" in plan.comment
+        assert "Je m'arrête ici" in plan.comment
 
     def test_an_unreadable_draft_still_asks(self) -> None:
         """A draft type nobody can render is still carried and still asked about."""

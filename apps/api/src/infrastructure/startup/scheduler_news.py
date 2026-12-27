@@ -28,6 +28,10 @@ def register_news_jobs(scheduler: AsyncIOScheduler) -> None:
         max_instances=1,
     )
     if settings.news_enabled:
+        # Passes overlap: one waits for its own model calls, never for another's, and a
+        # tick skipped behind a long call was a WARNING every few seconds (production,
+        # 2026-12-26). The claim counts what the running passes hold, so the instance
+        # never runs more than ``news_llm_concurrency`` jobs: one per pass at most.
         scheduler.add_job(
             run_news_jobs,
             trigger="interval",
@@ -36,7 +40,7 @@ def register_news_jobs(scheduler: AsyncIOScheduler) -> None:
             id=SCHEDULER_JOB_NEWS_WORK,
             name="News prepared model work",
             replace_existing=True,
-            max_instances=1,
+            max_instances=settings.news_llm_concurrency,
         )
         scheduler.add_job(
             run_news_collection,

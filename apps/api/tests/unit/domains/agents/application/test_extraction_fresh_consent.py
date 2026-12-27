@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -138,10 +138,6 @@ async def test_optout_during_paid_model_preserves_accounting_and_refuses_late_wr
         patch(
             "src.domains.agents.services.memory_extractor.get_llm_config_for_agent",
             return_value=SimpleNamespace(model="test-model"),
-        ),
-        patch(
-            "src.domains.agents.services.memory_extractor.start_extraction_observation",
-            return_value=MagicMock(),
         ),
         patch("src.domains.memories.service._generate_dual_embeddings", new=AsyncMock()) as embed,
         patch("src.domains.memories.service.MemoryService.create_memory", new=AsyncMock()) as write,

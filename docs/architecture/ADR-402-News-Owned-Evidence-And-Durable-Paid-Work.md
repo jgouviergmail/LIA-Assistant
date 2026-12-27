@@ -507,6 +507,139 @@ fails on the figure rule of v6.1.0), `test_translation_refusals.py`, `test_feed_
 the two migration proofs on PostgreSQL; the cited article read end to
 end (4,053 characters instead of 355).
 
+## Amendment 2026-12-24 (t) — a translation's doubts are said beside their blocks
+
+Owner report: « la préparation/traduction de l'article a échoué et ce n'est pas le seul ».
+Measured in production (read only), then on a replay of two calls the owner allowed.
+
+1. **What happened.** A Japanese source had been added that day. Its first two whole articles
+   were paid for three times and refused three times (`news_translation_numbers`, a code this
+   amendment retires), and over seven days 38 of the 39 refused translations carried it. A
+   refused answer was kept nowhere, so the first unit of each article was sent again, outside
+   every ledger: 193 blocks, each one returned. The rule of amendment (n) point 3 refused 30 of the 67 that hold
+   a figure, and each of the 30 was a faithful translation: French writes « tridimensionnel »
+   for « 3次元 » (13 blocks), « novembre » for « 11月 », « deux semaines », « un pour un »,
+   « partir de zéro ». Behind that rule, the language rule would have refused the same article
+   for three questions it quotes in English, kept as written. One block refused a whole
+   article: with 45 % of its figure blocks refused, no retry could pass.
+2. **A figure is in doubt, no longer paired one for one** (`translation/figures.py`). Figures
+   are still read as values and paired by value. What stays unpaired is a doubt only when a
+   value seems to have changed (a figure is left on each side) or when a precise figure
+   vanished or appeared; a whole number up to `NEWS_TRANSLATION_SMALL_FIGURE_MAX` may be
+   written in words by either side (a month, an hour, a rank, a count, « 1 million » and
+   « un million »). A figure also reads in the other language's units: a myriad unit is part
+   of its figure (« 3万 » is 30,000 and nothing else, so « 3 millions » is a doubt), a scale
+   word, its abbreviation or a tenth adds the scaled value (« 7 milliards » and « 70亿 »,
+   « $20M » and « 2000万 », « 3割 » and « 30 % »), an afternoon hour its reading on the other
+   clock. Two figures that both state a scale meet on the scaled value alone: « 7 billion » is
+   not « 7 millions », nor « 5 billion » the French « 5 billions ». Pairs are made on precise
+   values first, the small numbers before the precise ones: the verdict does not depend on the
+   order of the text. Equal figures are counted together, and the reading runs off the event
+   loop (`judgement._figure_doubts`): searched one by one, 400 copies of one figure against
+   800, as a model that loops writes them, took 4.7 s, eight times more at each doubling, on
+   the loop that serves the conversations (found and fixed on 2026-12-25, before any
+   deployment).
+3. **A whole article is judged block by block, at publication** (`translation/judgement.py`).
+   `validation.validate_unit` keeps what cannot be laid over its source (coverage, an empty
+   span): that still refuses a unit when its call comes back, and the units after it are not
+   sent. Figures and language are judged once the whole answer is known. For a whole article
+   a doubt is a mark of its view (`NewsLocaleView.marks`): the translation stays what is
+   shown, and the page says right after the block what was found, the publisher's own words
+   under a figure in doubt, the language of words left as written (`NewsBlockNotes.tsx`).
+   Words the article quotes in a language that is not its own are kept and named, never
+   counted; the article is refused only when more than
+   `NEWS_TRANSLATION_UNTRANSLATED_MAX_SHARE` of its own words were left untranslated. A title
+   and its lead are refused only when left in another language, a list being read in the
+   reader's own; the automatic pass offers them again (amendment (s) point 5).
+4. **A doubt in a title is said, never a reason to refuse it** (2026-12-25). This amendment
+   first kept refusing a title on one doubt, because a list had nowhere to say it: a faithful
+   title was then paid for up to three times and left unavailable, over a figure its reader can
+   check in the article. The lists now say it.
+   - `news_translations.figures_to_check` names which of the title and the lead holds such a
+     figure, beside the words themselves: a list decrypts no view. ONE rule decides what leaves
+     an article's page for the lists (`evidence.listed_words`): a part left in another language
+     is not given, a figure in doubt is given with its doubt, whether the title was prepared on
+     its own or lent by a whole article.
+   - Whoever gives these words to somebody gives the doubt with them. The page's layouts, LIA's
+     readings of the feed, the passages an answer quotes, the claims of a fact check, the home
+     and the feed wear « Figure to check » (`NewsFigureSign.tsx`), beside the part they show and
+     no other. LIA's help beside an article, the fact check and the chat's reading of an
+     article are given the publisher's own words and told to take the figure from them; the
+     chat's search names the part concerned and sends to the article; the heartbeat and a
+     proactive discussion are told never to state the figure, and a watching routine's reason
+     says it is not verified. The rule is told where a doubt exists and nowhere else (ADR-284).
+     In a text a reader may receive cut, the doubt comes before the words it concerns, or
+     against them, never after: a cut takes the figure with it, never the doubt alone.
+   - Two guards hold the list of those surfaces complete, each module that holds an article's
+     words telling the doubt or saying why no reader meets them there:
+     `test_figure_doubt_is_said_guard.py` for the server, `figure-doubt.guard.test.ts` for the
+     page.
+5. **The verdict is said by its facts.** `news_translation_judged` carries, for each answer,
+   the spans judged, those holding a figure in doubt, those left in another language, those
+   kept as quotations, the untranslated share and the refusing rule's code;
+   `news_translation_unpublished` says an assembly that was refused, by the same code. A
+   refused title belongs to a job that succeeded: its answer stays with the job until the
+   job is cleaned, so the next diagnosis needs no paid replay.
+6. **Rules version 2.** Every refusal judged under version 1 is offered again by the automatic
+   pass, which prepares titles; a refused article is retried by the person, as before. A title
+   already shown passed the stricter rule: it has nothing to check, which is the column's
+   default (migration `e5a27c91d4b8`).
+
+What is given up: a small whole number, a small count of millions included, that vanished or
+that a translation spelled out wrongly (« 3 » rendered « cinq ») is no longer seen. A precise
+figure the source wrote in words and its translation in digits (« quarante-huit heures »,
+« 48小时 ») is still a doubt: number words are not read, nor is a unit the rule does not know
+(« 3만 », « 5 lakh »). That costs an article a note and a title a sign its figure did not
+deserve: of the 26 distinct titles production had refused after payment, a faithful
+translation written by hand wears none for 22, the four others hold such a number. An answer
+left untranslated is seen once the whole answer is known: the units after it were sent, and
+paid. A sign says that a figure is to be checked, never which one: the article's page shows the
+publisher's words under it. What a model is told of a doubt is an instruction: nothing reads
+its answer back to see whether it was followed.
+The prompt is unchanged: it still asks for every figure in digits, and the rule was measured
+on the answers it produces; saying in it what the rule tolerates is a change of wording to
+measure on a provider first. A view that carries marks is not read by a build from before
+them; a view without one keeps its stored form. Going back below the migration keeps a title
+published with a doubt on screen, without its sign.
+
+Evidence: `test_translation_figures.py` (the forms measured, and a verdict that does not
+depend on the order of the figures), `test_translation_judgement.py`,
+`test_translation_marks.py` and `test_figures_to_check.py` without a database, then on
+PostgreSQL `test_translation_marks_pg.py` (an article published with its marks, a headline
+given to the lists with its doubt and never in another language, a title left in another
+language refused then offered again), `test_figures_to_check_pg.py` (what each surface is
+given), `test_kept_titles_and_saved_articles.py` (an excerpt cut right after the figure
+still tells its doubt) and `test_news_figures_to_check_migration.py`; the two guards of point 4,
+`test_translation_rules_version.py`, `test_news_marks_frontend_sync.py`,
+`NewsBlocks.test.tsx` and, in the browser, `news-reader-marks.spec.ts` and
+`news-figures-to-check.spec.ts` (six languages, both themes, a narrow phone at
+the largest text). The rule as written was played on the 193 replayed answers (30 refusals
+become no doubt, both first units publish, the three quoted questions named), on the 292
+figure-bearing blocks of the translations production had accepted (no doubt), and on errors
+injected into the replayed answers (each of 138 precise figures changed or dropped is seen; 73
+of 75 small ones changed, none of 75 dropped). The two units no attempt had ever reached were
+replayed the next day (117 blocks, no doubt): both articles publish whole.
+
+## Amendment 2026-12-26 (u) — passes overlap, and the limit bounds the instance
+
+**Measured** in production on 2026-12-26: the News model work (every five seconds) was skipped
+around each long call (« maximum number of running instances reached »). A pass waited for its
+own calls, and APScheduler held the job at one instance, so a slow call held back the jobs of
+every other account.
+
+**Decision.**
+
+- **Passes may overlap** (`infrastructure/startup/scheduler_news.py`): the job's `max_instances`
+  is `NEWS_LLM_CONCURRENCY`, so a pass waits for its own calls, never for another's.
+- **The limit bounds the instance, not the pass** (`scheduling.claim_due_jobs`): under the same
+  instance lock as the claim, the jobs other passes hold (running, claim still fresh) take their
+  places first, so the calls in flight stay within the setting however many passes run.
+- The account's fence is unchanged: a job is claimed only for an account with no job running
+  under a fresh claim and no call dispatched, so a person's calls still leave one at a time.
+
+**Guards.** `test_the_limit_bounds_the_instance_when_passes_overlap`
+(`tests/integration/domains/news/test_job_fairness.py`, on real PostgreSQL).
+
 ## Operational references
 
 - [Technical contracts](../technical/NEWS.md)

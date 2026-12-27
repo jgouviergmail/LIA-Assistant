@@ -315,13 +315,36 @@ describe('ChatSSEClient — frame parsing', () => {
   });
 
   it('logs an error chunk without turning it into a transport error', async () => {
+    // The wire's own shape: the code travels in the metadata, beside a content
+    // that may be technical (a spend ceiling names its limit).
     const { chunks, errors } = await runStream(
-      sseResponse(['data: {"type":"error","error":"boom","error_code":"E1"}\n'])
+      sseResponse([
+        'data: {"type":"error","content":"Usage limit exceeded: cycle_cost",' +
+          '"metadata":{"error_code":"usage_limit_exceeded","limit":"cycle_cost"}}\n',
+      ])
     );
 
     // Error *chunks* are content, not transport failures: the consumer decides.
-    expect(chunks[0]).toMatchObject({ type: 'error', error: 'boom' });
+    expect(chunks[0]).toMatchObject({ type: 'error', content: 'Usage limit exceeded: cycle_cost' });
     expect(errors).toHaveLength(0);
+    // The log names the failure by its code, where the server sends it, and no wording.
+    expect(logger.error).toHaveBeenCalledWith('chat_sse_error_chunk', undefined, {
+      component: 'ChatSSEClient',
+      code: 'usage_limit_exceeded',
+    });
+  });
+
+  it('logs an error chunk that names no code as one without a code', async () => {
+    await runStream(
+      sseResponse([
+        'data: {"type":"error","content":"Le service est indisponible.","metadata":null}\n',
+      ])
+    );
+
+    expect(logger.error).toHaveBeenCalledWith('chat_sse_error_chunk', undefined, {
+      component: 'ChatSSEClient',
+      code: undefined,
+    });
   });
 });
 

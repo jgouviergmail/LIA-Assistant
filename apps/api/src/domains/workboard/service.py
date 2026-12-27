@@ -31,18 +31,17 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import raise_invalid_input, raise_not_found_or_unauthorized
 from src.core.time_utils import now_utc
 from src.domains.shared.display_query import DisplayQuery
-from src.domains.shared.name_resolution import ResolutionStatus, resolve_name
 from src.domains.users.models import User
-from src.domains.workboard.answers import Answer, classify_answer
+from src.domains.workboard.answers import Answer, comment_answer, validate_answer
 from src.domains.workboard.assignment_notifications import (
-    AssignmentNotice,
+    TicketNotice,
+    collect_act_notices,
     collect_assignment_notices,
 )
 from src.domains.workboard.board_queries import BoardFilters
@@ -55,6 +54,22 @@ from src.domains.workboard.constants import (
     WorkboardError,
 )
 from src.domains.workboard.creation_fence import lock_creation_scope
+from src.domains.workboard.feedback_lanes import (
+    Filing,
+    LaneMove,
+    end_lias_part,
+    lane_holder,
+    lane_move,
+    new_holder_follows,
+    signed_as,
+)
+from src.domains.workboard.field_changes import (
+    set_dates,
+    set_follow,
+    set_priority,
+    set_run_choices,
+    set_words,
+)
 from src.domains.workboard.field_rules import (
     check_dates,
     clean_comment,
@@ -67,9 +82,11 @@ from src.domains.workboard.field_rules import (
 from src.domains.workboard.history import holder_fields
 from src.domains.workboard.link_service import asked_order, write_order
 from src.domains.workboard.models import WorkboardComment, WorkboardTicket, WorkboardTicketEvent
+from src.domains.workboard.notifications import WorkboardEvent, comment_run_id, event_run_id
+from src.domains.workboard.peer_holders import has_accepted_connection, resolve_connected_user
 from src.domains.workboard.repository import WorkboardRepository
 from src.domains.workboard.schemas import BoardSummary, CommentCreate, TicketCreate, TicketUpdate
-from src.domains.workboard.summary_queries import read_board_summary
+from src.domains.workboard.summary_queries import build_board_summary
 from src.domains.workboard.withdrawal import withdraw_source
 
 logger = structlog.get_logger(__name__)
@@ -99,7 +116,7 @@ class WorkboardService:
         self,
         db: AsyncSession,
         *,
-        assignment_notices: list[AssignmentNotice] | None = None,
+        ticket_notices: list[TicketNotice] | None = None,
         mutation_events: list[WorkboardTicketEvent] | None = None,
     ) -> None:
         self.db = db
@@ -108,10 +125,8 @@ class WorkboardService:
         # second copy of it here.
         self.categories = WorkboardCategoryService(db)
         # Collected, never sent from here: the caller sends them once its
-        # transaction has committed (`dispatch_committed_assignment_notices`).
-        self.assignment_notices: list[AssignmentNotice] = (
-            [] if assignment_notices is None else assignment_notices
-        )
+        # transaction has committed (`dispatch_committed_ticket_notices`).
+        self.ticket_notices: list[TicketNotice] = [] if ticket_notices is None else ticket_notices
         self.mutation_events = mutation_events
 
     # ---------------------------------------------------------------- helpers
@@ -135,12 +150,7 @@ class WorkboardService:
         Returns:
             True when an ACCEPTED connection joins them.
         """
-        from src.domains.peers.repository import PeersRepository
-
-        connections = await PeersRepository(self.db).list_accepted_for_user(user_a)
-        return any(
-            user_b in (connection.user_a_id, connection.user_b_id) for connection in connections
-        )
+        return await has_accepted_connection(self.db, user_a, user_b)
 
     async def _visible_or_404(
         self,
@@ -163,12 +173,8 @@ class WorkboardService:
             ResourceNotFoundError: When it does not exist, or is not theirs —
                 the same answer for both, so an id cannot be probed.
         """
-        ticket = (
-            await self.repo.get_visible(
-                ticket_id, user_id, for_update=True, prospective_holder=prospective_holder
-            )
-            if for_update
-            else await self.repo.get_visible(ticket_id, user_id)
+        ticket = await self.repo.get_visible(
+            ticket_id, user_id, for_update=for_update, prospective_holder=prospective_holder
         )
         if ticket is None:
             raise_not_found_or_unauthorized("ticket", ticket_id)
@@ -176,8 +182,8 @@ class WorkboardService:
 
     @staticmethod
     def _actor_kind(ticket: WorkboardTicket, user_id: UUID) -> str:
-        """How the caller signs an event or a comment on this ticket."""
-        return ActorKind.USER.value if ticket.owner_user_id == user_id else ActorKind.PEER.value
+        """How the caller signs an event or a comment on this ticket (``signed_as``)."""
+        return signed_as(ticket.owner_user_id, ticket.assignee_kind, user_id)
 
     async def _resolve_assignment(
         self, owner_id: UUID, assignee: str | None, assignee_user_id: UUID | None
@@ -218,15 +224,10 @@ class WorkboardService:
         already owns who may hold a ticket, and a tool deciding it again would
         be a second authority on the same question.
 
-        Resolved by the one rule every directory shares
-        (``shared/name_resolution``): the full name, or a first name that
-        designates ONE connection — the chat's path is a draft the person
-        confirms, holder named. Only among ACCEPTED connections: the discovery
-        directory is not an address book, and a name that matches nobody the
-        user is connected to is « not connected », not « unknown person ».
-
-        Ambiguity is REFUSED rather than guessed at: two connections called
-        Marie make handing the ticket to the wrong one worse than asking.
+        The rule itself — the full name, or a first name that designates ONE
+        accepted connection, an ambiguity refused rather than guessed at — is
+        ``peer_holders.resolve_connected_user``; the chat's path is a draft the
+        person confirms, holder named.
 
         Args:
             owner_id: The board's owner.
@@ -238,29 +239,9 @@ class WorkboardService:
         Raises:
             ValidationError: Peers are off, nobody matches, or several do.
         """
-        from src.domains.peers.repository import PeersRepository
-
         if not self._peers_enabled():
             raise_invalid_input(WorkboardError.PEERS_DISABLED.value)
-        repo = PeersRepository(self.db)
-        connections = await repo.list_accepted_for_user(owner_id)
-        peer_ids = [(c.user_b_id if c.user_a_id == owner_id else c.user_a_id) for c in connections]
-        if not peer_ids:
-            raise_invalid_input(WorkboardError.ASSIGNEE_NOT_CONNECTED.value)
-        rows = (
-            await self.db.execute(select(User.id, User.full_name).where(User.id.in_(peer_ids)))
-        ).all()
-        resolution = resolve_name(
-            name, [(full_name or "", UUID(str(uid))) for uid, full_name in rows]
-        )
-        if resolution.match is not None:
-            return resolution.match
-        if resolution.status is ResolutionStatus.UNKNOWN:
-            raise_invalid_input(WorkboardError.ASSIGNEE_NOT_CONNECTED.value)
-        # `raise_invalid_input` is typed `NoReturn`, so this closes the
-        # function: a line after it would be unreachable, and the sibling
-        # `resolve_reference` ends the same way.
-        raise_invalid_input(WorkboardError.AMBIGUOUS_REFERENCE.value)
+        return await resolve_connected_user(self.db, owner_id, name)
 
     async def _event(
         self,
@@ -307,8 +288,11 @@ class WorkboardService:
         if await self.repo.count_owned(actor.id) >= settings.workboard_max_tickets_per_user:
             raise_invalid_input(WorkboardError.TOO_MANY_TICKETS.value)
         parent = None if data.parent_id is None else await self._check_parent(actor, data.parent_id)
-        kind, holder = await self._resolve_assignment(
-            actor.id, data.assignee, data.assignee_user_id
+        # A built-in lane decides the holder: the administration, nobody named.
+        kind, holder = (
+            lane_holder(data.assignee, data.assignee_user_id, actor.id)
+            if data.feedback_lane is not None
+            else await self._resolve_assignment(actor.id, data.assignee, data.assignee_user_id)
         )
         return (
             data.model_copy(
@@ -326,8 +310,10 @@ class WorkboardService:
                     # by field, so a lane inherited later would read as a
                     # creation that differs from what was approved.
                     "category_id": await self.categories.creation_category(
-                        actor.id, data.category_id, parent
+                        actor.id, data.category_id, parent, feedback_lane=data.feedback_lane
                     ),
+                    # Whoever files feedback is told what becomes of it.
+                    "follow": data.follow or data.feedback_lane is not None,
                 }
             ),
             kind,
@@ -335,13 +321,21 @@ class WorkboardService:
         )
 
     async def create(
-        self, actor: User, data: TicketCreate, *, ticket_id: UUID | None = None
+        self,
+        actor: User,
+        data: TicketCreate,
+        *,
+        ticket_id: UUID | None = None,
+        created_run_id: str | None = None,
     ) -> WorkboardTicket:
         """Create a ticket on the caller's board.
 
         Args:
             actor: The owner-to-be.
             data: The request.
+            ticket_id: The id the row takes, when its caller approved one.
+            created_run_id: The chat turn that asked for it, when one did: the
+                registers' join key, kept so the turn can be read again.
 
         Returns:
             The created row, flushed — the caller owns the commit.
@@ -368,21 +362,26 @@ class WorkboardService:
             "assignee_user_id": holder,
             "execution_mode": data.execution_mode,
             "category_id": data.category_id,
+            "feedback_lane": data.feedback_lane,
             "position": await self.repo.next_position(actor.id, status),
             "follow_owner": data.follow,
-            "follow_assignee": False,
+            "follow_assignee": new_holder_follows(kind),
             "created_by": ActorKind.USER.value,
+            "created_run_id": created_run_id,
             "status_changed_at": now_utc(),
         }
         if ticket_id is not None:
             values["id"] = ticket_id
         ticket = await self.repo.create(values)
-        await self._event(
+        created = await self._event(
             ticket,
             actor,
             TicketEventKind.CREATED,
             {"status": status, **holder_fields("to", kind, holder)},
         )
+        if data.feedback_lane is not None:
+            # Born in a built-in lane: handed to the administration, which is told.
+            await self._announce_assignment(ticket, actor, event_id=created.id)
         if data.after:
             await self._order(ticket, actor, data.after)
         logger.info(
@@ -488,25 +487,8 @@ class WorkboardService:
         Returns:
             Every figure an aggregate over its whole set, the caps published.
         """
-        figures = await read_board_summary(self.repo, actor.id, now_utc())
-        return BoardSummary(
-            total=sum(figures.counts_by_status.values()),
-            counts_by_status=figures.counts_by_status,
-            overdue=figures.overdue,
-            held_by_lia=figures.held_by_lia,
-            held_by_me=figures.held_by_me,
-            needs_me=figures.needs_me,
-            lanes=await self.categories.lanes(actor, BoardFilters()),
-            owned=figures.owned,
-            max_tickets=settings.workboard_max_tickets_per_user,
-            max_runs_per_ticket=settings.workboard_max_runs_per_ticket,
-            runs_total=figures.runs_total,
-            tokens_in=figures.tokens_in,
-            tokens_out=figures.tokens_out,
-            tokens_cache=figures.tokens_cache,
-            google_requests=figures.google_requests,
-            cost_eur=float(figures.cost_eur),
-        )
+        lanes = await self.categories.lanes(actor, BoardFilters())
+        return await build_board_summary(self.repo, lanes, actor.id, now_utc())
 
     # ----------------------------------------------------------------- update
 
@@ -531,26 +513,27 @@ class WorkboardService:
         is_owner = ticket.owner_user_id == actor.id
 
         previous_words = (ticket.title, ticket.description)
-        self._apply_words(ticket, data, is_owner=is_owner)
+        set_words(ticket, data, is_owner=is_owner)
         if previous_words != (ticket.title, ticket.description):
             await withdraw_source(self.db, ticket.id)
-        # The mode is the OWNER's to set — LIA runs on their account, and a
-        # holder choosing the loop would be spending somebody else's quota. No
-        # event: it changes nothing about the work, only how the next run is
-        # driven, and a history line per toggle would bury the ones that matter.
-        if data.execution_mode is not None and is_owner:
-            ticket.execution_mode = data.execution_mode
-        # Whether a kept contract closes the ticket is the owner's choice too, for the
-        # same reason and with the same silence (Q3).
-        if data.close_when_met is not None and is_owner:
-            ticket.close_when_met = data.close_when_met
-        await self._apply_priority(ticket, actor, data)
-        await self._apply_dates(ticket, actor, data)
-        # No event, like the mode: a lane is how the owner reads their board,
-        # it changes nothing about the work.
-        await self.categories.file(ticket, actor.id, data.category_id, clear=data.clear_category)
+        set_run_choices(ticket, data, is_owner=is_owner)
+        for change in (set_priority(ticket, data), set_dates(ticket, data)):
+            if change is not None:
+                await self._event(ticket, actor, *change)
+        holder_named = data.assignee is not None or data.assignee_user_id is not None
+        await self._file(
+            ticket,
+            actor,
+            Filing(data.category_id, data.clear_category, data.feedback_lane),
+            holder_named=holder_named,
+            follows=data.follow,
+        )
 
-        if data.assignee is not None or data.assignee_user_id is not None:
+        if holder_named:
+            # A ticket that leaves a built-in lane here is handed over below,
+            # never left in the administration's hands: it carries no question
+            # to refuse (entering the lane dropped it, and nothing runs a
+            # ticket the administration holds).
             answer = await self._answer_on_the_ticket(ticket, actor, data)
             if answer is not Answer.REFUSE:
                 await self._reassign(
@@ -562,10 +545,52 @@ class WorkboardService:
                 )
         if data.status is not None and data.status != ticket.status:
             await self._transition(ticket, actor, valid_status(data.status))
-        await self._apply_follow(ticket, actor, data, is_owner=is_owner)
+        if (followed := set_follow(ticket, data, is_owner=is_owner)) is not None:
+            await self._event(ticket, actor, *followed)
         if data.after is not None:
             await self._order(ticket, actor, data.after)
         return ticket
+
+    async def _file(
+        self,
+        ticket: WorkboardTicket,
+        actor: User,
+        filing: Filing,
+        *,
+        holder_named: bool = False,
+        follows: bool | None = None,
+    ) -> None:
+        """File the ticket where the write says, and move its holder with a built-in lane.
+
+        A category leaves no history entry, like the mode: it is how the owner
+        reads their board and changes nothing about the work. A built-in lane
+        changes who holds the ticket, and that is said (``feedback_lanes``).
+
+        Args:
+            ticket: The row, locked.
+            actor: The caller.
+            filing: Where the write files it; nothing named changes nothing.
+            holder_named: Whether the same write names who holds it.
+            follows: The caller's own follow flag, when the write sets it —
+                ``set_follow`` then writes it, and ``update`` its history entry.
+
+        Raises:
+            ValidationError: A holder refiling the owner's ticket, a category
+                that is not the owner's, or a holder named for a lane ticket.
+        """
+        move = lane_move(ticket.feedback_lane, filing, holder_named=holder_named)
+        await self.categories.file(ticket, actor.id, filing)
+        if move is LaneMove.ENTERS:
+            end_lias_part(ticket)
+            # Whoever files feedback is told what becomes of it, unless they
+            # say otherwise in the same write. A flag the rule turns on is a
+            # change like one asked for: the history says it.
+            if follows is None and not ticket.follow_owner:
+                ticket.follow_owner = True
+                await self._event(ticket, actor, TicketEventKind.FOLLOW_CHANGED, {"to": True})
+            await self._hold(ticket, actor, AssigneeKind.ADMIN.value, None)
+        elif move is LaneMove.LEAVES and not holder_named:
+            await self._hold(ticket, actor, AssigneeKind.HUMAN.value, None)
 
     async def _order(self, ticket: WorkboardTicket, actor: User, after: list[UUID]) -> None:
         """Replace what a ticket comes after — the owner's order, under the board's fence.
@@ -581,109 +606,6 @@ class WorkboardService:
         events = await write_order(self.db, ticket, actor.id, after)
         if self.mutation_events is not None:
             self.mutation_events.extend(events)
-
-    def _apply_words(self, ticket: WorkboardTicket, data: TicketUpdate, *, is_owner: bool) -> None:
-        """Set the title, the description and the contract — the owner's words, theirs alone.
-
-        A contract rewritten is a contract nobody has checked: the last verdict
-        goes with the words it judged (lot 29b).
-
-        Args:
-            ticket: The row being edited.
-            data: The request.
-            is_owner: Whether the caller owns the ticket.
-
-        Raises:
-            ValidationError: A holder editing them, or a bound.
-        """
-        if data.title is None and data.description is None and data.done_when is None:
-            return
-        if not is_owner:
-            raise_invalid_input(WorkboardError.PEER_CANNOT_EDIT_FIELD.value)
-        if data.title is not None:
-            ticket.title = clean_title(data.title)
-        if data.description is not None:
-            ticket.description = clean_description(data.description)
-        done_when = clean_done_when(data.done_when)
-        if data.done_when is not None and done_when != ticket.done_when:
-            ticket.done_when, ticket.contract_verdict = done_when, None
-
-    async def _apply_priority(
-        self, ticket: WorkboardTicket, actor: User, data: TicketUpdate
-    ) -> None:
-        """Change the priority, and record the move.
-
-        Args:
-            ticket: The row being edited.
-            actor: The caller.
-            data: The request.
-
-        Raises:
-            ValidationError: A level the board does not have.
-        """
-        if data.priority is None or data.priority == ticket.priority:
-            return
-        previous = ticket.priority
-        ticket.priority = valid_priority(data.priority)
-        await self._event(
-            ticket,
-            actor,
-            TicketEventKind.PRIORITY_CHANGED,
-            {"from": previous, "to": ticket.priority},
-        )
-
-    async def _apply_follow(
-        self, ticket: WorkboardTicket, actor: User, data: TicketUpdate, *, is_owner: bool
-    ) -> None:
-        """Set the CALLER's own follow flag, never the other side's.
-
-        Args:
-            ticket: The row being edited.
-            actor: The caller.
-            data: The request.
-            is_owner: Whether the caller owns the ticket.
-        """
-        if data.follow is None:
-            return
-        if is_owner:
-            ticket.follow_owner = data.follow
-        else:
-            ticket.follow_assignee = data.follow
-        await self._event(ticket, actor, TicketEventKind.FOLLOW_CHANGED, {"to": data.follow})
-
-    async def _apply_dates(self, ticket: WorkboardTicket, actor: User, data: TicketUpdate) -> None:
-        """Set or clear the two dates, validating the pair that results.
-
-        Args:
-            ticket: The row being edited.
-            actor: The caller.
-            data: The request.
-
-        Raises:
-            ValidationError: When the resulting pair is inverted.
-        """
-        start_at = None if data.clear_start_at else (data.start_at or ticket.start_at)
-        due_at = None if data.clear_due_at else (data.due_at or ticket.due_at)
-        if (start_at, due_at) == (ticket.start_at, ticket.due_at):
-            return
-        check_dates(start_at, due_at)
-        previous_start, previous_due = ticket.start_at, ticket.due_at
-        ticket.start_at, ticket.due_at = start_at, due_at
-        # The history is read to understand what happened, so it carries the
-        # two values rather than the bare fact that something moved. ISO
-        # strings: the reader's own timezone is applied where it is DISPLAYED,
-        # never frozen into the log.
-        await self._event(
-            ticket,
-            actor,
-            TicketEventKind.DATES_CHANGED,
-            {
-                "from_start": previous_start.isoformat() if previous_start else None,
-                "to_start": start_at.isoformat() if start_at else None,
-                "from_due": previous_due.isoformat() if previous_due else None,
-                "to_due": due_at.isoformat() if due_at else None,
-            },
-        )
 
     async def _answer_on_the_ticket(
         self, ticket: WorkboardTicket, actor: User, data: TicketUpdate
@@ -799,12 +721,33 @@ class WorkboardService:
             kind, holder = await self._resolve_assignment(
                 ticket.owner_user_id, assignee, assignee_user_id
             )
+        await self._hold(ticket, actor, kind, holder, reason=reason)
 
+    async def _hold(
+        self,
+        ticket: WorkboardTicket,
+        actor: User,
+        kind: str,
+        holder: UUID | None,
+        *,
+        reason: str | None = None,
+    ) -> None:
+        """Write who holds the ticket now — the ONE place a person's act changes it.
+
+        Args:
+            ticket: The row, locked.
+            actor: Who decided it.
+            kind: The new holder's kind (``AssigneeKind``).
+            holder: The account that holds it, or None for the owner, LIA and
+                the administration.
+            reason: Why, when the history must tell a hand-over from an answer.
+        """
         previous = (ticket.assignee_kind, ticket.assignee_user_id)
         await withdraw_source(self.db, ticket.id)
         ticket.assignee_kind, ticket.assignee_user_id = kind, holder
-        # The next holder never inherits somebody else's subscription.
-        ticket.follow_assignee = False
+        # The next holder never inherits somebody else's subscription, and the
+        # administration starts with one of its own (``new_holder_follows``).
+        ticket.follow_assignee = new_holder_follows(kind)
         event = await self._event(
             ticket,
             actor,
@@ -824,14 +767,15 @@ class WorkboardService:
 
         The follow flag cannot cover this one: nobody subscribes to a ticket
         they do not yet know they hold. It reaches the new holder alone — the
-        person who handed it over already knows.
+        person who handed it over already knows. The administration is a
+        holder with several readers: every administrator is told.
 
         Sent through the seam (``domains/shared/proactive_sink``) and never by
         importing the dispatcher: ``agents`` imports this package, and the
         dispatcher imports ``agents``.
 
         COLLECTED here, for every caller: the screen and the chat alike send
-        them after their commit (`dispatch_committed_assignment_notices`).
+        them after their commit (`dispatch_committed_ticket_notices`).
         Sending from here held the mutation fence — the accounts' ``users``
         rows FOR UPDATE — while the notice claimed its act on a connection of
         its own, which needs a share lock on the recipient's row: the request
@@ -844,8 +788,34 @@ class WorkboardService:
             actor: Who reassigned it.
             event_id: The ASSIGNED event — the run the register row is filed under.
         """
-        self.assignment_notices.extend(
+        self.ticket_notices.extend(
             await collect_assignment_notices(self.db, ticket, actor.id, event_id)
+        )
+
+    async def _tell(
+        self,
+        ticket: WorkboardTicket,
+        actor: User,
+        event: WorkboardEvent,
+        run_id: str,
+        comment: str | None = None,
+    ) -> None:
+        """Collect what a person's act tells the other side of a ticket the administration holds.
+
+        Nothing for any other ticket (``collect_act_notices``); sent by the
+        caller after its commit, like a hand-over's notices.
+
+        Args:
+            ticket: The row, as the act leaves it.
+            actor: Who acted.
+            event: A column change, or a comment.
+            run_id: The act's own row — the registers file the notice under it.
+            comment: What was written, when the act is a comment.
+        """
+        self.ticket_notices.extend(
+            await collect_act_notices(
+                self.db, ticket, actor.id, event, run_id=run_id, comment=comment
+            )
         )
 
     async def _transition(
@@ -879,12 +849,14 @@ class WorkboardService:
         # contract: every automatic pass is available again (lot 29b).
         if actor is not None and status == TicketStatus.TODO.value:
             ticket.contract_verdict = None
-        await self._event(
+        moved = await self._event(
             ticket,
             actor,
             TicketEventKind.STATUS_CHANGED,
             {"from": previous, "to": status, **({"reason": reason} if reason else {})},
         )
+        if actor is not None:
+            await self._tell(ticket, actor, WorkboardEvent.STATUS_CHANGED, event_run_id(moved.id))
 
     async def move(
         self,
@@ -895,11 +867,14 @@ class WorkboardService:
         *,
         category_id: UUID | None = None,
         clear_category: bool = False,
+        feedback_lane: str | None = None,
     ) -> WorkboardTicket:
         """The drag-and-drop write: a column, a place in it — and a lane.
 
         A drop in another lane refiles the ticket in the same write (the
         owner only); a drop that names no lane leaves it filed where it was.
+        A built-in lane hands it to the administration, and a drop out of one
+        gives it back to its owner.
 
         Positions belong to the OWNER's board, so a holder moving a ticket
         renumbers the OWNER's column, never one of their own.
@@ -916,6 +891,7 @@ class WorkboardService:
             position: Where in it, 0 first.
             category_id: The lane it lands in, or None to leave it.
             clear_category: Whether it lands in the unfiled lane.
+            feedback_lane: The built-in lane it lands in, or None.
 
         Returns:
             The moved row, not yet committed.
@@ -927,7 +903,7 @@ class WorkboardService:
         """
         ticket = await self._visible_or_404(ticket_id, actor.id, for_update=True)
         status = valid_status(status)
-        await self.categories.file(ticket, actor.id, category_id, clear=clear_category)
+        await self._file(ticket, actor, Filing(category_id, clear_category, feedback_lane))
         if ticket.status != status:
             await self._transition(ticket, actor, status)
 
@@ -972,29 +948,13 @@ class WorkboardService:
         logger.info("workboard_run_requested", ticket_id=str(ticket.id))
         return ticket
 
-    @staticmethod
-    def validate_answer(ticket: WorkboardTicket, text: str) -> Answer:
-        """Source answer classification and run limit, shared by preparation and both answer doors."""
-        answer = classify_answer(text)
-        if (
-            answer is not Answer.REFUSE
-            and ticket.run_count >= settings.workboard_max_runs_per_ticket
-        ):
-            raise_invalid_input(WorkboardError.MAX_RUNS_REACHED.value)
-        return answer
+    #: Answer classification and run limit, published for the preparation of
+    #: an answer and for both doors that take one (``answers``).
+    validate_answer = staticmethod(validate_answer)
 
     def comment_answer(self, ticket: WorkboardTicket, actor: User, body: str) -> Answer | None:
         """Return the source comment consequence, refusing impossible delegation before a write."""
-        if (
-            ticket.status != TicketStatus.CONFIRMING.value
-            or not ticket.pending_action
-            or ticket.owner_user_id != actor.id
-        ):
-            return None
-        answer = self.validate_answer(ticket, body)
-        if answer is not Answer.REFUSE and ticket.assignee_user_id is not None:
-            raise_invalid_input(WorkboardError.CROSS_ACCOUNT_DELEGATION.value)
-        return answer
+        return comment_answer(ticket, actor.id, body)
 
     #: A comment's own rule, published for the writes and for the confirmation
     #: that prepares one — the same pure rule as the ticket's other fields.
@@ -1027,6 +987,7 @@ class WorkboardService:
             body=body,
             comment_id=comment_id,
         )
+        await self._tell(ticket, actor, WorkboardEvent.COMMENTED, comment_run_id(comment.id), body)
         await self._answer_by_comment(ticket, actor, body)
         return comment
 

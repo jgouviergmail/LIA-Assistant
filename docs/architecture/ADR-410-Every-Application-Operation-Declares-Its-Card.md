@@ -73,6 +73,20 @@ on an operation it did not know.
     words, 49 tables and 73 modules of `core/i18n_*` that only they fed. A guard holds every
     remaining `application_*` word read (`test_application_labels_are_read.py`).
 
+## Amendment 2026-12-25: a list of several operations says each one by its card
+
+A loop approved together is confirmed from a list alone, and a sequence opens on one (ADR-288).
+Both named an operation by its title, the one field every envelope has: twenty reminders asked on
+a real turn read « ⚙️ Action : Créer un rappel » twenty times, their words and their hours in none
+of them. The outcome of the same lot already listed each act's facts.
+
+1. **A line is read from the declared card** (`cards/door.operation_line`): the operation's emoji
+   and title, then its card's first facts under their labels, each on one line, bounded and drawn
+   as data; an ellipsis marks the facts left out. An operation with no declared card, or a content
+   that cannot be read, keeps its title.
+2. **What the cards warn of is said under the list, once each** (`cards/door.lot_warnings`):
+   approving ten deletions together says they are final, as approving one does.
+
 ## What it does not hold
 
 - **A personality is named by its id alone** in its draft — the sides are compared at execution,

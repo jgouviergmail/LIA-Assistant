@@ -10,7 +10,7 @@
 |---|---|---|
 | Does an answer loop (the same line, sentence or tail again and again)? | 0 real loops in 349 assistant answers over 30 days | No detector now |
 | Does a model stream stall without closing? | 2 timeouts in 2 881 model calls over 7 days; no answer stream error | No detector now; the gap between answer tokens is observed since 2026-11-13 (`sse_token_gap_seconds`), read it before writing one |
-| Does counting a compiled agent's history cost a call? | 0.7 to 10.7 ms per model call within budget | No memo now |
+| Did counting a compiled agent's history cost a call? | 0.7 to 10.7 ms per model call within budget | No memo; closed, the middleware left on 2026-12-22 |
 
 ## 1. Repeated output
 
@@ -55,25 +55,22 @@ production first.
 
 ## 3. Counting a compiled agent's history
 
-`MessageHistoryMiddleware` (the browser and query agents) counts the tokens of the whole
-history before every model call, with nothing remembered from the previous one.
-`apps/api/scripts/agents/measure_history_token_counting.py`
-(`task agents:history-tokens:measure`) times the real middleware on browser-shaped histories
-(page snapshots of 4 000 to 40 000 characters, 5 to 30 tool rounds) and counts what it
-encodes, beside what a per-message memo would encode.
+**Closed on 2026-12-22.** `MessageHistoryMiddleware` counted the tokens of the whole history
+before every model call of the compiled agents, with nothing remembered from the previous
+one. Those agents ran on no turn, and the middleware left with its bench and its task
+([ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (d)). What it measured, kept as a record:
 
-**Measured**: within the production budget, 0.7 to 10.7 ms per model call (up to 612 KB
-encoded where a memo would encode 4 to 40 KB). Over the budget, the trim loop recounts the
-whole history after each dropped unit: 30 to 80 ms (up to about 5 MB encoded), only on the
-calls that trim.
+**Measured** (2026-11-13, on browser-shaped histories: page snapshots of 4 000 to 40 000
+characters, 5 to 30 tool rounds): within the production budget, 0.7 to 10.7 ms per model
+call (up to 612 KB encoded where a memo would encode 4 to 40 KB). Over the budget, the trim
+loop recounted the whole history after each dropped unit: 30 to 80 ms (up to about 5 MB
+encoded), only on the calls that trimmed.
 
-**Decision**: no memo — milliseconds beside a model call of seconds. If the trim path ever
-matters, the cheap fix is to subtract each dropped unit's count instead of recounting.
+**Decision at the time**: no memo — milliseconds beside a model call of seconds.
 
 ## Running them
 
 ```bash
 task agents:repetition:measure      # read only; production through the read-only harness
 task agents:model-tail:measure      # Prometheus, read only
-task agents:history-tokens:measure  # local, no model, no database
 ```

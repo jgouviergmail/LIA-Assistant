@@ -24,7 +24,7 @@ Drafts their own tool validated before the card was shown (an SMS, a routine, an
 a filter, a document's text, a sheet's rows, a call's objective) are edited under ONE
 contract each (``draft_edit_rules.EDIT_CONTRACTS``): what the model is told and shown, and
 what its answer becomes once it passed the tool's own rules again. An edit a draft cannot
-hold, or an answer the provider cut at its budget, is REFUSED (``DraftEditRefused``): the
+hold, or an answer the provider did not finish, is REFUSED (``DraftEditRefused``): the
 caller keeps the card and tells the person — nothing is merged on a guess.
 
 Created: 2025-12-23
@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from typing import Any
 
@@ -50,6 +50,7 @@ from src.domains.agents.calendar.event_options import (
     readable_changes,
 )
 from src.domains.agents.constants import DEFAULT_CONTACT_NAME
+from src.domains.agents.draft_destination import CALENDAR_ASKED_FIELD, DraftDestination
 from src.domains.agents.draft_source import preserve_source_target
 from src.domains.agents.drive.share_manifest import FILE_SHARE_ROLES
 from src.domains.agents.services.hitl.draft_edit_rules import (
@@ -62,10 +63,10 @@ from src.domains.agents.services.hitl.draft_edit_rules import (
     editable_now,
     settled_changes,
 )
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.instrumentation import create_instrumented_config
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
-from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.observability.log_facts import log_unreadable_text
 
 logger = structlog.get_logger(__name__)
@@ -121,6 +122,7 @@ CONTENT_FIELDS: dict[str, list[str]] = {
         "start_datetime",
         "end_datetime",
         *EVENT_OPTION_FIELDS,
+        CALENDAR_ASKED_FIELD,  # a name, no field of the draft: ``draft_destination`` settles it
     ],
     "event_update": [
         "attendees",
@@ -131,6 +133,7 @@ CONTENT_FIELDS: dict[str, list[str]] = {
         "end_datetime",
         *EVENT_OPTION_FIELDS,
         "add_conference",
+        CALENDAR_ASKED_FIELD,
     ],
     "file_share": ["email", "role"],  # « let them edit it »: what is shared stays the file
     "event_answer": ["response"],  # « rather maybe »: what the event is stays the event's
@@ -148,6 +151,7 @@ CONTENT_FIELDS: dict[str, list[str]] = {
         "location",
         "start_datetime",
         "end_datetime",
+        CALENDAR_ASKED_FIELD,
     ],
     "contact_delete": ["name", "email", "phone", "organization", "notes", "address"],
     "task_delete": ["title", "notes", "due", "status"],
@@ -182,6 +186,26 @@ def _modifier_lines() -> dict[str, str]:
     return dict(parse_prompt_sections(read_prompt_file("hitl_draft_modifier_lines"), 2))
 
 
+def _calendar_lines(
+    draft: Mapping[str, Any], draft_type: str, destinations: Sequence[DraftDestination]
+) -> tuple[str, ...]:
+    """The calendars this event could go in, or that it cannot change here; none for the rest."""
+    if CALENDAR_ASKED_FIELD not in CONTENT_FIELDS.get(draft_type, []):
+        return ()
+    templates = _modifier_lines()
+    current = draft.get("calendar_name")
+    if draft_type != "event" or not destinations or not current:
+        return (templates["event_calendar_fixed"],)
+    names = ", ".join(json.dumps(place.name, ensure_ascii=False) for place in destinations)
+    main = [json.dumps(place.name, ensure_ascii=False) for place in destinations if place.main]
+    return (
+        templates["event_calendar"].format(
+            current=json.dumps(current, ensure_ascii=False), names=names
+        ),
+        *(templates["event_calendar_main"].format(main=name) for name in main),
+    )
+
+
 def _within_what_a_calendar_takes(draft_type: str, modified: dict[str, Any]) -> dict[str, Any]:
     """Keep what the model wrote to what a calendar reads: the rest of the card stays as it was."""
     if draft_type in ("event", "event_update"):
@@ -199,17 +223,19 @@ def _within_what_a_calendar_takes(draft_type: str, modified: dict[str, Any]) -> 
 
 
 def _whole_answer(message: Any) -> str:
-    """The model's answer, when the provider did not cut it at its output budget.
+    """The model's answer, when its provider finished it.
 
     A half-written JSON is no answer (ADR-275): parsed, it would change the draft by what
     happened to fit; taken whole, it would become an e-mail's body.
 
     Raises:
-        DraftEditRefused: The provider reports the answer as cut.
+        DraftEditRefused: The answer was cut, declined or empty.
     """
-    if is_output_truncated(message):
+    answer = answered_text(message)
+    if not answer:
+        logger.warning("draft_modification_unanswered", reason=unanswered_reason(message))
         raise DraftEditRefused(EditRefusal.NOT_APPLIED)
-    return str(message.text)
+    return answer
 
 
 def _expected_fields(
@@ -290,6 +316,7 @@ class DraftModificationService:
         contact_context: list[dict[str, Any]] | None = None,
         sender_name: str | None = None,
         config: RunnableConfig | None = None,
+        destinations: Sequence[DraftDestination] = (),
     ) -> dict[str, Any]:
         """
         Modify draft content based on user instructions.
@@ -310,13 +337,16 @@ class DraftModificationService:
             config: The turn's RunnableConfig, when the caller runs in one: it
                 carries the tracking callback, and a fresh config drops it —
                 the spend then reaches no ledger (ADR-272).
+            destinations: The calendars a new event could go in, which an instruction may
+                name. The one named comes back under ``CALENDAR_ASKED_FIELD``, for the
+                caller to settle: this service knows no calendar's address.
 
         Returns:
             Modified draft content dict with regenerated content fields
 
         Raises:
-            DraftEditRefused: The draft cannot hold this edit, or the provider cut the
-                answer at its budget: nothing was merged, the card stays as it was.
+            DraftEditRefused: The draft cannot hold this edit, or the provider did not
+                finish the answer: nothing was merged, the card stays as it was.
             Exception: If LLM invocation fails
         """
         logger.info(
@@ -344,6 +374,7 @@ class DraftModificationService:
             user_language=resolve_language(user_language),
             contact_context=contact_context,
             sender_name=sender_name,
+            destinations=destinations,
         )
 
         # Log the system prompt for debugging
@@ -468,6 +499,7 @@ class DraftModificationService:
         user_language: str,
         contact_context: list[dict[str, Any]] | None = None,
         sender_name: str | None = None,
+        destinations: Sequence[DraftDestination] = (),
     ) -> list[dict[str, str]]:
         """
         Build the LLM prompt for draft modification.
@@ -480,6 +512,7 @@ class DraftModificationService:
             user_language: Target language
             contact_context: Optional related contacts with their emails
             sender_name: The user's (signatory's) first name (None = unknown)
+            destinations: The calendars a new event could go in
 
         Returns:
             List of message dicts for LLM
@@ -497,7 +530,7 @@ class DraftModificationService:
         }
 
         # Build context about what is preserved (not to be changed)
-        context_info = self._build_context_info(original_draft, draft_type)
+        context_info = self._build_context_info(original_draft, draft_type, destinations)
 
         # FIX 2026-01-11: Build contact context for email address resolution
         contact_info = self._build_contact_context_info(contact_context)
@@ -558,7 +591,12 @@ class DraftModificationService:
 
         return "\n".join(lines)
 
-    def _build_context_info(self, draft: dict[str, Any], draft_type: str) -> str:
+    def _build_context_info(
+        self,
+        draft: dict[str, Any],
+        draft_type: str,
+        destinations: Sequence[DraftDestination] = (),
+    ) -> str:
         """Build context information about preserved fields."""
         held = edit_context(draft_type, draft)
         if held is not None:
@@ -581,6 +619,7 @@ class DraftModificationService:
                     templates["event"].format(summary=draft.get("summary", "")),
                     templates["event_date"].format(start=draft.get("start_datetime", "")),
                     templates["event_options"].format(no_reminder=NO_REMINDER),
+                    *_calendar_lines(draft, draft_type, destinations),
                 )
             )
 
@@ -600,7 +639,7 @@ class DraftModificationService:
         if draft_type in ("task", "task_update"):
             return templates["task"].format(title=draft.get("title", ""))
 
-        return templates["generic"]
+        return "\n".join((templates["generic"], *_calendar_lines(draft, draft_type, destinations)))
 
     def _format_expected_fields(self, fields: list[str]) -> str:
         """Format expected JSON fields for the prompt."""

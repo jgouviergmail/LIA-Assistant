@@ -9,6 +9,9 @@ Key design decisions:
 - Loads ALL active entries for full review (unlike extraction which is targeted)
 - Reads the last days of the exchange history as one block, unless the person
   switched that reading off (ADR-416 amendment 2026-12-10)
+- Notes what that block shows of the person as observations citing their lines, at
+  least one said since the last consolidation; a rule is never created from nowhere
+  (cold review, ADR-079 amendment 2026-12-22)
 - Size enforcement: if over limit, the prompt instructs cleanup
 - Uses JournalService for CRUD (char_count + embedding consistency)
 - Token tracking via TrackingContext (real costs)
@@ -41,6 +44,7 @@ from src.domains.agents.effects.decision_recorder import record_decision_once
 from src.domains.agents.effects.decisions import out_of_turn_decision
 from src.domains.agents.effects.models import DecisionOutcome, EffectSource
 from src.domains.health_metrics.prompt_context import opted_in_health_context
+from src.domains.journals.cold_review import ReviewWindow
 from src.domains.journals.consolidation_controls import (
     ConsolidationCompletionUnknown,
     ConsolidationControlRefused,
@@ -72,6 +76,7 @@ from src.domains.journals.conversation_sources import (
 from src.domains.journals.conversation_sources import (
     render_usage_patterns_section as render_usage_patterns_section,
 )
+from src.domains.journals.evidence import certified_confirmations
 from src.domains.journals.extraction_service import (
     _persist_journal_tokens,
     _update_user_last_cost,
@@ -83,8 +88,11 @@ from src.domains.journals.portrait_diagnostics import (
 )
 from src.domains.journals.portrait_sources import build_portrait_source_sections
 from src.domains.journals.prompt_builders import build_consolidation_prompt
+from src.domains.journals.prompt_builders import consolidation_lines as _consolidation_lines
+from src.infrastructure.llm.answer_text import NoFinishedAnswer, required_answer
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
+from src.infrastructure.llm.message_view import present_label
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import model_name_of, model_name_of_response
 from src.infrastructure.observability.debug_model import ObservedModel
@@ -96,12 +104,6 @@ logger = get_logger(__name__)
 
 #: The route a consolidation reads as in the decision register.
 CONSOLIDATION_ROUTE: Final[str] = "journal_consolidation"
-
-
-@lru_cache(maxsize=1)
-def _consolidation_lines() -> dict[str, str]:
-    """Size-management lines of the consolidation prompt, read once from the store."""
-    return dict(parse_prompt_sections(read_prompt_file("journal_consolidation_lines"), 2))
 
 
 @lru_cache(maxsize=1)
@@ -163,7 +165,13 @@ def _size_directives_for(total_chars: int, max_total_chars: int) -> tuple[str, s
 
 
 async def _conversation_section(
-    user_id: UUID, *, enabled: bool, zone: tzinfo, window_tokens: int
+    user_id: UUID,
+    *,
+    enabled: bool,
+    zone: tzinfo,
+    window_tokens: int,
+    until: datetime,
+    review: ReviewWindow | None,
 ) -> HistoryBlock:
     """The last days of the exchange history, under its share of the slot's window.
 
@@ -172,10 +180,12 @@ async def _conversation_section(
         enabled: The person's own choice to let the consolidation read their exchanges.
         zone: The person's display zone, in which each line is dated.
         window_tokens: The consolidation slot's effective context window.
+        until: The instant this pass reads at: the block ends there.
+        review: What this pass reviews, or None when it notes nothing.
 
     Returns:
-        The block and the references a recurrence may cite; an empty block when the
-        person switched it off or nothing was said.
+        The block and the references a recurrence or an observation may cite; an empty
+        block when the person switched it off or nothing was said.
     """
     if not enabled:
         return HistoryBlock()
@@ -185,7 +195,38 @@ async def _conversation_section(
         max_days=settings.journal_consolidation_history_max_days,
         max_exchanges=settings.journal_consolidation_history_max_exchanges,
         budget_tokens=int(window_tokens * settings.journal_consolidation_history_window_fraction),
+        until=until,
+        review=review,
     )
+
+
+def _review_window(reviewed_until: datetime | None) -> ReviewWindow | None:
+    """What a pass reviews of what was said: the lines since the last one it settled.
+
+    Args:
+        reviewed_until: When the account was last consolidated, or None.
+
+    Returns:
+        The window, or None when the cold review is switched off.
+    """
+    if settings.journal_consolidation_observations_max <= 0:
+        return None
+    return ReviewWindow(reviewed_until)
+
+
+def _notes_to_ask(history: HistoryBlock) -> int:
+    """How many notes the prompt asks for: none when the block shows no line to review.
+
+    The admission keeps its own bound (the setting): the prompt only promises the
+    review when there is something to review (ADR-284).
+
+    Args:
+        history: The block this pass reads.
+
+    Returns:
+        The published number of notes, or zero.
+    """
+    return settings.journal_consolidation_observations_max if history.shows_new else 0
 
 
 def _sources_unavailable(provenance: dict[str, Any]) -> bool:
@@ -195,12 +236,12 @@ def _sources_unavailable(provenance: dict[str, Any]) -> bool:
     )
 
 
-def _validated_model_output(result: Any, text: str) -> MaintenanceOutput:
-    from src.infrastructure.llm.output_truncation import is_output_truncated
-
-    if is_output_truncated(result):
-        return MaintenanceOutput(error="provider output was truncated")
-    return _parse_consolidation_result(text)
+def _validated_model_output(result: Any) -> MaintenanceOutput:
+    """What a finished answer asks of the journal; any other is refused, and says why."""
+    try:
+        return _parse_consolidation_result(required_answer(result))
+    except NoFinishedAnswer as unfinished:
+        return MaintenanceOutput(error=str(unfinished))
 
 
 async def _finish_consolidation_attempt(
@@ -288,10 +329,14 @@ async def _run_consolidation(
             )
             max_total_chars = getattr(user, "journal_max_total_chars", max_total_chars)
             max_entry_chars = getattr(user, "journal_max_entry_chars", max_entry_chars)
+            # The last settled pass's read instant: what was said since is new to this one.
+            review = _review_window(getattr(user, "journal_last_consolidated_at", None))
             zone = resolve_user_timezone(user)
             personality_code = await _current_personality_code(db, user)
             service = JournalService(db)
             entries = await service.get_all_active(user_id)
+            # What the promotion of an observation rests on: its recorded confirmations.
+            certified = await certified_confirmations(db, entries)
             total_chars = await service.repo.get_total_chars(user_id)
 
         # Format entries for prompt
@@ -306,17 +351,17 @@ async def _run_consolidation(
         usage_patterns_section = await _build_usage_patterns_section(user_id)
 
         # The last days of the exchange history, read as one block under its own
-        # share of the slot's window (ADR-416 amendment 2026-12-10).
+        # share of the slot's window (ADR-416 amendment 2026-12-10), up to the instant
+        # this pass settles as read: a line said meanwhile is new to the next pass.
         context_window = get_effective_context_window_for_slot("journal_consolidation")
         history = await _conversation_section(
             user_id,
             enabled=consolidation_with_history,
             zone=zone,
             window_tokens=context_window,
+            until=snapshot.captured_at,
+            review=review,
         )
-
-        # Current datetime
-        current_datetime = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
         # Health Metrics signals — empty string when disabled / no data.
         health_signals_section = await _maybe_build_health_signals_section(user_id)
@@ -341,7 +386,8 @@ async def _run_consolidation(
             current_chars=total_chars,
             max_chars=max_total_chars,
             size_warning=size_warning,
-            current_datetime=current_datetime,
+            # On the clock the exchange below is stamped with (ADR-381).
+            current_datetime=present_label(zone),
             conversation_history_section=history.text,
             usage_patterns_section=usage_patterns_section,
             # The model reads the language's NAME, never a code (ADR-284).
@@ -352,6 +398,8 @@ async def _run_consolidation(
             personality_code=personality_code,
             portrait_sources=sources.sections,
             identity=await load_owner_identity(user_id),
+            # The step is in the prompt only when the block shows a line to review.
+            cold_review_observations_max=_notes_to_ask(history),
         )
 
         # Recheck the same consent/source snapshot immediately before paying.
@@ -407,9 +455,7 @@ async def _run_consolidation(
                     failed=result is None,
                 )
             )
-        result_content = result.text
-
-        parsed = _validated_model_output(result, result_content)
+        parsed = _validated_model_output(result)
         if not parsed.valid:
             failed = True
             status = "invalid_output"
@@ -417,12 +463,22 @@ async def _run_consolidation(
                 "journal_consolidation_invalid_output", user_id=str(user_id), reason=parsed.error
             )
             return 0
-        # An abstraction its supports cannot carry is filed at the level they carry,
-        # and an action the snapshot refuses is dropped alone: neither voids the paid
-        # batch any more (measured 2026-10-12 c and 2026-10-13, ADR-343).
-        parsed = repair_maintenance(parsed, entries)
-        # A recurrence cites the references of THIS pass's history block (J7).
-        parsed = admit_maintenance(parsed, entries, max_entry_chars, cited=history.refs)
+        # An abstraction its supports cannot carry is filed at the level they carry, an
+        # observation its evidence does not carry stays one in level and in words, a
+        # recurrence keeps the lines said after its rule, and an action the snapshot
+        # refuses is dropped alone: none voids the paid batch (measured 2026-10-12 c and
+        # 2026-10-13, ADR-343; ADR-079 amendment 2026-12-22 b).
+        parsed = repair_maintenance(parsed, entries, certified=certified, cited=history.refs)
+        # A recurrence and an observation cite the references of THIS pass's history
+        # block (J7, cold review); a pass notes no more than the published number.
+        parsed = admit_maintenance(
+            parsed,
+            entries,
+            max_entry_chars,
+            cited=history.refs,
+            observations_max=settings.journal_consolidation_observations_max,
+            certified=certified,
+        )
         from src.infrastructure.llm.embedding_context import (
             get_embedding_context,
             restore_embedding_context,
@@ -444,6 +500,7 @@ async def _run_consolidation(
                 personality_code=personality_code,
                 max_entry_chars=max_entry_chars,
                 cited=history.refs,
+                certified=certified,
             )
         finally:
             restore_embedding_context(previous_embedding_context)

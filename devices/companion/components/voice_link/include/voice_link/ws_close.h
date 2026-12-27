@@ -9,16 +9,42 @@
  * announced (goAway) waits for the fresh credential already asked. A session never ready was
  * refused, or lost.
  *
- * Pure code: the wire gives the facts, the rule says the step.
+ * Pure code: the wire gives the facts, the rule says the step; the socket gives how a connection
+ * ended (ws_end_t), told in words to the log and to LIA's books.
  */
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include "voice_link/ws_framing.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/** What a connection was at when it ended. */
+typedef enum {
+    WS_STAGE_NAME = 0, /**< The provider's name resolved, */
+    WS_STAGE_TCP,      /**< its host reached, */
+    WS_STAGE_TLS,      /**< the connection secured, */
+    WS_STAGE_UPGRADE,  /**< the WebSocket opened: */
+    WS_STAGE_OPEN,     /**< it was open. */
+} ws_stage_t;
+
+/** How a connection ended. */
+typedef struct {
+    ws_stage_t stage;
+    bool timed_out;             /**< No answer in time; open: nothing could leave any more. */
+    int http_status;            /**< What the provider refused the upgrade with; 0: it did not. */
+    uint16_t close_code;        /**< The provider's own close; 0: none. */
+    char reason[WS_CONTROL_MAX]; /**< And its words. */
+    int error;                  /**< The network's error (errno), TLS's (negative); 0: none. */
+} ws_end_t;
+
+/** @brief The end in a few words ("close 1008: quota exceeded", as the page tells it). */
+void ws_end_write(const ws_end_t *end, char *out, size_t max);
 
 /** What the wire knows of its session when a connection closes. */
 typedef struct {

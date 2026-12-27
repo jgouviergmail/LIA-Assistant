@@ -16,6 +16,24 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  # ===== AlertingHeartbeat: it fires with no data at all, and never stops =====
+  - interval: 1m
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: AlertingHeartbeat
+        exp_alerts: &heartbeat
+          - exp_labels:
+              severity: none
+              component: observability
+              tier: core
+            exp_annotations:
+              summary: "The alerting chain is alive"
+              description: "Always firing, by design: Alertmanager forwards it every 5 minutes to the monitor outside this host, which speaks when it stops."
+              runbook: "docs/runbooks/alerts/AlertingHeartbeat.md"
+      - eval_time: 30m
+        alertname: AlertingHeartbeat
+        exp_alerts: *heartbeat
+
   # ===== ServiceDown: API target gone =====
   - interval: 1m
     input_series:
@@ -34,6 +52,87 @@ tests:
               summary: "LIA API is down"
               description: "Prometheus cannot scrape the API metrics endpoint (api:9091) for 2 minutes. The application is very likely unreachable for users."
               runbook: "docs/runbooks/alerts/ServiceDown.md"
+
+  # ===== ApiNotReady: up says 1, the API itself does not serve =====
+  # The metrics port answers all along: ServiceDown has nothing to say here.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="lia-api"}'
+        values: '1x10'
+      - series: 'probe_success{job="blackbox-api", instance="http://api:8000/ready", service="api"}'
+        values: '1x2 0x8'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ApiNotReady
+        exp_alerts:
+          - exp_labels:
+              job: blackbox-api
+              instance: http://api:8000/ready
+              service: api
+              severity: critical
+              component: api
+              tier: core
+            exp_annotations:
+              summary: "The API runs but cannot serve requests"
+              description: "The API's own readiness probe (/ready) has failed for 3 minutes: it no longer answers, or it cannot reach PostgreSQL or Redis. People see errors or endless waits while the metrics port still answers. DatabaseDown or RedisDown firing beside it names the dependency; neither means the API process itself is stuck."
+              runbook: "docs/runbooks/alerts/ApiNotReady.md"
+      - eval_time: 8m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  # ===== …and a restart shorter than the hold says nothing =====
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-api", instance="http://api:8000/ready", service="api"}'
+        values: '1 0 0 1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ApiNotReady
+        exp_alerts: []
+
+  # ===== RedisPersistenceFailing: Redis is up and refuses every write =====
+  - interval: 1m
+    input_series:
+      - series: 'redis_up{job="redis"}'
+        values: '1x10'
+      - series: 'redis_rdb_last_bgsave_status{job="redis"}'
+        values: '0x10'
+      - series: 'redis_aof_last_write_status{job="redis"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: RedisPersistenceFailing
+        exp_alerts:
+          - exp_labels:
+              job: redis
+              severity: critical
+              component: redis
+              tier: core
+            exp_annotations:
+              summary: "Redis can no longer write to disk"
+              description: "Redis has reported a failed snapshot or a failed append-only write for 5 minutes. Until one succeeds it refuses every write: sign-ins, caches, rate limits and the scheduler's leadership fail while RedisDown stays silent, and what it holds would not survive a restart. A full disk is the usual cause, a fork refused for lack of memory the other."
+              runbook: "docs/runbooks/alerts/RedisPersistenceFailing.md"
+      - eval_time: 7m
+        alertname: RedisDown
+        exp_alerts: []
+
+  # ===== …the append-only file alone is enough, a healthy Redis is silent =====
+  - interval: 1m
+    input_series:
+      - series: 'redis_rdb_last_bgsave_status{job="redis", instance="aof"}'
+        values: '1x10'
+      - series: 'redis_aof_last_write_status{job="redis", instance="aof"}'
+        values: '0x10'
+      - series: 'redis_rdb_last_bgsave_status{job="redis", instance="healthy"}'
+        values: '1x10'
+      - series: 'redis_aof_last_write_status{job="redis", instance="healthy"}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: 'count by (instance) (ALERTS{alertname="RedisPersistenceFailing", alertstate="firing"})'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{instance="aof"}'
+            value: 1
 
   # ===== DatabaseDown: exporter up but pg_up == 0 (DB itself down) =====
   - interval: 1m
@@ -104,7 +203,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Disk space critical on /"
-              description: "95% of / is used (threshold: 90%). Prometheus TSDB, PostgreSQL and backups share this disk."
+              description: "95.0% of / is used (threshold: 90%). Prometheus TSDB, PostgreSQL and backups share this disk."
               runbook: "docs/runbooks/alerts/DiskSpaceCritical.md"
   - interval: 1m
     input_series:
@@ -152,7 +251,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Disk space critical on /"
-              description: "95% of / is used (threshold: 90%). Prometheus TSDB, PostgreSQL and backups share this disk."
+              description: "95.0% of / is used (threshold: 90%). Prometheus TSDB, PostgreSQL and backups share this disk."
               runbook: "docs/runbooks/alerts/DiskSpaceCritical.md"
 
   # ===== ContainerMemoryNearLimit: 97% of compose limit, as WORKING SET =====
@@ -173,7 +272,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Container lia-api-prod near its memory limit"
-              description: "lia-api-prod holds 97% of its compose memory limit in memory the kernel cannot drop for 10 minutes (threshold: 95%). The figure is the working set minus the ACTIVE page cache: anonymous memory, shared memory and kernel memory — what stands between the container and an OOM kill once every file page has been reclaimed."
+              description: "lia-api-prod holds 97.0% of its compose memory limit in memory the kernel cannot drop for 10 minutes (threshold: 95%). The figure is the working set minus the ACTIVE page cache: anonymous memory, shared memory and kernel memory — what stands between the container and an OOM kill once every file page has been reclaimed."
               runbook: "docs/runbooks/alerts/ContainerMemoryNearLimit.md"
 
   # ===== ContainerMemoryNearLimit: ACTIVE page cache alone must NOT fire =====
@@ -216,7 +315,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Container lia-promtail-prod near its memory limit"
-              description: "lia-promtail-prod holds 97% of its compose memory limit in memory the kernel cannot drop for 10 minutes (threshold: 95%). The figure is the working set minus the ACTIVE page cache: anonymous memory, shared memory and kernel memory — what stands between the container and an OOM kill once every file page has been reclaimed."
+              description: "lia-promtail-prod holds 97.0% of its compose memory limit in memory the kernel cannot drop for 10 minutes (threshold: 95%). The figure is the working set minus the ACTIVE page cache: anonymous memory, shared memory and kernel memory — what stands between the container and an OOM kill once every file page has been reclaimed."
               runbook: "docs/runbooks/alerts/ContainerMemoryNearLimit.md"
 
   # ===== ContainerMemoryNearLimit: page cache alone must NOT fire =====
@@ -289,7 +388,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "High HTTP 5xx error rate"
-              description: "50% of requests returned 5xx over 5 minutes (threshold: 5.0%, evaluated only above 0.05 req/s to avoid low-traffic noise)."
+              description: "50.0% of requests returned 5xx over 5 minutes (threshold: 5.0%, evaluated only above 0.05 req/s to avoid low-traffic noise)."
               runbook: "docs/runbooks/alerts/HighErrorRate.md"
   # ===== …but 100% 5xx below the volume guard stays silent (min RPS) =====
   - interval: 1m
@@ -301,52 +400,50 @@ tests:
         alertname: HighErrorRate
         exp_alerts: []
 
-  # ===== SSELatencyP95High: all traffic lands in the 60–120s bucket =====
-  # Ten turns a minute: a hundred per window, well above the 20 a p95 needs.
+  # ===== ChatFirstAnswerSlow: four turns in the hour, all over a minute =====
+  # Production's shape: a handful of turns an hour. The p95 this rule replaces
+  # asked for twenty in ten minutes and never spoke there.
   - interval: 1m
     input_series:
-      - series: 'sse_time_to_first_token_seconds_bucket{le="30"}'
-        values: '0x25'
-      - series: 'sse_time_to_first_token_seconds_bucket{le="60"}'
-        values: '0x25'
-      - series: 'sse_time_to_first_token_seconds_bucket{le="120"}'
-        values: '0+10x25'
-      - series: 'sse_time_to_first_token_seconds_bucket{le="+Inf"}'
-        values: '0+10x25'
-      - series: 'sse_time_to_first_token_seconds_count'
-        values: '0+10x25'
+      - series: 'chat_journey_first_token_seconds_bucket{le="60.0"}'
+        values: '0x60'
+      - series: 'chat_journey_first_token_seconds_count'
+        values: '0x9 1x9 2x9 3x9 4x20'
     alert_rule_test:
-      - eval_time: 22m
-        alertname: SSELatencyP95High
+      - eval_time: 55m
+        alertname: ChatFirstAnswerSlow
         exp_alerts:
           - exp_labels:
               severity: warning
               component: agents
               tier: core
             exp_annotations:
-              summary: "SSE time-to-first-token p95 degraded"
-              description: "TTFT p95 is 117s over 10 minutes (threshold: 60s — set above the measured production baseline; tighten it after the latency optimization work lands — evaluated only over at least 20 turns a person waited for, below which a p95 is the slowest single turn)."
+              summary: "4 answers took too long to start in the last hour"
+              description: "4 chat turns a person waited for took more than 60.0 seconds to show their first word in the last hour (threshold: 3), more than 50 % of that hour's answered turns. The wait is counted from the request, what happens before the graph included. LLMAPIFailureRateHigh firing beside it points at the model provider; dashboard 01 splits the wait by phase."
               runbook: "docs/runbooks/alerts/AgentsTTFTViolation.md"
 
-  # ===== …but a few slow turns are no p95 — this is what buys the floor =====
-  # One turn a minute, every one slow: ten per window, so the « p95 » is the
-  # slowest of ten turns (rank 9.5 of 10). Production fired on exactly this
-  # shape every morning for a month (2026-09-19 → 10-18), with routines.
+  # ===== …two slow turns are no pattern =====
   - interval: 1m
     input_series:
-      - series: 'sse_time_to_first_token_seconds_bucket{le="30"}'
-        values: '0x25'
-      - series: 'sse_time_to_first_token_seconds_bucket{le="60"}'
-        values: '0x25'
-      - series: 'sse_time_to_first_token_seconds_bucket{le="120"}'
-        values: '0+1x25'
-      - series: 'sse_time_to_first_token_seconds_bucket{le="+Inf"}'
-        values: '0+1x25'
-      - series: 'sse_time_to_first_token_seconds_count'
-        values: '0+1x25'
+      - series: 'chat_journey_first_token_seconds_bucket{le="60.0"}'
+        values: '0x60'
+      - series: 'chat_journey_first_token_seconds_count'
+        values: '0x9 1x9 2x40'
     alert_rule_test:
-      - eval_time: 22m
-        alertname: SSELatencyP95High
+      - eval_time: 55m
+        alertname: ChatFirstAnswerSlow
+        exp_alerts: []
+
+  # ===== …and three slow turns among twelve are not the service =====
+  - interval: 1m
+    input_series:
+      - series: 'chat_journey_first_token_seconds_bucket{le="60.0"}'
+        values: '0x5 9x54'
+      - series: 'chat_journey_first_token_seconds_count'
+        values: '0x5 12x54'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: ChatFirstAnswerSlow
         exp_alerts: []
 
   # ===== GlobalRateLimitDegraded: the limiter cannot reach Redis (SEC-016) =====
@@ -367,7 +464,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "HTTP abuse protection degraded — Redis checks failing open"
-              description: "1 guard operations/s are failing open because the API cannot use Redis for its global rate limit or temporary HTTP scan bans (threshold: 0.01 operations/s over 5 minutes). The counter counts failed operations, not unique requests; inspect the HTTP dashboard to identify the affected guard."
+              description: "1.00 guard operations/s are failing open because the API cannot use Redis for its global rate limit or temporary HTTP scan bans (threshold: 0.01 operations/s over 5 minutes). The counter counts failed operations, not unique requests; inspect the HTTP dashboard to identify the affected guard."
               runbook: "docs/runbooks/alerts/GlobalRateLimitDegraded.md"
 
   # ===== …but a trickle stays silent — this is what buys the 0.01 threshold =====
@@ -401,7 +498,7 @@ tests:
               tier: core
             exp_annotations:
               summary: HTTP abuse protection degraded — Redis checks failing open
-              description: '1 guard operations/s are failing open because the API cannot use Redis for its global rate limit
+              description: '1.00 guard operations/s are failing open because the API cannot use Redis for its global rate limit
                 or temporary HTTP scan bans (threshold: 0.01 operations/s over 5 minutes). The counter counts failed operations,
                 not unique requests; inspect the HTTP dashboard to identify the affected guard.'
               runbook: docs/runbooks/alerts/GlobalRateLimitDegraded.md
@@ -419,7 +516,7 @@ tests:
               tier: core
             exp_annotations:
               summary: HTTP abuse protection degraded — Redis checks failing open
-              description: '1 guard operations/s are failing open because the API cannot use Redis for its global rate limit
+              description: '1.00 guard operations/s are failing open because the API cannot use Redis for its global rate limit
                 or temporary HTTP scan bans (threshold: 0.01 operations/s over 5 minutes). The counter counts failed operations,
                 not unique requests; inspect the HTTP dashboard to identify the affected guard.'
               runbook: docs/runbooks/alerts/GlobalRateLimitDegraded.md
@@ -439,7 +536,7 @@ tests:
               tier: core
             exp_annotations:
               summary: HTTP abuse protection degraded — Redis checks failing open
-              description: '1 guard operations/s are failing open because the API cannot use Redis for its global rate limit
+              description: '1.00 guard operations/s are failing open because the API cannot use Redis for its global rate limit
                 or temporary HTTP scan bans (threshold: 0.01 operations/s over 5 minutes). The counter counts failed operations,
                 not unique requests; inspect the HTTP dashboard to identify the affected guard.'
               runbook: docs/runbooks/alerts/GlobalRateLimitDegraded.md
@@ -500,7 +597,28 @@ tests:
               bound: idle_in_transaction_timeout
             exp_annotations:
               summary: "A PostgreSQL bound ended a statement or a session (idle_in_transaction_timeout)"
-              description: "15 statement(s) or session(s) ended by the application engine's idle_in_transaction_timeout bound in 15 minutes. lock_timeout: a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS. idle_in_transaction_timeout: a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304). statement_timeout: a statement outlived a timeout its caller set. Find the caller with database_bound_reached in the API log."
+              description: "15 statement(s) or session(s) ended by the application engine's idle_in_transaction_timeout bound in 15 minutes. lock_timeout: a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS, or past the shorter bound its caller set (a « last used » stamp gives up there without failing anyone). idle_in_transaction_timeout: a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304). statement_timeout: a statement outlived a timeout its caller set. Find the caller with database_bound_reached in the API log."
+              runbook: "docs/runbooks/alerts/DatabaseBoundReached.md"
+
+  # ===== …and ONE lock wait is announced as one =====
+  # increase() extrapolates a single event to 1.07 here, and to the 1.034 production
+  # announced on 2026-12-26, which reached a person as « 1 034 ».
+  - interval: 1m
+    input_series:
+      - series: 'db_bound_reached_total{bound="lock_timeout"}'
+        values: '0x7 1x12'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: DatabaseBoundReached
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgresql
+              tier: core
+              bound: lock_timeout
+            exp_annotations:
+              summary: "A PostgreSQL bound ended a statement or a session (lock_timeout)"
+              description: "1 statement(s) or session(s) ended by the application engine's lock_timeout bound in 15 minutes. lock_timeout: a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS, or past the shorter bound its caller set (a « last used » stamp gives up there without failing anyone). idle_in_transaction_timeout: a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304). statement_timeout: a statement outlived a timeout its caller set. Find the caller with database_bound_reached in the API log."
               runbook: "docs/runbooks/alerts/DatabaseBoundReached.md"
 
   # ===== …and a quiet engine stays silent =====
@@ -581,7 +699,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Public TLS certificate expires soon"
-              description: "The certificate served on the public URL expires in 9.955 days (threshold: 14). Cloudflare normally auto-renews edge certificates — a stuck renewal needs manual attention."
+              description: "The certificate served on the public URL expires in 10.0 days (threshold: 14). Cloudflare normally auto-renews edge certificates — a stuck renewal needs manual attention."
               runbook: "docs/runbooks/alerts/PublicEndpointDown.md"
 
   # ===== AlertmanagerDown (meta) =====
@@ -600,7 +718,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Alertmanager is down — notifications are NOT being delivered"
-              description: "Prometheus cannot scrape Alertmanager for 5 minutes. Alerts still evaluate but no email leaves the box. Visible in Prometheus UI and the logwatch daily digest only."
+              description: "Prometheus cannot scrape Alertmanager for 5 minutes. Alerts still evaluate but no email leaves the box: read them in the Prometheus UI or the logwatch daily digest. The outside monitor of AlertingHeartbeat speaks too, when one is configured."
               runbook: "docs/runbooks/alerts/AlertmanagerDown.md"
 
   # ===== ObservabilityScrapeTargetMissing (meta): node exporter gone =====
@@ -689,6 +807,53 @@ tests:
     alert_rule_test:
       - eval_time: 30m
         alertname: LogsNotDelivered
+        exp_alerts: []
+
+  # ===== TracesNotDelivered: Tempo answers its scrape, the API's spans never reach it =====
+  - interval: 1m
+    input_series:
+      - series: 'trace_spans_export_total{outcome="dropped", job="api", instance="api:8000"}'
+        values: '0+10x40'
+      - series: 'up{job="tempo", instance="tempo:3200"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TracesNotDelivered
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: observability
+              tier: core
+            exp_annotations:
+              summary: "Spans are lost before Tempo stores them"
+              description: "50 span(s) the API produced could not be handed to Tempo over the last 5 minutes, for 15 minutes now, while Tempo answers its scrape. The traces of those requests are gone."
+              runbook: "docs/runbooks/alerts/TracesNotDelivered.md"
+
+  # ===== TracesNotDelivered: Tempo down is its scrape target's alert, not this one =====
+  - interval: 1m
+    input_series:
+      - series: 'trace_spans_export_total{outcome="dropped", job="api", instance="api:8000"}'
+        values: '0+10x40'
+      - series: 'up{job="tempo", instance="tempo:3200"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TracesNotDelivered
+        exp_alerts: []
+
+  # ===== TracesNotDelivered: a few minutes of losses while Tempo restarts are no outage =====
+  - interval: 1m
+    input_series:
+      - series: 'trace_spans_export_total{outcome="dropped", job="api", instance="api:8000"}'
+        values: '0x5 0+20x4 80x30'
+      - series: 'up{job="tempo", instance="tempo:3200"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: TracesNotDelivered
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: TracesNotDelivered
         exp_alerts: []
 
   # ===== LLMCallsWithoutUsage: a paid call completed unaccounted (ADR-220) =====
@@ -1065,7 +1230,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "The effect ledger is failing to record what the assistant does"
-              description: "0.200 ledger failures or unrecorded effects per second over 5 minutes (threshold: 0.01). Confirmed actions are being refused for want of a record, or performed without one."
+              description: "0.20 ledger failures or unrecorded effects per second over 5 minutes (threshold: 0.01). Confirmed actions are being refused for want of a record, or performed without one."
               runbook: "docs/runbooks/alerts/EffectLedgerUnavailable.md"
 
   # ===== EffectLedgerUnavailable: a healthy register stays silent =====
@@ -1569,6 +1734,221 @@ tests:
     alert_rule_test:
       - eval_time: 45m
         alertname: RadioNewsroomStalled
+        exp_alerts: []
+
+  # ===== ResidentSessionsFailing: one account's sessions failing in a row (ADR-430) =====
+  # The gauge holds the count for as long as the account fails: the alert still stands hours
+  # later, when its rest has grown past any window. Below the threshold, nothing.
+  - interval: 30m
+    input_series:
+      - series: 'resident_failures_in_a_row'
+        values: '0 1 2 3 3 3 3 4 4 4 4 4 4 4 4 5 5 5 5 5'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: ResidentSessionsFailing
+        exp_alerts: []
+      - eval_time: 9h
+        alertname: ResidentSessionsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: resident
+              tier: core
+            exp_annotations:
+              summary: "An account lived in by a model failed 5 sessions in a row"
+              description: "One of the accounts a model lives in ended its last 5 sessions without carrying one through (threshold: 3): the call to its model failed, the provider declined or cut the reply, or the model answered in words where a gesture was expected. Each failure doubles its rest, up to a week: meanwhile it says nothing and answers nothing. The administration's « Autonomous accounts » section names the account and how its last session ended; resident_sessions_total by end is on dashboard 13; resident_session_broke and resident_session_ended are in the API log. The model is the resident_mind slot of the LLM configuration."
+              runbook: "docs/runbooks/alerts/ResidentSessionsFailing.md"
+
+  # ===== …and ends with the first session carried through =====
+  - interval: 30m
+    input_series:
+      - series: 'resident_failures_in_a_row'
+        values: '3 3 0 0'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: ResidentSessionsFailing
+        exp_alerts: []
+
+  # ===== LiaMailboxSweepStalled: no tick ended and no mailbox served for 30 minutes (ADR-427) =====
+  # The series exist at zero from the job's registration. Every pass breaking
+  # before its first mailbox moves only the « failed » count: still a stall.
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_sweep_passes_total{outcome="completed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="off"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="failed"}'
+        values: '0+1x60'
+      - series: 'lia_mailbox_sweeps_total{outcome="idle"}'
+        values: '0x60'
+      - series: 'up{job="lia-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LiaMailboxSweepStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: lia_mailbox
+              tier: core
+            exp_annotations:
+              summary: "The sweep of LIA's own mailbox has not run for 30m"
+              description: "Over 30m no tick of the sweep ended and no mailbox was served: every pass breaks before its first mailbox, or the job is not running (no scheduler leader, a pass blocked on a call that does not return). E-mails people send LIA wait unanswered, and what others send stays in the mailbox. Read lia_mailbox_sweep_passes_total by outcome — failed means the job's exception in the API log (background_job_errors_total{job_name=\"lia_mailbox_sweep\"}); nothing at all means the scheduler."
+              runbook: "docs/runbooks/alerts/LiaMailbox.md"
+
+  # ===== …a sweep that ends its ticks stays silent =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_sweep_passes_total{outcome="completed"}'
+        values: '0+1x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="off"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="failed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweeps_total{outcome="idle"}'
+        values: '0x60'
+      - series: 'up{job="lia-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LiaMailboxSweepStalled
+        exp_alerts: []
+
+  # ===== …a capability the operator switched off still ticks: a decision is no stall =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_sweep_passes_total{outcome="completed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="off"}'
+        values: '0+1x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="failed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweeps_total{outcome="idle"}'
+        values: '0x60'
+      - series: 'up{job="lia-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LiaMailboxSweepStalled
+        exp_alerts: []
+
+  # ===== …a long pass that still serves mailboxes is no stall, whatever comes of each =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_sweep_passes_total{outcome="completed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="off"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="failed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweeps_total{outcome="idle"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweeps_total{outcome="failed"}'
+        values: '0+1x60'
+      - series: 'up{job="lia-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LiaMailboxSweepStalled
+        exp_alerts: []
+
+  # ===== …a deployment without the mailbox exports no series and never fires =====
+  - interval: 1m
+    input_series:
+      - series: 'up{job="lia-api"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LiaMailboxSweepStalled
+        exp_alerts: []
+
+  # ===== …and an API that is down is ServiceDown's to say, not this rule's =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_sweep_passes_total{outcome="completed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="off"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweep_passes_total{outcome="failed"}'
+        values: '0x60'
+      - series: 'lia_mailbox_sweeps_total{outcome="idle"}'
+        values: '0x60'
+      - series: 'up{job="lia-api"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LiaMailboxSweepStalled
+        exp_alerts: []
+
+  # ===== LiaMailboxVerdictBlockUnread: one e-mail whose block cannot be read (ADR-427) =====
+  # The two series exist at zero from the job's registration: the first e-mail
+  # set aside this way is a difference increase() reads, and it fires at once.
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="unknown_block_header"}'
+        values: '0x10 1x20'
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="no_google_block"}'
+        values: '0x31'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LiaMailboxVerdictBlockUnread
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: lia_mailbox
+              tier: core
+              reason: unknown_block_header
+            exp_annotations:
+              summary: "LIA's mailbox set aside 1 e-mail(s) it could not prove: unknown_block_header"
+              description: "In the last hour 1 e-mail(s) naming their owner's address arrived without a readable block from the provider (unknown_block_header). Each was set aside unanswered and moved to the trash. If the provider changed the block it writes at reception, every e-mail of every person now ends this way and LIA answers no one by e-mail. Compare the headers of a recent message of the mailbox with the order domains/lia_mailbox/authorship.py reads."
+              runbook: "docs/runbooks/alerts/LiaMailbox.md"
+
+  # ===== …and a stamp that cannot be read as written says the same =====
+  # Measured on the first real day (2026-12-24): a quoted value the reader did
+  # not know had the person's own e-mail set aside, one message in eight.
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="unreadable_stamp"}'
+        values: '0x10 1x20'
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="unknown_block_header"}'
+        values: '0x31'
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="no_google_block"}'
+        values: '0x31'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LiaMailboxVerdictBlockUnread
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: lia_mailbox
+              tier: core
+              reason: unreadable_stamp
+            exp_annotations:
+              summary: "LIA's mailbox set aside 1 e-mail(s) it could not prove: unreadable_stamp"
+              description: "In the last hour 1 e-mail(s) naming their owner's address arrived without a readable block from the provider (unreadable_stamp). Each was set aside unanswered and moved to the trash. If the provider changed the block it writes at reception, every e-mail of every person now ends this way and LIA answers no one by e-mail. Compare the headers of a recent message of the mailbox with the order domains/lia_mailbox/authorship.py reads."
+              runbook: "docs/runbooks/alerts/LiaMailbox.md"
+
+  # ===== …an e-mail set aside for any other reason is no changed block =====
+  # A forged sender fails DMARC, another sender is not the person: the mailbox
+  # is doing what it is for.
+  - interval: 1m
+    input_series:
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="unknown_block_header"}'
+        values: '0x31'
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="no_google_block"}'
+        values: '0x31'
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="unreadable_stamp"}'
+        values: '0x31'
+      - series: 'lia_mailbox_arrivals_total{verdict="unproven", reason="dmarc_not_pass"}'
+        values: '0+1x30'
+      - series: 'lia_mailbox_arrivals_total{verdict="other_sender", reason="not_owner_address"}'
+        values: '0+5x30'
+      - series: 'lia_mailbox_arrivals_total{verdict="person", reason="none"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: LiaMailboxVerdictBlockUnread
         exp_alerts: []
 
   # Phone ingestion: uncertain attempt, known acceptance, then an expired window.
@@ -2258,7 +2638,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "PostgreSQL connections near max_connections"
-              description: "90 % of PostgreSQL's max_connections have been in use for 10 minutes (threshold: 85 %). At 100 % every new connection is refused and the API fails widely, while DatabaseDown stays silent. Read which clients hold them before raising the limit."
+              description: "90.0 % of PostgreSQL's max_connections have been in use for 10 minutes (threshold: 85 %). At 100 % every new connection is refused and the API fails widely, while DatabaseDown stays silent. Read which clients hold them before raising the limit."
               runbook: "docs/runbooks/alerts/PostgresConnectionsNearLimit.md"
   # ===== …a busy pool under the threshold stays silent =====
   - interval: 1m
@@ -2305,7 +2685,7 @@ tests:
               tier: core
             exp_annotations:
               summary: "Most model calls are failing"
-              description: "75 % of model calls failed over the last 30 minutes (threshold: 50 %, on at least 10 calls). Chat turns, briefings and background writers are answering from fallbacks or not at all. The kind of error says where to look: a refused key, a retired model, a provider outage, a rate limit."
+              description: "75.0 % of model calls failed over the last 30 minutes (threshold: 50 %, on at least 10 calls). Chat turns, briefings and background writers are answering from fallbacks or not at all. The kind of error says where to look: a refused key, a retired model, a provider outage, a rate limit."
               runbook: "docs/runbooks/alerts/LLMAPIFailureRateHigh.md"
   # ===== …every call failing BELOW the floor stays silent — this buys MIN_CALLS =====
   # Six calls in thirty minutes, all failing: a night's stray job, not an outage.
@@ -2789,3 +3169,275 @@ tests:
       - eval_time: 25m
         alertname: DevOpsRecoveryStalled
         exp_alerts: []
+
+  # ===== BackupStale: the last dump is 37 hours old =====
+  # The sidecar restarted since, so its health page answers 200 again and
+  # BackupFailed is silent: this is the hole the rule closes. (Samples every four
+  # minutes: past five, Prometheus holds a series for gone.)
+  - interval: 4m
+    input_series:
+      - series: 'probe_success{job="blackbox-backup"}'
+        values: '1x570'
+      - series: 'lia_backup_last_success_timestamp_seconds{job="node", instance="docker-host"}'
+        values: '0x570'
+      - series: 'lia_backup_last_size_bytes{job="node", instance="docker-host"}'
+        values: '52428800x570'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: BackupStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels:
+              problem: age
+              severity: critical
+              component: backup
+              tier: core
+            exp_annotations:
+              summary: "No usable PostgreSQL backup since the expected time"
+              description: "The last successful PostgreSQL dump is 1d 13h 0m 0s old (threshold: 129600 seconds). A restore would lose everything written since. BackupFailed stays silent when the sidecar restarted after a failure or when its schedule no longer runs."
+              runbook: "docs/runbooks/alerts/BackupStale.md"
+      - eval_time: 37h
+        alertname: BackupFailed
+        exp_alerts: []
+
+  # ===== …or it is fresh and holds nothing =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_backup_last_success_timestamp_seconds{job="node", instance="docker-host"}'
+        values: '0x40'
+      - series: 'lia_backup_last_size_bytes{job="node", instance="docker-host"}'
+        values: '512x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels:
+              problem: size
+              severity: critical
+              component: backup
+              tier: core
+            exp_annotations:
+              summary: "No usable PostgreSQL backup since the expected time"
+              description: "The last PostgreSQL dump weighs 512 bytes (threshold: 10240): it finished and holds no data. A restore from it would give an empty database."
+              runbook: "docs/runbooks/alerts/BackupStale.md"
+
+  # ===== …or the sidecar has run for longer than that and never wrote one =====
+  - interval: 4m
+    input_series:
+      - series: 'up{job="node", instance="docker-host"}'
+        values: '1x570'
+      - series: 'container_start_time_seconds{name="lia-postgres-backup-prod"}'
+        values: '0x570'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: BackupStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels:
+              problem: never
+              severity: critical
+              component: backup
+              tier: core
+            exp_annotations:
+              summary: "No usable PostgreSQL backup since the expected time"
+              description: "The backup sidecar has run for 1d 13h 0m 0s without recording one successful dump (threshold: 129600 seconds): none succeeded, or its hook could not write the file node-exporter reads."
+              runbook: "docs/runbooks/alerts/BackupStale.md"
+
+  # ===== …but a node-exporter that is down is not a missing backup =====
+  - interval: 4m
+    input_series:
+      - series: 'up{job="node", instance="docker-host"}'
+        values: '0x570'
+      - series: 'container_start_time_seconds{name="lia-postgres-backup-prod"}'
+        values: '0x570'
+    alert_rule_test:
+      - eval_time: 37h
+        alertname: BackupStale
+        exp_alerts: []
+
+  # ===== PrometheusDegraded: a rule that raises is a rule that never fires =====
+  - interval: 1m
+    input_series:
+      - series: 'prometheus_rule_evaluation_failures_total{job="prometheus", rule_group="/etc/prometheus/alerts-core.yml;core_api"}'
+        values: '0x5 0+2x30'
+      - series: 'prometheus_rule_evaluation_failures_total{job="prometheus", rule_group="/etc/prometheus/alerts-core.yml;core_meta"}'
+        values: '0x35'
+      - series: 'prometheus_config_last_reload_successful{job="prometheus"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PrometheusDegraded
+        exp_alerts:
+          - exp_labels:
+              fault: rule_evaluation
+              severity: warning
+              component: observability
+              tier: core
+            exp_annotations:
+              summary: "Prometheus is not doing its alerting job (rule_evaluation)"
+              description: "30 rule evaluations raised an error in 15 minutes (threshold: 5): the rules concerned cannot fire, whatever they watch. The Rules page of Prometheus names each one and its error."
+              runbook: "docs/runbooks/alerts/PrometheusDegraded.md"
+
+  # ===== …a notification Alertmanager refused while it was up =====
+  - interval: 1m
+    input_series:
+      - series: 'up{job="alertmanager"}'
+        values: '1x35'
+      - series: 'prometheus_notifications_dropped_total{job="prometheus", alertmanager="http://alertmanager:9093/api/v2/alerts"}'
+        values: '0x15 3x20'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: PrometheusDegraded
+        exp_alerts:
+          - exp_labels:
+              fault: notifications_dropped
+              severity: warning
+              component: observability
+              tier: core
+            exp_annotations:
+              summary: "Prometheus is not doing its alerting job (notifications_dropped)"
+              description: "Prometheus gave up on sending alerts to Alertmanager in the last 15 minutes although Alertmanager was up: some of what fired reached nobody."
+              runbook: "docs/runbooks/alerts/PrometheusDegraded.md"
+
+  # ===== …while a restarting Alertmanager is AlertmanagerDown's business =====
+  - interval: 1m
+    input_series:
+      - series: 'up{job="alertmanager"}'
+        values: '1x14 0x2 1x20'
+      - series: 'prometheus_notifications_dropped_total{job="prometheus", alertmanager="http://alertmanager:9093/api/v2/alerts"}'
+        values: '0x15 3x20'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: PrometheusDegraded
+        exp_alerts: []
+
+  # ===== …a configuration it refused to reload =====
+  - interval: 1m
+    input_series:
+      - series: 'prometheus_config_last_reload_successful{job="prometheus"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PrometheusDegraded
+        exp_alerts:
+          - exp_labels:
+              fault: configuration
+              severity: warning
+              component: observability
+              tier: core
+            exp_annotations:
+              summary: "Prometheus is not doing its alerting job (configuration)"
+              description: "Prometheus refused its last configuration reload and still runs the previous one: a rule or a target added since is not watched."
+              runbook: "docs/runbooks/alerts/PrometheusDegraded.md"
+
+  # ===== BackgroundJobFailing: a job that fails now and then is silent =====
+  # A third of one job's runs, one in ninety of the other's: a provider that
+  # hiccups, a database restarted. The next run did the work.
+  - interval: 10m
+    input_series:
+      - series: 'background_job_errors_total{job_name="token_refresh"}'
+        values: '0x12 1+1x5'
+      - series: 'background_job_duration_seconds_count{job_name="token_refresh"}'
+        values: '1+1x18'
+      - series: 'background_job_errors_total{job_name="reminder_notification"}'
+        values: '0x10 1x3 2x5'
+      - series: 'background_job_duration_seconds_count{job_name="reminder_notification"}'
+        values: '10+10x18'
+    alert_rule_test:
+      - eval_time: 130m
+        alertname: BackgroundJobFailing
+        exp_alerts: []
+      - eval_time: 180m
+        alertname: BackgroundJobFailing
+        exp_alerts: []
+
+  # ===== …one that fails two runs in three is not doing its work =====
+  - interval: 10m
+    input_series:
+      - series: 'background_job_errors_total{job_name="token_refresh"}'
+        values: '0x6 1+1x12'
+      - series: 'background_job_duration_seconds_count{job_name="token_refresh"}'
+        values: '1+1x18'
+    alert_rule_test:
+      - eval_time: 180m
+        alertname: BackgroundJobFailing
+        exp_alerts:
+          - exp_labels:
+              job_name: token_refresh
+              severity: warning
+              component: scheduler
+              tier: core
+            exp_annotations:
+              summary: "The background job token_refresh keeps failing"
+              description: "The job token_refresh filed 12 error(s), at least 50 % of its runs over 3 hours (over 25 for a job that runs about once a day). What it does in the background is not done, and nobody waits for it to notice. The API log names the cause: the job's own failure event, with its error_type."
+              runbook: "docs/runbooks/alerts/BackgroundJobFailing.md"
+
+  # ===== …and a daily job speaks at its first failure =====
+  # Two good runs, then one that failed: it will not try again before tomorrow.
+  - interval: 30m
+    input_series:
+      - series: 'background_job_errors_total{job_name="currency_sync"}'
+        values: '0x97 1x10'
+      - series: 'background_job_duration_seconds_count{job_name="currency_sync"}'
+        values: '0 1x47 2x47 3x12'
+    alert_rule_test:
+      - eval_time: 48h
+        alertname: BackgroundJobFailing
+        exp_alerts: []
+      - eval_time: 51h
+        alertname: BackgroundJobFailing
+        exp_alerts:
+          - exp_labels:
+              job_name: currency_sync
+              severity: warning
+              component: scheduler
+              tier: core
+            exp_annotations:
+              summary: "The background job currency_sync keeps failing"
+              description: "The job currency_sync filed 1 error(s), at least 50 % of its runs over 3 hours (over 25 for a job that runs about once a day). What it does in the background is not done, and nobody waits for it to notice. The API log names the cause: the job's own failure event, with its error_type."
+              runbook: "docs/runbooks/alerts/BackgroundJobFailing.md"
+
+  # ===== ToolFamilyMissing: the API started without a family of tools =====
+  # Counted once per worker at boot, and never again: read as it stands.
+  - interval: 1m
+    input_series:
+      - series: 'tool_module_import_failures_total{module="calendar_tools"}'
+        values: '4x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ToolFamilyMissing
+        exp_alerts:
+          - exp_labels:
+              module: calendar_tools
+              severity: warning
+              component: agents
+              tier: core
+            exp_annotations:
+              summary: "The API started without the tools of calendar_tools"
+              description: "The module calendar_tools failed to import when the API started, so none of its tools exists for anyone: the assistant answers as if it had never known how. The API log names the exception (tool_module_import_failed, or conditional_tool_import_failed for a family behind a switch)."
+              runbook: "docs/runbooks/alerts/ToolFamilyMissing.md"
+
+  # ===== LifetimeMetricsStale: the gauges read from the database stopped =====
+  - interval: 1m
+    input_series:
+      - series: 'lifetime_metrics_last_update_timestamp'
+        values: '0+60x10 600x40'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: LifetimeMetricsStale
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: LifetimeMetricsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: observability
+              tier: core
+            exp_annotations:
+              summary: "The gauges read from the database no longer move"
+              description: "The API has not refreshed the figures it reads from its database for more than 600 seconds: EffectLedgerClaimedOrphans, LedgerNotaryStalled and TransparencyRegisterGrowth read values that no longer move, and so do the token, cost and connection-pool panels. The API log names the cause (lifetime_metrics_update_failed)."
+              runbook: "docs/runbooks/alerts/LifetimeMetricsStale.md"

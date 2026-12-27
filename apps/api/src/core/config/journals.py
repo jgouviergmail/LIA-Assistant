@@ -25,6 +25,7 @@ from src.core.constants import (
     JOURNAL_CONSOLIDATION_HISTORY_WINDOW_FRACTION_DEFAULT,
     JOURNAL_CONSOLIDATION_INTERVAL_HOURS_DEFAULT,
     JOURNAL_CONSOLIDATION_MIN_ENTRIES_DEFAULT,
+    JOURNAL_CONSOLIDATION_OBSERVATIONS_MAX_DEFAULT,
     JOURNAL_CONSOLIDATION_SOURCES_WINDOW_FRACTION_DEFAULT,
     JOURNAL_CONTEXT_MAX_CHARS_DEFAULT,
     JOURNAL_CONTEXT_MAX_RESULTS_DEFAULT,
@@ -150,6 +151,17 @@ class JournalsSettings(BaseSettings):
             "Share of the journal_consolidation slot's effective context window the "
             "period of exchanges may occupy; the newest exchanges that fit are kept, whole, "
             "and the cut is stated to the model."
+        ),
+    )
+
+    journal_consolidation_observations_max: int = Field(
+        default=JOURNAL_CONSOLIDATION_OBSERVATIONS_MAX_DEFAULT,
+        ge=0,
+        le=10,
+        description=(
+            "Most observations (L0) one consolidation may write from what was said, each "
+            "citing the person's lines; the prompt states it and the tail past it is "
+            "dropped. 0 switches the cold review off: nothing is noted of the exchanges."
         ),
     )
 

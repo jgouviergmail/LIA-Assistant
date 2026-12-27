@@ -29,6 +29,7 @@ from src.domains.users.models import User
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
 from src.infrastructure.database import get_db_context
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import parsable_text
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import (
@@ -176,7 +177,7 @@ async def recluster_user_subjects(user_id: UUID) -> int:
                 source="proactive",
             )
         assignments = parse_assignments(
-            llm_result.text,
+            parsable_text(llm_result),
             expected_indexes={idx for idx, _ in indexed},
             max_length=settings.interest_subject_max_length,
         )

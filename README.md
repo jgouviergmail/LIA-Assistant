@@ -1,7 +1,7 @@
 <a id="lia"></a>
 
 <p align="center">
-  <a href="https://lia.jeyswork.com/"><img src="apps/web/public/v4-lia-brain.svg" alt="LIA" width="96" height="96"></a>
+  <a href="https://lia.jeyswork.com/"><img src="apps/web/public/icon.svg" alt="LIA" width="96" height="96"></a>
 </p>
 
 <h1 align="center">LIA — Your self-hosted AI personal assistant</h1>
@@ -24,7 +24,7 @@ Personal AI assistants take several approaches. Agents such as OpenClaw and Herm
 
 On the other side, consumer assistants like Meta Muse, OpenAI dots or Claude Duet offer a managed experience: Muse with Spaces for lists, notes and documents, dots and Duet with an agent that works in the background on a computer of its own in its publisher's cloud. These services are hosted and operated by their publishers; none is an instance you install and administer on your own server ([Meta's Spaces announcement](https://about.fb.com/news/2026/11/introducing-spaces-customize-muse-app/), [OpenAI's dots announcement](https://openai.com/index/introducing-dots/), [Anthropic's Claude Duet](https://claude.com/product/claude-duet)).
 
-LIA brings these two worlds together and creates her own category: a personal, family and sovereign AI platform from end to end, installed on the server of your choice.
+LIA brings these two worlds together and creates its own category: a personal, family and sovereign AI platform from end to end, installed on the server of your choice.
 
 A complete environment of 60+ building blocks under the free AGPL license, combining an AI that can act for you, everyday tools that use no AI at all when you work them yourself, and professional-grade safeguards.
 
@@ -48,6 +48,8 @@ I choose the product's direction, its architecture and the details of its everyd
 
 The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs and work still to do.
 
+The [architecture plan](https://lia.jeyswork.com/architecture-plan.html) draws the whole system on one interactive page, in French: the global technical diagram, a sub-architecture for each perimeter, and inventories read from the code.
+
 <details>
 <summary><strong>Development process, project figures and engineering evidence</strong></summary>
 
@@ -55,10 +57,10 @@ The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs a
 
 |                                |                                          |                                         |                                                      |
 | ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| **76** backend domain packages | **1,590,370** source lines (excl. tests) | **118,441** inventoried automated tests | **422** ADRs                                         |
-| **304** versions shipped       | **6 languages**, parity enforced in CI   | **715** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
+| **78** backend domain packages | **1,654,075** source lines (excl. tests) | **128,942** inventoried automated tests | **428** ADRs                                         |
+| **305** versions shipped       | **6 languages**, parity enforced in CI   | **730** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
 
-Source-line figure: 1,590,370 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-19). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
+Source-line figure: 1,654,075 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-27). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
 
 - **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
 - **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)
@@ -66,10 +68,10 @@ Source-line figure: 1,590,370 physical lines in Python, TypeScript, JavaScript a
 </details>
 
 <details>
-<summary><strong>Latest release — One LIA, wherever you are</strong></summary>
+<summary><strong>Latest release — LIA writes, works and reads whole</strong></summary>
 
 <p align="center">
-  <strong>Version 7.1.0</strong> — <strong>One LIA, wherever you are.</strong> A connected medallion that opens your own Live session with a key of its own, a feed of everything new that opens at once, GPT-Live-1.2 seeing through your camera, one voice session at a time, routines that run in the discussion you name and an export that carries everything that is yours — 19 December 2026.
+  <strong>Version 7.2.0</strong> — <strong>LIA writes, works and reads whole.</strong> A mailbox of LIA's own that answers you by e-mail and asks its confirmations there, pages and documents built from every document a subject concerns read whole and run before they are shown, proactive messages that bring the work already done, a guided tour you play and an illustrated user guide, 3D companions with scenes of their own, and accounts a model may live in without ever passing for a person — 27 December 2026.
 </p>
 
 [Full changelog](CHANGELOG.md)
@@ -575,15 +577,16 @@ Every paid act is claimed before it is sent and never replayed after an unknown 
 
 A ticket has a lifecycle, a holder and a result ([ADR-276](docs/architecture/ADR-276-Workboard.md), [WORKBOARD](docs/technical/WORKBOARD.md)):
 
-- One row per ticket, shared by its owner and its holder, across seven columns with sub-tickets, comments and a history that names both ends of every hand-over; the holder can be you, a connected peer, or LIA. You sort your tickets into categories of your own, and the board draws one lane per category.
+- One row per ticket, shared by its owner and its holder, across seven columns with sub-tickets, comments and a history that names both ends of every hand-over; the holder can be you, a connected peer, or LIA. You sort your tickets into categories of your own, and the board draws one lane per category, then two built-in lanes, « Ideas » and « Bugs »: what you file there is held by the administration of your instance, read by its administrators and answered on the ticket.
 - When LIA holds it, a sweep claims one ticket at a time, runs it in the execution mode the ticket declares, and settles from an explicit result — a quota ceiling or a busy conversation postpones the run, never fails it.
 - A run that needs a decision asks instead of refusing: the ticket lands in « To confirm » carrying the exact card the chat would show, and your comment _is_ the answer.
 - A ticket can wait for the ones before it and carry a « Done when… » contract, judged on the ticket's own record before it closes.
 
 #### Knowledge spaces
 
-- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 694 questions cover every feature a person can use, in six languages.
+- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 709 questions cover every feature a person can use, in six languages.
 - Scanned PDFs, photos of pages and Word files of pasted scans are read by OCR, their cost shown on the document; a document that cannot be indexed says why in your language.
+- Ask for everything a set of documents gives, not just an answer from excerpts: LIA identifies the documents, reads each one whole, checks what it drew from them line by line, builds the page, the workbook or the report on that data without retyping it, and says which documents it rests on ([ADR-428](docs/architecture/ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md), [WHOLE_DOCUMENTS](docs/technical/WHOLE_DOCUMENTS.md)).
 - Search spaces by their name or a file's, sort them by name, recency, file count or activity, and keep favourites in their own group at the top of the list: a favourite changes the list, never what retrieval reads.
 - Any indexed document, paused space or not, attaches to a chat message as a copy from the composer's « + » ([ADR-295](docs/architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md), [GUIDE_RAG_SPACES](docs/guides/GUIDE_RAG_SPACES.md), [ADR-055](docs/architecture/ADR-055-RAG-Spaces-Architecture.md), [ADR-058](docs/architecture/ADR-058-System-RAG-Spaces.md)).
 
@@ -733,10 +736,12 @@ The home page opens on the date and LIA's living face, then aggregates your sour
 The complete native catalogue uses original designs and contextual expressions.
 Reviewed offline artwork supplies bounded body relief, while the shared rig
 owns head pose, eyes, brows, mouth and the limbs each design actually has.
-**Bip 3D is the first one modelled in real 3D**, the same for both genders: its body,
-gestures, umbrella, scarf and crown of ice have volume, it is moved by that same rig,
-and it greets visitors on the public home page
+**Every companion also comes in real 3D**, feminine and masculine, Bip included: bodies,
+gestures, umbrella, scarf and crown of ice have volume, the same rig moves them, and when all
+is quiet they play little scenes written once for every body and answer the person's hand;
+Bip 3D greets visitors on the public home page
 ([ADR-425](docs/architecture/ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md),
+[ADR-426](docs/architecture/ADR-426-The-3D-Companions-Play-A-Theatre-Written-Once-For-Every-Body.md),
 [COMPANION_3D](docs/technical/COMPANION_3D.md)).
 Arms, wrists and feet join listening, thought, speech and body scenes, with
 breath-led settling, planted support and articulation calibrated for each variant.
@@ -761,7 +766,7 @@ for projection and performance limits.
 
 - Six languages end to end (UI, approvals, notifications, Telegram, skills).
 - A bidirectional Telegram channel with OTP linking, readable replies, photos and documents, generated files, optional spoken answers, localized approval keyboards and the same stop and waiting-message controls as the chat ([GUIDE_TELEGRAM](docs/guides/GUIDE_TELEGRAM_INTEGRATION.md)).
-- **A connected medallion:** an ESP32-S3 board with an AMOLED screen, two living eyes and a button, opens your own Live direct session with a key of its own (Settings › External access (Audio Direct)), on the provider you chose; its firmware lives in [`devices/companion`](devices/companion/README.md) ([ADR-424](docs/architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md), [GUIDE_COMPANION_DEVICE](docs/guides/GUIDE_COMPANION_DEVICE.md)).
+- **A connected medallion:** a Waveshare ESP32-S3 AMOLED board (the 1.8, or the round 1.75C: one firmware for both), two living eyes and a button, on USB or its own battery, opens your own Live direct session with a key of its own (Settings › External access (Audio Direct)), on the provider you chose; its firmware lives in [`devices/companion`](devices/companion/README.md) ([ADR-424](docs/architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md), [GUIDE_COMPANION_DEVICE](docs/guides/GUIDE_COMPANION_DEVICE.md)).
 - Native Android and iOS shells on Capacitor 9 that load _your_ server — a notification tap opens its page, the back button walks the history — with native push and the sign-in flow Google permits ([ADR-246](docs/architecture/ADR-246-Native-Push-And-Wake-Relay.md), [GUIDE_MOBILE_ANDROID](docs/guides/GUIDE_MOBILE_ANDROID.md), [GUIDE_MOBILE_IOS](docs/guides/GUIDE_MOBILE_IOS.md)).
 - Notifications without Google, in the free ntfy app: on a public server or on the instance's own, which the installer offers; a notice by default, the full text if you choose it ([ADR-391](docs/architecture/ADR-391-Ntfy-Brings-The-Notifications-To-Any-Device.md), [NTFY](docs/technical/NTFY.md)).
 - Every kind of event chooses its channels — push, toast and banner — and a banner under the header keeps what you have not read, the companion's badge its exact count ([ADR-406](docs/architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md), [NOTIFICATIONS_FLOW](docs/technical/NOTIFICATIONS_FLOW.md)).
@@ -928,8 +933,8 @@ in one of six languages; the same sessions, coach and notebook are available fro
   the destination before you send. Six gestures greet without a word. Translation
   requires an explicit choice and uses the configured model and spending controls.
   Coarse presence information is shared with accepted, unblocked connections.
-- **A place that lives:** a garden that grows, and LIA living her own day — seated, lying,
-  with a word about what she is doing — beside a mini theatre and a few small gags.
+- **A place that lives:** a garden that grows, and LIA living its own day — seated, lying,
+  with a word about what it is doing — beside a mini theatre and a few small gags.
 - **A place to play:** three arcade cabinets — tic-tac-toe, four-in-a-row and
   Reversi — for two people or against a deterministic computer. The server
   confirms every move and result; playing calls no model.
@@ -1487,7 +1492,7 @@ The chat's debug panel observes a turn live while it is open, on a transport of 
 ### Observability
 
 - **Optional execution panel**: a chronological view of observed calls, outcomes, timings and recorded spend, with desktop and mobile layouts. Capture belongs to the visible panel; hiding it stops local work and retires its bounded server lease. Missing observations and partial history are stated explicitly; opening the panel starts no model call ([debug panel](docs/technical/DEBUG_PANEL.md)).
-- **Prometheus**: 715 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
+- **Prometheus**: 730 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
 - **Grafana**: 35 dashboards, including product-value and radio cockpits · **Loki**: structured JSON logs that keep facts, never people's words, shipped by Grafana Alloy ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)) · **Tempo**: distributed tracing, spans named by the route template · **Langfuse**: LLM tracing with prompt versions. The whole stack runs on supported versions, pinned by digest.
 - **Linked signals, a pipeline that watches itself**: a log line opens its trace, a trace its logs and metrics, a latency point its exemplar; Loki, Alloy, Tempo and Grafana are scraped on closed keep-lists and `LogsNotDelivered` fires when lines go missing; every dashboard opens on seven days (logs and traces on four hours) behind one shared menu — [ADR-333](docs/architecture/ADR-333-Linked-Signals-And-A-Pipeline-That-Watches-Itself.md).
 - **Probes**: liveness (`GET /health`) split from readiness (`GET /ready`, 503 unless PostgreSQL **and** Redis answer) — [ADR-115](docs/architecture/ADR-115-Liveness-Readiness-Probes.md).
@@ -1620,8 +1625,8 @@ docs/                     # Architecture, technical documents, guides, runbooks,
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%20LTS-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 24 LTS"></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.163.2-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16"></a>
-  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1.2.14-FF6F00?style=flat-square" alt="LangGraph"></a>
-  <a href="https://python.langchain.com/"><img src="https://img.shields.io/badge/LangChain-1.3.15-4B8BBE?style=flat-square" alt="LangChain"></a>
+  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1.3.0-FF6F00?style=flat-square" alt="LangGraph"></a>
+  <a href="https://python.langchain.com/"><img src="https://img.shields.io/badge/LangChain-1.5.3-4B8BBE?style=flat-square" alt="LangChain"></a>
   <a href="#talk-to-it"><img src="https://img.shields.io/badge/i18n-6%20languages-E040FB?style=flat-square" alt="6 languages"></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square" alt="License"></a>
   <a href="https://deepwiki.com/jgouviergmail/LIA-Assistant"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
@@ -1632,7 +1637,7 @@ docs/                     # Architecture, technical documents, guides, runbooks,
 | Layer         | Technology                                                                                                            | Role                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Backend       | Python 3.14 · FastAPI 0.163.2 · Pydantic 2.14.3 · SQLAlchemy 2.0.59 · Alembic                                         | REST API, SSE streaming, validation, async ORM, migrations        |
-| Orchestration | LangGraph 1.2.14 · LangChain 1.3.15 · `mcp` SDK (Streamable HTTP)                                                     | Multi-agent graph, LLM abstraction, Model Context Protocol        |
+| Orchestration | LangGraph 1.3.0 · LangChain 1.5.3 · `mcp` SDK (Streamable HTTP)                                                     | Multi-agent graph, LLM abstraction, Model Context Protocol        |
 | Data          | PostgreSQL 16 + pgvector · Redis 7.4                                                                                  | Data, checkpoints, vector search · cache, sessions, locks         |
 | Frontend      | Node.js 24 LTS · Next.js 16.5.2 · React 19.3.1 · TypeScript · TailwindCSS · Radix UI · TanStack Query · react-i18next | App Router UI, accessible primitives, server state, six languages |
 | Voice         | ONNX Runtime Web (wake word) · sherpa-onnx (offline Whisper) · Edge TTS · OpenAI · ElevenLabs · Gemini · Fish Audio   | In-browser detection, server transcription, speech synthesis      |
@@ -1766,6 +1771,7 @@ Instrumentation and caching are in place — per-node message windowing, LLM con
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md)       | Complete system architecture                                                                                                                                                                                               |
 | [INDEX.md](docs/INDEX.md)                     | The full documentation map                                                                                                                                                                                                 |
 | [Living maps](docs/maps/README.md)            | A functional map, a technical map and the illustrated history of every decision — interactive pages on the public site (`/maps`, six languages) and offline French documents, from one set of data checked on every commit |
+| [Architecture plan](docs/maps/README.md)      | The whole system on [one interactive page](https://lia.jeyswork.com/architecture-plan.html), in French: the global technical diagram, a sub-architecture per perimeter and inventories read from the code                  |
 | [CLAUDE.md](CLAUDE.md)                        | The engineering rulebook the AI works under — its systemic rules, each paid for by a measured defect                                                                                                                       |
 
 <details>
@@ -1795,7 +1801,7 @@ Instrumentation and caching are in place — per-node message windowing, LLM con
 
 ### Architecture Decision Records
 
-422 ADR files (ADR-001 through ADR-425 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
+428 ADR files (ADR-001 through ADR-431 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
 
 - [ADR-070: ReAct Execution Mode](docs/architecture/ADR-070-ReAct-Execution-Mode.md) — why two execution modes rather than one
 - [ADR-263: Execution Authority Chain and Effect Register](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md) — how every act is claimed, closed and recorded

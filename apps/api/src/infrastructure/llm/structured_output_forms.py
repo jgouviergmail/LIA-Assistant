@@ -20,7 +20,7 @@ words: CLAUDE.md « classify retryability structurally »), counted on
 (``StructuredOutputFormRefused``): the cure is at the schema's source, the
 ``OutputSchema`` base. What was accepted is remembered per (provider, model, schema) in the
 process, so the next call does not pay the refused round trip again. A refusal no other shape can
-heal (401, 403, 404, 413...) and a refusal after the first streamed byte are said as themselves.
+heal (401, 403, 404, 413...) is said as itself.
 """
 
 from __future__ import annotations
@@ -151,7 +151,6 @@ class DoorRequest(Generic[M]):
     messages: list[BaseMessage]
     schema: type[M]
     provider: str
-    reasoning_emit: Callable[[str], None] | None
     invoke_kwargs: dict[str, Any]
 
 
@@ -181,7 +180,6 @@ async def native_or_tolerant(
         "messages": request.messages,
         "schema": request.schema,
         "provider": request.provider,
-        "reasoning_emit": request.reasoning_emit,
         **request.invoke_kwargs,
     }
     if not native_door_carries(request.provider, request.schema):

@@ -476,6 +476,26 @@ bool door_end_body(char *out, size_t max, lia_outcome_t outcome, const char *det
 
 /* --- Rules -------------------------------------------------------------------------------- */
 
+/** The statuses HTTP has: an exchange that read none of them read no answer. */
+#define HTTP_STATUS_FIRST 100
+#define HTTP_STATUS_LAST 599
+
+lia_status_t door_call_status(door_exchange_t exchange, int http_status, bool lia_signed)
+{
+    const bool answered = http_status >= HTTP_STATUS_FIRST && http_status <= HTTP_STATUS_LAST;
+    if (exchange == DOOR_EXCHANGE_FAILED || !answered) {
+        return LIA_CALL_UNREACHABLE;
+    }
+    if (exchange == DOOR_EXCHANGE_TOO_LONG) {
+        return LIA_CALL_UNREADABLE;
+    }
+    if (http_status < 200 || http_status > 299) {
+        return LIA_CALL_REFUSED;
+    }
+    /* A success the door did not sign (a portal of the network, a proxy): not its answer. */
+    return lia_signed ? LIA_CALL_DONE : LIA_CALL_UNREADABLE;
+}
+
 uint32_t door_tool_deadline_ms(uint32_t agent_wait_s)
 {
     if (agent_wait_s == 0 || agent_wait_s > LIA_TOOL_WAIT_MAX_S) {

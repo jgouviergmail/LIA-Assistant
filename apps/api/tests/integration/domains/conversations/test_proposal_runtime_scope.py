@@ -172,7 +172,9 @@ async def test_install_claim_and_retirement_have_one_atomic_winner(
 async def test_short_new_offer_does_not_shorten_the_shared_index_lifetime(
     reserved: RunAdmission, scoped_store: ProposalStore, redis_client: Redis
 ) -> None:
-    first, second = proposal_from_wire(reserved), proposal_from_wire(reserved)
+    first = proposal_from_wire(reserved)
+    # Another skill: a second version of the first would take its place (ADR-327).
+    second = replace(proposal_from_wire(reserved), name="another-skill")
     async with owned_execution(reserved):
         await scoped_store.save(first, ttl_seconds=600, max_per_owner=2, now=time.time())
         await scoped_store.save(second, ttl_seconds=30, max_per_owner=2, now=time.time())

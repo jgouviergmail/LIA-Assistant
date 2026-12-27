@@ -38,12 +38,15 @@ import { NotificationEventSettings } from '../NotificationEventSettings';
 import type { EventChannels, NotificationPreferences } from '@/types/notifications';
 
 function row(event: EventChannels['event'], group: EventChannels['group']): EventChannels {
-  return { event, group, push: true, toast: true, banner: true };
+  // As the server answers a grid nobody touched: the app's three channels on, the e-mail off.
+  return { event, group, push: true, toast: true, banner: true, email: false };
 }
 
 function grid(overrides: Partial<NotificationPreferences> = {}): NotificationPreferences {
   return {
     banner_enabled: true,
+    // No mailbox for LIA on this account: the e-mail column is not offered.
+    email_available: false,
     events: [
       row('interest', 'initiative'),
       row('reminder', 'scheduled'),
@@ -147,7 +150,17 @@ it('saves only the channel flipped, and says a refusal', async () => {
 it('warns when nothing tells the person about an event any more', async () => {
   get.mockResolvedValueOnce(
     grid({
-      events: [{ event: 'reminder', group: 'scheduled', push: false, toast: false, banner: false }],
+      events: [
+        {
+          event: 'reminder',
+          group: 'scheduled',
+          push: false,
+          toast: false,
+          banner: false,
+          // Kept from when the mailbox worked: a channel the account is not offered tells nobody.
+          email: true,
+        },
+      ],
     })
   );
   await open('en');
@@ -155,6 +168,87 @@ it('warns when nothing tells the person about an event any more', async () => {
   expect(
     await screen.findByText('Nothing tells you any more: the message stays only in the discussion.')
   ).toBeInTheDocument();
+});
+
+// --- the e-mail from LIA's own mailbox ------------------------------------------------------
+
+it('shows no e-mail column where the account has no mailbox for LIA', async () => {
+  get.mockResolvedValueOnce(grid());
+  await open('en');
+
+  await screen.findByRole('switch', { name: 'Push for Reminders' });
+  expect(screen.queryByRole('switch', { name: 'Email for Reminders' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/from its own mailbox/)).not.toBeInTheDocument();
+});
+
+it('offers a fourth switch, off until switched on, where the mailbox is active', async () => {
+  get.mockResolvedValueOnce(grid({ email_available: true }));
+  await open('en');
+
+  const email = await screen.findByRole('switch', { name: 'Email for Reminders' });
+  expect(email).not.toBeChecked();
+  // Said beside the three others.
+  expect(screen.getByText(/Email: a message LIA sends you from its own mailbox/)).toBeVisible();
+  expect(screen.getByRole('switch', { name: 'Banner for Reminders' })).toBeChecked();
+  // On a phone, four names do not fit one row (measured at 320 px: cells of 42 px, a
+  // 51 px « Bandeau » over its neighbours): two rows of two equal cells.
+  const cells = email.closest('.bg-background');
+  expect(cells).toHaveClass('grid-cols-2');
+  expect(cells).not.toHaveClass('grid-cols-4');
+  expect(cells?.children).toHaveLength(4);
+  // From `sm` up: one column per channel, under the section's header.
+  expect(cells?.parentElement).toHaveClass('sm:grid-cols-[minmax(0,1fr)_repeat(4,4.5rem)]');
+});
+
+it('names the e-mail switch in the person’s language', async () => {
+  get.mockResolvedValueOnce(grid({ email_available: true }));
+  await open('fr');
+
+  expect(await screen.findByRole('switch', { name: 'E-mail pour Rappels' })).not.toBeChecked();
+});
+
+it('saves the e-mail channel alone, and says a refusal', async () => {
+  get
+    .mockResolvedValueOnce(grid({ email_available: true }))
+    .mockResolvedValueOnce(grid({ email_available: true }));
+  patch.mockRejectedValueOnce(new Error('refused'));
+  await open('en');
+  const email = await screen.findByRole('switch', { name: 'Email for Reminders' });
+
+  await act(async () => fireEvent.click(email));
+
+  expect(patch).toHaveBeenCalledWith(
+    '/notifications/preferences',
+    { event: 'reminder', channel: 'email', enabled: true },
+    undefined
+  );
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith('This setting could not be saved. Try again.')
+  );
+  // The grid shows what the server keeps, never the switch it refused.
+  await waitFor(() => expect(email).not.toBeChecked());
+});
+
+it('counts an e-mail switched on as something that tells the person', async () => {
+  get.mockResolvedValueOnce(
+    grid({
+      email_available: true,
+      events: [
+        {
+          event: 'reminder',
+          group: 'scheduled',
+          push: false,
+          toast: false,
+          banner: false,
+          email: true,
+        },
+      ],
+    })
+  );
+  await open('en');
+
+  await screen.findByRole('switch', { name: 'Email for Reminders' });
+  expect(screen.queryByText(/Nothing tells you any more/)).not.toBeInTheDocument();
 });
 
 it('says a failed read and reads again on demand', async () => {

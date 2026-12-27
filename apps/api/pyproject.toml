@@ -1,6 +1,6 @@
 [project]
 name = "lia-api"
-version = "7.1.0"
+version = "7.2.0"
 description = "LIA Assistant - AI conversational assistant with multi-agent orchestration"
 license = "AGPL-3.0-or-later"
 authors = [
@@ -137,7 +137,6 @@ module = [
     "edge_tts.*",
     "networkx.*",
     "firebase_admin.*",
-    "rank_bm25.*",
     "readability.*",
     "markdownify.*",
     "telegram.*",
@@ -226,10 +225,6 @@ enable_error_code = ["call-arg", "arg-type", "misc"]
 [[tool.mypy.overrides]]
 module = ["src.domains.agents.utils.*"]
 disable_error_code = ["no-any-return", "no-untyped-def", "arg-type", "assignment", "dict-item", "return-value", "union-attr"]
-
-[[tool.mypy.overrides]]
-module = ["src.domains.agents.graphs.base_agent_builder"]
-disable_error_code = ["arg-type", "dict-item", "index", "attr-defined"]
 
 [[tool.mypy.overrides]]
 module = ["src.domains.agents.services.hitl.*"]

@@ -354,54 +354,6 @@ def validate_choice(
     return value
 
 
-def validate_date_format(
-    value: str,
-    field_name: str,
-    tool_name: str | None = None,
-) -> str:
-    """
-    Validate that a string is a valid ISO 8601 datetime format.
-
-    Basic validation - checks that value looks like a datetime string.
-    For more complex parsing, use parse_datetime from time_utils.
-
-    Args:
-        value: Date string to validate
-        field_name: Field name for error messages
-        tool_name: Optional tool name for logging context
-
-    Returns:
-        Validated date string
-
-    Raises:
-        ToolValidationError: If value is not a valid datetime format
-
-    Example:
-        >>> date = validate_date_format("2025-02-01T10:00:00Z", "start_datetime")
-        >>> # Returns "2025-02-01T10:00:00Z"
-
-        >>> validate_date_format("not a date", "start_datetime")
-        ToolValidationError: Invalid datetime format for 'start_datetime'
-    """
-    if not isinstance(value, str):
-        raise ToolValidationError(
-            message=f"'{field_name}' must be a string, got {type(value).__name__}",
-            field=field_name,
-        )
-
-    # Basic check: datetime should contain 'T' and have reasonable length
-    if "T" not in value or len(value) < 10:
-        raise ToolValidationError(
-            message=(
-                f"Invalid datetime format for '{field_name}'. "
-                f"Expected ISO 8601 format (e.g., '2025-02-01T10:00:00Z')"
-            ),
-            field=field_name,
-        )
-
-    return value
-
-
 def validate_positive_int_or_default(
     value: Any,
     default: int,
@@ -485,5 +437,4 @@ __all__ = [
     "validate_positive_int_or_default",
     "validate_non_empty_list",
     "validate_choice",
-    "validate_date_format",
 ]

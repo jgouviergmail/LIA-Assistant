@@ -21,6 +21,11 @@ esp_err_t voice_player_init(av_render_handle_t render);
  *  when a voice at that rate cannot be cut in whole blocks or converted (said in the log). */
 bool voice_player_start(uint32_t rate);
 
+/** @brief Whether the queue takes `bytes` more of the voice now (a voice that is not playing takes
+ *  any: it goes nowhere): not once full, nor faster than read_ahead.h says. Asked by one task,
+ *  before a message is read, it keeps the voice on the network. */
+bool voice_player_has_room(size_t bytes);
+
 /** @brief A piece of the voice, copied into the queue; dropped and counted when it is full. */
 void voice_player_push(const uint8_t *pcm, size_t bytes);
 

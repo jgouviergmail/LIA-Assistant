@@ -1475,7 +1475,7 @@ la même chose.
 `tests/integration/domains/workboard/test_categories_db.py` (dont trois courses
 à deux sessions), `tests/integration/test_workboard_category_tools.py`,
 `tests/unit/domains/agents/tools/test_workboard_tools.py`,
-`apps/web/src/lib/workboard/__tests__/lanes.test.ts` et `lane-dnd.test.ts`,
+`apps/web/src/lib/workboard/__tests__/lanes.test.ts` et `dnd.test.ts`,
 `apps/web/src/components/workboard/__tests__/LaneBoard.test.tsx` et
 `CategoryManager.test.tsx`, `BoardGlance.test.tsx`, `useBoardGlance.test.tsx`,
 `apps/web/src/lib/__tests__/dashboard-nav.test.ts`,
@@ -1619,3 +1619,189 @@ outils et la carte, six langues),
 `test_frontend_vocabulary_sync.py` (le contrat entre l'API et l'écran),
 `apps/web/src/components/workboard/__tests__/TicketContract.test.tsx` et
 `TicketOrder.test.tsx`, `apps/web/src/hooks/__tests__/useWorkboard.test.tsx`.
+
+## Amendement, 2026-12-24 — deux couloirs intégrés, « Idées » et « Bugs », confiés à l'administration
+
+**Constat.** Une personne qui voulait dire à ceux qui tiennent son instance
+qu'une chose ne marche pas, ou qu'il en manque une, n'avait aucun endroit pour
+le faire dans LIA : la FAQ répondait « contacte ton administrateur ».
+L'administrateur, lui, n'avait aucun endroit où lire ces retours, et rien ne
+reliait un retour au tour de chat dont il parlait.
+
+**Décision** (propriétaire, 2026-12-22 : deux couloirs « Idées » et « Bugs »,
+non supprimables, leurs tickets affectés aux administrateurs ; le couloir est
+une marque posée sur le ticket et non une catégorie de chaque compte ; ce que
+les autres comptes déposent reste hors de l'assistant propre d'un
+administrateur).
+
+- **Un couloir intégré est une marque du ticket, pas une catégorie.**
+  `workboard_tickets.feedback_lane` porte `ideas` ou `bugs` (`FeedbackLane`), et
+  exclut `category_id`. Une catégorie par compte aurait donné à un
+  administrateur autant de couloirs « Bugs » que de comptes, et une ligne à
+  créer puis à rattraper pour chacun ; la marque donne UN couloir par genre pour
+  toute l'instance, et rien à créer. L'invariant entre les deux colonnes vit
+  dans le service (`workboard/feedback_lanes.py`, des règles pures) et non dans
+  un `CHECK` : une action de clé étrangère touche `category_id`, et la règle
+  d'ADR-276 sur les `CHECK` à deux colonnes vaut ici aussi. Un ticket a UNE
+  instruction de rangement parmi `category_id`, `clear_category` et
+  `feedback_lane`, refusées ensemble par le schéma : quitter un couloir intégré,
+  c'est ranger le ticket ailleurs. Les deux couloirs se nomment par traduction,
+  jamais par un texte stocké ; personne ne les renomme, ne les réordonne ni ne
+  les supprime.
+- **Un troisième porteur : l'administration.** `AssigneeKind.ADMIN` est un rôle
+  sans compte : `assignee_user_id` reste NULL, donc tout lecteur de la convention
+  « NULL veut dire que le propriétaire le détient » lit le GENRE d'abord
+  (`waits_on`, `heldBy` et `assigneeParty` à l'écran). Entrer dans un couloir
+  intégré confie le ticket à l'administration, quel que soit qui le tenait ; en
+  sortir le rend à son propriétaire ; aucun passage de main n'est possible tant
+  qu'il y est (`workboard_lane_holder_fixed`). Y entrer met fin à la part de
+  LIA (`feedback_lanes.end_lias_part`) : sa réclamation est révoquée et un
+  brouillon en attente de confirmation est abandonné, sans quoi un run en vol
+  rendrait le ticket « au propriétaire » sur une ligne que l'administration
+  porte. LIA n'exécute jamais un tel ticket : `claimable_stmt` exige le genre
+  `lia`. Une étape hérite de la catégorie de son ticket, jamais d'un couloir
+  intégré : un porteur ne change pas par héritage.
+- **Deux regards sur la table, déclarés.** Le TABLEAU (`visible_predicate`) :
+  on possède le ticket, on le détient, ou — pour un administrateur actif —
+  l'administration le porte. Ce qui est PERSONNEL (`personal_predicate`) : on le
+  possède ou on le détient en son nom. Tout ce qui décrit la personne ou lui
+  parle sans qu'elle demande lit le second : portrait, discussions proactives,
+  relances du heartbeat, « m'attend », carte de l'accueil et briefing, radio,
+  fil, carte des capacités, brief d'un run. Lequel des deux prend une surface
+  NEUVE ne se lit pas dans son fichier : chaque lecteur de la table le déclare
+  dans `workboard/ticket_sights.py`, et une garde AST refuse un lecteur non
+  déclaré, une entrée périmée ou un regard autre que celui déclaré. « Un
+  administrateur actif » a une seule écriture (`users/administrators.py`), lue à
+  chaque requête : un rôle retiré, c'est un tableau qui change à la lecture
+  suivante, sans tâche de maintenance. Le bras « administration » du prédicat
+  s'appuie sur un index partiel (`ix_workboard_tickets_admin_held`), et son
+  genre est écrit en littéral SQL pour que le planificateur prouve le prédicat
+  de l'index.
+- **Un administrateur a les droits d'un porteur, jamais ceux du propriétaire.**
+  La colonne, la priorité, les dates, un commentaire, son suivi ; ni les mots,
+  ni le couloir, ni l'ordre, ni la suppression, ni un passage de main. Aucune
+  règle neuve : ce sont les branches que le service avait déjà pour un détenteur
+  qui n'est pas le propriétaire. Un acte est signé `admin` par UNE règle
+  (`feedback_lanes.signed_as`), lue par le service et par la confirmation de
+  commentaire du chat. Le suivi d'un administrateur est celui du détenteur
+  (`follow_assignee`) : un seul drapeau pour toute l'administration, allumé
+  quand le ticket lui est confié (`feedback_lanes.new_holder_follows`) et que
+  n'importe quel administrateur coupe.
+- **Qui est prévenu.** L'entrée dans un couloir prévient chaque administrateur
+  actif par l'événement existant `assigned`, avec une phrase à elle. Ensuite, ce
+  que fait un côté, l'autre l'apprend s'il suit le ticket : deux membres neufs
+  de `WorkboardEvent`, `status_changed` et `commented`, dits seulement d'un
+  ticket que l'administration porte. Entrer dans un couloir allume le suivi des
+  deux côtés : celui de l'auteur, que l'historique dit, et celui de
+  l'administration, qui fait partie du passage de main. Éteint à l'arrivée, ce
+  dernier laissait sans destinataire la réponse de l'auteur à une question posée
+  en commentaire, et aucune autre surface ne parle à un administrateur du ticket
+  d'un autre compte (décision du propriétaire, le 24 au soir). La porte d'envoi
+  est généralisée et non
+  doublée (`dispatch_ticket_notices`) ; au moment d'envoyer elle redemande qui
+  doit encore être prévenu, sur la ligne telle qu'elle est : un rôle retiré, un
+  suivi coupé ou un ticket sorti du couloir entre l'écriture et l'envoi annule
+  la notification. Les mots d'un autre compte y sont cités littéralement
+  (ADR-316).
+- **L'avis est montré à l'administrateur, jamais donné à son assistant** (le 25).
+  Les deux regards tenaient les TICKETS ; un avis est l'autre route. Archivé dans
+  la discussion de l'administrateur, il porte le titre du ticket et le début d'un
+  commentaire, et tout ce qui lit une discussion les lisait : le tour suivant, la
+  fenêtre anti-redondance du heartbeat, la radio, l'ouverture d'un message ou d'un
+  appel, et le journal par l'historique des échanges, donc le portrait. Cinq
+  lecteurs, chacun vu les recevoir avant la correction, contre la décision du
+  propriétaire. Un avis dit à un administrateur d'un ticket qu'il n'a pas écrit
+  (`notifications.told_as_an_administrator`) se déclare désormais « avis de
+  l'administration » sur sa ligne (`FIELD_ADMINISTRATION_NOTICE`) : l'historique
+  n'en garde rien (ADR-416) et ces lecteurs l'écartent par UN prédicat
+  (`conversations/message_reads.without_administration_notices`), avant toute
+  limite. Le tour suivant lit à la place des mots le fait, l'identifiant du ticket
+  et son couloir (`workboard_notice_lines.txt`, la vue modèle de
+  `llm/message_view`) : « c'est quoi, ce ticket ? » se répond en le lisant par les
+  outils, où ses mots arrivent comme contenu externe. La discussion de l'AUTEUR
+  garde tout : c'est son ticket, et la réponse qu'on lui a faite.
+- **Le tableau n'a plus qu'une forme.** Le serveur envoie toujours les
+  couloirs : ce qui n'est rangé nulle part, les catégories du lecteur, celles
+  des autres, puis « Idées » et « Bugs » — après le travail de la personne, pas
+  au-dessus. Ceci remplace la phrase de l'amendement du 2026-11-11 « `BoardPage.lanes`
+  vide : le tableau plat » : le tableau plat est SUPPRIMÉ (décision du
+  propriétaire, le 24 au soir — du code que plus aucun serveur ne faisait
+  dessiner). Une page qui ne porte aucun couloir, soit une API antérieure le
+  temps d'un déploiement, est dessinée comme UN couloir : ce qui n'est pas rangé,
+  compté comme le tableau l'est (`lanes.boardLanes`) ; un filtre qui ne garde que
+  des tickets d'un couloir que la page ne sait pas nommer l'est de même. « Non
+  rangé » a une seule écriture (`board_queries.unfiled` : ni catégorie ni couloir
+  intégré), lue par le filtre, les comptes et l'outil du chat ; le filtre de
+  couloir gagne une troisième moitié (`feedback_lane`).
+- **À l'écran.** Un couloir est nommé par UNE clé partout où il voyage
+  (`unfiled`, l'identifiant d'une catégorie, `ideas`, `bugs` :
+  `lib/workboard/lanes.ts`). Le couloir de ce qui n'est pas rangé s'appelle
+  « Tickets » pour qui n'a aucune catégorie à lui, « À catégoriser » dès qu'il en
+  a une. Le porteur qu'un couloir décide est un FAIT affiché, jamais une liste
+  grisée ; dans un tel couloir le formulaire ne demande ni le mode ni le suivi.
+  L'en-tête d'un couloir intégré dit qui le lit. Pour un administrateur, chaque
+  ticket d'un autre compte nomme son auteur : les noms voyagent avec la lecture
+  (`BoardPage.authors`, `TicketDetail.authors`), par une porte qui vérifie
+  elle-même le rôle du lecteur (`workboard/lane_authors.py`).
+- **Un geste qui confie le ticket demande d'abord** (le 25). Le formulaire et la
+  carte du chat disent qui lira le ticket AVANT d'écrire ; glisser une carte sur un
+  couloir intégré, ou le choisir dans la liste d'une carte ou du panneau, écrivait
+  aussitôt : le ticket était remis, les administrateurs prévenus avec son titre, son
+  fil et ses étapes lisibles. Les trois gestes passent par UNE porte
+  (`WorkboardPage.fileIn`), qui demande quand le ticket ENTRE dans un couloir
+  intégré (`lanes.handsToAdministration`) ; refusé, rien n'est écrit et la carte
+  reste où elle est, le clavier avec elle. Entre les deux couloirs, ou pour en
+  sortir, rien n'est demandé : les administrateurs le tiennent déjà, ou plus.
+- **Le chat suit le tableau.** Création, mise à jour et lecture prennent `lane` ;
+  la carte de confirmation dit le couloir, « L'administration » et que les
+  administrateurs liront le ticket ; un administrateur y lit aussi de qui est
+  chaque ticket. Les mots d'un autre compte arrivent au modèle comme contenu
+  externe (`RegistryItemType.TICKET`).
+- **Un ticket demandé dans le chat garde la référence de son tour.**
+  `workboard_tickets.created_run_id` est le run du tour qui a PROPOSÉ le ticket,
+  lu par l'unique lecteur du run (`core/run_config.run_id_of`), porté par la
+  proposition hors de sa partie publique et vérifié sur la ligne écrite. Tout
+  ticket demandé dans un tour l'a, pas seulement ceux d'un couloir ; un ticket
+  créé sur le tableau n'en a pas.
+- **Une commande tire les retours.** `task workboard:feedback:pull -- --out <fichier>`
+  (`apps/api/scripts/workboard/pull_feedback.py`) : les tickets ouverts des deux
+  couloirs, de tous les comptes, lus dans UNE transaction en lecture seule là où
+  l'application tourne et écrits sur la machine de l'opérateur, hors du dépôt —
+  le fichier porte ce que des personnes ont écrit —, avec des identifiants de
+  compte et jamais un nom. Une lecture qui échoue est dite, jamais écrite comme
+  « rien n'a été signalé ».
+
+**Ce que cela coûte en appels à un fournisseur** (ADR-414). Aucun appel à un
+modèle. Une notification part par les canaux que son destinataire a choisis,
+comme toute notification du workboard : une par administrateur actif à l'entrée
+dans un couloir, puis une par acte et par destinataire qui suit le ticket.
+
+**Ce que cet amendement ne fait pas.** Un administrateur ne déplace pas un
+ticket d'un couloir à l'autre : le rangement reste le geste du propriétaire. Le
+suivi n'est pas par administrateur : son interrupteur le dit à celui qui le
+touche. Le skill local qui dirait comment traiter un retour (rejouer le tour, corriger,
+répondre, clore) est proposé au propriétaire, non créé.
+
+**Preuves.** `apps/api/tests/integration/domains/workboard/test_feedback_columns_pg.py`
+(les colonnes, l'index), `test_feedback_rules_pg.py` (l'entrée et la sortie d'un
+couloir, la part de LIA), `test_feedback_visibility_pg.py` (les deux regards, le
+rôle retiré, l'index du bras « administration »), `test_feedback_rights_pg.py`
+(les droits d'un porteur), `test_feedback_notifications_pg.py` (qui est prévenu,
+la relecture avant l'envoi), `test_feedback_assistant_pg.py` (ce que cinq lecteurs
+d'une discussion lisent d'un avis, l'auteur en témoin), `test_feedback_pull_pg.py`
+(ce que la commande garde, le refus d'écrire par le serveur) ;
+`apps/api/tests/unit/domains/workboard/test_feedback_lane_rules.py`,
+`test_feedback_vocabulary.py`, `test_feedback_notifications.py` et
+`test_ticket_sights_guard.py` (la garde des deux regards) ;
+`apps/api/tests/integration/test_application_workboard_feedback_lane.py` et
+`apps/api/tests/unit/domains/agents/application/test_workboard_feedback_lane.py`
+(le chat, la référence du tour),
+`apps/api/tests/unit/domains/agents/display/test_ticket_lane_card.py` (la carte,
+six langues), `apps/api/tests/unit/scripts/test_pull_feedback.py` ;
+`apps/api/tests/unit/domains/workboard/test_frontend_vocabulary_sync.py` et
+`test_frontend_row_contract.py` (le contrat entre l'API et l'écran) ;
+`apps/web/src/components/workboard/__tests__/FeedbackLanes.test.tsx`,
+`apps/web/src/lib/workboard/__tests__/lanes.test.ts`,
+`apps/web/src/reducers/__tests__/workboard-reducer.test.ts`,
+`apps/web/e2e/smoke/workboard-feedback-lanes.spec.ts` (le tableau d'un compte
+ordinaire et celui d'un administrateur, à 390 px et sur ordinateur).

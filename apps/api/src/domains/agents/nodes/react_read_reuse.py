@@ -12,7 +12,7 @@ from langchain_core.messages.tool import ToolCall
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from src.core.config import get_settings
-from src.core.tool_outcome import error_code_of
+from src.core.tool_outcome import declared_completeness, error_code_of
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
@@ -118,16 +118,6 @@ def cache_entry(
     )
 
 
-def _incomplete(value: object) -> bool:
-    if not isinstance(value, Mapping):
-        return False
-    return (
-        any(value.get(key) is True for key in ("partial", "truncated", "has_more"))
-        or any(value.get(key) is False for key in ("retrieval_complete", "complete"))
-        or any(value.get(key) for key in ("next_page_token", "nextPageToken", "next_cursor"))
-    )
-
-
 def read_evidence(raw_result: object) -> ReadEvidence:
     """Read explicit machine outcome markers rather than the model's final wording."""
     if isinstance(raw_result, Mapping):
@@ -140,7 +130,7 @@ def read_evidence(raw_result: object) -> ReadEvidence:
         metadata = getattr(raw_result, "metadata", None)
     if success is False:
         return {"outcome": "failed", "error_code": error_code_of(raw_result)}
-    if _incomplete(data) or _incomplete(metadata):
+    if False in (declared_completeness(data), declared_completeness(metadata)):
         return {"outcome": "partial"}
     if data is not None and not data:
         return {"outcome": "empty"}

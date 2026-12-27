@@ -204,7 +204,7 @@ async def test_drive_transport_preview_and_actual_share_use_one_concrete_id(
             assert source.item_id == returned and source.item_id != "root"
             executed = await execute_file_share_draft(content, owner, object())
             assert executed["success"] is True
-            act.assert_awaited_once_with(returned, "recipient@example.org", "reader")
+            act.assert_awaited_once_with(returned, "recipient@example.org", "reader", message=None)
     finally:
         await client.close()
 

@@ -11,7 +11,8 @@ properties matter more than the resolution itself:
   book, and the user sees "no result".
 - its **fallback parser** must extract what it can from a malformed LLM answer,
   which is the only reason it exists (apostrophes in French names break the
-  JSON the model emits).
+  JSON the model emits) — a FINISHED one: in an answer its provider cut or
+  declined, a name may stop halfway.
 """
 
 from __future__ import annotations
@@ -22,12 +23,14 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from src.domains.agents.services.memory_reference_resolution_service import (
     MemoryReferenceResolutionService,
     ResolvedReferences,
     resolution_from_payload,
 )
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
 
@@ -233,6 +236,50 @@ class TestPayloadIsReadForgivingly:
             {"a": "Jane"},
             {},
         )
+
+
+class TestOnlyAFinishedReplyIsRead:
+    #: Nothing marks the second name as half a name: the rescue would have taken it.
+    HALF = (
+        '{"resolved_query": "appelle Jane Smith et Jean", '
+        '"mappings": {"ma femme": "Jane Smith", "mon frère": "Jean"}'
+    )
+
+    @staticmethod
+    async def _resolved(
+        service: MemoryReferenceResolutionService, reply: AIMessage
+    ) -> ResolvedReferences:
+        with (
+            patch(
+                "src.domains.agents.services.memory_reference_resolution_service.get_llm",
+                return_value=SimpleNamespace(ainvoke=AsyncMock(return_value=reply)),
+            ),
+            patch(
+                "src.core.llm_config_helper.get_llm_config_for_agent",
+                return_value=SimpleNamespace(timeout_seconds=5),
+            ),
+        ):
+            return await service._resolve_all_via_llm(
+                query="appelle ma femme et mon frère", memory_facts=FACTS
+            )
+
+    async def test_the_words_of_a_model_that_thinks_first_are_read(
+        self, service: MemoryReferenceResolutionService
+    ) -> None:
+        result = await self._resolved(service, in_blocks(self.HALF + "}"))
+
+        assert result.enriched_query == "appelle Jane Smith et Jean"
+
+    @pytest.mark.parametrize(
+        "reply", [declined(HALF), cut(HALF), wordless()], ids=["declined", "cut", "wordless"]
+    )
+    async def test_any_other_leaves_the_persons_own_words(
+        self, service: MemoryReferenceResolutionService, reply: AIMessage
+    ) -> None:
+        result = await self._resolved(service, reply)
+
+        assert result.enriched_query == "appelle ma femme et mon frère"
+        assert result.mappings == {}
 
 
 class TestModelReplyWiring:

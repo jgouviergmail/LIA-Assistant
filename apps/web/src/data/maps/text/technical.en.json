@@ -88,9 +88,9 @@
     },
     "t.companion": {
       "name": "Companion firmware",
-      "role": "The ESP32-S3's C firmware (ESP-IDF 5.5): the eye engine and its scenes, the AMOLED screen driven by changed rectangles, touch, the accelerometer and gyroscope, the codec's audio, and the Live direct session opened through LIA's Audio Direct door, the sound going from the device to the provider without passing through LIA. The same engine, compiled to WebAssembly, runs the simulator and films the landing page's video; host tests check it in a container.",
+      "role": "The ESP32-S3's C firmware (ESP-IDF 5.5), one for both Waveshare boards, the 1.8 and the round 1.75C, told apart at start: the eye engine and its scenes, the AMOLED screen driven by changed rectangles, touch, the accelerometer and gyroscope, the codecs' audio, the power manager that charges its battery, and the Live direct session opened through LIA's Audio Direct door, the sound going from the device to the provider without passing through LIA. The same engine, compiled to WebAssembly, runs the simulator and films the landing page's video; host tests check it in a container.",
       "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"],
-      "src": "178a632042a5"
+      "src": "209b3e3460ad"
     },
     "t.edge": {
       "name": "Tunnel, CSP and rate limiting",
@@ -232,8 +232,8 @@
     "t.embeddings": {
       "name": "Embeddings and search",
       "role": "Vectorize, retrieve by meaning and by words, merge under a semantic threshold; every input sent to the provider is an exact string.",
-      "stack": ["pgvector", "BM25", "Hybrid fusion"],
-      "src": "381aa9a80874"
+      "stack": ["pgvector", "tsvector", "Hybrid fusion"],
+      "src": "40652e04482b"
     },
     "t.pricing": {
       "name": "Accounting and ceilings",
@@ -333,9 +333,9 @@
     },
     "t.proactive": {
       "name": "Proactive engine",
-      "role": "Selects, checks, generates and sends what LIA says on her own; each send is claimed before it goes out and settled from its result.",
+      "role": "Selects, checks, generates and sends what LIA says on its own; each send is claimed before it goes out and settled from its result.",
       "stack": ["Full eligibility", "Token-based claim", "Notification = action"],
-      "src": "ea953db4c362"
+      "src": "19c55f501ad0"
     },
     "t.jobs": {
       "name": "Durable jobs",
@@ -345,7 +345,7 @@
     },
     "t.selfdiag": {
       "name": "Self-diagnostics",
-      "role": "LIA reads her own telemetry, gathers the evidence of an incident as it happens, and keeps a memory of it; an incident whose resolution was lost is reconciled with Alertmanager and closed.",
+      "role": "LIA reads its own telemetry, gathers the evidence of an incident as it happens, and keeps a memory of it; an incident whose resolution was lost is reconciled with Alertmanager and closed.",
       "stack": ["Prometheus / Loki / Alertmanager reads", "Per-recipe evidence"],
       "src": "90c359712d84"
     },
@@ -521,6 +521,12 @@
       "role": "A read-only domain, with no model and no scheduled job: an update reads the providers in parallel, keeps their answers in Redis and registers the new keys in feed_entries, dated by their addition; a display reads LIA's records again and shows only the registered keys not removed. One source per kind, a registry the boot checks complete.",
       "stack": ["FastAPI", "PostgreSQL", "Redis"],
       "src": "561cea1c36ff"
+    },
+    "t.resident": {
+      "name": "Account lived in by a model",
+      "role": "The resident's domain: the administrator's switch, the sessions and their journal, the encrypted notebook, and a scheduler sweep that claims the accounts that are due. The claim is attested by PostgreSQL (an owner token and the worker's boot) and is never freed on a delay. The domain does not import the agents: it reaches the chat's turn through a port injected at startup, which runs each turn once, in a task of its own, and hands the answer back as plain text.",
+      "stack": ["FastAPI", "PostgreSQL", "APScheduler", "LangGraph"],
+      "src": "90f5207bf271"
     }
   },
   "flows": {
@@ -601,7 +607,7 @@
     },
     "tflow.observe": {
       "name": "See, alert, self-diagnose",
-      "summary": "Every signal has a reader; an alert has a runbook; LIA reads her own evidence.",
+      "summary": "Every signal has a reader; an alert has a runbook; LIA reads its own evidence.",
       "steps": [
         "Processes publish their metrics, memory included.",
         "Structured logs, free of personal data, go to Loki.",

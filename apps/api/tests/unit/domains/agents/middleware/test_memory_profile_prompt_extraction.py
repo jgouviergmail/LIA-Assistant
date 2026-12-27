@@ -24,15 +24,17 @@ from src.domains.memories.models import MemoryCategory
 pytestmark = [pytest.mark.unit]
 
 
-# The exact block the model received before the extraction, rendered with two
-# trivial placeholders. Any drift here changes what every user's profile looks
-# like, so it is spelled out rather than recomputed from the file under test.
+# The exact block the model receives, rendered with two trivial placeholders. Any
+# drift here changes what every user's profile looks like, so it is spelled out rather
+# than recomputed from the file under test. It is the block from before the extraction,
+# with one sentence more since 2026-12-21: how to read the date of a memory (ADR-415).
 EXPECTED_RENDERED = """
 ## PROFIL PSYCHOLOGIQUE DE L'UTILISATEUR
 
 ⚠️ **IMPORTANT**: Les informations ci-dessous sont des souvenirs de L'UTILISATEUR, pas les tiens.
 Quand tu lis "Je me suis marié en 2008", cela signifie que L'UTILISATEUR s'est marié en 2008.
 Tu dois répondre en disant "Tu t'es marié en 2008".
+La date entre parenthèses est le jour où le souvenir a été noté : ce qui était prévu ou en cours ce jour-là peut être terminé aujourd'hui. Compare avant d'en parler, et parle au passé de ce qui est passé.
 
 <SECTIONS>
 
@@ -41,8 +43,8 @@ Tu dois répondre en disant "Tu t'es marié en 2008".
 """
 
 
-def test_rendered_profile_is_byte_identical_to_the_inline_template() -> None:
-    """The extraction must not shift the block by a single character."""
+def test_the_rendered_profile_is_the_block_spelled_out_here() -> None:
+    """Not a character moves without this test saying so."""
     rendered = load_prompt("memory_profile_template").format(
         profile_sections="<SECTIONS>",
         behavioral_directive="<DIRECTIVE>",

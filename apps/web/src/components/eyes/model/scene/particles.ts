@@ -30,15 +30,14 @@ export function cloud(
   );
 }
 
-/** One drop: it lets go, falls faster and faster, and flattens into a ring. */
+/** One drop: it lets go, falls faster and faster, and flattens into a ring. `t` goes from 0 to
+ * 1, over one place, from one height to another. */
 export function raindrop(
   list: DrawList,
   sky: Readonly<Matrix>,
   t: number,
-  x: number,
-  y: number,
-  from: number,
-  to: number,
+  [x, y]: readonly [number, number],
+  [from, to]: readonly [number, number],
   size: number
 ) {
   const falling = between(t, 0, 0.8);

@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.constants import PEERS_CONTEXT_MESSAGE_MAX_CHARS
 from src.core.exceptions import (
     ResourceConflictError,
     ResourceNotFoundError,
@@ -20,6 +21,7 @@ from src.domains.agents.application.authorization import load_actor
 from src.domains.agents.application.availability import require_application_tools
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
+from src.domains.agents.application.outward_words import outward_words
 from src.domains.agents.application.peer_notifications import notify_saved_peer_action
 from src.domains.agents.application.peer_request_schemas import (
     PeerRequestInput,
@@ -108,6 +110,8 @@ async def prepare_peer_request(
     db: AsyncSession, actor_id: UUID, request: PeerRequestInput, *, command_id: UUID | None = None
 ) -> ApplicationActionDraftContent:
     selected = PeerRequestInput.model_validate(request.model_dump())
+    note = outward_words(selected.context_message, PEERS_CONTEXT_MESSAGE_MAX_CHARS)
+    selected = selected.model_copy(update={"context_message": note})
     await _request_access(db, actor_id)
     scope = await _request_selection(db, actor_id, selected)
     await _request_access(db, actor_id)

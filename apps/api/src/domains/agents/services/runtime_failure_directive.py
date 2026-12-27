@@ -109,28 +109,34 @@ def _turn_failed(state: dict[str, Any]) -> bool:
 
 
 def held_not_run_block(state: dict[str, Any]) -> str:
-    """The plan's steps left unrun because an act they needed did not happen (spec D7).
+    """What the plan left unrun, and why: whole steps, and items of a step's list.
 
-    A step that waited for the person's approval runs only once every act it
-    reads was confirmed AND succeeded; otherwise it never ran — and an answer
-    silent about it would read as done.
+    A step that waited for the person's approval runs only once every act it reads was
+    confirmed AND succeeded (spec D7), and a loop may go through a part of its list: an
+    answer silent about it reads as done, or as the whole.
 
     Args:
-        state: The LangGraph state (``held_plan.not_run`` and the plan are read).
+        state: The LangGraph state (``held_plan.not_run``, ``completed_steps``, the plan and
+            the request's analysis are read).
 
     Returns:
-        The directive, or "" when no step was left unrun.
+        The directive, or "" when nothing was left unrun.
     """
-    not_run = (state.get("held_plan") or {}).get("not_run") or {}
-    if not not_run:
-        return ""
+    from src.domains.agents.orchestration.for_each_aggregation import loops_left_short
     from src.domains.agents.prompts.prompt_loader import load_prompt
 
     tools = _tool_names_by_step(state.get("execution_plan"))
-    steps = "\n".join(
-        f"- {tools.get(step_id) or step_id}: {reason}" for step_id, reason in not_run.items()
-    )
-    return str(load_prompt("response_directive_held_not_run")).format(steps=steps)
+    not_run = (state.get("held_plan") or {}).get("not_run") or {}
+    left_short = loops_left_short(state.get("completed_steps"), state.get("query_intelligence"))
+    lines = [f"- {tools.get(step_id) or step_id}: {reason}" for step_id, reason in not_run.items()]
+    lines += [
+        f"- {tools.get(step_id) or step_id} ({loop['left']} of the {loop['found']} items of its"
+        f" list): {loop['reason']}"
+        for step_id, loop in left_short.items()
+    ]
+    if not lines:
+        return ""
+    return str(load_prompt("response_directive_held_not_run")).format(steps="\n".join(lines))
 
 
 async def _failures_block(state: dict[str, Any]) -> str:

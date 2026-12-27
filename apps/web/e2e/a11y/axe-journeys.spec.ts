@@ -18,7 +18,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { test, expect, briefingCardsMock, type MockRoute } from '../fixtures';
+import {
+  test,
+  expect,
+  briefingCardsMock,
+  openSettingsGroup,
+  unfoldSettingsRail,
+  type MockRoute,
+} from '../fixtures';
 import { relationsData } from '../fixtures/relations';
 import { scanPage } from './scan';
 
@@ -183,6 +190,16 @@ test.describe('accessibility journeys (axe, hermetic)', () => {
 
     const { blocking, summary } = await scanPage(page, testInfo, '/dashboard/settings');
     expect(blocking, `axe violations on /dashboard/settings:\n${summary}`).toHaveLength(0);
+
+    // The rail folds its groups on arrival (2026-12-23), and axe reads no folded content:
+    // the scan above saw the bands alone. Unfolded, the rail shows every row — its toned
+    // glyphs, its names — which is the half of this page it no longer covers.
+    await unfoldSettingsRail(page.getByRole('navigation', { name: 'Settings sections' }));
+    const unfolded = await scanPage(page, testInfo, '/dashboard/settings#rail-unfolded');
+    expect(
+      unfolded.blocking,
+      `axe violations on the unfolded settings rail:\n${unfolded.summary}`
+    ).toHaveLength(0);
   });
 
   test('the routines list and its upcoming runs scan clean', async ({
@@ -743,12 +760,20 @@ ${summary}`
     await mockApi([]);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/en/dashboard/settings');
-    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible({
-      timeout: 20_000,
-    });
+    const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await expect(nav).toBeVisible({ timeout: 20_000 });
 
+    // The landing as a reader meets it: every group folded, the bands alone.
     const rail = await scanPage(page, testInfo, '/dashboard/settings#rail-phone');
     expect(rail.blocking, `axe violations on the phone rail:\n${rail.summary}`).toHaveLength(0);
+
+    // …and unfolded, with every row the folds held back from the scan above.
+    await unfoldSettingsRail(nav);
+    const rows = await scanPage(page, testInfo, '/dashboard/settings#rail-phone-unfolded');
+    expect(
+      rows.blocking,
+      `axe violations on the unfolded phone rail:\n${rows.summary}`
+    ).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Appearance' }).click();
     await expect(page.locator('#settings-section-theme')).toBeVisible({ timeout: 20_000 });
@@ -773,9 +798,10 @@ ${summary}`
     await mockApi([]);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/en/dashboard/settings');
-    await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible({
-      timeout: 20_000,
-    });
+    const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await expect(nav).toBeVisible({ timeout: 20_000 });
+    // Both sections sit under one band, folded on arrival; it stays open across the way back.
+    await openSettingsGroup(nav, 'Automation & Tracking');
 
     for (const section of ['Scheduled Actions', 'Reminders']) {
       await page.getByRole('button', { name: section }).click();
@@ -997,6 +1023,7 @@ ${summary}`
     await mockApi(adminData);
     await page.goto('/en/dashboard/settings');
     const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await openSettingsGroup(nav, 'AI & Connectors');
     await nav.getByRole('button', { name: /LLM Image Pricing/ }).click();
     await expect(page.getByRole('cell', { name: 'gpt-image-1' })).toBeVisible();
 

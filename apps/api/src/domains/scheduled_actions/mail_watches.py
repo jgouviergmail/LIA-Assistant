@@ -23,7 +23,7 @@ Four rules it turns on, none of them conventions:
   means nothing follows — a watch past its last day — and arming it would
   restart what ended.
 - **The arming clears the read it depends on.** The executor re-evaluates
-  through ``fetch_mails``, whose Gmail search is cached for
+  through ``briefing/awaited_mail``, whose Gmail search of the inbox is cached for
   ``emails_cache_search_ttl_seconds``: a cache filled seconds before the mail
   arrived answers « not met », and that verdict CONSUMES the arming — the
   routine moves on to its next check and the wake is lost. Arming past the
@@ -83,14 +83,28 @@ def _header_values(message: dict[str, Any]) -> tuple[str, ...]:
     )
 
 
-def mail_matches(message: dict[str, Any], query: str) -> bool:
-    """Whether ONE delta message is the thing the watch awaits.
+def is_awaited(query: str, *read: str) -> bool:
+    """Whether a mail is the thing a watch awaits: the ONE predicate of both readers.
 
-    The same reading as the executor's ``mail_match`` evaluator — subject,
-    sender name and sender address, case-insensitive — applied to the raw
-    Gmail resource the wake holds rather than to the briefing's display
-    projection. ``From`` carries both the name and the address, so one
-    containment test over it covers what the evaluator reads in two fields.
+    The wake asks it of the raw resources it holds (:func:`mail_matches`), the
+    system's check of the messages a client normalised (``briefing/awaited_mail``):
+    two predicates would arm a watch the check then refuses.
+
+    Args:
+        query: What the person is waiting for.
+        *read: What the mail is recognised by: its subject and its ``From`` header,
+            which carries the sender's name and address both.
+
+    Returns:
+        True when one of them holds the query, whatever its case.
+    """
+    needle = query.strip().casefold()
+    # A needle matching everything would fire on every mail that arrives.
+    return bool(needle) and any(needle in value.casefold() for value in read)
+
+
+def mail_matches(message: dict[str, Any], query: str) -> bool:
+    """Whether ONE delta message is the thing the watch awaits (:func:`is_awaited`).
 
     Args:
         message: A ``users.messages.get(format=metadata)`` resource.
@@ -99,11 +113,7 @@ def mail_matches(message: dict[str, Any], query: str) -> bool:
     Returns:
         True when the query appears in the subject or the sender.
     """
-    needle = query.strip().casefold()
-    if not needle:
-        # A needle matching everything would fire on every mail that arrives.
-        return False
-    return any(needle in value.casefold() for value in _header_values(message))
+    return is_awaited(query, *_header_values(message))
 
 
 def _watch_query(watch: ScheduledAction) -> str:

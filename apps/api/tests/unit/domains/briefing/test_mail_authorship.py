@@ -45,7 +45,7 @@ def _unread(message_id: str, sender: str) -> dict[str, Any]:
 
 
 async def _card(monkeypatch: pytest.MonkeyPatch, found: list[dict[str, Any]]) -> MailsData:
-    mailbox = AsyncMock()
+    mailbox = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
     mailbox.credentials = SimpleNamespace(account_binding="grant")
     mailbox.search_emails = AsyncMock(return_value={"messages": [dict(m) for m in found]})
     mailbox.conversations_of = AsyncMock(return_value={})

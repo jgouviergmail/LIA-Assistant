@@ -20,18 +20,18 @@ from __future__ import annotations
 from collections.abc import Iterable
 from itertools import product
 
-from prometheus_client import Counter
+from prometheus_client import Counter, Histogram
 
 
-def export_at_zero(metric: Counter, **vocabularies: Iterable[str]) -> None:
+def export_at_zero(metric: Counter | Histogram, **vocabularies: Iterable[str]) -> None:
     """Create every series of the vocabularies' cartesian product, at zero.
 
     Idempotent: an existing series keeps its value, so a producer may call it each
     time it meets a label value.
 
     Args:
-        metric: The labelled counter.
-        **vocabularies: One iterable of values per label name of the counter.
+        metric: The labelled counter, or a histogram whose count an alert divides by.
+        **vocabularies: One iterable of values per label name of the metric.
     """
     names = tuple(vocabularies)
     for values in product(*(tuple(vocabulary) for vocabulary in vocabularies.values())):

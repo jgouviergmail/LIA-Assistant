@@ -28,6 +28,7 @@ from src.domains.ingestion.delivery_repository import (
     settle_delivery,
 )
 from src.domains.ingestion.delivery_types import (
+    EMAIL_DESTINATION_KEY,
     NTFY_DESTINATION_KEY,
     DeliveryClaim,
     DeliveryDestination,
@@ -51,13 +52,15 @@ logger = structlog.get_logger(__name__)
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
-#: Where a delivery outcome is counted: the open stream, one device, or ntfy.
+#: Where a delivery outcome is counted: the open stream, one device, ntfy, or an e-mail.
 _STREAM_DESTINATION: Final[str] = "sse"
 _DEVICE_DESTINATION: Final[str] = "device"
+#: The destinations that are no device and no stream, counted under their own key.
+_NAMED_DESTINATIONS: Final = (NTFY_DESTINATION_KEY, EMAIL_DESTINATION_KEY)
 # PhoneIngestionDeliveryUncertain reads the first « unknown » delivery (ADR-119).
 export_at_zero(
     ingestion_delivery_outcomes_total,
-    destination=(_STREAM_DESTINATION, _DEVICE_DESTINATION, NTFY_DESTINATION_KEY),
+    destination=(_STREAM_DESTINATION, _DEVICE_DESTINATION, *_NAMED_DESTINATIONS),
     outcome=(disposition.value for disposition in DeliveryDisposition),
 )
 
@@ -82,9 +85,10 @@ class DeliveryTransport(Protocol):
 
 
 def _destination_label(claim: DeliveryClaim) -> str:
-    """The destination a delivery outcome is counted under: the stream, a device or ntfy."""
-    if claim.destination_key == NTFY_DESTINATION_KEY:
-        return NTFY_DESTINATION_KEY
+    """The destination a delivery outcome is counted under: the stream, a device, ntfy or
+    an e-mail."""
+    if claim.destination_key in _NAMED_DESTINATIONS:
+        return claim.destination_key
     return _STREAM_DESTINATION if claim.device_id is None else _DEVICE_DESTINATION
 
 
@@ -198,9 +202,9 @@ class IngestionDeliveryWorker:
             if row is None:
                 return None
             # The person's switches for a received SMS (ADR-406), read under the same
-            # fence: a push switched off since the fan-out cancels what had not left.
+            # fence: a channel switched off since the fan-out cancels what had not left.
             channels = await decide_channels(db, claim.user_id, NotificationEvent.SMS)
-            if notice is None or (_leaves_the_app(claim) and not channels.push_allowed()):
+            if notice is None or _switched_off(claim, channels):
                 await _cancel(db, row)
                 return None
             if claim.destination_key == "fanout":
@@ -249,6 +253,17 @@ def _leaves_the_app(claim: DeliveryClaim) -> bool:
     return claim.device_id is not None or claim.destination_key == NTFY_DESTINATION_KEY
 
 
+def _switched_off(claim: DeliveryClaim, channels: NotificationChannels) -> bool:
+    """Whether the person's switches, as they stand now, close a destination.
+
+    The e-mail has its own switch; a device and the ntfy topics share the push's; the
+    open app always hears the arrival.
+    """
+    if claim.destination_key == EMAIL_DESTINATION_KEY:
+        return not channels.email_allowed
+    return _leaves_the_app(claim) and not channels.push_allowed()
+
+
 async def _cancel(db: AsyncSession, row: IngestionDelivery) -> None:
     """Close a destination that may no longer be sent to, and release its lease."""
     row.state = "cancelled"
@@ -276,9 +291,10 @@ async def _expand(
     """Turn the fan-out into its destinations, as the person's switches say (ADR-406).
 
     The open app always hears the arrival (its lists follow it; the toast is the
-    person's choice); the devices and the ntfy topics only with the push on; the
-    banner keeps the SMS until read only with the banner on — its notice queued in
-    this very transaction, once (a replayed fan-out adds nothing).
+    person's choice); the devices and the ntfy topics only with the push on; LIA's own
+    mailbox only with the e-mail on; the banner keeps the SMS until read only with the
+    banner on — its notice queued in this very transaction, once (a replayed fan-out
+    adds nothing).
     """
     row.state = "pending"
     row.attempts -= 1
@@ -288,6 +304,8 @@ async def _expand(
     targets: list[DeliveryDestination] = [DeliveryDestination("sse")]
     if channels.push_allowed():
         targets.extend(await _push_destinations(db, claim.user_id, receipt.created_at))
+    if channels.email_allowed:
+        targets.append(DeliveryDestination(EMAIL_DESTINATION_KEY))
     if channels.queues_notice:
         await queue_notice(
             db, user_id=claim.user_id, event=NotificationEvent.SMS, sms_message_id=notice.message_id

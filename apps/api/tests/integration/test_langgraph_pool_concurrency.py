@@ -4,7 +4,7 @@ Runs N concurrent compiled-graph invocations against a REAL PostgreSQL
 database through an `AsyncConnectionPool`-backed checkpointer, then verifies
 every checkpoint persisted and is resumable. A concurrency property of this
 kind cannot be reproduced with mocks: it exercises the pool checkout path,
-the pool-aware `_cursor` override and the real checkpoint SQL.
+the saver's pool-aware cursor and the real checkpoint SQL.
 
 The graph is deliberately trivial (one node incrementing a counter, no LLM):
 the subject under test is the persistence layer, not agent logic.

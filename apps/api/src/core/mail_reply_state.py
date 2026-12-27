@@ -85,7 +85,10 @@ class ReplyState(BaseModel):
     conversation_size: int | None = Field(
         default=None,
         ge=1,
-        description="Messages said in the conversation, drafts apart; None when the read was cut.",
+        description=(
+            "Messages said in the conversation, drafts and LIA's own e-mails apart; None when "
+            "the read was cut."
+        ),
     )
     observed_at: AwareDatetime
     valid_until: AwareDatetime

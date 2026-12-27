@@ -324,10 +324,63 @@ static void a_number_takes_its_place_in_a_text(void)
     CHECK(missing == 0);
 }
 
+/* A day of a month, each language's way; a date that is none is not written. */
+static void a_date_is_written_each_language_s_way(void)
+{
+    static const struct {
+        const char *code;
+        const char *christmas_eve;
+        const char *first_of_march;
+    } cases[] = {
+        {"fr", "24 d\xC3\xA9" "c.", "1 mars"},
+        {"en", "Dec 24", "Mar 1"},
+        {"de", "24. Dez.", "1. M\xC3\xA4rz"},
+        {"es", "24 dic", "1 mar"},
+        {"it", "24 dic", "1 mar"},
+        {"zh", "12\xE6\x9C\x88" "24\xE6\x97\xA5", "3\xE6\x9C\x88" "1\xE6\x97\xA5"},
+    };
+    char out[32];
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        const texts_language_t language = texts_language_of(cases[i].code);
+        CHECK(texts_date(language, 12, 24, out, sizeof(out)) == strlen(cases[i].christmas_eve));
+        CHECK(strcmp(out, cases[i].christmas_eve) == 0);
+        texts_date(language, 3, 1, out, sizeof(out));
+        CHECK(strcmp(out, cases[i].first_of_march) == 0);
+    }
+    /* Twelve months in every language, each with its day and unlike the month before. */
+    int wrong = 0;
+    for (int language = 0; language < TEXTS_LANGUAGE_COUNT; language++) {
+        char before[32] = "";
+        for (int month = 1; month <= 12; month++) {
+            const size_t length =
+                texts_date((texts_language_t)language, month, 15, out, sizeof(out));
+            wrong += length == 0 || strstr(out, "15") == NULL || strstr(out, "{}") != NULL ||
+                             strcmp(out, before) == 0
+                         ? 1
+                         : 0;
+            strcpy(before, out);
+        }
+    }
+    CHECK(wrong == 0);
+    /* No month, no day: nothing, never a date that is none. */
+    const int none[][2] = {{0, 15}, {13, 15}, {-1, 15}, {6, 0}, {6, 32}, {6, -3}};
+    for (unsigned i = 0; i < sizeof(none) / sizeof(none[0]); i++) {
+        strcpy(out, "kept");
+        CHECK(texts_date(TEXTS_FR, none[i][0], none[i][1], out, sizeof(out)) == 0 &&
+              out[0] == '\0');
+    }
+    /* Too long for its room: cut, terminated, never inside a character. */
+    char small[6];
+    CHECK(texts_date(texts_language_of("fr"), 12, 24, small, sizeof(small)) == 4 &&
+          strcmp(small, "24 d") == 0);
+    CHECK(texts_date(TEXTS_FR, 12, 24, NULL, 8) == 0);
+}
+
 int main(void)
 {
     RUN(a_number_takes_its_place_in_a_text);
     RUN(a_value_takes_its_place_in_a_text);
+    RUN(a_date_is_written_each_language_s_way);
     RUN(texts_and_glyphs_were_baked_from_the_texts_file_as_it_is);
     RUN(every_character_of_every_text_has_its_glyph);
     RUN(the_glyphs_are_sorted_and_inside_their_pool);

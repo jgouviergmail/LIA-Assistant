@@ -16,6 +16,8 @@ contract lives here, once:
 - :func:`read_moment` reads ISO 8601 and nothing else, and keeps a date a date:
   « how many days » and « how many hours » are different questions;
 - :func:`unreadable_date_message` is the refusal every such tool returns;
+- :func:`require_ahead` refuses an instant that must be ahead and has passed: a
+  reminder fires in the future, and a model writes the wrong year;
 - :func:`period_bounds` turns two optional values into a period, a day being a
   WHOLE day (from its local midnight to the next one);
 - :func:`local_day_bounds` is « that day » for a date or an instant: the whole
@@ -27,8 +29,9 @@ it and none of them should own it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import suppress
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import MAXYEAR, UTC, date, datetime, time, timedelta, tzinfo
 from typing import Final
 
 from src.core.time_utils import now_in_timezone
@@ -36,10 +39,12 @@ from src.core.time_utils import now_in_timezone
 __all__ = [
     "ISO_MOMENT_DESCRIPTION",
     "InvertedPeriodError",
+    "PastMomentError",
     "UnreadableDateError",
     "local_day_bounds",
     "period_bounds",
     "read_moment",
+    "require_ahead",
     "unreadable_date_message",
 ]
 
@@ -50,9 +55,17 @@ ISO_MOMENT_DESCRIPTION: Final = (
     "expression yourself from the current date before passing it."
 )
 
+#: The calendar's edges, as instants.
+_FIRST_INSTANT: Final = datetime.min.replace(tzinfo=UTC)
+_LAST_INSTANT: Final = datetime.max.replace(tzinfo=UTC)
+
 
 class InvertedPeriodError(ValueError):
     """A period whose end does not come after its start."""
+
+
+class PastMomentError(ValueError):
+    """An instant that must be ahead and has passed: its text is what the caller is told."""
 
 
 class UnreadableDateError(ValueError):
@@ -117,6 +130,28 @@ def unreadable_date_message(reference: str, user_timezone: str) -> str:
     )
 
 
+def require_ahead(moment: datetime, user_timezone: str) -> None:
+    """Refuse an instant that must be ahead and is not.
+
+    The instant and the present are said side by side, in technical English (ADR-256), with
+    no guess at what was wrong: whoever wrote it counts again from the two.
+
+    Args:
+        moment: An aware instant.
+        user_timezone: The person's IANA timezone, on whose clock both are said.
+
+    Raises:
+        PastMomentError: The instant has passed, or is this very one.
+    """
+    now = now_in_timezone(user_timezone)
+    if moment <= now:
+        said, present = (
+            instant.astimezone(now.tzinfo).replace(tzinfo=None).isoformat(timespec="seconds")
+            for instant in (moment, now)
+        )
+        raise PastMomentError(f"{said} has already passed: it is {present} now ({user_timezone})")
+
+
 def _start_of(moment: date | datetime, zone: tzinfo) -> datetime:
     if isinstance(moment, datetime):
         return moment
@@ -128,6 +163,24 @@ def _end_of(moment: date | datetime, zone: tzinfo) -> datetime:
     if isinstance(moment, datetime):
         return moment
     return datetime.combine(moment + timedelta(days=1), time(), tzinfo=zone)
+
+
+def _bound(
+    moment: date | datetime,
+    zone: tzinfo,
+    place: Callable[[date | datetime, tzinfo], datetime],
+) -> datetime:
+    """The instant a bound names, or the calendar's edge when no ``datetime`` holds it.
+
+    A model writes « no end » 9999-12-31, a provider « never » 0001-01-01: the day after
+    the one, or that hour in another zone, lies past the calendar, where nothing is dated.
+    """
+    try:
+        bound = place(moment, zone)
+        bound.astimezone(UTC)
+    except OverflowError:
+        return _LAST_INSTANT if moment.year == MAXYEAR else _FIRST_INSTANT
+    return bound
 
 
 def local_day_bounds(reference: str, zone: tzinfo) -> tuple[datetime, datetime]:
@@ -145,11 +198,15 @@ def local_day_bounds(reference: str, zone: tzinfo) -> tuple[datetime, datetime]:
         The day's first instant and the next day's.
 
     Raises:
-        UnreadableDateError: A value that is not ISO 8601.
+        UnreadableDateError: A value that is not ISO 8601, or an instant that falls on no
+            day of the calendar in ``zone``.
     """
     moment = read_moment(reference, zone)
-    day = moment.astimezone(zone).date() if isinstance(moment, datetime) else moment
-    return _start_of(day, zone), _end_of(day, zone)
+    try:
+        day = moment.astimezone(zone).date() if isinstance(moment, datetime) else moment
+    except OverflowError as error:
+        raise UnreadableDateError(reference.strip()) from error
+    return _bound(day, zone, _start_of), _bound(day, zone, _end_of)
 
 
 def period_bounds(
@@ -183,15 +240,16 @@ def period_bounds(
         InvertedPeriodError: A period that ends before it starts.
     """
     until = (
-        _end_of(read_moment(end, zone), zone)
+        _bound(read_moment(end, zone), zone, _end_of)
         if end is not None and end.strip()
         else (now if default_days is not None else None)
     )
-    since = (
-        _start_of(read_moment(start, zone), zone)
-        if start is not None and start.strip()
-        else (until - timedelta(days=default_days) if until and default_days is not None else None)
-    )
+    since: datetime | None = None
+    if start is not None and start.strip():
+        since = _bound(read_moment(start, zone), zone, _start_of)
+    elif until is not None and default_days is not None:
+        window = timedelta(days=default_days)
+        since = max(until, _FIRST_INSTANT + window) - window
     if since is not None and until is not None and since >= until:
         raise InvertedPeriodError(f"the period ends ({until.isoformat()}) before it starts")
     return since, until

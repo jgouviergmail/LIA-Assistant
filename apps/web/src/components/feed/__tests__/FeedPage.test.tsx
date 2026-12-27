@@ -443,6 +443,22 @@ describe('FeedPage — what a card wears and cites', () => {
     expect(within(interest).queryByRole('link', { name: 'trap' })).toBeNull();
   });
 
+  it('says a figure to check on the News card that shows it, and on no other', () => {
+    const news = (key: string, own: Record<string, boolean>) =>
+      card('news', key, '2026-12-14T09:00:00Z', {
+        facts: [{ label_key: 'news', values: { source: 'Public Science', ...own } }],
+      });
+    port.feed.feed = feed([news('n-1', { figures_to_check: true }), news('n-2', {})]);
+    renderWithProviders(<FeedPage lng="fr" />);
+
+    const said = 'news.article.figures_to_check';
+    const doubtful = screen.getByRole('article', { name: 'news n-1' });
+    expect(within(doubtful).getByText(said)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('article', { name: 'news n-2' })).queryByText(said)
+    ).not.toBeInTheDocument();
+  });
+
   it('shows what a billed read cost on the card it fed, and nothing on a free one', () => {
     port.feed.feed = feed([
       card('weather', 'w-1', '2026-12-14T09:00:00Z', {

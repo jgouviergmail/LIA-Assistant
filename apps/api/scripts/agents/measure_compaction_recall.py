@@ -82,7 +82,7 @@ from src.domains.agents.utils.message_windowing import (  # noqa: E402
     get_response_windowed_messages,
 )
 from src.infrastructure.cache.pricing_cache import get_cached_cost_usd_eur  # noqa: E402
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 from src.infrastructure.llm.message_view import content_for_model  # noqa: E402
 
 RESPONSE_SLOT: Final = "response"
@@ -246,7 +246,7 @@ async def _answer(llm: Any, model: str, view: str, fact: Fact) -> tuple[str, flo
             HumanMessage(f"<conversation>\n{view}\n</conversation>\n\nQuestion: {fact.question}"),
         ]
     )
-    return coerce_content_to_text(response.content), price_response(response, model).cost_eur
+    return answered_text(response), price_response(response, model).cost_eur
 
 
 @contextmanager

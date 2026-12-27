@@ -1,0 +1,114 @@
+[
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "            (best < 0 || view->rssi[network] > view->rssi[best])) {",
+    "mutant": "            best < 0) {",
+    "test": "test_wifi_policy",
+    "proves": "the strongest is joined, not the first listed"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "view->rssi[network] > view->rssi[best])) {",
+    "mutant": "view->rssi[network] >= view->rssi[best])) {",
+    "test": "test_wifi_policy",
+    "proves": "between two as strong, the order of the settings decides"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "view->configured[network] && view->visible[network] &&\n            at_ms",
+    "mutant": "view->configured[network] &&\n            at_ms",
+    "test": "test_wifi_policy",
+    "proves": "a network out of reach is not taken for the strongest (its signal reads 0)"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "network != but && view->configured[network] && view->visible[network] &&",
+    "mutant": "network != but && view->visible[network] &&",
+    "test": "test_wifi_policy",
+    "proves": "a network the settings do not name is never joined"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    const int rested = strongest(view, backoff->retry_at_ms, view->began_ms, -1);\n    return rested >= 0 ? rested : strongest(view, backoff->retry_at_ms, now_ms, -1);",
+    "mutant": "    return strongest(view, backoff->retry_at_ms, now_ms, -1);",
+    "test": "test_wifi_policy",
+    "proves": "one that just failed lets the next strongest have its turn, however long the scan"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    return rested >= 0 ? rested : strongest(view, backoff->retry_at_ms, now_ms, -1);",
+    "mutant": "    return rested + (int)(now_ms - now_ms);",
+    "test": "test_wifi_policy",
+    "proves": "alone in reach, one that failed is tried again as soon as its wait is over"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    if (!idle || !known(current)) {\n        return -1;",
+    "mutant": "    if (!known(current) && !idle) {\n        return -1;",
+    "test": "test_wifi_policy",
+    "proves": "a conversation is never cut by a move"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    if (!idle || !known(current)) {\n        return -1;",
+    "mutant": "    if (!idle) {\n        return -1;",
+    "test": "test_wifi_policy",
+    "proves": "no move from a network that is none of the three"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    return other >= 0 && view->rssi[other] >= rssi + cfg->move_gain_db ? other : -1;",
+    "mutant": "    return other >= 0 && view->rssi[other] >= rssi + cfg->move_gain_db / 2 ? other : -1;",
+    "test": "test_wifi_policy",
+    "proves": "a little stronger is not worth leaving the one in use"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    return other >= 0 && view->rssi[other] >= rssi + cfg->move_gain_db ? other : -1;",
+    "mutant": "    return other >= 0 && view->rssi[other] > rssi + cfg->move_gain_db ? other : -1;",
+    "test": "test_wifi_policy",
+    "proves": "the gain asked is enough"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    return other >= 0 && view->rssi[other] >= rssi + cfg->move_gain_db ? other : -1;",
+    "mutant": "    rssi = view->rssi[current];\n    return other >= 0 && view->rssi[other] >= rssi + cfg->move_gain_db ? other : -1;",
+    "test": "test_wifi_policy",
+    "proves": "a move is judged on what the device hears now of the one in use"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    const int other = strongest(view, backoff->move_at_ms, now_ms, current);",
+    "mutant": "    const int other = strongest(view, backoff->move_at_ms, now_ms, -1);",
+    "test": "test_wifi_policy",
+    "proves": "a network is never left for itself"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    const int other = strongest(view, backoff->move_at_ms, now_ms, current);",
+    "mutant": "    const int other = strongest(view, backoff->retry_at_ms, now_ms, current);",
+    "test": "test_wifi_policy",
+    "proves": "a stronger one that cannot be joined does not cost the connection at every look"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    for (uint32_t i = 1; i < failures && wait_ms < longest_ms; i++) {",
+    "mutant": "    for (uint32_t i = 1; i < failures && i < 2 && wait_ms < longest_ms; i++) {",
+    "test": "test_wifi_policy",
+    "proves": "a wait doubles with each failure"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    return wait_ms < longest_ms ? wait_ms : longest_ms;",
+    "mutant": "    return wait_ms;",
+    "test": "test_wifi_policy",
+    "proves": "a wait never passes the longest"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "        backoff->move_at_ms[network] = 0;\n",
+    "mutant": "",
+    "test": "test_wifi_policy",
+    "proves": "a join forgets the failures for a move too"
+  }
+]

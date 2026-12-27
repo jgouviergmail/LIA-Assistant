@@ -4,6 +4,7 @@ import { useHydrated } from '@/hooks/useHydrated';
 
 import { useEffect } from 'react';
 import { useTheme } from 'next-themes';
+import { toast } from 'sonner';
 import { useColorTheme } from '@/lib/theme-context';
 import { Palette } from '@/lib/icons';
 import { InfoBox } from '@/components/ui/info-box';
@@ -15,43 +16,8 @@ import { SettingsSection } from '@/components/settings/SettingsSection';
 import { DisplayModeSelector } from '@/components/settings/DisplayModeSelector';
 import { IconStyleSelector } from '@/components/settings/IconStyleSelector';
 import { useAuth } from '@/hooks/useAuth';
-import { useApiMutation } from '@/hooks/useApiMutation';
-import type { User } from '@/lib/auth';
-
-// Available themes definition (labels and descriptions come from translations)
-// Colors aligned with globals.css for an accurate preview
-const THEMES = [
-  {
-    name: 'default' as const,
-    // Professional Blue - slate blue
-    primaryColor: 'oklch(55% 0.13 240)',
-    darkPrimaryColor: 'oklch(68% 0.20 250)',
-  },
-  {
-    name: 'ocean' as const,
-    // Deep Teal - sophisticated and calming
-    primaryColor: 'oklch(58% 0.14 185)',
-    darkPrimaryColor: 'oklch(72% 0.16 185)',
-  },
-  {
-    name: 'forest' as const,
-    // Sage Green - modern and organic
-    primaryColor: 'oklch(52% 0.10 145)',
-    darkPrimaryColor: 'oklch(68% 0.14 145)',
-  },
-  {
-    name: 'sunset' as const,
-    // Rose - elegant and warm
-    primaryColor: 'oklch(58% 0.12 10)',
-    darkPrimaryColor: 'oklch(72% 0.15 10)',
-  },
-  {
-    name: 'slate' as const,
-    // Lavender - refined and calm
-    primaryColor: 'oklch(55% 0.12 290)',
-    darkPrimaryColor: 'oklch(72% 0.14 290)',
-  },
-] as const;
+import { useColorThemeChoice } from '@/hooks/useColorThemeChoice';
+import { COLOR_THEME_SWATCHES, COLOR_THEMES, type ColorThemeName } from '@/lib/color-themes';
 
 interface ThemeSelectorProps {
   lng: Language;
@@ -62,23 +28,16 @@ export function ThemeSelector({ lng }: ThemeSelectorProps) {
   const { colorTheme, setColorTheme } = useColorTheme();
   const mounted = useHydrated();
   const { t } = useTranslation(lng);
-  const { user, refreshUser } = useAuth();
-
-  // API mutation to save theme preference
-  const { mutate: updateTheme } = useApiMutation<{ color_theme: string }, User>({
-    method: 'PATCH',
-    componentName: 'ThemeSelector',
-    onSuccess: async () => {
-      await refreshUser?.();
-    },
-  });
+  const { user } = useAuth();
+  // The act of choosing a colour (screen, account, profile) is one door, shared with the tour.
+  const { choose } = useColorThemeChoice();
 
   // Sync theme from user on mount (if user has a saved theme)
   // Intentionally excludes colorTheme/setColorTheme to avoid re-triggering on local changes
   // This is a one-way sync: user preference → local state (not bidirectional)
   useEffect(() => {
     if (user?.color_theme && user.color_theme !== colorTheme) {
-      setColorTheme(user.color_theme as (typeof THEMES)[number]['name']);
+      setColorTheme(user.color_theme as ColorThemeName);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.color_theme]);
@@ -87,13 +46,13 @@ export function ThemeSelector({ lng }: ThemeSelectorProps) {
 
   const isDarkMode = resolvedTheme === 'dark';
 
-  const handleThemeChange = async (themeName: (typeof THEMES)[number]['name']) => {
-    // Update local state immediately for responsive UI
-    setColorTheme(themeName);
-
-    // Save to backend if user is authenticated
-    if (user?.id) {
-      await updateTheme(`/users/${user.id}`, { color_theme: themeName });
+  const pick = async (name: ColorThemeName) => {
+    try {
+      await choose(name);
+    } catch {
+      // The colour is on screen and the account did not take it: the next page load would undo
+      // it without a word. Said in the words the display mode beside it uses for the same failure.
+      toast.error(t('settings.theme.save_error'));
     }
   };
 
@@ -109,26 +68,24 @@ export function ThemeSelector({ lng }: ThemeSelectorProps) {
           <IconStyleSelector lng={lng} />
 
           <div className="grid gap-3">
-            {THEMES.map(themeOption => {
-              const isSelected = colorTheme === themeOption.name;
-              const previewColor = isDarkMode
-                ? themeOption.darkPrimaryColor
-                : themeOption.primaryColor;
+            {COLOR_THEMES.map(name => {
+              // The swatch is the accent itself, in the mode on screen (`COLOR_THEME_SWATCHES`).
+              const previewColor = COLOR_THEME_SWATCHES[name][isDarkMode ? 'dark' : 'light'];
 
               return (
                 <OptionCard
-                  key={themeOption.name}
-                  selected={isSelected}
-                  onClick={() => handleThemeChange(themeOption.name)}
-                  aria-label={t(`settings.theme.themes.${themeOption.name}.label`)}
+                  key={name}
+                  selected={colorTheme === name}
+                  onClick={() => void pick(name)}
+                  aria-label={t(`settings.theme.themes.${name}.label`)}
                   icon={
                     <span
                       className="block size-5 rounded-full border border-border shadow-sm"
                       style={{ backgroundColor: previewColor }}
                     />
                   }
-                  title={t(`settings.theme.themes.${themeOption.name}.label`)}
-                  description={t(`settings.theme.themes.${themeOption.name}.description`)}
+                  title={t(`settings.theme.themes.${name}.label`)}
+                  description={t(`settings.theme.themes.${name}.description`)}
                 />
               );
             })}

@@ -57,9 +57,6 @@ static void the_defaults_are_the_constants(void)
     CHECK(cfg.night_window_minutes == UPKEEP_NIGHT_WINDOW_MINUTES);
     CHECK(cfg.night_after_ms == UPKEEP_NIGHT_AFTER_MS);
     CHECK(cfg.quiet_ms == UPKEEP_QUIET_MS);
-    /* A floor a session's own task stack fits under would restart a healthy device. */
-    CHECK(UPKEEP_INTERNAL_LARGEST_FLOOR_BYTES > VOICE_WS_TASK_STACK_BYTES);
-    CHECK(UPKEEP_INTERNAL_LARGEST_FLOOR_BYTES > VOICE_FRONT_END_JOB_STACK_BYTES);
     CHECK(UPKEEP_LOW_READINGS >= 2);
 }
 

@@ -26,6 +26,12 @@ from src.domains.shared.discussion_sources import (
     SourceKey,
     SourceReadRequest,
 )
+from tests.helpers.lia_own_mail import (
+    LIA_MAILBOX,
+    from_lia,
+    install_lia_addresses,
+    to_lia_alone,
+)
 from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
@@ -314,6 +320,41 @@ async def test_lia_s_own_sms_command_email_is_never_evidence(
     result = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
     assert [item.excerpt for item in result.items if "+336" in item.excerpt] == []
     assert len(result.items) == 1
+
+
+async def test_what_lia_exchanged_with_the_person_by_e_mail_is_never_evidence(
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-23, § 10: LIA's answer, and the request it answers, are a conversation it
+    already had; brought back as evidence, a discussion would open on LIA's own e-mail."""
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+
+    async def search(**_: object) -> dict[str, object]:
+        return {
+            "messages": [
+                from_lia({"id": "answer", "subject": "Re: Rappel", "body": "C'est noté."}),
+                to_lia_alone({"id": "request", "subject": "Rappel", "body": "Rappelle-moi."}),
+                {
+                    "id": "shared",
+                    "labelIds": ["SENT"],
+                    "from": "Robin <robin@example.test>",
+                    "to": f"{LIA_MAILBOX}, Sam <sam@example.net>",
+                    "subject": "Devis",
+                    "body": "Sam, voici le devis.",
+                },
+            ],
+            "next_page_token": None,
+        }
+
+    monkeypatch.setattr(native_clients, "search_emails", search, raising=False)
+
+    result = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
+
+    # What also reached somebody else is mail the person sent them: still evidence.
+    assert [item.excerpt for item in result.items if "noté" in item.excerpt] == []
+    assert [item.excerpt for item in result.items if "Rappelle-moi" in item.excerpt] == []
+    assert len(result.items) == 1 and "voici le devis" in result.items[0].excerpt
+    assert asked == [request(SourceKey.EMAILS).owner_id]
 
 
 async def test_the_persons_own_mail_says_so_and_their_drafts_are_never_evidence(

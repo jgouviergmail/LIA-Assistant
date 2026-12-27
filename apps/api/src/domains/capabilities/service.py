@@ -134,7 +134,13 @@ COUNTED_NODES: tuple[_CountedNode, ...] = (
     _CountedNode(
         "sms", lambda: _import("sms.models", "SmsMessage"), capability=PlatformCapability.SMS
     ),
-    _CountedNode("connectors", lambda: _import("connectors.models", "Connector")),
+    # A connector its provider refused stays in the table until the person connects it
+    # again: only what LIA can use counts, as for the « live » and « avatar » nodes.
+    _CountedNode(
+        "connectors",
+        lambda: _import("connectors.models", "Connector"),
+        load_filters=lambda: {"status": _import("connectors.models", "ConnectorStatus").ACTIVE},
+    ),
     _CountedNode(
         "memory",
         lambda: _import("memories.models", "Memory"),
@@ -420,6 +426,17 @@ CAPABILITIES_OFF_THE_MAP: dict[PlatformCapability, str] = {
         "is a connector the map already counts (ADR-321). A star for it could "
         "only ever be lit."
     ),
+    PlatformCapability.LIA_MAILBOX: (
+        "A connector, not a thing of its own: the mailbox the person connects for LIA "
+        "is one row of the connectors the map already counts, set up in the very "
+        "section that node points at (spec 2026-12-23). A second node would count "
+        "the same connector twice."
+    ),
+    PlatformCapability.RESIDENT: (
+        "An administrator's instrument, not something a person sets up for their "
+        "assistant: it lets an administrator declare an account lived in by a model "
+        "(spec 2026-12-22). No reader of this map could ever light a star for it."
+    ),
     PlatformCapability.INTERACTIVE_PAGES: (
         "An answer, not a thing to set up: a page lives in its message and its "
         "file among the documents the map already counts (ADR-370). A star for "
@@ -592,12 +609,14 @@ async def _count_workboard(user_id: UUID) -> int:
     try:
         from sqlalchemy import func, select
 
-        from src.domains.workboard.board_queries import visible_predicate
+        from src.domains.workboard.board_queries import personal_predicate
         from src.domains.workboard.models import WorkboardTicket
 
         async with get_db_context() as db:
+            # The person's own tickets: what an administrator reads of other
+            # accounts is on their board, not something they « have ».
             statement = (
-                select(func.count()).select_from(WorkboardTicket).where(visible_predicate(user_id))
+                select(func.count()).select_from(WorkboardTicket).where(personal_predicate(user_id))
             )
             return int((await db.execute(statement)).scalar() or 0)
     except Exception as exc:  # noqa: BLE001 - a probe degrades, it never fails

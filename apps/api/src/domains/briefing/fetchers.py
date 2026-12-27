@@ -20,7 +20,9 @@ request-scoped session injected by FastAPI Depends.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 from uuid import UUID
@@ -32,7 +34,6 @@ import structlog
 from src.core.config import settings
 from src.core.constants import (
     CALENDAR_WINDOW_READ_MAX,
-    GMAIL_FORMAT_METADATA,
     HEALTH_METRICS_USER_TOGGLE_ATTR,
     TASK_LISTS_READ_MAX,
 )
@@ -42,7 +43,6 @@ from src.domains.agents.services.qualification.publication import source_binding
 from src.domains.briefing.classification import classify_briefing_items
 from src.domains.briefing.constants import (
     BRIEFING_TASKS_PAGES_MAX,
-    EDITORIAL_MAIL_SCAN_MAX,
     ERROR_CODE_CONNECTOR_OAUTH_EXPIRED,
 )
 from src.domains.briefing.exceptions import (
@@ -81,14 +81,17 @@ from src.domains.connectors.clients.normalizers.calendar_links import CONFERENCE
 from src.domains.connectors.clients.task_lists import TaskListing, read_every_task_list
 from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import attach_reply_states
+from src.domains.connectors.readable_mail import search_readable_mail
 from src.domains.health_metrics.service import HealthMetricsService
 from src.domains.reminders.service import ReminderService
 from src.domains.shared.commercial_content import commercial_mail
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.owner_identity_reader import load_owner_identity
 
 if TYPE_CHECKING:
+    from src.domains.connectors.active_client import ActiveClient
+    from src.domains.connectors.clients.protocols import EmailClientProtocol
     from src.domains.scheduled_actions.models import ScheduledAction
     from src.domains.users.models import User
 
@@ -194,24 +197,44 @@ async def fetch_agenda(
 # =============================================================================
 
 
-async def fetch_mails(
-    *,
-    user: User,
-    user_tz: ZoneInfo,
-    language: str,
-    exclude_commercial_mails: bool = False,
-    qualify_items: bool = True,
-    situate_items: bool = True,
-) -> MailsData:
-    """Fetch the unread inbox emails from the active provider.
+@dataclass(frozen=True, slots=True)
+class PersonMailbox:
+    """A person's own mailbox, open.
 
-    All providers normalize email shape to top-level from/subject/snippet/internalDate.
-    The ``language`` argument is forwarded to ``format_email_item`` so received
-    timestamps are rendered with the user's locale conventions.
+    Attributes:
+        user_id: Whose.
+        opened: The provider's client, live for the length of the ``async with``.
+        lia_addresses: Which mailboxes are LIA's own for them, asked once: every
+            reading sets aside what LIA exchanged with the person.
+    """
 
-    Unread is not unanswered (ADR-379): each listed mail says where it stands in its
-    conversation, read through the one door while the mailbox is open. A reader that
-    only MATCHES the listing (a routine's condition) passes ``situate_items=False``.
+    user_id: UUID
+    opened: ActiveClient
+    lia_addresses: frozenset[str]
+
+    @property
+    def client(self) -> EmailClientProtocol:
+        """The provider's client."""
+        client: EmailClientProtocol = self.opened.client
+        return client
+
+
+@asynccontextmanager
+async def open_person_mailbox(user_id: UUID) -> AsyncIterator[PersonMailbox]:
+    """The person's mailbox through the shared door (ADR-304).
+
+    No session is held while the mailbox answers, and its transport is closed on
+    every path.
+
+    Args:
+        user_id: Whose mailbox.
+
+    Yields:
+        The open mailbox.
+
+    Raises:
+        ConnectorNotConfiguredError: They have no active mail connector.
+        ConnectorAccessError: Its credentials are missing or could not be renewed.
     """
     from src.domains.connectors.active_client import (
         ActiveClient,
@@ -219,9 +242,7 @@ async def fetch_mails(
         open_active_client,
     )
 
-    # The shared door: no session held while the mailbox answers, and the
-    # transport closed on every path (it was never closed here) — ADR-304.
-    async with open_active_client("email", user.id) as opened:
+    async with open_active_client("email", user_id) as opened:
         if opened is ClientUnavailable.NO_CREDENTIALS:
             raise ConnectorAccessError(
                 "email",
@@ -230,11 +251,84 @@ async def fetch_mails(
             )
         if not isinstance(opened, ActiveClient):
             raise ConnectorNotConfiguredError("email")
+        yield PersonMailbox(
+            user_id=user_id, opened=opened, lia_addresses=await lia_addresses_of(user_id)
+        )
+
+
+@contextmanager
+def mail_access_failures() -> Iterator[None]:
+    """Name a mailbox that could not be reached by its connector's bounded code.
+
+    Raises:
+        ConnectorAccessError: The reading timed out, or its transport failed.
+    """
+    try:
+        yield
+    except (TimeoutError, httpx.HTTPError) as exc:
+        raise ConnectorAccessError("email", _classify_http_error(exc), str(exc)) from exc
+
+
+async def search_unread_inbox(
+    mailbox: PersonMailbox, *, scan_max: int | None = None
+) -> list[dict[str, Any]]:
+    """The latest unread INBOX messages: the card's number, or ``scan_max``.
+
+    Not date-filtered: the reader wants every unread, whenever it arrived.
+    LIA's own traffic is read past — its SMS command e-mails (spec 2026-11-18:
+    their subject is the sending code) and what it sent from its own mailbox
+    (spec 2026-12-23: its notification is not mail awaiting the person) — because
+    a model qualifies the card; the card's exact total, the mailbox's own figure,
+    stands beside.
+
+    The card and a routine's check (``awaited_mail``) ask for the SAME page, so that
+    a provider whose searches are cached serves the second from the first.
+
+    Args:
+        mailbox: The open mailbox.
+        scan_max: How many messages to read, for a reader that tells fewer.
+
+    Returns:
+        The messages, the newest first.
+
+    Raises:
+        ConnectorAccessError: The mailbox could not be reached.
+    """
+    with mail_access_failures():
+        found = await search_readable_mail(
+            mailbox.client,
+            "is:unread in:inbox",
+            count=scan_max if scan_max is not None else settings.briefing_max_mails_items,
+            lia_addresses=mailbox.lia_addresses,
+        )
+    return found.messages
+
+
+async def fetch_mails(
+    *,
+    user: User,
+    user_tz: ZoneInfo,
+    language: str,
+    exclude_commercial_mails: bool = False,
+    qualify_items: bool = True,
+) -> MailsData:
+    """Fetch the unread inbox emails from the active provider.
+
+    All providers normalize email shape to top-level from/subject/snippet/internalDate.
+    The ``language`` argument is forwarded to ``format_email_item`` so received
+    timestamps are rendered with the user's locale conventions.
+
+    Unread is not unanswered (ADR-379): each listed mail says where it stands in its
+    conversation, read through the one door while the mailbox is open. A routine's mail
+    condition reads the same page of the inbox through ``awaited_mail``.
+    """
+    async with open_person_mailbox(user.id) as mailbox:
         full_messages = await _unread_inbox(
-            opened.client,
-            user,
+            mailbox,
+            # A bulletin looks further than it tells, to leave the commercial mail out: as
+            # many messages as one request to a mailbox may answer.
             scan_max=(
-                max(settings.briefing_max_mails_items, EDITORIAL_MAIL_SCAN_MAX)
+                max(settings.briefing_max_mails_items, settings.api_max_items_per_request)
                 if exclude_commercial_mails
                 else None
             ),
@@ -245,11 +339,15 @@ async def fetch_mails(
             else full_messages
         )
         listed = eligible[: settings.briefing_max_mails_items]
-        if situate_items:
-            await attach_reply_states(opened.client, listed, user_timezone=str(user_tz))
-        unread = await _inbox_unread(opened.client)
-        binding = source_binding(opened.client)
-        provider = getattr(opened.connector_type, "value", "")
+        await attach_reply_states(
+            mailbox.client,
+            listed,
+            lia_addresses=mailbox.lia_addresses,
+            user_timezone=str(user_tz),
+        )
+        unread = await _inbox_unread(mailbox.client)
+        binding = source_binding(mailbox.client)
+        provider = getattr(mailbox.opened.connector_type, "value", "")
 
     selected = await classify_briefing_items(
         listed,
@@ -285,46 +383,12 @@ async def _inbox_unread(client: Any) -> int | None:
 
 
 async def _unread_inbox(
-    client: Any, user: User, *, scan_max: int | None = None
+    mailbox: PersonMailbox, *, scan_max: int | None = None
 ) -> list[dict[str, Any]]:
-    """Every unread INBOX message of an open client, full metadata.
-
-    Not date-filtered: the reader wants every unread, whenever it arrived.
-    Apple returns IDs only; its full bodies are cached in Redis, so each
-    ``get_message`` is a cache hit. LIA's own SMS command e-mails are left out
-    (spec 2026-11-18): their subject is the sending code, and a model qualifies
-    the card; the card's exact total, the mailbox's own figure, stands beside.
-    A mail the person wrote (a note to themself) says so (ADR-412).
-    """
-    try:
-        result = await client.search_emails(
-            query="is:unread in:inbox",
-            max_results=(scan_max if scan_max is not None else settings.briefing_max_mails_items),
-            use_cache=True,
-        )
-    except (TimeoutError, httpx.HTTPError) as exc:
-        raise ConnectorAccessError("email", _classify_http_error(exc), str(exc)) from exc
-
-    full_messages: list[dict[str, Any]] = []
-    for msg in result.get("messages", []) or []:
-        if not set(msg.keys()) <= {"id", "threadId"}:
-            full_messages.append(msg)
-            continue
-        try:
-            full = await client.get_message(msg["id"], format=GMAIL_FORMAT_METADATA, use_cache=True)
-        except (TimeoutError, httpx.HTTPError) as exc:
-            logger.debug(
-                "briefing_mail_fetch_skipped",
-                user_id=str(user.id),
-                message_id=msg.get("id"),
-                error=str(exc),
-            )
-            continue
-        if full:
-            full_messages.append(full)
-    readable = without_sms_commands(full_messages)[0]
-    attach_mail_authorship(readable, await load_owner_identity(user.id))
-    return readable
+    """The inbox's unread for a model: a mail the person wrote says so (ADR-412)."""
+    messages = await search_unread_inbox(mailbox, scan_max=scan_max)
+    attach_mail_authorship(messages, await load_owner_identity(mailbox.user_id))
+    return messages
 
 
 # =============================================================================

@@ -33,7 +33,6 @@ async def test_psyche_reset_uses_source_semantics_and_refuses_changed_scope(
         relationship_depth=0.8,
         trait_openness=0.7,
         drive_curiosity=0.9,
-        narrative_identity="PRIVATE NARRATIVE",
         last_appraisal={"private": "PRIVATE APPRAISAL"},
     )
     if scenario != "absent":
@@ -46,7 +45,6 @@ async def test_psyche_reset_uses_source_semantics_and_refuses_changed_scope(
     await async_session.commit()
     level = scenario if scenario in {"soft", "full", "purge"} else "soft"
     draft = await prepare_psyche_reset(async_session, owner, PsycheResetIntent(level=level))
-    assert "PRIVATE NARRATIVE" not in str(draft.model_dump())
     assert "PRIVATE APPRAISAL" not in str(draft.model_dump())
     if scenario == "stale":
         await async_session.execute(
@@ -91,4 +89,3 @@ async def test_psyche_reset_uses_source_semantics_and_refuses_changed_scope(
         assert saved is not None and saved.active_emotions == [] and saved.drive_curiosity == 0.5
         assert saved.trait_openness == 0.7 and count == 3
         assert saved.relationship_stage == ("ORIENTATION" if scenario == "full" else "STABLE")
-        assert saved.narrative_identity == (None if scenario == "full" else "PRIVATE NARRATIVE")

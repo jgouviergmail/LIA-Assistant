@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from src.core.field_names import FIELD_FOR_EACH_AGGREGATE, FIELD_FOR_EACH_FAILED_ITEMS
+from src.core.tool_outcome import declared_completeness
 from src.domains.agents.constants import AgentResultStatus
 from src.domains.agents.formatters.agent_results import format_agent_results_for_prompt
 from src.domains.agents.orchestration.for_each_aggregation import aggregate_for_each_results
@@ -39,6 +40,10 @@ _FAILED: dict[str, Any] = {
     "error": "quota reached",
     "error_code": "RATE_LIMIT_EXCEEDED",
 }
+
+
+_WHOLE: dict[str, Any] = {"documents": [{"id": "a"}], "truncated": False, "complete": True}
+_PART: dict[str, Any] = {"documents": [{"id": "b"}], "truncated": True}
 
 
 def _aggregate(items: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -202,3 +207,26 @@ class TestTheExecutionResult:
         assert result.success is True
         assert result.step_results[0].result == {"data": "text"}
         assert result.error is None
+
+
+class TestALoopIsTheWholeWhenEachOfItsItemsIs:
+    """« Is this the whole of it? » is asked of the aggregate, for a request that wanted it all.
+
+    It kept the last item's word: a list of documents, the first of which was read in part,
+    was judged read whole as soon as its last document was.
+    """
+
+    def test_each_item_whole_makes_the_whole(self) -> None:
+        items = {f"step_2_item_{position}": _WHOLE for position in range(3)}
+
+        assert declared_completeness(_aggregate(items)["step_2"]) is True
+
+    @pytest.mark.parametrize("position", [0, 1, 2])
+    @pytest.mark.parametrize("item", [_PART, _FAILED], ids=["read in part", "failed"])
+    def test_a_single_one_that_is_not_makes_a_part(
+        self, item: dict[str, Any], position: int
+    ) -> None:
+        items = {f"step_2_item_{index}": _WHOLE for index in range(3)}
+        items[f"step_2_item_{position}"] = item
+
+        assert declared_completeness(_aggregate(items)["step_2"]) is False

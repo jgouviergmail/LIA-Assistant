@@ -61,7 +61,12 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
     "sms": DomainConfig(
         name="sms",
         display_name="SMS",
-        description="Read, list and search received phone messages relayed by the user, with explicit SMS Assistant consent. No sending, inbox completeness or phone read-state inference.",
+        description=(
+            "Read, list and search the user's SMS, received or sent from LIA, with their explicit "
+            "SMS Assistant consent; send an SMS or answer one from their own iPhone, where they "
+            "switched sending on. No inbox completeness or phone read-state inference. NOT for "
+            "blocking a sender or erasing messages (use setting)."
+        ),
         agent_names=["sms_agent"],
         result_key="sms_messages",
         metadata={
@@ -75,8 +80,9 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="contact",
         display_name="Contacts",
         description=(
-            "Manage people in user's address book: search contacts by name, email or phone, "
-            "create, update or delete. NOT for sending emails (use email)."
+            "Manage people in user's address book: search contacts by name, email or phone, create, "
+            "update or delete; contact groups and who is in one; people the user exchanged with but "
+            "never saved; everything known about ONE person. NOT for sending emails (use email)."
         ),
         agent_names=["contact_agent"],
         result_key="contacts",  # $steps.step_N.contacts
@@ -97,12 +103,6 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
             "provider": "internal",
             "requires_oauth": False,
             "cross_domain": True,  # Special flag: always included in filtered catalogues
-            "description_long": (
-                "The context domain provides cross-domain utilities for managing conversation "
-                "context, resolving contextual references (first/last/previous), and tracking "
-                "active state across multiple domains. These tools are essential for multi-turn "
-                "conversations and should be available regardless of detected domains."
-            ),
         },
     ),
     # Document domain: user RAG spaces as an active capability (P1, ADR-141)
@@ -110,9 +110,11 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="document",
         display_name="My Documents",
         description=(
-            "Semantic search in the user's own uploaded document spaces (PDFs, "
-            "notes): quotes, contracts, personal knowledge. NOT for cloud-drive "
-            "file browsing (use file) or the public web (use web_search)."
+            "The user's own uploaded document spaces (PDFs, notes: quotes, contracts, personal "
+            "knowledge): search them by meaning, list the documents of a space, read documents "
+            "whole, gather the data of a whole set for a page or a file. NOT for writing in a "
+            "document or cloud-drive files (use file), creating or managing a space (use setting) "
+            "or the public web (use web_search)."
         ),
         agent_names=["document_agent"],
         result_key="documents",  # $steps.step_N.documents
@@ -125,9 +127,11 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="email",
         display_name="Email",
         description=(
-            "Read, search, send, reply and forward emails in user's inbox. "
-            "Prepare, list, edit, delete and send the user's own mailbox drafts. "
-            "Manage labels and folders. NOT for looking up contact info (use contact)."
+            "Read, search, send, reply and forward emails in user's inbox, read an attachment, mail "
+            "something to the user themselves, tell what is urgent or needs an answer. Mark read or "
+            "unread, star, archive, move, report spam, trash. Prepare, list, edit, delete and send "
+            "the user's own mailbox drafts. Manage labels and folders, sorting rules, the "
+            "auto-reply. NOT for looking up contact info (use contact)."
         ),
         agent_names=["email_agent"],
         result_key="emails",  # $steps.step_N.emails
@@ -142,8 +146,9 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="event",
         display_name="Calendar",
         description=(
-            "Manage calendar: search, create, update, cancel meetings and appointments. "
-            "Check agenda and schedule. NOT for to-do items (use task) or time-based alerts (use reminder)."
+            "Manage calendar: search, create, update, cancel meetings and appointments, answer an "
+            "invitation (yes, no, maybe). Check agenda and schedule, when the user is free, list "
+            "their calendars. NOT for to-do items (use task) or time-based alerts (use reminder)."
         ),
         agent_names=["event_agent"],
         result_key="events",  # $steps.step_N.events
@@ -165,23 +170,25 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="file",
         display_name="Drive / Files",
         description=(
-            "Search and browse files in cloud drive: documents, spreadsheets, "
-            "PDFs, images by name, type or content."
+            "Files in the user's cloud drive: search and browse documents, spreadsheets, PDFs, "
+            "images by name, type or content; read one, add to it or correct it; create a folder, "
+            "upload, rename, move, copy, trash or share."
         ),
         agent_names=["file_agent"],
         result_key="files",  # $steps.step_N.files
         related_domains=["contact", "event"],  # Owners' email addresses can supply attendees
-        # requires_hitl False: reading files needs no approval.
-        metadata={**_GOOGLE_OAUTH, "api_version": "v3", "requires_hitl": False},
+        # requires_hitl: writing in a document, sharing or trashing one needs approval.
+        metadata={**_GOOGLE_OAUTH, "api_version": "v3", "requires_hitl": True},
     ),
     # Task domain: Task management (Google Tasks)
     "task": DomainConfig(
         name="task",
         display_name="Tasks",
         description=(
-            "Manage persistent to-do items: search, create, update, complete or delete "
-            "tasks with due dates. Organize into task lists. "
-            "NOT for calendar events (use event) or alerts (use reminder)."
+            "Manage persistent to-do items: search, create, update, complete or delete tasks with "
+            "due dates. Organize into task lists. Also what the user and one person still owe each "
+            "other (open commitments). NOT for calendar events (use event) or alerts (use "
+            "reminder)."
         ),
         agent_names=["task_agent"],
         result_key="tasks",  # $steps.step_N.tasks
@@ -204,7 +211,8 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         display_name="Weather",
         description=(
             "Get current weather, multi-day forecasts and hourly predictions for any location. "
-            "Temperature, wind, rain, humidity and alerts."
+            "Temperature, wind, rain, humidity and alerts, air quality, pollen. NOT for setting up "
+            "an alert (use setting)."
         ),
         agent_names=["weather_agent"],
         result_key="weathers",  # $steps.step_N.weathers
@@ -214,11 +222,16 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         metadata={**_GOOGLE_API_KEY},
     ),
     # Query domain: Cross-domain data analysis (INTELLIA LocalQueryEngine)
-    # NOT ROUTABLE: Technical/internal domain for post-retrieval analysis
+    # NOT ROUTABLE: Technical/internal domain for post-retrieval analysis. Its
+    # sentence is read by the ReAct loop alone, where the domain opens the skills
+    # and never the query engine (a pipeline tool): it says the skills.
     "query": DomainConfig(
         name="query",
         display_name="Data Analysis",
-        description="Analyze, filter, sort, and find patterns in data already retrieved by other agents. Cross-domain queries and duplicate detection.",
+        description=(
+            "Skills: load the instructions of one, read its resources, run its scripts and "
+            "commands, propose a new one to install."
+        ),
         agent_names=["query_agent"],
         result_key="querys",  # $steps.step_N.querys (domain + "s" pattern)
         related_domains=[],  # Query works with all domains
@@ -227,11 +240,6 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
             "provider": "internal",
             "requires_oauth": False,
             "cross_domain": True,  # Works with data from all domains
-            "description_long": (
-                "The query domain provides the LocalQueryEngine for analyzing data "
-                "already present in the registry. It can filter, sort, group, and find "
-                "patterns (like duplicates) across data from multiple domains."
-            ),
         },
     ),
     # Automation domain: chat-piloted recurring scheduled actions (ADR-140)
@@ -239,10 +247,9 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="automation",
         display_name="Automations",
         description=(
-            "Create, list, enable or disable recurring automations: LIA runs a "
-            "given instruction on a weekly schedule and delivers the result "
-            "proactively. Use when the user wants something done 'every "
-            "day/morning/Monday…'. NOT for one-shot alerts (use reminder) or "
+            "Create, list, enable or disable recurring automations: LIA runs a given instruction on "
+            "a schedule and delivers the result proactively. Use when the user wants something done "
+            "'every day/morning/Monday…'. NOT for being reminded, even repeatedly (use reminder) or "
             "single calendar events (use event)."
         ),
         agent_names=["automation_agent"],
@@ -260,11 +267,11 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         # only as an alert to set, it was never consulted for « when must I take
         # care of the car? » while the answer was one of them (ADR-390, E14).
         description=(
-            "The user's reminders: what they asked LIA to remind them of, and WHEN. "
-            "Set one (a one-time push at a date and time), list the pending ones, or "
-            "cancel one. The pending ones answer 'when must I…' and 'what did I plan "
-            "for…' questions. NOT for persistent to-do lists (use task) or meetings "
-            "(use event)."
+            "The user's reminders: what they asked LIA to remind them of, and WHEN. Set one (a push "
+            "at a date and time, once or repeating), list the pending ones, or cancel one; to move "
+            "or change one, use setting. The pending ones answer 'when must I…' and 'what did I "
+            "plan for…' questions. NOT for persistent to-do lists (use task) or meetings (use "
+            "event)."
         ),
         agent_names=["reminder_agent"],
         result_key="reminders",  # $steps.step_N.reminders
@@ -272,15 +279,8 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         metadata={
             "provider": "internal",
             "requires_oauth": False,
-            "requires_hitl": False,  # Reminders are one-shot, no HITL needed
+            "requires_hitl": True,  # setting or cancelling one is a confirmable draft
             "notification_type": "fcm",
-            "description_long": (
-                "The reminder domain handles personal reminders that are sent as push notifications "
-                "at a specific time. Unlike tasks (persistent todo items) or calendar events "
-                "(scheduled meetings), reminders are one-shot notifications that remind the user "
-                "about something at a precise moment. The reminder message is personalized "
-                "using the user's personality and long-term memory."
-            ),
         },
     ),
     # Place domain: Location and place search (Google Places)
@@ -325,8 +325,9 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="wikipedia",
         display_name="Wikipedia",
         description=(
-            "Encyclopedic knowledge from Wikipedia: search articles, read summaries or full content. "
-            "Best for established facts, biographies, science. NOT for current news (use web_search)."
+            "Encyclopedic knowledge from Wikipedia: search articles, read summaries or full "
+            "content, find related articles. Best for established facts, biographies, science. NOT "
+            "for current news (use web_search)."
         ),
         agent_names=["wikipedia_agent"],
         result_key="wikipedias",  # $steps.step_N.wikipedias (domain + "s" pattern)
@@ -353,7 +354,6 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
             "requires_oauth": False,
             "requires_api_key": True,
             "api_key_env": "PERPLEXITY_API_KEY",
-            "model": "sonar",
         },
     ),
     # Brave domain: Web and news search via Brave Search API
@@ -392,12 +392,6 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
             "is_meta_domain": True,
             "aggregates": ["perplexity", "brave", "wikipedia"],
             "requires_oauth": False,
-            "description_long": (
-                "Unified web search that orchestrates Perplexity (AI synthesis), "
-                "Brave Search (URLs), and Wikipedia (encyclopedia) in parallel. "
-                "Implements fallback chain - if one source fails, continues with others. "
-                "Wikipedia is always available (no auth required)."
-            ),
         },
     ),
     # Web Fetch domain: Web page content extraction (evolution F1)
@@ -416,12 +410,6 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
             "provider": "internal",
             "requires_oauth": False,
             "requires_api_key": False,
-            "description_long": (
-                "The web_fetch domain extracts and reads the full content of a web page "
-                "from a URL. It converts HTML to clean Markdown text with SSRF protection. "
-                "Use this when the user provides a specific URL to read, not for searching "
-                "the web (use web_search for that)."
-            ),
         },
     ),
     # Sub-Agent domain: Ephemeral sub-agent delegation (cross-cutting)
@@ -457,12 +445,6 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
             "requires_oauth": False,
             "requires_api_key": False,
             "dynamic": True,  # Tools discovered at runtime
-            "description_long": (
-                "The MCP domain groups all tools discovered from external MCP "
-                "(Model Context Protocol) servers. These tools are dynamically "
-                "registered at startup and can include file system access, database "
-                "queries, API integrations, and custom functionality."
-            ),
         },
     ),
     # Browser domain: Interactive web browsing (evolution F7)
@@ -545,12 +527,12 @@ DOMAIN_REGISTRY: dict[str, DomainConfig] = {
         name="telephony",
         display_name="Telephony",
         description=(
-            "Place a real outbound phone call on the user's behalf via their "
-            "telephony connector: call a person or a phone number to pursue a "
-            "stated objective (ask a question, check availability, book or "
-            "confirm something), then report back asynchronously in the chat. "
-            "Use whenever the user asks to phone/call/ring someone or a number. "
-            "NOT for video calls, SMS, or reading past call history."
+            "Place a real outbound phone call on the user's behalf: call a person or a "
+            "phone number to pursue a stated objective (ask a question, check "
+            "availability, book or confirm something), then report back asynchronously "
+            "in the chat. Use whenever the user asks to phone/call/ring someone or a "
+            "number. Also call the user themselves now, or read what past calls with a "
+            "person gave. NOT for video calls or SMS."
         ),
         agent_names=["telephony_agent"],
         result_key="calls",
@@ -647,9 +629,9 @@ def domain_of_agent(agent: str) -> str | None:
 
     An exact ``agent_names`` declaration first. An agent may also qualify its
     family (``devops_diagnostics_agent``): the taxonomy knows ``devops`` and
-    not the qualified spelling, so the leading segment is tried before the
-    whole stem. Measured 2026-09-04: without it, the four self-diagnostics tools
-    resolved to ``devops_diagnostics``, which no domain names.
+    not the qualified spelling, so shorter and shorter heads of the name are
+    tried, the longest first. Measured 2026-09-04: without it, the four
+    self-diagnostics tools resolved to ``devops_diagnostics``, which no domain names.
 
     Args:
         agent: The manifest's agent name (``contact_agent``).
@@ -660,12 +642,34 @@ def domain_of_agent(agent: str) -> str | None:
     for name, config in DOMAIN_REGISTRY.items():
         if agent in config.agent_names:
             return name
-    stem = agent.removesuffix("_agent")
-    head = stem.split("_")[0]
-    for candidate in (head, stem):
-        if candidate in DOMAIN_REGISTRY:
+    words = agent.removesuffix("_agent").split("_")
+    for length in range(len(words), 0, -1):
+        if (candidate := "_".join(words[:length])) in DOMAIN_REGISTRY:
             return candidate
     return None
+
+
+def home_domain(agent: str) -> str:
+    """The domain a request names to reach an agent's tools: the ONE door from one to the other.
+
+    :func:`domain_of_agent`, two kinds of agent apart. Each MCP server is a domain of its own
+    in a request (``mcp_huggingface_hub``, never the base ``mcp``), and a platform capability
+    (``python_sandbox``) lives in none: its first word stands for it, which no request gives.
+
+    The catalogue once read the domain off the agent's name while the registry, and the guard
+    that watches it, resolved it here: the four self-diagnosis tools sat under a domain no
+    request can name, and no plan was ever offered them (measured 2026-12-25).
+
+    Args:
+        agent: The manifest's agent name (``contact_agent``).
+
+    Returns:
+        The domain name to compare with the domains of a request.
+    """
+    stem = agent.removesuffix("_agent")
+    if stem in DOMAIN_REGISTRY or is_mcp_domain(stem):
+        return stem
+    return domain_of_agent(agent) or stem.split("_")[0]
 
 
 def get_routable_domains() -> list[str]:

@@ -26,6 +26,8 @@ from src.domains.news.categories import NewsCategory
 from src.domains.news.labels.automatic import file_label
 from src.domains.news.labels.verdict import LabelVerdict
 from src.domains.news.models import NewsPreferences
+from src.domains.news.translation.evidence import PREVIEW_BLOCK
+from src.domains.news.translation.schemas import NewsFigureMark
 from src.domains.users.models import User
 from tests.helpers.committed_users import commit_owner
 from tests.integration.domains.feed.conftest import SessionFactory, context_for
@@ -79,6 +81,23 @@ async def test_news_cards_are_the_readable_articles_of_the_window(
         params={"article_id": str(readable.article_id), "revision_id": str(readable.revision_id)},
     )
     assert card.illustration is not None and card.illustration.type == "news"
+
+
+async def test_a_card_says_that_a_figure_of_its_words_is_in_doubt(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await _reader(db_session, monkeypatch)
+    doubt = NewsFigureMark(block_id=PREVIEW_BLOCK, original="千二百の測定")
+    await projected(db_session, owner.id, 0, "Climat", marks=(doubt,))
+    await projected(db_session, owner.id, 1, "Marché")
+    ctx = source_context(owner, FeedPreferences(), NOW)
+
+    cards = (await NewsSource().read(ctx, None)).cards
+
+    assert {card.title: card.facts[0].values.get("figures_to_check") for card in cards} == {
+        "Climat": True,
+        "Marché": None,
+    }
 
 
 async def test_favourite_categories_narrow_the_news_while_categories_are_on(

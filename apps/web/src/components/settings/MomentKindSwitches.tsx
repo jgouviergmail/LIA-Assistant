@@ -16,17 +16,20 @@ import { RefusalSwitches } from '@/components/settings/RefusalSwitches';
  * them into one list would offer two levels of switch for one effect.
  *
  * The list itself is the shared `RefusalSwitches`. What is specific here is the
- * vocabulary, the icons, and the meaning of a requirement: for a kind it is a
- * connector this account does not have — the server narrows it, since only the
- * server knows what is connected.
+ * vocabulary, the icons, and the two ways a kind yields nothing, both narrowed by
+ * the server: a connector this account does not have (only the server knows what
+ * is connected), or a source the reader switched off among the heartbeat's
+ * sources (no moment is served about it, ADR-281).
  */
 export interface MomentKindSwitchesProps {
   /** Every kind, in display order (server-published). */
   allKinds: string[];
   /** Kinds the reader currently refuses. */
   disabledKinds: string[];
-  /** What each kind is still waiting for, already narrowed by the server. */
+  /** The connectors each kind is still waiting for, already narrowed by the server. */
   kindDependencies?: Record<string, string[]>;
+  /** The switched-off sources each kind rests on, already narrowed by the server. */
+  kindsSwitchedOff?: Record<string, string[]>;
   /** True while a write is in flight. */
   updating: boolean;
   /** Receives the FULL replacement refusal set. */
@@ -44,16 +47,19 @@ export function MomentKindSwitches({
   allKinds,
   disabledKinds,
   kindDependencies,
+  kindsSwitchedOff,
   updating,
   onChange,
 }: MomentKindSwitchesProps) {
   const { t } = useTranslation();
+  // An absent connector is the first thing to fix: it is said when both hold.
+  const unmet = { ...kindsSwitchedOff, ...kindDependencies };
 
   return (
     <RefusalSwitches
       items={allKinds}
       refused={disabledKinds}
-      unmetRequirements={kindDependencies}
+      unmetRequirements={unmet}
       labelFor={kind => t(`moments.kind_${kind}`)}
       // Three kinds read three different instants: each says which, in a line.
       hintFor={kind => t(`moments.kind_${kind}_help`)}
@@ -61,13 +67,14 @@ export function MomentKindSwitches({
       // already names those on this very screen — so the two lists say
       // "Calendar" with the same word.
       requirementLabelFor={requirement => t(`heartbeat.source_${requirement}`)}
-      // NOT the source switches' note. Theirs reads « …, which you have
-      // switched off », true of a sibling source a reader refused and false
-      // here: a kind waits on a connector the account never had, so that
-      // sentence would tell someone they turned off a calendar they never
-      // connected.
-      requiresNote={requirements =>
-        t('moments.requires_connector', { sources: requirements.join(', ') })
+      // An absent connector is NOT the source switches' note. Theirs reads
+      // « …, which you have switched off », false of a connector the account
+      // never had: it would tell someone they turned off a calendar they never
+      // connected. It is true of a source the reader switched off, and said then.
+      requiresNote={(requirements, kind) =>
+        kindDependencies?.[kind]
+          ? t('moments.requires_connector', { sources: requirements.join(', ') })
+          : t('heartbeat.source_requires', { sources: requirements.join(', ') })
       }
       icons={KIND_ICONS}
       idPrefix="moment-kind"
@@ -88,6 +95,7 @@ export function MomentKindsSection({
   allKinds,
   disabledKinds,
   kindDependencies,
+  kindsSwitchedOff,
   updating,
   onChange,
 }: MomentKindSwitchesProps) {
@@ -106,6 +114,7 @@ export function MomentKindsSection({
         allKinds={allKinds}
         disabledKinds={disabledKinds}
         kindDependencies={kindDependencies}
+        kindsSwitchedOff={kindsSwitchedOff}
         updating={updating}
         onChange={onChange}
       />

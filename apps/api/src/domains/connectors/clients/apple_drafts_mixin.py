@@ -55,10 +55,15 @@ from src.domains.connectors.clients.apple_imap import (
     mailbox_scope,
     message_cache_key,
     move_messages,
-    page_offset,
     remove_messages,
     require_targeted_removal,
     special_folder,
+)
+from src.domains.connectors.clients.apple_listing import (
+    ListedPage,
+    listed_up_to,
+    page_below,
+    read_listed,
 )
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 from src.domains.connectors.clients.mailbox_drafts import (
@@ -320,38 +325,34 @@ class AppleDraftsMixin:
             query: Gmail-style query; a folder it names is ignored — the drafts
                 folder is the only one read.
             max_results: Page size.
-            page_token: The ``next_page_token`` of a previous page (an offset).
+            page_token: The ``next_page_token`` of a previous page.
             headers_only: Fetch the envelopes only.
 
         Returns:
             ``messages`` (each with its ``mailbox_draft_id``), the exact
             ``resultSizeEstimate`` and ``next_page_token``.
+
+        Raises:
+            ValueError: A token that names no page of the drafts folder.
         """
         criteria, _folder = convert_imap_query(query)
         size = apply_max_items_limit(max_results)
-        offset = page_offset(page_token)
+        last = listed_up_to(page_token)
 
-        def work(mailbox: MailBox, drafts: str) -> tuple[list[dict[str, Any]], int]:
-            scope = mailbox_scope(mailbox, drafts, self.credentials.apple_id)
-            total = len(mailbox.uids(criteria))
-            page = [
-                _as_draft(message, drafts, scope)
-                for message in mailbox.fetch(
-                    criteria,
-                    limit=slice(offset, offset + size),
-                    mark_seen=False,
-                    reverse=True,
-                    headers_only=headers_only,
-                )
+        def work(mailbox: MailBox, folder: str) -> tuple[list[dict[str, Any]], ListedPage]:
+            scope = mailbox_scope(mailbox, folder, self.credentials.apple_id)
+            page = page_below(mailbox, criteria, folder=folder, scope=scope, last=last, size=size)
+            drafts = [
+                _as_draft(message, folder, scope)
+                for message in read_listed(mailbox, page.uids, headers_only=headers_only)
             ]
-            return page, total
+            return drafts, page
 
-        page, total = await self._in_drafts("list_drafts", work)
-        end = offset + len(page)
+        drafts, page = await self._in_drafts("list_drafts", work)
         return {
-            "messages": page,
-            "resultSizeEstimate": total,
-            "next_page_token": str(end) if end < total else None,
+            "messages": drafts,
+            "resultSizeEstimate": page.total,
+            "next_page_token": page.next_page_token,
         }
 
     async def get_draft(self: _AppleDraftsHost, draft_id: str) -> dict[str, Any]:

@@ -78,13 +78,19 @@ import {
   ownerParty,
   partyLabel,
   runState,
+  type AccountNames,
   type PartyLabel,
   type PeerName,
   type RunState,
 } from '@/lib/workboard/display';
 import { partyIcon } from '@/lib/workboard/icons';
-import { lanePatch } from '@/lib/workboard/lanes';
-import type { CategoryOption, TicketRow, TicketUpdateBody } from '@/types/workboard';
+import { laneKey } from '@/lib/workboard/lanes';
+import {
+  FEEDBACK_LANES,
+  type CategoryOption,
+  type TicketRow,
+  type TicketUpdateBody,
+} from '@/types/workboard';
 
 export interface TicketCardProps {
   ticket: TicketRow;
@@ -99,6 +105,11 @@ export interface TicketCardProps {
   waitingOn?: Readonly<Record<string, number>>;
   meId: string | undefined;
   peers: readonly PeerName[];
+  /**
+   * Names the page carries for an ADMINISTRATOR: whose ticket each one the
+   * administration holds is. Absent or empty for every other reader.
+   */
+  authors?: AccountNames;
   lng: Language;
   onOpen: (id: string) => void;
   onFollowChange: (id: string, follow: boolean) => void;
@@ -113,10 +124,12 @@ export interface TicketCardProps {
   /**
    * The reader's own categories and the write that files the ticket: the
    * third list of a card that cannot be dragged into another lane. Drawn for
-   * the OWNER only — the category is theirs — and only once a category exists.
+   * the OWNER only — where a ticket is filed is theirs — and only once they
+   * have a category: the list then offers the two built-in lanes as well.
    */
   categories?: readonly CategoryOption[];
-  onCategoryChange?: (id: string, patch: TicketUpdateBody) => void;
+  /** File the ticket in a lane, by the lane's key (`lib/workboard/lanes`). */
+  onFile?: (ticket: TicketRow, lane: string) => void;
   /**
    * The ground the card is drawn on: the OPPOSITE of its container's, never a
    * half tint. A column and a lane on the card ground hold cards on the
@@ -198,22 +211,31 @@ function CardHead({
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2 text-px-11">
-      <Badge variant="outline" icon={partyIcon(holder.kind, BADGE_GLYPH)}>
-        {partyLabel(holder, t)}
-      </Badge>
-      {!iAmOwner && (
-        <span className="inline-flex min-w-0 items-center gap-1 truncate text-muted-foreground">
-          {partyIcon(owner.kind, BADGE_GLYPH)}
-          {t('workboard.party.owned_by', { name: partyLabel(owner, t) })}
-        </span>
-      )}
+      {/* The holder, then whose ticket it is. A card is ~208 px wide: beside
+          a long holder — « the administration » — the owner's name was
+          squeezed to nothing. The two wrap instead: the name takes the next
+          line, and a name longer than the card wraps in its turn — whose
+          ticket it is is never cut. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <Badge variant="outline" icon={partyIcon(holder.kind, BADGE_GLYPH)}>
+          {partyLabel(holder, t)}
+        </Badge>
+        {!iAmOwner && (
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-muted-foreground">
+            {partyIcon(owner.kind, cn(BADGE_GLYPH, 'shrink-0'))}
+            <span className="min-w-0 break-words">
+              {t('workboard.party.owned_by', { name: partyLabel(owner, t) })}
+            </span>
+          </span>
+        )}
+      </div>
       {/* ONE « ⋮ » whatever the viewport: a column is ~208 px wide on every
           screen, and three inline icon buttons left the title 64 px. Raised
           above the stretched door a phone draws over the card (see the title
           button), so the menu stays the menu. */}
       <RowActions
         compact
-        className="relative z-10 ms-auto"
+        className="relative z-10 ms-auto shrink-0"
         actions={actions}
         menuLabel={menuLabel}
       />
@@ -328,8 +350,14 @@ function RunFailureLine({ ticket, run }: { ticket: TicketRow; run: RunState }) {
  * cards each saying « Colonne » tells a screen reader nothing about which one.
  *
  * The holder and the lane are the OWNER's: a ticket held for somebody else is
- * handed back, never re-assigned, and its category is its owner's word about
- * it. The lane is offered only once the reader has a category to file under.
+ * handed back, never re-assigned, and where it is filed is its owner's word
+ * about it. A ticket filed in a built-in lane offers no holder: the lane
+ * decides it (the badge above says « the administration »).
+ *
+ * The lane list comes with the reader's first category, and then offers the
+ * two built-in lanes too. With no category it is not drawn: a third list on
+ * every card of a phone, for two lanes a ticket is rarely moved to, would
+ * cost each card a row — the ticket's panel carries the lane for everybody.
  */
 function CardLists({
   ticket,
@@ -338,8 +366,8 @@ function CardLists({
   categories = [],
   onStatusChange,
   onAssigneeChange,
-  onCategoryChange,
-}: Pick<TicketCardProps, 'ticket' | 'peers' | 'categories' | 'onCategoryChange'> & {
+  onFile,
+}: Pick<TicketCardProps, 'ticket' | 'peers' | 'categories' | 'onFile'> & {
   iAmOwner: boolean;
   onStatusChange: NonNullable<TicketCardProps['onStatusChange']>;
   onAssigneeChange: NonNullable<TicketCardProps['onAssigneeChange']>;
@@ -356,7 +384,7 @@ function CardLists({
         value={ticket.status}
         onChange={status => onStatusChange(ticket.id, status)}
       />
-      {iAmOwner && (
+      {iAmOwner && ticket.assignee_kind !== 'admin' && (
         <HolderSelect
           id={`wb-card-holder-${ticket.id}`}
           focusKey={focusKey('holder', ticket.id)}
@@ -366,15 +394,16 @@ function CardLists({
           onChange={choice => onAssigneeChange(ticket.id, assignPatch(choice))}
         />
       )}
-      {iAmOwner && onCategoryChange && categories.length > 0 && (
+      {iAmOwner && onFile && categories.length > 0 && (
         // The same write the drop makes on a wide screen.
         <CategorySelect
           id={`wb-card-category-${ticket.id}`}
           focusKey={focusKey('category', ticket.id)}
-          label={t('workboard.card.category_of', { title: ticket.title })}
-          value={ticket.category_id}
+          label={t('workboard.card.lane_of', { title: ticket.title })}
+          value={laneKey(ticket)}
           categories={categories}
-          onChange={category => onCategoryChange(ticket.id, lanePatch(category))}
+          feedbackLanes={FEEDBACK_LANES}
+          onChange={lane => onFile(ticket, lane)}
         />
       )}
     </div>
@@ -387,6 +416,7 @@ export function TicketCard({
   total,
   meId,
   peers,
+  authors,
   lng,
   onOpen,
   onFollowChange,
@@ -394,7 +424,7 @@ export function TicketCard({
   onStatusChange,
   onAssigneeChange,
   categories,
-  onCategoryChange,
+  onFile,
   waitingOn,
   ground = 'background',
   dragHandle,
@@ -404,7 +434,9 @@ export function TicketCard({
   const locale = getIntlLocale(lng);
 
   const holder = assigneeParty(ticket, meId, peers);
-  const owner = ownerParty(ticket, meId, peers);
+  // An administrator reads tickets of accounts they are not connected to:
+  // the page names their authors.
+  const owner = ownerParty(ticket, meId, peers, authors);
   const iAmOwner = owner.kind === 'me';
   const late = isOverdue(ticket);
   const steps = childProgress(ticket, loaded, total);
@@ -522,7 +554,7 @@ export function TicketCard({
           categories={categories}
           onStatusChange={onStatusChange}
           onAssigneeChange={onAssigneeChange}
-          onCategoryChange={onCategoryChange}
+          onFile={onFile}
         />
       )}
 

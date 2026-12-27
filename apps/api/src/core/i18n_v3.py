@@ -2538,15 +2538,6 @@ _DISPLAY_SOURCES: dict[str, str] = {
     "zh-CN": "来源",
 }
 
-_DISPLAY_RELATED_QUESTIONS: dict[str, str] = {
-    "fr": "Questions connexes",
-    "en": "Related questions",
-    "es": "Preguntas relacionadas",
-    "de": "Verwandte Fragen",
-    "it": "Domande correlate",
-    "zh-CN": "相关问题",
-}
-
 _DISPLAY_SEARCH: dict[str, str] = {
     "fr": "Recherche",
     "en": "Search",
@@ -3994,12 +3985,6 @@ class V3Messages:
         return _DISPLAY_SOURCES.get(lang, _DISPLAY_SOURCES["en"])
 
     @staticmethod
-    def get_related_questions(language: str) -> str:
-        """Get 'related questions' label."""
-        lang = resolve_language(language)
-        return _DISPLAY_RELATED_QUESTIONS.get(lang, _DISPLAY_RELATED_QUESTIONS["en"])
-
-    @staticmethod
     def get_search(language: str) -> str:
         """Get 'search' label."""
         lang = resolve_language(language)
@@ -4031,7 +4016,6 @@ class V3Messages:
             "ai_synthesis": V3Messages.get_ai_synthesis,
             "web_results": V3Messages.get_web_results,
             "sources": V3Messages.get_sources,
-            "related_questions": V3Messages.get_related_questions,
             "internet": V3Messages.get_internet,
             "search": V3Messages.get_search,
         }

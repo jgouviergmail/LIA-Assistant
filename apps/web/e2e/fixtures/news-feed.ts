@@ -126,6 +126,7 @@ export const feedItems: NewsItem[] = ARTICLES.map(
       source_label: SOURCES[source][1],
       title,
       preview,
+      figures_to_check: [],
       translation: 'ready',
       published_at: published,
       first_seen_at: published,

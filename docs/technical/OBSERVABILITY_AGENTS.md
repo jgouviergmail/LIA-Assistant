@@ -354,10 +354,10 @@ class TokenTrackingCallback(AsyncCallbackHandler):
 > garde d'idempotence symétrique (set de `run_id` déjà traités, *check-and-mark*
 > atomique en tête de `on_llm_end`) : un `on_llm_end` dupliqué pour un même `run_id`
 > est ignoré, sans double comptage côté Prometheus **ni** PostgreSQL. Ce double tir
-> pouvait survenir sur le chemin *reasoning streaming* (`astream_events` sur un modèle
-> tool-bound), où l'aplatissement de `config["callbacks"]` re-rootait le run ; il est
-> supprimé à la source par `enrich_config_preserving_callbacks` (préservation du
-> `CallbackManager`). Détails : [TOKEN_TRACKING_AND_COUNTING.md](TOKEN_TRACKING_AND_COUNTING.md) §*Invariant : un `run_id` LLM = un enregistrement*.
+> survenait sur le chemin *reasoning streaming* (`astream_events` sur un modèle
+> tool-bound), où l'aplatissement de `config["callbacks"]` re-rootait le run ; ce
+> chemin est retiré depuis le 2026-12-23 (ADR-087) et la garde reste en défense en
+> profondeur. Détails : [TOKEN_TRACKING_AND_COUNTING.md](TOKEN_TRACKING_AND_COUNTING.md) §*Invariant : un `run_id` LLM = un enregistrement*.
 
 ---
 
@@ -1438,7 +1438,7 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
         )
 
         provider = self._infer_provider(model_name)
-        error_type = self._classify_llm_error(error)
+        error_type = classify_llm_error(error)  # the ONE reader, see below
 
         # Track general LLM API error
         llm_api_errors_total.labels(provider=provider, error_type=error_type).inc()
@@ -1468,52 +1468,31 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
             error_type=type(error).__name__,
             classified_error=error_type,
         )
-
-    @staticmethod
-    def _classify_llm_error(error: BaseException) -> str:
-        """
-        Classify LLM API errors into standardized categories.
-
-        Error taxonomy:
-        - rate_limit: 429 Too Many Requests
-        - timeout: Request/connection timeout
-        - invalid_request: 400 Bad Request
-        - context_length_exceeded: Prompt exceeds context window
-        - authentication: 401 Unauthorized
-        - content_filter: Content policy violation
-        - model_not_found: 404 Model not found
-        - api_error: 500+ Server errors
-        - unknown: Other errors
-        """
-        error_type_name = type(error).__name__
-        error_msg = str(error).lower()
-
-        if "RateLimitError" in error_type_name or "rate_limit" in error_msg:
-            return "rate_limit"
-
-        if "APITimeoutError" in error_type_name or "timeout" in error_msg:
-            return "timeout"
-
-        if "InvalidRequestError" in error_type_name or "bad request" in error_msg:
-            return "invalid_request"
-
-        if any(kw in error_msg for kw in ["context_length_exceeded", "maximum context length", "token limit"]):
-            return "context_length_exceeded"
-
-        if "AuthenticationError" in error_type_name or "unauthorized" in error_msg:
-            return "authentication"
-
-        if any(kw in error_msg for kw in ["content_filter", "content policy", "safety"]):
-            return "content_filter"
-
-        if "NotFoundError" in error_type_name or "model not found" in error_msg:
-            return "model_not_found"
-
-        if "APIError" in error_type_name or "server error" in error_msg:
-            return "api_error"
-
-        return "unknown"
 ```
+
+**Le classement d'une panne** n'est plus une méthode du rappel. Un seul lecteur la nomme,
+`classify_llm_error` ([error_taxonomy.py](../../apps/api/src/infrastructure/observability/error_taxonomy.py),
+ADR-303, amendement 2026-12-23), partagé par l'étiquette `error_type`, la colonne
+`token_usage_logs.failure_kind`, le code d'échec d'une sous-boucle et la phrase dite à la
+personne. Il lit ce que la panne PORTE, sur l'exception et sur ce qu'elle enveloppe, dans
+cet ordre : le dépassement de fenêtre typé par LangChain, le code du fournisseur dans le
+corps de sa réponse, le statut HTTP, les classes typées de LangChain (`Model*Error`), un
+délai dépassé, une panne du fil, et seulement pour une panne qui ne porte rien de cela une
+courte liste de phrases. Le NOM d'une classe ne décide de rien.
+
+| Genre | Sens |
+|---|---|
+| `rate_limit` | le fournisseur freine (429) |
+| `quota` | le solde de la clé est épuisé : aucune attente n'y change rien |
+| `timeout` | pas de réponse dans le délai du créneau |
+| `invalid_request` | requête refusée (400, 422) |
+| `context_length_exceeded` | l'invite dépasse la fenêtre du modèle |
+| `authentication` | clé refusée (401, 403) |
+| `content_filter` | réponse refusée ou filtrée |
+| `model_not_found` | modèle retiré ou inconnu (404, 410) |
+| `api_error` | panne du fournisseur ou du fil |
+| `cancelled` | appel annulé par LIA, ou flux que son lecteur a quitté avant la fin : compté nulle part comme une erreur |
+| `unknown` | la panne ne porte aucun fait |
 
 **Usage dans les nodes** :
 

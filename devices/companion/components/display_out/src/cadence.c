@@ -55,7 +55,7 @@ void cadence_update(cadence_t *cadence, uint32_t window_ms, float idle_share,
             cadence->tight = true; /* whatever the bounds: never slowed without tightened */
             cadence->short_ms = 0;
             cadence->slow_ms = 0;
-            cadence->changes++;
+            cadence->changes += cadence->held ? 0u : 1u; /* held: drawn at that rate already */
         }
         return;
     }
@@ -65,12 +65,45 @@ void cadence_update(cadence_t *cadence, uint32_t window_ms, float idle_share,
     const float more = drawing_share * ((float)cfg->full_rate_hz / (float)cfg->slow_rate_hz - 1.0f);
     if (cadence->slow_ms >= cfg->slow_at_least_ms && idle_share - more >= cfg->full_above) {
         cadence->slow = false;
-        cadence->changes++;
+        cadence->changes += cadence->held ? 0u : 1u; /* held: it stays at the slow rate */
     }
+}
+
+void cadence_hold(cadence_t *cadence, bool held)
+{
+    const bool was_slowed = cadence_slowed(cadence);
+    cadence->held = held;
+    cadence->changes += cadence_slowed(cadence) != was_slowed ? 1u : 0u;
+}
+
+bool cadence_slowed(const cadence_t *cadence)
+{
+    return cadence->slow || cadence->held;
 }
 
 uint32_t cadence_period_us(const cadence_t *cadence)
 {
-    const int rate_hz = cadence->slow ? cadence->cfg.slow_rate_hz : cadence->cfg.full_rate_hz;
+    const int rate_hz =
+        cadence_slowed(cadence) ? cadence->cfg.slow_rate_hz : cadence->cfg.full_rate_hz;
     return 1000000u / (uint32_t)rate_hz;
+}
+
+uint32_t cadence_step_us(cadence_t *cadence, uint32_t elapsed_us, uint32_t period_us)
+{
+    /* What the face is owed: this frame's time, and what the last whole steps took or left. */
+    const int64_t owed = (int64_t)elapsed_us + cadence->owed_us;
+    if (period_us == 0u || owed <= 0 || owed > INT32_MAX) {
+        cadence->owed_us = 0;
+        return elapsed_us;
+    }
+    /* The whole number of periods nearest to it, and how far that is from it. */
+    const int64_t periods = (owed + period_us / 2u) / period_us;
+    const int64_t whole = periods * period_us;
+    const int64_t apart = owed > whole ? owed - whole : whole - owed;
+    if (periods >= 1 && apart <= DISPLAY_CADENCE_STEP_SLACK_US) {
+        cadence->owed_us = (int32_t)(owed - whole);
+        return (uint32_t)whole;
+    }
+    cadence->owed_us = 0;
+    return (uint32_t)owed;
 }

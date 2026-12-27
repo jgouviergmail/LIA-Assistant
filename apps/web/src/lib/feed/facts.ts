@@ -248,3 +248,16 @@ export function cardBadges(card: FeedCard, ctx: WhenContext): string[] {
   const mail = card.kind === 'email' ? card.facts.find(fact => fact.label_key === 'mail') : null;
   return mail && text(mail.values.answered_at) ? [ctx.t('feed.badges.replied')] : [];
 }
+
+/**
+ * What a card reserves about its own words, said under them: a News article whose title or lead
+ * holds a figure its translation could not vouch for (ADR-402 (t)), in the News' own words.
+ *
+ * @param card - A card of the feed.
+ * @param ctx - The wording context.
+ * @returns The reserve, or null when nothing the card shows is in doubt.
+ */
+export function cardReserve(card: FeedCard, ctx: WhenContext): string | null {
+  const news = card.facts.find(fact => fact.label_key === 'news');
+  return news?.values.figures_to_check === true ? ctx.t('news.article.figures_to_check') : null;
+}

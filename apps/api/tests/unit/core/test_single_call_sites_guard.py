@@ -34,7 +34,13 @@ SINGLE_CALL_SITES: tuple[str, ...] = (
     "domains/journals/extraction_service.py",
 )
 
-_DOORS = frozenset({"get_structured_output", "invoke_with_instrumentation"})
+_DOORS = frozenset(
+    {
+        "get_structured_output",
+        "get_structured_output_with_retry",
+        "invoke_with_instrumentation",
+    }
+)
 
 
 def _door_calls(tree: ast.AST) -> list[ast.Call]:

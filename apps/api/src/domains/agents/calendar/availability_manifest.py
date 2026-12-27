@@ -55,7 +55,7 @@ find_availability_catalogue_manifest = ToolManifest(
             required=True,
             description=(
                 "Window start in LOCAL time (user timezone), ISO WITHOUT offset "
-                "e.g. '2026-08-27T00:00:00'"
+                "(YYYY-MM-DDTHH:MM:SS)"
             ),
             semantic_type="datetime",
         ),
@@ -65,7 +65,7 @@ find_availability_catalogue_manifest = ToolManifest(
             required=True,
             description=(
                 "Window end in LOCAL time (user timezone), ISO WITHOUT offset "
-                "e.g. '2026-08-28T00:00:00'"
+                "(YYYY-MM-DDTHH:MM:SS)"
             ),
             semantic_type="datetime",
         ),

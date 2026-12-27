@@ -47,10 +47,11 @@ from src.core.classification_projection import email_classification
 from src.core.config import settings
 from src.core.exceptions import MaxRetriesExceededError
 from src.domains.connectors.mail_reply_states import reply_states_of
+from src.domains.connectors.readable_mail import search_readable_mail
 from src.domains.relations.providers.classification import capture_source, qualify_rows
 from src.domains.relations.providers.client import open_category_client
 from src.domains.relations.providers.schemas import ExchangedEmail
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.shared.lia_own_mail import lia_addresses_of
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -143,12 +144,23 @@ def to_exchanged_email(message: dict[str, Any], direction: str) -> ExchangedEmai
 
 
 async def _search_one(
-    client: Any, query: str, direction: str, limit: int, user_id: UUID
+    client: Any,
+    query: str,
+    direction: str,
+    limit: int,
+    user_id: UUID,
+    lia_addresses: frozenset[str],
 ) -> list[tuple[ExchangedEmail, dict[str, Any]]]:
     """Run ONE directional search; a failure yields nothing, never raises.
 
     Each result travels with the message it was read from: the conversation of a
     listed message is looked up by what the provider said of it.
+
+    LIA's own traffic is never an exchange with a contact, and the overview and the debrief
+    are models: its SMS command e-mails (spec 2026-11-18: their subject is the sending code)
+    and what it exchanged with the person from its own mailbox (spec 2026-12-23: a contact
+    filed for that mailbox would tell LIA's own e-mails back). ``lia_addresses`` is that
+    mailbox's (``lia_own_mail.lia_addresses_of``), empty when the account has none.
 
     Degrading per query is deliberate: a provider that refuses ``in:sent``
     would otherwise blank an exchange whose received half is perfectly
@@ -157,7 +169,7 @@ async def _search_one(
     codebase, and the one most likely to hit a third search.
     """
     try:
-        response = await client.search_emails(query, max_results=limit, use_cache=True)
+        found = await search_readable_mail(client, query, count=limit, lia_addresses=lia_addresses)
     except (
         TimeoutError,
         httpx.HTTPError,
@@ -172,16 +184,11 @@ async def _search_one(
             error_type=type(exc).__name__,
         )
         return []
-    found = []
-    # LIA's own SMS command e-mails are never an exchange with anyone (spec 2026-11-18):
-    # their subject is the sending code, and the overview and the debrief are models.
-    listed, _commands = without_sms_commands(
-        message for message in response.get("messages") or [] if isinstance(message, dict)
-    )
-    for message in listed:
-        if email := to_exchanged_email(message, direction):
-            found.append((email, message))
-    return found
+    return [
+        (email, message)
+        for message in found.messages
+        if (email := to_exchanged_email(message, direction))
+    ]
 
 
 async def fetch_exchanged_emails(
@@ -210,10 +217,14 @@ async def fetch_exchanged_emails(
     seen: dict[str, tuple[ExchangedEmail, dict[str, Any]]] = {}
     async with open_category_client("email", user_id) as opened:
         client = opened.client
+        # Which mailbox is LIA's own: asked once, for the whole exchange.
+        lia_addresses = await lia_addresses_of(user_id)
         for address in addresses:
             for direction, search in exchange_queries(address):
                 query = f"{search} after:{since}"
-                for email, message in await _search_one(client, query, direction, limit, user_id):
+                for email, message in await _search_one(
+                    client, query, direction, limit, user_id, lia_addresses
+                ):
                     # Two addresses of one person can surface the same thread;
                     # the first sighting wins, so a message is listed once.
                     seen.setdefault(email.id, (email, message))
@@ -224,7 +235,10 @@ async def fetch_exchanged_emails(
         )[:limit]
         # Only what the section lists is looked up, and while the mailbox is open.
         states = await reply_states_of(
-            client, [message for _, message in ordered], user_timezone=_CONTRACT_ZONE
+            client,
+            [message for _, message in ordered],
+            lia_addresses=lia_addresses,
+            user_timezone=_CONTRACT_ZONE,
         )
         source = capture_source(client, opened.connector_type)
     selected = [email for email, _ in ordered]

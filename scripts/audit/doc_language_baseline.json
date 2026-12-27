@@ -28,7 +28,6 @@
     "docs/architecture/ADR-015-ConnectorTool-Base-Class-Pattern.md",
     "docs/architecture/ADR-021-OAuth-Token-Lifecycle-Management.md",
     "docs/architecture/ADR-044-Draft-HITL-Approval-Flow.md",
-    "docs/architecture/ADR-046-Background-Job-Scheduling.md",
     "docs/architecture/ADR-050-Voice-Domain-TTS-Architecture.md",
     "docs/architecture/ADR-051-Reminder-Notification-System.md",
     "docs/architecture/ADR-052-Union-Validation-Strategy-AgentResult.md",

@@ -60,6 +60,7 @@ __all__ = [
     "advance_sequence",
     "decision_entry",
     "executed_with",
+    "reviewed_as_a_lot",
     "settle",
 ]
 
@@ -91,6 +92,13 @@ def draft_turn_reset() -> dict[str, Any]:
         STATE_KEY_HELD_PLAN: None,
         STATE_KEY_EXECUTED_DRAFTS: {},
     }
+
+
+def reviewed_as_a_lot(state: MessagesState) -> bool:
+    """Whether the drafts pending are ONE pre-approved lot, shown and answered whole."""
+    return bool(state.get(STATE_KEY_PENDING_DRAFTS_GROUPED)) and bool(
+        state.get(STATE_KEY_PENDING_DRAFTS_QUEUE)
+    )
 
 
 def decision_entry(

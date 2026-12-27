@@ -132,7 +132,7 @@ During processing, you see each step in real time as it happens. Steps accumulat
 • *📅 Retrieving events...*
 • *🌤️ Fetching weather...*
 
-The first step shows a random witty phrase for a touch of personality, while subsequent steps display descriptive progress labels. Steps accumulate as the pipeline progresses — routing, planning, validation, tool execution — then disappear when the response starts streaming. In ReAct mode, you also see which specific tool is being called and a snippet of LIA's reasoning.
+The first step shows a random witty phrase for a touch of personality, while subsequent steps display descriptive progress labels. Steps accumulate as the pipeline progresses — routing, planning, validation, tool execution — then disappear when the response starts streaming. In ReAct mode, you also see which specific tool is being called.
 
 The display itself is alive: past steps dim while the current one gently pulses, a caret blinks at the end of the text while the answer streams, and the "typing" animation changes shape from one response to the next. If you switch to another tab while LIA works, the tab title alternates with "✦ LIA is writing…" so you know when to come back. All of it respects your system's reduced-motion preference.
 
@@ -431,11 +431,11 @@ Yes. Under each answer, a small **"⚙ N steps · X s"** line summarizes the bac
 
 - The **routing** (how your message was understood)
 - The **tools** it called
-- Its **reasoning**, grouped by category
+- The **steps** it went through, grouped by category
 
 It is the same transparency as the cost shown on every message, extended to the *flow of actions*. The display stays discreet and collapsed by default, so it never clutters the conversation.
 
-This trace is **stored with the message**: you will find it after a reload and on your other devices (the live reasoning stream itself stays ephemeral).
+This trace is **stored with the message**: you will find it after a reload and on your other devices.
 
 On a very long turn the panel keeps a bounded number of steps, and it keeps **the first ones as well as the latest**. The count shown is the real total, and the panel says exactly how many intermediate steps are hidden.
 
@@ -531,9 +531,37 @@ The layout follows the answer's own data, never the shape of the conversation's 
 
 ## What are the little animated eyes on the chat page?
 
-This is LIA’s visual companion. It stays with you on every page of the app, and in the chat it follows real thinking, search, speech and response states. Expressions accompany tone without proving an action completed. Choose its design under **Settings › Features › Avatar style**, with previews that animate on hover or focus. Companions that have arms, wrists, legs or feet move them too as they listen, think and speak. **Bip 3D** is the first companion modelled in real 3D, the same one for both genders: its body, its gestures and its accessories have volume, its umbrella rises out of its blue lid, and its mouth stays a single line of light that bends with the mood and the voice and never opens.
+This is LIA’s visual companion. It stays with you on every page of the app, and in the chat it follows real thinking, search, speech and response states. Expressions accompany tone without proving an action completed. Choose its design under **Settings › Features › Avatar style**, with previews that animate on hover or focus. Companions that have arms, wrists, legs or feet move them too as they listen, think and speak. **Eight characters come in three dimensions**, in a feminine and a masculine version — Bip, Boulon, Oscar, Mousse, Lumo, LIA Spirit, Nimbo and Orbit —, with little screens that each have their own look: their body, their gestures and their accessories have volume. The gender is LIA’s: you choose it with the **small portrait** of the welcome card, on the Home page. Bip 3D’s mouth stays a single line of light that bends with the mood and the voice and never opens. The drawn avatars are still there.
 
 Move the companion, change its size or hide it; controls appear on hover, focus or touch. On a phone it stays where you put it: nothing moves or folds it but you. Style, size and positions are saved in this browser. The landing presents Bip 3D, independently of your application choice. The system’s reduced-motion preference retains a quiet pose.
+
+## Why is my avatar drinking a coffee, or dancing?
+
+Because an avatar **in three dimensions** has a little life of its own. When all is quiet, it plays a short scene now and then: a coffee drunk through a straw, an itch at the very top of the head, a barbell far too heavy, a stolen eyebrow, a look through the glass. Puce, its tiny partner, is never far away.
+
+**🎭 Each one has its own:** Bip runs out of battery, Boulon gets wound up again, Oscar finds another bow tie, Mousse, Lumo and LIA Spirit are thirsty, Nimbo weeps a shower, Orbit lends its ring, and the little screens start their screen saver.
+
+**👀 It reacts to what happens:** it waves when you open the page, follows the message you send with its eyes, gets caught dancing when you come back to the tab, and celebrates an action LIA really carried out. As soon as you type or LIA works, it puts everything away and listens.
+
+**🎚️ To choose how playful it is:** **Settings › Features › Avatar style**, under **Its life**.
+- **Discreet**: it plays nothing by itself.
+- **Lively**: a little scene now and then.
+- **Theatrical**: much more often.
+
+If your device asks for less motion, it keeps a quiet pose. These scenes call no AI model and cost nothing; the drawn avatars keep their usual small gestures.
+
+## What happens when I touch my avatar?
+
+An avatar **in three dimensions** always answers your hand, even set to Discreet.
+
+- **Stroke it**: pass the mouse gently over its head, it purrs.
+- **Tap it**: it laughs, then has enough, then sulks with its back to you… and forgives you in the end, with a flower.
+- **Pick it up**: it hangs by its top and swings while you move it; shake it, and it sees stars.
+- **Give it five** when it holds out its hand: a ring shows where to touch. One that has no hands offers its forehead.
+
+**⌨️ With the keyboard:** select the avatar with the Tab key, then press Enter or Space.
+
+**💛 It remembers you:** your kind gestures are kept in this browser, and nowhere else; over time, it holds out its hand more often. It bears no grudge: teasing erases nothing.
 
 ## Do new messages appear by themselves?
 Yes. When a message lands in your conversation from elsewhere — another tab or device, Telegram, a voice session, a routine, a reminder — the chat adds it without reloading the page: what is already on screen stays as it is, your selection and open panels included. If you are reading higher up, you are not moved; the round button at the bottom counts what arrived. Nothing changes while an answer is being written: the new messages join once it is done. And if the connection dropped (network, a laptop asleep), the chat catches up when it comes back or when you return to the tab.

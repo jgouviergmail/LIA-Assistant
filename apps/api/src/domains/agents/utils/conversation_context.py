@@ -7,26 +7,18 @@ for the main orchestration nodes (Router, Planner, Response).
 Architecture Overview:
 ======================
 
-There are TWO distinct message management mechanisms in the system:
+ONE message management mechanism bounds what an orchestration node sends:
 
-1. **MESSAGE_WINDOW_SIZE** (for orchestration nodes):
+**MESSAGE_WINDOW_SIZE** (for orchestration nodes):
    - Router: 5 turns (fast routing decisions, minimal context)
    - Planner: 10 turns (moderate context for plan generation)
    - Response: 20 turns (rich context for creative synthesis)
    - Used by: router_node, planner_node, response_node
    - Purpose: Reduce latency by limiting context sent to LLM
 
-2. **AGENT_HISTORY_KEEP_LAST** (for ReAct agents):
-   - Default: 50 messages
-   - Used by: the compiled agents (browser, query)
-   - Purpose: Keep tool results visible for context resolution
-   - Implemented via: MessageHistoryMiddleware
-
-Why Different Values?
-=====================
-- Orchestration nodes need SPEED (routing, planning are latency-critical)
-- ReAct agents need CONTEXT (tool results must be visible for follow-up actions)
-- Store persists ALL business context regardless of windowing
+The store persists ALL business context regardless of windowing. A second mechanism
+(AGENT_HISTORY_KEEP_LAST, a per-message filter of the compiled agents' loops) left
+with those loops (ADR-107 amendment 2026-12-22 (d)).
 
 Usage Pattern:
 ==============

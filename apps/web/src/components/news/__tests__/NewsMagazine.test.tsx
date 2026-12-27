@@ -75,6 +75,37 @@ describe('the News magazine', () => {
     expect(unjudged.querySelector('[data-news-kicker]')).toBeNull();
   });
 
+  it('says a figure to check of the words each story shows, and of no other', () => {
+    // Every article holds one in its lead: only the roles with room for it say so.
+    draw(sheet(thirty().map(one => ({ ...one, figures_to_check: ['preview'] }))));
+    const told = new Map<string | null, boolean[]>();
+    for (const story of screen.getAllByRole('article')) {
+      const role = story.getAttribute('data-news-role');
+      const shown = within(story).queryByText(base.preview ?? '') !== null;
+      const said = within(story).queryByText('news.article.figures_to_check') !== null;
+      expect(said).toBe(shown);
+      told.set(role, [...(told.get(role) ?? []), said]);
+    }
+    // A stacked headline has no lead, whatever its article holds; every other role shows it.
+    expect(new Set(told.get('stack'))).toEqual(new Set([false]));
+    expect(new Set(told.get('lead'))).toEqual(new Set([true]));
+    expect([...told.keys()].sort()).toEqual([
+      'brief',
+      'column',
+      'feature',
+      'lead',
+      'side',
+      'stack',
+    ]);
+  });
+
+  it('says a figure to check in a stacked headline whose title holds it', () => {
+    draw(sheet(thirty().map(one => ({ ...one, figures_to_check: ['title'] }))));
+    for (const story of screen.getAllByRole('article')) {
+      expect(within(story).getByText('news.article.figures_to_check')).toBeVisible();
+    }
+  });
+
   it('sets on a plate the title of a story whose source has no picture, never on the cover', () => {
     // Index 4 opens the front's closing row: a place that shows a visual.
     const items = thirty().map((one, index) => (index === 4 ? { ...one, has_image: false } : one));

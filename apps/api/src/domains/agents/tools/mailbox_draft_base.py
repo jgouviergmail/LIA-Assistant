@@ -18,11 +18,12 @@ from typing import Any, ClassVar, Final
 from langchain.tools import ToolRuntime
 
 from src.core.exceptions import ConnectorAPIError
-from src.core.field_names import FIELD_BODY, FIELD_MAILBOX_DRAFT_HTML, FIELD_SET_ASIDE_ON_PAGE
+from src.core.field_names import FIELD_BODY, FIELD_MAILBOX_DRAFT_HTML, FIELD_SEARCH_TRUNCATED
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.agents.tools.email_reading import what_the_page_leaves_out
 from src.domains.agents.tools.exceptions import EmailValidationError
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -32,6 +33,8 @@ from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.clients.mail_folders import (
     EXCLUDES_ITS_FOLDER,
     MAIL_QUERY_DATE_FORMAT_ERROR,
+    PAGE_TOKEN_REFUSED,
+    SEARCH_CHARACTERS_REFUSED,
     MailFolderAmbiguousError,
     MailFolderLookupError,
     MailFolderNotFoundError,
@@ -173,8 +176,15 @@ def refusal_for(error: Exception) -> dict[str, Any]:
     message = (
         str(error)
         if isinstance(error, ValueError)
-        and str(error) in {EXCLUDES_ITS_FOLDER, MAIL_QUERY_DATE_FORMAT_ERROR}
-        else "The mailbox could not read a parameter. Check recipients, dates and message identifiers."
+        and str(error)
+        in {
+            EXCLUDES_ITS_FOLDER,
+            MAIL_QUERY_DATE_FORMAT_ERROR,
+            PAGE_TOKEN_REFUSED,
+            SEARCH_CHARACTERS_REFUSED,
+        }
+        else "The mailbox could not read a parameter. Check recipients, dates, message "
+        "identifiers and the page token."
     )
     return refusal(ToolErrorCode.INVALID_PARAM_VALUE, message)
 
@@ -260,8 +270,9 @@ class MailboxDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             locale=result.get("locale"),
             result_size_estimate=result.get("result_size_estimate"),
             next_page_token=result.get("next_page_token"),
-            **{FIELD_SET_ASIDE_ON_PAGE: result.get(FIELD_SET_ASIDE_ON_PAGE)},
+            **{FIELD_SEARCH_TRUNCATED: result.get(FIELD_SEARCH_TRUNCATED)},
         )
+        output.message += what_the_page_leaves_out(result)
         output.context_save_mode = self.SAVE_MODE
         return output
 

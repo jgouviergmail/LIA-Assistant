@@ -43,6 +43,7 @@ from src.domains.users.repository import UserRepository
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.cache.user_channel import ChannelNotice, user_notifications_channel
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import required_answer
 from src.infrastructure.llm.usage_metadata import model_name_of
 
 if TYPE_CHECKING:
@@ -358,6 +359,10 @@ class BroadcastService:
 
         Returns:
             Translated message
+
+        Raises:
+            NoFinishedAnswer: The translation was declined, cut or empty: the caller
+                sends the original.
         """
         source_name = get_language_name(source_language)
         target_name = get_language_name(target_language)
@@ -397,7 +402,7 @@ class BroadcastService:
                 capture=capture,
             )
 
-        translated = response.text.strip()
+        translated = required_answer(response).strip()
 
         # Remove surrounding quotes if present
         if (translated.startswith('"') and translated.endswith('"')) or (

@@ -27,7 +27,7 @@ class AssistantGridDoor:
     async def grid(
         self, db: AsyncSession, user_id: UUID, *, superuser: bool
     ) -> NotificationPreferencesView:
-        """Every event the account receives, with its three channels.
+        """Every event the account receives, with its channels.
 
         Args:
             db: The caller's session.
@@ -69,7 +69,8 @@ class AssistantGridDoor:
             superuser: Whether it is an administrator's.
 
         Raises:
-            ValidationError: The event is one this account never receives.
+            ValidationError: The event is one this account never receives, or the e-mail
+                is switched on for an account with no active mailbox for LIA.
         """
         await NotificationPreferenceService(db).switch(
             user_id,

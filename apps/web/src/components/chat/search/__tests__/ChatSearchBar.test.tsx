@@ -110,6 +110,22 @@ describe('ChatSearchBar', () => {
     expect(screen.queryByText(/chat\.search\.in_discussion/)).toBeNull();
   });
 
+  it('marks every word of the search in a result, wherever each stands', () => {
+    // The server found the message on EVERY word, in any order (ADR-417).
+    const props = makeProps({
+      searchQuery: 'mardi reunion',
+      panelOpen: true,
+      excerptTerm: 'mardi reunion',
+      serverResults: [row({})],
+    });
+    render(<ChatSearchBar {...props} />);
+
+    const jump = screen.getByRole('button', { name: /chat\.search\.jump_aria/ });
+    expect(
+      Array.from(jump.querySelectorAll('mark.lia-search-mark'), mark => mark.textContent)
+    ).toEqual(['réunion', 'mardi']);
+  });
+
   it('holds jumps within this discussion while a stream is active, keeping them focusable', () => {
     const props = makeProps({
       searchQuery: 'reunion',

@@ -336,6 +336,7 @@ async def execute_event_answer_draft(
             event_id,
             response,
             target.container_id,
+            comment=draft_content.get("comment"),
         )
         logger.info("event_answer_draft_executed", user_id=str(user_id), event_id=event_id)
         return {"success": True, "event_id": event_id, "response": response}

@@ -1,11 +1,11 @@
-# AGENTS.md - Architecture Multi-Agent et Registry
+# AGENTS.md - Agents, domaines et registre
 
-**Version**: 1.5
-**Date**: 2026-03-21
+**Version**: 1.6
+**Date**: 2026-12-22
 **Auteur**: Documentation Technique LIA
 **Statut**: ✅ Complète et Validée
 
-> Un agent compilé (`query_agent`) ; le navigateur mène sa boucle dans son outil (`browser_task_tool`) ; un domaine est un nom de manifeste ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) et son amendement 2026-12-06).
+> Un « agent » est un **nom de domaine** : il regroupe des outils dans les manifestes, le catalogue, les métriques et `agent_results` ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md)). Aucun agent compilé par domaine n'existe : le constructeur générique et l'agent `query_agent` qu'il compilait, enregistré au démarrage et jamais demandé, ont été retirés le 22/12/2026 ([ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md), amendement 2026-12-22 (b)). Le nom `query_agent` reste celui d'un domaine.
 > Catalogue : [AGENT_MANIFEST.md](./AGENT_MANIFEST.md).
 
 ---
@@ -13,64 +13,60 @@
 ## Table des Matières
 
 1. [Vue d'Ensemble](#vue-densemble)
-2. [Architecture Multi-Agent](#architecture-multi-agent)
+2. [Architecture](#architecture)
 3. [Agent Registry](#agent-registry)
-4. [Agent Builder Pattern](#agent-builder-pattern)
-5. [Lifecycle des Agents](#lifecycle-des-agents)
-6. [Catalogue & Manifests](#catalogue--manifests)
-7. [Domain Taxonomy](#domain-taxonomy)
-8. [AgentService](#agentservice)
-9. [Testing et Troubleshooting](#testing-et-troubleshooting)
-10. [Exemples Pratiques](#exemples-pratiques)
-11. [Best Practices](#best-practices)
-12. [Ressources](#ressources)
+4. [Lifecycle](#lifecycle)
+5. [Catalogue & Manifests](#catalogue--manifests)
+6. [Domain Taxonomy](#domain-taxonomy)
+7. [AgentService](#agentservice)
+8. [Testing et Troubleshooting](#testing-et-troubleshooting)
+9. [Exemples Pratiques](#exemples-pratiques)
+10. [Best Practices](#best-practices)
+11. [Ressources](#ressources)
 
 ---
 
 ## Vue d'Ensemble
 
-### Objectifs de l'Architecture Multi-Agent
+### Ce qu'est un agent dans LIA
 
-LIA utilise une **architecture multi-agent** pour gérer différents domaines fonctionnels (contacts, email, calendar, tasks, etc.) de manière modulaire et extensible.
+LIA range ses capacités par **domaines fonctionnels** (contacts, e-mail, agenda, tâches, etc.). Chaque domaine porte un nom d'agent, qui sert d'étiquette commune à ses outils. Ce n'est pas un programme qui tourne.
 
 **Standards utilisés** :
-- LangGraph v1.2.14 multi-agent best practices
-- LangChain v1.3 agent API (`create_agent`)
-- Registry pattern (centralized dependency injection)
-- Builder pattern (agent factory)
+- LangGraph v1.3.0 multi-agent best practices
+- LangChain v1.5 agent API (`create_agent`), pour les seules sous-boucles (voir plus bas)
+- Registry pattern (un catalogue par application)
 - Manifest-driven configuration
 
 ### Composants Principaux
 
 ```mermaid
 graph TB
-    subgraph "Application Level"
+    subgraph "Application"
         A[FastAPI App] --> B[AgentService]
-        B --> C[AgentRegistry Singleton]
+        B --> C[AgentRegistry, un par application]
     end
 
-    subgraph "Registry Level"
+    subgraph "Ce que le registre tient"
         C --> D[Checkpointer PostgreSQL]
         C --> E[Store AsyncPostgresStore]
-        C --> F[Agent Builders]
-        C --> G[Catalogue Manifests]
+        C --> G[Manifestes d'agents et d'outils]
+        C --> I[Instances d'outils]
+        C --> J[Index des domaines]
     end
 
-    subgraph "Agent Level"
-        F --> H[query_agent]
-        H --> K[Local Query Engine Tool]
-    end
-
-    subgraph "Shared Dependencies"
-        D --> H
-        E --> H
+    subgraph "Qui s'en sert"
+        G --> P[Planner, mode Pipeline]
+        G --> R[Boucle ReAct]
+        I --> X[Exécuteur du plan]
+        D --> B
+        E --> B
     end
 
     style C fill:#3498db
-    style H fill:#2ecc71
 ```
 
-**Architecture Pattern** : **Registry + Factory + Lazy Initialization**.
+**Architecture Pattern** : **un registre, un catalogue de manifestes, des outils appelés directement**.
 
 ### Agents Actuels
 
@@ -78,7 +74,7 @@ Depuis [ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nod
 outils dans les manifestes, le catalogue, les métriques et `agent_results`. Un plan appelle leurs
 outils directement (`parallel_executor`) et la boucle ReAct les lie elle-même : aucun n'a de nœud
 de graphe ni de prompt de domaine. Le domaine e-mail garde un poste LLM, `emails_agent`, qui rédige
-les messages ; `query_agent` est le seul agent **compilé**, décrit plus bas (le navigateur mène sa boucle dans `browser_task_tool`, par `ReactSubAgentRunner`).
+les messages.
 
 | Agent | Domaine | Outils Principaux | Status |
 |-------|---------|-------------------|--------|
@@ -95,139 +91,51 @@ les messages ; `query_agent` est le seul agent **compilé**, décrit plus bas (l
 | `web_search_agent` | Brave + Perplexity | web_search | ✅ Production |
 | `brave_agent` | Brave Search | brave_search, brave_news | ✅ Production |
 | `route_agent` | Google Routes | compute_routes | ✅ Production |
-| `query_agent` | Analyse de données déjà en mémoire (LocalQueryEngine) | local_query_engine | Enregistré, jamais construit |
+| `query_agent` | Analyse de données déjà en mémoire (LocalQueryEngine), compétences | local_query_engine, outils des compétences | Nom de domaine ; l'outil d'analyse est offert en mode Pipeline seulement |
 | `hue_agent` | Philips Hue Smart Home | list_lights, control_light, list_rooms, control_room, list_scenes, activate_scene | ✅ Production |
+
+### Les sous-boucles : une seule mécanique
+
+Quand une tâche demande sa propre boucle outillée (le navigateur, un serveur MCP, une compétence, un sous-agent de recherche), elle passe par `ReactSubAgentRunner` (`apps/api/src/domains/agents/tools/react_runner.py`). C'est la seule boucle d'agent LangChain que LIA construit. Elle porte les garde-fous du produit : issue typée, budget compté en étapes, passe de clôture sans outil, échec déclaré, registres.
+
+Le constructeur générique d'agents (`build_generic_agent`) en était une seconde, sans ces garde-fous, et ne compilait qu'un agent que rien n'exécutait. Il n'existe plus : ne pas le recréer pour un nouveau domaine. Un besoin de sous-boucle se sert du runner.
 
 ---
 
-## Architecture Multi-Agent
+## Architecture
 
 ### 1. Niveaux d'Architecture
-
-L'architecture multi-agent de LIA est organisée en **3 niveaux** :
 
 #### Niveau 1 : Application (AgentService)
 
 **Fichier** : `apps/api/src/domains/agents/api/service.py`
 
-```python
-class AgentService(
-    GraphManagementMixin,
-    StreamingMixin,
-):
-    """
-    Service for managing LangGraph agent executions.
-    Handles graph building, streaming responses, and session management.
-
-    Composed with mixins for:
-    - GraphManagementMixin: Graph lifecycle and lazy initialization
-    - StreamingMixin: SSE streaming and event conversion
-    """
-
-    def __init__(self) -> None:
-        """Initialize service (lazy graph build via GraphManagementMixin)."""
-        super().__init__()
-        logger.info("agent_service_initialized")
-```
-
-> **Note (v1.5.2)**: `AgentService.__init__` delegates to `super().__init__()` which initializes
-> all mixin attributes (`graph`, `_store`, `hitl_classifier`, etc.) via `GraphManagementMixin`.
-> The previous pattern manually duplicated these attributes and is now removed.
-
 **Responsabilités** :
-- Gestion du LangGraph principal (router → planner → task_orchestrator → response)
+- Gestion du LangGraph principal (router → planner → task_orchestrator → response, ou la boucle ReAct)
 - Streaming SSE des réponses
 - HITL orchestration
 - Token tracking
 
-#### Niveau 2 : Registry (AgentRegistry)
+#### Niveau 2 : Registre (AgentRegistry)
 
 **Fichier** : `apps/api/src/domains/agents/registry/agent_registry.py`
 
-```python
-class AgentRegistry:
-    """
-    Centralized registry for LangGraph agents with dependency injection.
-
-    This class manages the lifecycle of agents in a multi-agent system,
-    providing:
-    - Centralized agent registration and retrieval
-    - Automatic checkpointer injection (shared PostgreSQL persistence)
-    - Automatic store injection (shared context store)
-    - Lazy initialization (agents built on first access)
-    - Thread-safe operations (for concurrent requests)
-
-    Pattern: Registry + Factory with Dependency Injection
-    """
-
-    def __init__(self, checkpointer: Any | None = None, store: Any | None = None) -> None:
-        """
-        Initialize agent registry with shared dependencies.
-
-        Args:
-            checkpointer: Shared checkpointer for state persistence (PostgresCheckpointer).
-            store: Shared store for context management (InMemoryStore, RedisStore).
-        """
-        self._checkpointer = checkpointer
-        self._store = store
-        self._builders: dict[str, Callable[[], Any]] = {}
-        self._agents: dict[str, Any] = {}
-        self._lock = threading.RLock()
-
-        # Catalogue manifests (Phase 1 - Planner)
-        self._tool_manifests: dict[str, ToolManifest] = {}
-        self._agent_manifests: dict[str, AgentManifest] = {}
-        self._catalogue_lock = threading.RLock()
-
-        # Domain indexing for dynamic filtering (Phase 3)
-        self._domain_to_agents: dict[str, list[str]] = {}
-        self._domain_to_tools: dict[str, list[str]] = {}
-        self._filtered_cache: dict[str, dict[str, Any]] = {}
-```
-
 **Responsabilités** :
-- Enregistrement des agents (builder functions)
-- Lazy initialization (build on first access)
-- Dependency injection (checkpointer + store)
-- Catalogue management (manifests)
-- Domain indexing (filtering dynamique)
+- Catalogue : manifestes d'agents et d'outils, instances d'outils
+- Index des domaines (filtrage dynamique)
+- Les deux dépendances avec lesquelles le graphe est compilé : le checkpointer et le store
 
-#### Niveau 3 : Agents (LangChain Agents)
+Il ne construit ni ne met en cache aucun agent.
 
-**Fichier** : `apps/api/src/domains/agents/graphs/query_agent_builder.py`
+#### Niveau 3 : Outils
 
-```python
-def build_query_agent() -> Any:
-    """Build and compile the Query agent using the generic agent builder template."""
-    tools: list[BaseTool] = cast(list[BaseTool], [local_query_engine_tool])
+**Fichiers** : `apps/api/src/domains/agents/tools/` et les `catalogue_manifests.py` de chaque domaine.
 
-    # Load versioned prompt template
-    query_agent_prompt_template = load_prompt("query_agent_prompt", version="v1")
-    system_prompt_template = query_agent_prompt_template.format(
-        current_datetime="{current_datetime}",
-        context_instructions="",  # Local analysis, no external context
-        available_domains=available_domains_str,
-    )
-
-    config = create_agent_config_from_settings(
-        agent_name="query_agent",
-        tools=tools,
-        system_prompt=system_prompt_template,
-        datetime_generator=get_prompt_datetime_formatted,
-    )
-
-    return build_generic_agent(config)
-```
-
-**Responsabilités** :
-- Définir la liste des outils de l'agent
-- Configurer le prompt système
-- Configurer le LLM (model, temperature, etc.)
-- Retourner l'agent compilé
+Un plan (mode Pipeline) appelle les outils directement par `parallel_executor` ; la boucle ReAct lie ceux que le tour peut offrir. Voir [TOOLS.md](./TOOLS.md).
 
 ---
 
-### 2. Flux d'Exécution Multi-Agent
+### 2. Flux d'Exécution
 
 ```mermaid
 sequenceDiagram
@@ -267,626 +175,69 @@ sequenceDiagram
     Response->>User: SSE Stream
 ```
 
-**Nouveautés Phase 5.2B-asyncio** :
-- ✅ **Parallel execution native** : `asyncio.gather()` au lieu de Map-Reduce
-- ✅ **No Send() API** : Évite le bug Command+Send de LangGraph
-- ✅ **Simplified routing** : task_orchestrator → response (always)
-
 ---
 
 ## Agent Registry
 
-### Architecture du Registry
-
-Le `AgentRegistry` utilise le **Registry Pattern** avec **Lazy Initialization** et **Dependency Injection**.
-
-```mermaid
-classDiagram
-    class AgentRegistry {
-        -_checkpointer: AsyncPostgresSaver
-        -_store: InMemoryStore
-        -_builders: dict[str, Callable]
-        -_agents: dict[str, Any]
-        -_lock: RLock
-        -_tool_manifests: dict[str, ToolManifest]
-        -_agent_manifests: dict[str, AgentManifest]
-        +register_agent(name, builder)
-        +get_agent(name)
-        +list_agents()
-        +register_tool_manifest(manifest)
-        +register_agent_manifest(manifest)
-        +list_tool_manifests(agent)
-        +get_tool_manifest(name)
-    }
-
-    class AgentBuilder {
-        <<function>>
-        +build_query_agent()
-    }
-
-    class LangChainAgent {
-        +ainvoke(state, config)
-        +astream(state, config)
-    }
-
-    AgentRegistry --> AgentBuilder : registers
-    AgentBuilder --> LangChainAgent : creates
-    AgentRegistry --> LangChainAgent : caches
-```
-
-### Code Complet Annoté
-
-**Fichier** : `apps/api/src/domains/agents/registry/agent_registry.py`
-
-#### 1. Initialization
+### Ce que le registre tient
 
 ```python
 class AgentRegistry:
-    """Centralized registry for LangGraph agents with dependency injection."""
+    """The catalogue of an agent turn, with the two dependencies the graph is compiled with."""
 
     def __init__(self, checkpointer: Any | None = None, store: Any | None = None) -> None:
-        """
-        Initialize agent registry with shared dependencies.
-
-        Args:
-            checkpointer: Shared checkpointer for state persistence.
-            store: Shared store for context management.
-
-        Note:
-            Without checkpointer/store:
-            - No state persistence (conversations lost on restart)
-            - No context sharing between agents
-            - HITL interrupts will not persist
-        """
         self._checkpointer = checkpointer
         self._store = store
 
-        # Builder registry (lazy initialization)
-        self._builders: dict[str, Callable[[], Any]] = {}
-
-        # Agent cache (built on first access)
-        self._agents: dict[str, Any] = {}
-
-        # Thread safety
-        self._lock = threading.RLock()
-
-        # Catalogue manifests
+        # Catalogue manifests (planner, ReAct loop)
         self._tool_manifests: dict[str, ToolManifest] = {}
         self._agent_manifests: dict[str, AgentManifest] = {}
-        self._catalogue_lock = threading.RLock()
 
-        # Domain indexing (Phase 3 - Multi-Domain Architecture)
+        # Domain index: domain -> agents and tools
         self._domain_to_agents: dict[str, list[str]] = {}
         self._domain_to_tools: dict[str, list[str]] = {}
-        self._filtered_cache: dict[str, dict[str, Any]] = {}
-        self._filtered_cache_ttl: float = 300.0  # 5 min TTL
 
-        logger.info(
-            "agent_registry_initialized",
-            has_checkpointer=checkpointer is not None,
-            has_store=store is not None,
-        )
+        # Tool instances the executor invokes
+        self._tool_instances: dict[str, Any] = {}
 ```
 
-**Pattern** : **Registry with Lazy Initialization**.
-
-#### 2. Agent Registration
-
-```python
-def register_agent(self, name: str, builder: Callable[[], Any], override: bool = False) -> None:
-    """
-    Register an agent builder function.
-
-    The builder function will be called lazily on first access via get_agent().
-    This allows for efficient startup (agents built only when needed).
-
-    Args:
-        name: Unique agent identifier (e.g., "query_agent").
-        builder: Callable that returns a compiled agent (no arguments).
-        override: If True, allows overriding existing registration.
-
-    Raises:
-        AgentAlreadyRegisteredError: If agent already registered and override=False.
-        ValueError: If name or builder is invalid.
-
-    Example:
-        >>> from src.domains.agents.graphs import build_query_agent
-        >>> registry.register_agent("query_agent", build_query_agent)
-    """
-    if not name or not isinstance(name, str):
-        raise ValueError(f"Invalid agent name: {name} (must be non-empty string)")
-
-    if not callable(builder):
-        raise ValueError(f"Invalid builder for agent '{name}': must be callable")
-
-    with self._lock:
-        if name in self._builders and not override:
-            raise AgentAlreadyRegisteredError(
-                f"Agent '{name}' is already registered. "
-                f"Use override=True to replace existing registration."
-            )
-
-        self._builders[name] = builder
-
-        # Clear cached agent if overriding
-        if override and name in self._agents:
-            del self._agents[name]
-            logger.info("agent_cache_cleared", agent_name=name, reason="override")
-
-        logger.info(
-            "agent_registered",
-            agent_name=name,
-            builder_name=builder.__name__ if hasattr(builder, "__name__") else "lambda",
-            override=override,
-        )
-```
-
-**Key Features** :
-- ✅ **Lazy registration** : Builder stocké, agent PAS encore construit
-- ✅ **Thread-safe** : RLock pour accès concurrent
-- ✅ **Override support** : Permet replacement d'agents
-
-#### 3. Agent Retrieval (Lazy Build)
-
-```python
-def get_agent(self, name: str) -> Any:
-    """
-    Retrieve a compiled agent by name (lazy initialization).
-
-    On first access:
-    1. Calls the registered builder function
-    2. Injects checkpointer and store (if available)
-    3. Caches the result for subsequent calls
-
-    On subsequent access:
-    - Returns cached agent (no rebuild)
-
-    Args:
-        name: Agent identifier (must be registered via register_agent()).
-
-    Returns:
-        Compiled agent ready for .ainvoke() / .astream().
-
-    Raises:
-        AgentNotFoundError: If agent not registered.
-
-    Example:
-        >>> agent = registry.get_agent("query_agent")
-        >>> result = await agent.ainvoke(state, config)
-
-    Note:
-        The agent is built once and cached for the life of the process.
-    """
-    with self._lock:
-        # Check if already built (cache hit)
-        if name in self._agents:
-            logger.debug("agent_cache_hit", agent_name=name)
-            return self._agents[name]
-
-        # Check if builder registered
-        if name not in self._builders:
-            available = list(self._builders.keys())
-            raise AgentNotFoundError(
-                f"Agent '{name}' not found in registry. "
-                f"Available agents: {available}. "
-                f"Did you forget to call register_agent()?"
-            )
-
-        # Build agent (lazy initialization)
-        logger.info("agent_building", agent_name=name)
-
-        try:
-            builder = self._builders[name]
-            agent = builder()
-
-            # Cache the built agent
-            self._agents[name] = agent
-
-            logger.info(
-                "agent_built_successfully",
-                agent_name=name,
-                agent_type=type(agent).__name__,
-            )
-
-            return agent
-
-        except Exception as e:
-            logger.error(
-                "agent_build_failed",
-                agent_name=name,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            raise AgentRegistryError(
-                f"Failed to build agent '{name}': {type(e).__name__}: {e}"
-            ) from e
-```
-
-**Flow** :
-1. **Cache check** → Si agent déjà construit, retourner immédiatement
-2. **Builder check** → Si builder absent, lever `AgentNotFoundError`
-3. **Build** → Appeler `builder()` (ex: `build_query_agent()`)
-4. **Cache** → Stocker l'agent compilé
-5. **Return** → Retourner l'agent
-
-**Performance** :
-- First access: ~100-300ms (agent build)
-- Subsequent access: ~1ms (cache hit)
-
----
+| Méthode | Rôle |
+|---------|------|
+| `register_agent_manifest`, `list_agent_manifests` | Les domaines déclarés |
+| `register_tool_manifest`, `get_tool_manifest`, `list_tool_manifests` | Ce que le planner et la boucle peuvent offrir |
+| `register_tool_instance`, `get_tool_instance` | Ce que l'exécuteur appelle |
+| `rebuild_domain_index` | L'index domaine → agents et outils |
+| `get_checkpointer`, `get_store` | Les dépendances du graphe |
+| `get_stats` | Ce que le registre contient |
 
 ### Global Registry Singleton
 
 ```python
-# ============================================================================
-# Global Registry Singleton
-# ============================================================================
+from src.domains.agents.registry import get_global_registry, set_global_registry
 
-_global_registry: AgentRegistry | None = None
-_global_registry_lock = threading.Lock()
-
-
-def get_global_registry() -> AgentRegistry:
-    """
-    Get the global agent registry singleton.
-
-    This function ensures a single registry instance across the application.
-    The registry is initialized lazily on first access.
-
-    Returns:
-        Global AgentRegistry instance.
-
-    Example:
-        >>> # In AgentService.__init__
-        >>> registry = get_global_registry()
-        >>> agent = registry.get_agent("query_agent")
-
-    Note:
-        The global registry is initialized without checkpointer/store.
-        You should call set_global_registry() during app startup with
-        the actual checkpointer and store instances.
-    """
-    global _global_registry
-
-    if _global_registry is None:
-        with _global_registry_lock:
-            if _global_registry is None:
-                logger.warning(
-                    "global_registry_lazy_init",
-                    message="Global registry not initialized, creating without deps. "
-                    "Consider calling set_global_registry() at app startup.",
-                )
-                _global_registry = AgentRegistry()
-
-    return _global_registry
-
-
-def set_global_registry(registry: AgentRegistry) -> None:
-    """
-    Set the global agent registry singleton.
-
-    Call this during application startup to configure the registry
-    with checkpointer and store.
-
-    Args:
-        registry: Configured AgentRegistry instance.
-
-    Example:
-        >>> # In main.py or startup event
-        >>> registry = AgentRegistry(
-        ...     checkpointer=postgres_checkpointer,
-        ...     store=in_memory_store
-        ... )
-        >>> registry.register_agent("query_agent", build_query_agent)
-        >>> set_global_registry(registry)
-
-    Note:
-        This should be called once during app startup, before any
-        agent access via get_global_registry().
-    """
-    global _global_registry
-
-    with _global_registry_lock:
-        _global_registry = registry
-        logger.info("global_registry_set", stats=registry.get_stats())
-
-
-def reset_global_registry() -> None:
-    """
-    Reset the global registry singleton (for testing).
-
-    Example:
-        >>> # In test teardown
-        >>> reset_global_registry()
-    """
-    global _global_registry
-
-    with _global_registry_lock:
-        _global_registry = None
-        logger.debug("global_registry_reset")
+set_global_registry(registry)        # une fois, au démarrage
+registry = get_global_registry()     # partout ailleurs
 ```
 
-**Pattern** : **Double-Checked Locking Singleton**.
-
-**Usage** :
-
-```python
-# main.py (startup)
-registry = AgentRegistry(checkpointer=postgres_checkpointer, store=in_memory_store)
-registry.register_agent("query_agent", build_query_agent)
-set_global_registry(registry)
-
-# AgentService (runtime)
-registry = get_global_registry()
-agent = registry.get_agent("query_agent")
-```
+`get_global_registry()` crée un registre vide si rien n'a été posé (cas des tests) et le journalise : en production, le démarrage le pose avant toute lecture.
 
 ---
 
-## Agent Builder Pattern
+## Lifecycle
 
-### Architecture du Builder
+### Startup
 
-Le **Agent Builder Pattern** utilise une fonction factory générique pour créer des agents LangChain avec configuration standardisée.
-
-```mermaid
-graph TB
-    subgraph "Builder Layer"
-        A[build_query_agent] --> B[create_agent_config_from_settings]
-        B --> C[build_generic_agent]
-    end
-
-    subgraph "Configuration"
-        D[AgentConfig] --> C
-        D --> E[agent_name]
-        D --> F[tools]
-        D --> G[system_prompt]
-        D --> H[llm_config]
-    end
-
-    subgraph "LLM Layer"
-        C --> I[get_llm]
-        I --> J[ChatOpenAI]
-        J --> K[MetricsCallbackHandler]
-        J --> L[LangfuseCallback]
-    end
-
-    subgraph "Agent Layer"
-        C --> M[create_agent]
-        M --> N[Compiled Agent]
-    end
-
-    style C fill:#3498db
-    style N fill:#2ecc71
-```
-
-### Base Agent Builder (Generic Template)
-
-**Fichier** : `apps/api/src/domains/agents/graphs/base_agent_builder.py`
-
-```python
-class LLMConfig(TypedDict, total=False):
-    """
-    LLM configuration for agent.
-
-    Attributes:
-        model: Model identifier (e.g., "gpt-4.1-nano").
-        temperature: Sampling temperature (0.0-2.0).
-        max_tokens: Maximum tokens for output.
-        top_p: Nucleus sampling parameter (0.0-1.0).
-        frequency_penalty: Frequency penalty (-2.0 to 2.0).
-        presence_penalty: Presence penalty (-2.0 to 2.0).
-    """
-    model: str
-    temperature: float
-    max_tokens: int
-    top_p: float
-    frequency_penalty: float
-    presence_penalty: float
-
-
-class AgentConfig(TypedDict, total=False):
-    """
-    Complete configuration for building a generic agent.
-
-    Required Fields:
-        agent_name: Unique identifier (e.g., "query_agent").
-        tools: List of LangChain tools.
-        system_prompt: Formatted system prompt string.
-        llm_config: LLM configuration dictionary.
-
-    Optional Fields:
-        enable_hitl: Enable HITL tool approval (default: settings.tool_approval_enabled).
-        pre_model_hook: Custom pre-model hook for message filtering.
-        max_history_messages: Max messages in agent history.
-        max_history_tokens: Max tokens in agent history.
-        metadata: Additional metadata for logging/tracing.
-        datetime_generator: Callable for dynamic timestamp injection.
-    """
-    # Required
-    agent_name: str
-    tools: list[BaseTool]
-    system_prompt: str
-    llm_config: LLMConfig
-
-    # Optional
-    enable_hitl: bool
-    pre_model_hook: Callable[[dict], dict] | None
-    max_history_messages: int
-    max_history_tokens: int
-    metadata: dict[str, Any]
-    datetime_generator: Callable[[], str] | None
-
-
-def build_generic_agent(config: AgentConfig) -> Any:
-    """
-    Build a LangChain v1.0 agent with standardized configuration and best practices.
-
-    This factory function creates agents with:
-    - Automatic HITL middleware (if enabled)
-    - Pre-model hook for message history management
-    - ToolRuntime pattern for config/store access
-    - Consistent logging and metrics
-    - Generic, reusable architecture
-
-    Args:
-        config: AgentConfig dictionary with all agent configuration.
-
-    Returns:
-        Compiled LangChain agent ready to be wrapped in a parent graph node.
-
-    Raises:
-        ValueError: If required config fields are missing.
-        TypeError: If tools list is empty or invalid.
-
-    Example:
-        >>> config = AgentConfig(
-        ...     agent_name="query_agent",
-        ...     tools=[search_contacts_tool, list_contacts_tool],
-        ...     system_prompt=CONTACTS_AGENT_SYSTEM_PROMPT,
-        ...     llm_config=LLMConfig(
-        ...         model="gpt-4.1-nano",
-        ...         temperature=0.5,
-        ...         max_tokens=10000,
-        ...     ),
-        ... )
-        >>> agent = build_generic_agent(config)
-    """
-    # Validate required fields
-    agent_name = config.get("agent_name")
-    tools = config.get("tools")
-    system_prompt = config.get("system_prompt")
-    llm_config = config.get("llm_config")
-
-    if not agent_name:
-        raise ValueError("AgentConfig.agent_name is required")
-    if not tools:
-        raise ValueError(f"AgentConfig.tools is required for agent '{agent_name}'")
-    if not system_prompt:
-        raise ValueError(f"AgentConfig.system_prompt is required for agent '{agent_name}'")
-    if not llm_config:
-        raise ValueError(f"AgentConfig.llm_config is required for agent '{agent_name}'")
-
-    # Get LLM with factory-level callbacks
-    llm = get_llm(
-        llm_type=agent_name,
-        model_name=llm_config["model"],
-        temperature=llm_config.get("temperature", 0.5),
-        max_tokens=llm_config.get("max_tokens", 10000),
-    )
-
-    # Create agent prompt template
-    from langchain_core.prompts import ChatPromptTemplate
-
-    # Support dynamic datetime injection if datetime_generator provided
-    datetime_generator = config.get("datetime_generator")
-    if datetime_generator:
-        # Partial prompt with dynamic datetime
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", system_prompt),
-            ("placeholder", "{messages}"),
-        ]).partial(current_datetime=datetime_generator)
-    else:
-        # Static prompt
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", system_prompt),
-            ("placeholder", "{messages}"),
-        ])
-
-    # Create agent using LangChain v1.0 API
-    agent = create_agent(
-        llm=llm,
-        tools=tools,
-        prompt=prompt,
-    )
-
-    logger.info(
-        "generic_agent_built",
-        agent_name=agent_name,
-        tools_count=len(tools),
-        model=llm_config["model"],
-    )
-
-    return agent
-```
-
-**Avantages** :
-- ✅ **Generic** : Fonctionne pour tous les agents (contacts, gmail, calendar, etc.)
-- ✅ **Standardized** : Configuration cohérente
-- ✅ **Maintainable** : Un seul endroit pour les best practices
-- ✅ **Extensible** : Facile d'ajouter de nouvelles options
-
----
-
-### Query Agent Builder (Exemple)
-
-**Fichier** : `apps/api/src/domains/agents/graphs/query_agent_builder.py`, reproduit au niveau 3
-ci-dessus. Un domaine n'a pas de builder : `build_query_agent` est le seul
-([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) et son amendement 2026-12-06).
-
----
-
-## Lifecycle des Agents
-
-### Startup (main.py)
-
-```python
-# apps/api/src/main.py
-
-from src.domains.agents.registry import AgentRegistry, set_global_registry
-from src.domains.agents.graphs import build_query_agent
-from src.infrastructure.database.checkpointer import get_postgres_checkpointer
-from src.domains.agents.context import get_tool_context_store
-
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Application lifecycle manager."""
-
-    # Initialize checkpointer
-    postgres_checkpointer = get_postgres_checkpointer()
-
-    # Initialize store
-    in_memory_store = get_tool_context_store()
-
-    # Create registry with shared dependencies
-    registry = AgentRegistry(
-        checkpointer=postgres_checkpointer,
-        store=in_memory_store,
-    )
-
-    # Register agents (lazy - builders only)
-    registry.register_agent("query_agent", build_query_agent)
-
-    # Load catalogue manifests
-    from src.domains.agents.registry import load_catalogue_manifests
-    load_catalogue_manifests(registry)  # Loads tool/agent manifests from YAML
-
-    # Build domain index (for filtering)
-    registry._build_domain_index()
-
-    # Set global registry
-    set_global_registry(registry)
-
-    logger.info(
-        "agent_registry_configured",
-        stats=registry.get_stats(),
-    )
-
-    yield
-
-    # Cleanup
-    await postgres_checkpointer.close()
-    logger.info("application_shutdown_complete")
-```
+**Fichier** : `apps/api/src/infrastructure/startup/agents.py::init_agent_registry`
 
 **Ordre d'initialisation** :
-1. Checkpointer (PostgreSQL)
-2. Store (InMemoryStore)
-3. Registry (avec deps)
-4. Register agents (builders only, NOT built yet)
-5. Load manifests
-6. Build domain index
-7. Set global registry
+1. Checkpointer (PostgreSQL), reçu du pas de démarrage précédent
+2. Store des contextes (`get_tool_context_store`)
+3. `AgentRegistry(checkpointer=..., store=...)`
+4. `initialize_catalogue(registry)` : tous les manifestes d'agents et d'outils (les familles optionnelles seulement si leur drapeau est actif)
+5. Les contrôles de complétude, qui refusent le démarrage sur une déclaration manquante (`StartupCompletenessError`)
+6. `set_global_registry(registry)`
+
+Aucun agent n'est enregistré ni construit à cette étape : il n'y en a plus.
 
 ---
 
@@ -1138,7 +489,7 @@ est construit, à chaque tour, par `SmartCatalogueService`
 - `filter_for_intelligence(intelligence, panic_mode=...)` ne retient que les outils des
   domaines détectés, dans le catalogue du tour (`services/turn_catalogue.build_turn_catalogue`,
   ADR-280) ; le mode « panic » élargit une seule fois si le planner a échoué sur le catalogue
-  filtré ;
+  filtré, par une issue connue (jamais après un appel perdu, ADR-221) ;
 - `_manifest_to_dict(manifest)` écrit chaque outil sous sa forme compacte : nom, description,
   paramètres (avec leurs bornes `min` / `max`, leur `enum` et leur `pattern` quand le validateur
   les applique, ADR-184), `result_key` et sorties `chemin:type[:type sémantique]`.
@@ -1276,9 +627,9 @@ def _build_domain_index(self) -> None:
 
         # Build agent index
         for agent_name, agent_manifest in self._agent_manifests.items():
-            # Extract domain from agent name
-            # Convention: "{domain}_agent" -> domain
-            domain = self._extract_domain_from_agent_name(agent_name)
+            # The ONE door from an agent to the domain a request names
+            # (domain_taxonomy.home_domain), the catalogue's filter reads it too
+            domain = home_domain(agent_name)
 
             # Validate against DOMAIN_REGISTRY
             if domain not in DOMAIN_REGISTRY:
@@ -1458,21 +809,10 @@ python
 >>> from src.domains.agents.registry import get_global_registry
 >>> registry = get_global_registry()
 >>>
->>> # List registered agents
->>> registry.list_agents()
-['query_agent']
->>>
->>> # Get agent stats
 >>> registry.get_stats()
 {
-    'registered': 1,
-    'built': 0,
     'has_checkpointer': True,
     'has_store': True,
-    'agents': {
-        'registered': ['query_agent'],
-        'built': []
-    },
     'catalogue': {
         'agent_manifests': ...,
         'tool_manifests': ...,
@@ -1480,14 +820,6 @@ python
         'tools': ['search_contacts_tool', 'list_contacts_tool', ...]
     }
 }
->>>
->>> # Get agent (triggers lazy build)
->>> agent = registry.get_agent("query_agent")
->>> # ... agent built ...
->>>
->>> # Check what is built
->>> registry.get_stats()["agents"]["built"]
-['query_agent']
 ```
 
 ### Vérifier les Manifests
@@ -1500,7 +832,6 @@ python
 >>> manifests = registry.list_agent_manifests()
 >>> for m in manifests:
 ...     print(f"{m.name} v{m.version} - {len(m.tools)} tools")
-query_agent v1.0.0 - 1 tools
 >>>
 >>> # Get tool manifest
 >>> manifest = registry.get_tool_manifest("search_contacts_tool")
@@ -1513,44 +844,14 @@ Cost: 150 in, 800 out
 Agents: ..., tools: ...
 ```
 
-### Troubleshooting "Agent Not Found"
+### Troubleshooting « outil introuvable »
 
-**Symptôme** :
+**Symptôme** : `ToolManifestNotFound` à la lecture d'un manifeste, ou un outil absent du catalogue du tour.
 
-```
-AgentNotFoundError: Agent 'browser_agent' not found in registry.
-Available agents: ['query_agent'].
-Did you forget to call register_agent()?
-```
-
-**Cause** : Agent non enregistré dans le registry.
-
-**Solution** :
-
-```python
-# In startup/agents.py::init_agent_registry
-registry.register_agent("browser_agent", build_browser_agent)
-```
-
-### Troubleshooting "Agent Build Failed"
-
-**Symptôme** :
-
-```
-AgentRegistryError: Failed to build agent 'query_agent': ImportError: No module named '...'
-```
-
-**Cause** : Dépendance manquante ou erreur dans le builder.
-
-**Solution** :
-
-```bash
-# Declare the missing dependency in apps/api/requirements.txt, then
-task deps:lock
-
-# Or check builder code for errors
-# apps/api/src/domains/agents/graphs/query_agent_builder.py
-```
+**Causes à vérifier, dans l'ordre** :
+1. Le manifeste n'est pas déclaré dans le `catalogue_manifests.py` de son domaine, ou son domaine n'est pas chargé par `initialize_catalogue` (famille optionnelle dont le drapeau est coupé).
+2. Le module de l'outil n'a pas pu être importé : hors production, `_import_tool_modules` lève ; en production il compte `tool_module_import_failures_total`.
+3. L'outil existe mais le tour ne l'offre pas : capacité coupée, connecteur absent, mode d'exécution non déclaré (`build_turn_catalogue`).
 
 ---
 
@@ -1613,29 +914,26 @@ du planner à une fraction du catalogue complet.
 
 ## Best Practices
 
-### 1. Agent Builder
+### 1. Un domaine, pas un agent compilé
 
 **✅ DO** :
-- Use `build_generic_agent()` template
-- Extract config to `create_agent_config_from_settings()`
+- Déclarer un domaine par ses manifestes et ses outils
+- Passer par `ReactSubAgentRunner` quand une tâche demande sa propre boucle
 - Use versioned prompts (`load_prompt()`)
-- Provide dynamic datetime via `datetime_generator`
 
 **❌ DON'T** :
-- Duplicate boilerplate code
-- Hardcode model/temperature in builder
+- Recréer un constructeur d'agents par domaine ou un nœud de graphe par domaine
+- Hardcode model/temperature : un poste LLM se règle dans l'administration
 - Skip prompt versioning
 
 ### 2. Registry Management
 
 **✅ DO** :
-- Register agents at startup (lazy)
 - Use global registry singleton
 - Provide checkpointer + store
 - Build domain index after manifest loading
 
 **❌ DON'T** :
-- Build agents eagerly (memory waste)
 - Create multiple registries
 - Forget to set global registry
 
@@ -1674,7 +972,6 @@ du planner à une fraction du catalogue complet.
 - [LangGraph Multi-Agent Best Practices](https://langchain-ai.github.io/langgraph/how-tos/multi-agent/)
 - [LangChain Agent API v1.0](https://python.langchain.com/docs/modules/agents/)
 - [Registry Pattern (Martin Fowler)](https://martinfowler.com/eaaCatalog/registry.html)
-- [Builder Pattern (Gang of Four)](https://en.wikipedia.org/wiki/Builder_pattern)
 
 ### Documentation Interne
 
@@ -1687,17 +984,16 @@ du planner à une fraction du catalogue complet.
 
 ### Fichiers Source
 
-- `apps/api/src/domains/agents/registry/agent_registry.py` - Registry complet (1,337 lignes)
-- `apps/api/src/domains/agents/graphs/base_agent_builder.py` - Generic builder template
-- `apps/api/src/domains/agents/graphs/query_agent_builder.py` - Exemple d'agent compilé
+- `apps/api/src/domains/agents/registry/agent_registry.py` - Registre (catalogue, index des domaines, dépendances du graphe)
+- `apps/api/src/domains/agents/registry/catalogue_loader.py` - Chargement des manifestes
+- `apps/api/src/domains/agents/tools/react_runner.py` - La boucle des sous-agents
 - `apps/api/src/domains/agents/registry/domain_taxonomy.py` - Domain registry
 - `apps/api/src/domains/agents/registry/catalogue.py` - Manifest schemas
 - `apps/api/src/domains/agents/api/service.py` - AgentService
-- `apps/api/src/main.py` - Application startup (registry initialization)
+- `apps/api/src/infrastructure/startup/agents.py` - Initialisation du registre au démarrage
 
 ---
 
-**Document généré le** : 2025-12-27
+**Document mis à jour le** : 2026-12-22
 **Auteur** : Documentation Technique LIA
-**Phase** : LOT 9/10 + v1.8.0
 **Statut** : ✅ Complète et Validée

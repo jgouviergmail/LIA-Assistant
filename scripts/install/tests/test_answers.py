@@ -57,6 +57,7 @@ BASE_PUBLIC = {
     "personal_growth": "no",
     "media": "no",
     "news": "no",
+    "lia_mailbox": "no",
     "composio": "no",
     "external_access": "no",
     "web_search": "no",

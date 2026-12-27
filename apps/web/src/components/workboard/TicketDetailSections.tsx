@@ -23,17 +23,21 @@ import { useAuth } from '@/hooks/useAuth';
 import { lifecycleTone } from '@/lib/status-tone';
 import { cn } from '@/lib/utils';
 import {
+  commentAuthor,
+  commentAuthorLabel,
   compactEventStamp,
   eventChanges,
   eventLabelKey,
   eventLabelRepeatsChanges,
   holderParty,
   partyLabel,
+  type AccountNames,
   type EventChange,
   type HolderRef,
   type PeerName,
 } from '@/lib/workboard/display';
 import { runFailure } from '@/lib/workboard/errors';
+import { isFeedbackLane } from '@/lib/workboard/lanes';
 import type { CommentRow, EventRow, RunOutcome, TicketRow } from '@/types/workboard';
 
 /** A block heading: a title always carries an icon, in the theme colour. */
@@ -227,10 +231,12 @@ export function TicketUsageBlock({ ticket }: { ticket: TicketRow }) {
 /**
  * The steps of a ticket.
  *
- * A step is born in its ticket's lane and may be filed elsewhere afterwards.
- * Its category is shown only when it DIFFERS from the ticket's own: the same
- * word repeated on every line would say nothing, and the ticket's category is
- * already stated among its settings.
+ * A step is born in its ticket's category and may be filed elsewhere
+ * afterwards. Its category is shown only when it DIFFERS from the ticket's
+ * own: the same word repeated on every line would say nothing, and the
+ * ticket's category is already stated among its settings. A step filed in a
+ * built-in lane always says so: no step is born there, and other people read
+ * what is.
  */
 export function StepsBlock({
   steps,
@@ -256,6 +262,7 @@ export function StepsBlock({
         <ul className="mt-2 space-y-1">
           {steps.map(child => {
             const lane = laneOf(child);
+            const builtIn = isFeedbackLane(child.feedback_lane) ? child.feedback_lane : null;
             return (
               <li key={child.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge variant={lifecycleTone(child.status)}>
@@ -263,6 +270,9 @@ export function StepsBlock({
                 </Badge>
                 <span className="min-w-0 truncate">{child.title}</span>
                 {lane !== undefined && <CategoryBadge name={lane} />}
+                {builtIn && (
+                  <CategoryBadge name={t(`workboard.lanes.${builtIn}`)} feedbackLane={builtIn} />
+                )}
               </li>
             );
           })}
@@ -276,11 +286,20 @@ export function StepsBlock({
 export function CommentsBlock({
   comments,
   locale,
+  meId,
+  peers,
+  names,
   children,
 }: {
   comments: readonly CommentRow[];
   /** The reader's locale: a thread without instants cannot be read in order. */
   locale: string;
+  /** The reader: « you » is whoever reads the thread, never the ticket's owner. */
+  meId: string | undefined;
+  /** Accepted connections, to name the people who wrote. */
+  peers: readonly PeerName[];
+  /** Names the detail carries for an administrator. */
+  names?: AccountNames;
   /** The composer, owned by the panel because it writes. */
   children: React.ReactNode;
 }) {
@@ -300,7 +319,7 @@ export function CommentsBlock({
                   reply it drew read as one conversation only if the thread is
                   dated, and only if each turn's head is findable at a glance. */}
               <div className="flex flex-wrap items-baseline gap-x-2 rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-foreground">
-                <span>{t(`workboard.detail.author_${row.author_kind}`)}</span>
+                <span>{commentAuthorLabel(commentAuthor(row, meId, peers, names), t)}</span>
                 <time dateTime={row.created_at}>
                   {new Intl.DateTimeFormat(locale, {
                     dateStyle: 'short',
@@ -400,6 +419,7 @@ export function HistoryBlock({
   ownerId,
   meId,
   peers,
+  names,
 }: {
   events: readonly EventRow[];
   locale: string;
@@ -408,10 +428,13 @@ export function HistoryBlock({
   meId: string | undefined;
   /** Accepted connections, to name the people a ticket passed through. */
   peers: readonly PeerName[];
+  /** Names the detail carries for an administrator. */
+  names?: AccountNames;
 }) {
   const { t } = useTranslation();
   const [currentYear] = useState(() => new Date().getFullYear());
-  const holderName: HolderName = holder => partyLabel(holderParty(holder, ownerId, meId, peers), t);
+  const holderName: HolderName = holder =>
+    partyLabel(holderParty(holder, ownerId, meId, peers, names), t);
   return (
     <Panel icon={History} title={t('workboard.detail.history')}>
       {events.length === 0 ? (

@@ -1664,6 +1664,18 @@ _EVENT_SERIES_LABELS: dict[Language, str] = {
 for _language, _label in _EVENT_SERIES_LABELS.items():
     DRAFT_PREVIEW_LABELS[_language]["whole_series"] = _label
 
+#: Which calendar a new event goes in, by language (ADR-132, amendment 2026-12-25).
+_EVENT_CALENDAR_LABELS: dict[Language, str] = {
+    "fr": "Agenda",
+    "en": "Calendar",
+    "es": "Calendario",
+    "de": "Kalender",
+    "it": "Calendario",
+    "zh-CN": "日历",
+}
+for _language, _label in _EVENT_CALENDAR_LABELS.items():
+    DRAFT_PREVIEW_LABELS[_language]["calendar"] = _label
+
 #: What a contact card says beyond a name and its lists, by language (ADR-369, lot 9).
 _CONTACT_DETAIL_LABELS: dict[Language, dict[str, str]] = {
     "fr": {
@@ -2484,11 +2496,13 @@ def format_hitl_item_preview(
     """
     from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
     from src.core.time_utils import format_datetime_for_display
+    from src.domains.agents.application.cards.door import card_look, operation_line
     from src.domains.agents.drafts.display import (
         get_draft_display_config,
         item_label,
         resolve_nested_value,
     )
+    from src.domains.agents.drafts.models import DraftType
     from src.domains.shared.markdown_literal import markdown_data_literal
 
     config = get_draft_display_config(draft_type)
@@ -2497,6 +2511,11 @@ def format_hitl_item_preview(
 
     lang = resolve_language(language)
     tz = user_timezone or DEFAULT_USER_DISPLAY_TIMEZONE
+
+    # One type for every operation of LIA: its own declared card names it (ADR-410).
+    if draft_type == DraftType.APPLICATION_ACTION.value:
+        look = card_look(content)
+        return f"{look[0] if look else config.emoji} {operation_line(content, lang, tz)}"
 
     # Localized capitalized noun (e.g. "rappel" → "Rappel"). Chinese has no
     # case but ``.capitalize()`` is a no-op on it, so this is safe.

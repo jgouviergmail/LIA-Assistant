@@ -304,6 +304,26 @@ def test_the_mail_relay_is_reachable_by_the_application_alone() -> None:
     )
 
 
+def test_the_mail_relay_keeps_no_log() -> None:
+    """No visitor's address in any log (owner, 2026-12-20).
+
+    The demo page promises that a visitor's address is erased with the account
+    every night. Postfix writes every recipient into its mail log (`to=<...>`),
+    and the relay serves nothing but the verification email, so its log would
+    be a list of the visitors' addresses. A delivery that fails is still said
+    by the application, without the address (ADR-317).
+    """
+    import yaml
+
+    compose = yaml.safe_load(_body())
+    logging = (compose["services"]["demo-instance-smtp"] or {}).get("logging") or {}
+
+    assert logging.get("driver") == "none", (
+        "the demo mail relay must keep no log: Postfix writes every recipient's address "
+        "into it (`logging: driver: none`)"
+    )
+
+
 def test_the_application_itself_never_reaches_outbound() -> None:
     """The property the relays exist to preserve."""
     import yaml

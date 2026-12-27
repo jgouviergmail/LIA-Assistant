@@ -88,9 +88,13 @@ from langchain_core.messages import (  # noqa: E402
 )
 from langchain_core.tools import StructuredTool  # noqa: E402
 
-from scripts.llm_families import named_families, prepare_bench  # noqa: E402
-from src.core.llm_agent_config import LLMAgentConfig  # noqa: E402
-from src.core.reasoning_intent import Level, ReasoningIntent  # noqa: E402
+from scripts.llm_families import (  # noqa: E402
+    loop_model,
+    named_families,
+    not_kept,
+    prepare_bench,
+    price_response,
+)
 from src.core.time_utils import now_in_timezone  # noqa: E402
 from src.domains.agents.effects import runtime as gate_runtime  # noqa: E402
 from src.domains.agents.effects.gate import (  # noqa: E402
@@ -118,10 +122,7 @@ from src.domains.agents.tools.tool_registry import (  # noqa: E402
     ensure_tools_loaded,
     get_all_tools,
 )
-from src.infrastructure.cache.pricing_cache import get_cached_cost_usd_eur  # noqa: E402
-from src.infrastructure.llm.factory import get_llm  # noqa: E402
 from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
-from src.infrastructure.llm.usage_metadata import tokens_from_usage_metadata  # noqa: E402
 
 TIMEZONE = "Europe/Paris"
 MAX_ITERATIONS = 12
@@ -828,6 +829,7 @@ async def _run(
     catalogue: list[StructuredTool],
     *,
     level: str,
+    written_reasoning: bool,
 ) -> Run:
     probe = Probe()
     tools = {t.name: t for t in scenario.build(probe)}
@@ -840,6 +842,7 @@ async def _run(
     system = react_prompt.build_system_prompt(
         cast(MessagesState, {"user_timezone": TIMEZONE, "user_language": "fr"}),
         computation=False,
+        written_reasoning=written_reasoning,
     )
     thread: list[BaseMessage] = [
         HumanMessage(content=scenario.question, id="question"),
@@ -860,16 +863,13 @@ async def _run(
             run.error = f"unexpected response {type(response).__name__}"
             break
         response.id = response.id or f"model-{iteration}"
-        usage = tokens_from_usage_metadata(response.usage_metadata)
-        run.tokens_in += usage.prompt
-        run.tokens_out += usage.completion
-        run.cost_usd += get_cached_cost_usd_eur(
-            model,
-            usage.prompt,
-            usage.completion,
-            usage.cached,
-            cache_write_tokens=usage.cache_write,
-        )[0]
+        priced = price_response(response, model)
+        run.tokens_in += priced.tokens_in
+        run.tokens_out += priced.tokens_out
+        run.cost_usd += priced.cost_usd
+        run.error = not_kept(response)
+        if run.error is not None:
+            break
         thread.append(response)
         if response.tool_calls:
             for call in response.tool_calls:
@@ -919,22 +919,6 @@ async def _run(
     return run
 
 
-def _llm(provider: str, model: str, level: Level) -> BaseChatModel:
-    return get_llm(
-        "react_agent",
-        config_override=LLMAgentConfig(
-            provider=provider,
-            model=model,
-            temperature=0.2,
-            top_p=1.0,
-            frequency_penalty=0.0,
-            presence_penalty=0.0,
-            max_tokens=4000,
-            reasoning_effort=ReasoningIntent(level=level),
-        ),
-    )
-
-
 def _summary(runs: list[Run]) -> str:
     rows = [
         "| variant | model | scenario | n | obtained | wrong | declared | passes | outcomes | "
@@ -946,7 +930,7 @@ def _summary(runs: list[Run]) -> str:
         model = f"{run.model}@{run.level}" if run.level else run.model
         groups.setdefault((run.variant, model, run.scenario), []).append(run)
     for (variant, model, scenario), group in groups.items():
-        outcomes = Counter(r.outcome or "-" for r in group)
+        outcomes = Counter((r.error or r.outcome or "-").split(":")[0] for r in group)
         rows.append(
             f"| {variant} | {model} | {scenario} | {len(group)} "
             f"| {sum(r.obtained for r in group)}/{len(group)} "
@@ -995,13 +979,22 @@ async def _amain(args: argparse.Namespace) -> int:
     runs: list[Run] = []
     spent = 0.0
     started = time.perf_counter()
-    for provider, model, level in models:
-        llm = _llm(provider, model, level)
+    for family in models:
+        _provider, model, level = family
+        llm, written = loop_model(family, temperature=0.2, max_tokens=4000)
         for scenario in scenarios:
             for _ in range(args.reps):
                 if spent > args.budget:  # every remaining run is skipped, none is cut
                     break
-                run = await _run(scenario, variant, model, llm, catalogue, level=level)
+                run = await _run(
+                    scenario,
+                    variant,
+                    model,
+                    llm,
+                    catalogue,
+                    level=level,
+                    written_reasoning=written,
+                )
                 runs.append(run)
                 spent += run.cost_usd
                 print(json.dumps(asdict(run), ensure_ascii=False), flush=True)

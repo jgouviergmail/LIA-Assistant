@@ -11,6 +11,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
 
 from src.domains.agents.nodes.initiative_node import (
     InitiativeAction,
@@ -23,7 +24,87 @@ from src.domains.agents.nodes.initiative_node import (
     _manifest_domain,
 )
 from src.domains.agents.orchestration.plan_schemas import ParameterItem, ParameterValue
-from src.domains.agents.registry.catalogue import ParameterSchema
+from src.domains.agents.registry.catalogue import ParameterSchema, ToolManifest
+
+
+@pytest.mark.unit
+class TestASourceNothingServesIsNeverChecked:
+    """ADR-062 amendment 2026-12-26 (b): the turn keeps an unserved category tool, marked."""
+
+    @staticmethod
+    def _adjacent_to_email(manifests: list[ToolManifest]) -> set[str]:
+        from src.core.context import request_tool_manifests_ctx
+        from src.domains.agents.nodes.initiative_node import _get_adjacent_read_only_manifests
+
+        token = request_tool_manifests_ctx.set(manifests)
+        try:
+            return {m.name for m in _get_adjacent_read_only_manifests(["email"])}
+        finally:
+            request_tool_manifests_ctx.reset(token)
+
+    def test_an_unconnected_calendar_is_not_offered_to_the_evaluation(self) -> None:
+        # The planner keeps it (« no provider is connected » is its honest answer); a
+        # proactive check of it could only say that, after a model call spent planning it.
+        from dataclasses import replace
+
+        from src.domains.agents.calendar.catalogue_manifests import get_events_catalogue_manifest
+        from src.domains.agents.google_contacts.catalogue_manifests import (
+            get_contacts_catalogue_manifest,
+        )
+
+        unserved = replace(get_events_catalogue_manifest, unserved_category="calendar")
+        offered = self._adjacent_to_email([unserved, get_contacts_catalogue_manifest])
+        assert offered == {get_contacts_catalogue_manifest.name}
+
+    def test_a_served_calendar_stays_offered(self) -> None:
+        # The oracle bites: the same pair, every source served, offers both.
+        from src.domains.agents.calendar.catalogue_manifests import get_events_catalogue_manifest
+        from src.domains.agents.google_contacts.catalogue_manifests import (
+            get_contacts_catalogue_manifest,
+        )
+
+        offered = self._adjacent_to_email(
+            [get_events_catalogue_manifest, get_contacts_catalogue_manifest]
+        )
+        assert offered == {get_events_catalogue_manifest.name, get_contacts_catalogue_manifest.name}
+
+
+@pytest.mark.unit
+class TestTheSuggestionCategoryQuestion:
+    """ADR-062 amendment 2026-12-26 (b): asked only when a provider category is unserved."""
+
+    def test_nothing_unserved_asks_nothing(self) -> None:
+        from src.domains.agents.nodes.initiative_node import _suggestion_category_block
+
+        assert _suggestion_category_block(frozenset()) == ""
+
+    def test_it_never_says_which_category_is_unserved(self) -> None:
+        # Told which one was missing, the model named another to keep its suggestion: the
+        # question reads the same whatever is unserved, and lists every category.
+        from src.domains.agents.nodes.initiative_node import _suggestion_category_block
+        from src.domains.connectors.models import CONNECTOR_FUNCTIONAL_CATEGORIES
+
+        block = _suggestion_category_block(frozenset({"calendar"}))
+        assert block == _suggestion_category_block(frozenset({"tasks", "email"}))
+        assert all(category in block for category in CONNECTOR_FUNCTIONAL_CATEGORIES)
+        assert "<SuggestionCategory>" in block
+
+    def test_the_unserved_categories_are_read_from_the_turn_catalogue(self) -> None:
+        from dataclasses import replace
+
+        from src.core.context import request_tool_manifests_ctx
+        from src.domains.agents.calendar.catalogue_manifests import get_events_catalogue_manifest
+        from src.domains.agents.google_contacts.catalogue_manifests import (
+            get_contacts_catalogue_manifest,
+        )
+        from src.domains.agents.nodes.initiative_node import _unserved_categories
+
+        unserved = replace(get_events_catalogue_manifest, unserved_category="calendar")
+        token = request_tool_manifests_ctx.set([unserved, get_contacts_catalogue_manifest])
+        try:
+            assert _unserved_categories() == frozenset({"calendar"})
+        finally:
+            request_tool_manifests_ctx.reset(token)
 
 
 @pytest.mark.unit
@@ -39,21 +120,22 @@ class TestInitiativeDecision:
         assert not decision.should_act
         assert decision.actions == []
         assert decision.suggestion is None
-        # UXR Lot 4 (A2): chips default to an empty list (strict-mode safe).
-        assert decision.followup_suggestions == []
 
-    def test_followup_suggestions_population(self) -> None:
-        # UXR Lot 4 (A2): 0-3 tappable follow-ups, independent of should_act.
-        decision = InitiativeDecision(
-            analysis="Weather retrieved.",
-            should_act=False,
-            reasoning="Nothing cross-domain to check.",
-            followup_suggestions=["Montre la météo de demain", "Ajoute un rappel parapluie"],
-        )
-        assert decision.followup_suggestions == [
-            "Montre la météo de demain",
-            "Ajoute un rappel parapluie",
-        ]
+    @pytest.mark.parametrize("written_beside", ["followup_suggestions", "motivation"])
+    def test_the_decision_no_longer_writes_what_the_answer_never_reads(
+        self, written_beside: str
+    ) -> None:
+        # ADR-062 amendment 2026-12-26: the chips and their motivation are written by a call
+        # beside the answer; the blocking decision refuses them rather than spend on them.
+        with pytest.raises(ValidationError):
+            InitiativeDecision.model_validate(
+                {
+                    "analysis": "Weather retrieved.",
+                    "should_act": False,
+                    "reasoning": "Nothing cross-domain to check.",
+                    written_beside: ["Montre la météo de demain"],
+                }
+            )
 
     def test_action_with_suggestion(self) -> None:
         decision = InitiativeDecision(
@@ -404,6 +486,7 @@ class TestInitiativePromptPlaceholders:
             current_datetime="2026-07-02",
             max_actions=2,
             owner_identity="",
+            suggestion_category_block="",
         )
 
         assert "<SemanticBridges>" in prompt

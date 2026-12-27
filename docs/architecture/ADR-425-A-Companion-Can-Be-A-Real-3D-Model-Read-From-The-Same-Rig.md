@@ -30,8 +30,8 @@ frame while a model is one picture.
 ## Decision
 
 **1. One more companion, not a replacement.** `bip3d` is a style of its own, beside `bip`, with one body
-for both genders. The drawn Bip stays the default of the application. The public home page presents the
-3D one (owner, the same night).
+for both genders. The drawn Bip stays the default of the application (until the amendment of
+2026-12-19 below). The public home page presents the 3D one (owner, the same night).
 
 **2. The rig stays the only engine, and its reader becomes an interface.** `rig/writer.ts` is what shows
 a frame of channels. The drawn companions have their writer (`rig/apply.ts`), a 3D companion has another
@@ -76,6 +76,58 @@ and a conversation shows as many faces as it has answers.
 - The next characters share everything but their shape, their pose and their face.
 - Phase 2, the second engine, is the owner's next request. The old rendering goes when every companion
   has moved.
+
+## Amendment 2026-12-19 — Bip 3D becomes the default of the application
+
+The same evening, once an avatar campaign had selected Bip 3D for every browser of the production
+deployment ([ADR-342](ADR-342-Opt-In-Runtime-Avatar-Preference-Campaigns.md), amendment of
+2026-12-19), the owner wrote: « les installations neuves devront avec BIP 3D par défaut ».
+
+1. **`DEFAULT_EYE_STYLE` is `bip3d`** (`eyes/eye-styles.ts`). It is the avatar of a browser that has
+   saved no preference: a new installation, a new device. The drawn Bip stays in the catalogue.
+2. **A saved choice is kept.** The browser writes its preferences at the first change of size, place,
+   visibility or style, and writes the style with them, so whoever changed anything keeps the avatar
+   they had. A browser that never changed anything has nothing saved: after the update it meets
+   Bip 3D, on an installation that existed before as on a new one.
+3. **A retired style falls back to the default**, as the retirement of Smiley decided, so now to
+   Bip 3D.
+4. **A campaign that names no style still selects the drawn Bip** (`UNNAMED_ROLLOUT_STYLE` in
+   `lib/runtime-ui.ts`): what a published campaign means does not move with the default.
+
+What it costs a new device: its first page that shows the companion fetches the 3D code, the body and
+the still picture, and the accessories when a sky or a sign first needs them; without a graphics card
+the still picture stays (decision 7). A real phone has still not been measured.
+
+## Amendment 2026-12-20 — every companion has its model, and BIP two bodies
+
+Of the theatre's third mock-up the owner wrote « tu peux intégrer […] créer tous les autres modèles 2D en
+3D (version masculin et féminin) », and the next day « BIP n'a pas son équivalent féminin ? ».
+
+1. **Decision 1's « one body for both genders » is superseded** by
+   [ADR-426](ADR-426-The-3D-Companions-Play-A-Theatre-Written-Once-For-Every-Body.md) (decision 9):
+   `bip3d` has a feminine and a masculine body, as the seven companions that joined it; the six screens
+   share one stand. Each model has a folder by version (`bip3d/v2`: `<gender>.bin`, `<gender>.webp`,
+   `<gender>-garments.bin`), and what they all share is `props3d/v1` (`weather.bin`, `theatre.bin`).
+   `bip3d/v1` is withdrawn: a new shape takes a new version (decision 6).
+2. **Still two programs** (decision 6): one for the body, one for everything around it, whatever the
+   number of files of props. It holds the paints of `MOST_PROP_MATERIALS` materials (`gpu.ts`), and a
+   suite holds every published file to it.
+3. **The page is never kept waiting for the graphics card.** A card takes up to half a second to make
+   the program of a body: measured on five companions that day, the chat page waited 144 to 598 ms at
+   each birth. Where the browser can (`KHR_parallel_shader_compile`, asked for before the program is
+   made, or it is ignored), the card makes it beside the page and is asked at each frame whether it is
+   done (`whenMade`). Meanwhile the still picture stays (decision 7), the portraits wait for their
+   studio, and a scene waits for what it brings. Afterwards no call to the card lasted more than 3 ms. A
+   browser without that extension waits as it always did.
+4. The mouth of decision 4 stays BIP's; the others wear the sculpted mouths of their drawings. The rule
+   of the brows holds for all, and counts the lashes of the feminine faces.
+5. **A cheek never takes the look away.** Of BIP smiling, the owner wrote « lorsque grand sourire et
+   yeux plissés, les pupilles deviennent transparentes »: its glass faded the iris and the pupil as the
+   cheek rose, and a smile held them half drawn. A cheek alone never closes an eye, so whatever its
+   height the look stays whole in what the lids leave; only an upper lid almost down takes it away,
+   for a closed eye to be a line. One rule for the glass and the skin (`lookShown`,
+   `model/shaders/body.ts`); the skin had kept a smaller threshold that emptied the eyes at the height
+   of a triumph.
 
 ## Rejected
 

@@ -39,7 +39,6 @@ const HOME_TONE =
 const DATA = 'the colours ARE the data (temperature, sky, health readings), drawn as a chart';
 const METER = 'the token meter pairs each figure with its emoji disc (🟠 IN, 🟢 OUT, 🔵 CACHE, 🟣)';
 const GAUGE = 'a graduated gauge of four or five steps, which three status tokens cannot draw';
-const ONBOARDING = 'the onboarding’s illustrations';
 const STAR = 'a favourite’s star is gold, as everywhere it is drawn';
 
 /** File → its reason and how many distinct raw classes it holds (shrink-only). */
@@ -78,12 +77,6 @@ const DECLARED: Readonly<Record<string, { reason: string; max: number }>> = {
   'components/weather/WeatherPageEphemeris.tsx': { reason: DATA, max: 4 },
   'components/weather/WeatherPageHero.tsx': { reason: DATA, max: 8 },
   'components/weather/WeatherPageHourly.tsx': { reason: DATA, max: 8 },
-  'components/onboarding/OnboardingIllustration.tsx': { reason: ONBOARDING, max: 51 },
-  'components/onboarding/pages/Page1Welcome.tsx': { reason: ONBOARDING, max: 12 },
-  'components/onboarding/pages/Page2Connectors.tsx': { reason: ONBOARDING, max: 6 },
-  'components/onboarding/pages/Page4Memory.tsx': { reason: ONBOARDING, max: 13 },
-  'components/onboarding/pages/Page5Interests.tsx': { reason: ONBOARDING, max: 14 },
-  'components/onboarding/pages/Page7Examples.tsx': { reason: ONBOARDING, max: 30 },
   'components/psyche/AssistantAvatar.tsx': { reason: AVATAR, max: 25 },
   'components/relations/RelationAvatar.tsx': { reason: AVATAR, max: 21 },
   'lib/psyche-colors.ts': { reason: 'the psyche’s moods, each its own hue', max: 66 },

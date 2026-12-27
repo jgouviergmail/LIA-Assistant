@@ -64,7 +64,6 @@
     "read_document_tool:content:file_content",
     "read_skill_resource:message:file_content",
     "read_user_document_tool:content:file_content",
-    "read_user_document_tool:filename:file_name",
     "remove_labels_tool:labels_removed:email_label",
     "resolve_reference:confidence:confidence_score",
     "run_skill_command:files:file_name",

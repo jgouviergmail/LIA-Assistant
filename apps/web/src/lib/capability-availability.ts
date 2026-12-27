@@ -41,6 +41,8 @@ export const CAPABILITY_CEILING = {
   heartbeat: 'heartbeat_enabled',
   image_generation: null,
   journals: 'journals_enabled',
+  // Spec 2026-12-23: the mailbox a person connects for LIA.
+  lia_mailbox: 'lia_mailbox_enabled',
   live: 'live_enabled',
   mail_analysis: 'mail_analysis_enabled',
   news: 'news_enabled',
@@ -50,6 +52,8 @@ export const CAPABILITY_CEILING = {
   open_loops: 'open_loops_enabled',
   psyche: null,
   python_sandbox_egress: 'python_sandbox_egress_enabled',
+  // Spec 2026-12-22: the accounts a model lives in.
+  resident: 'resident_enabled',
   // ADR-386: a server that publishes no ceiling predates the third clock.
   routine_webhooks: 'routine_webhooks_enabled',
   skills: 'skills_enabled',

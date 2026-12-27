@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "boulon3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 912591,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "744f2f5a18773dea6d261a2f08d53189cef275156ed05a30283eef19abfbf9c2"
+    },
+    "female.bin": {
+      "bytes": 334005,
+      "sha256": "82b5d37eb4a57c792aa30aecf708d3ee36bd725ddb7840f1c5a33d1083a2fd19"
+    },
+    "female.webp": {
+      "bytes": 21342,
+      "sha256": "67220faaf992d18edf23bc35841ead6bd1e507f24ea8f9b3958c2f2dc5f9f305"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "34f819e4a747e39d2775f55c5c0caea27975e5a8d64a1533d377f3c64d3b155f"
+    },
+    "male.bin": {
+      "bytes": 351172,
+      "sha256": "f8418d293ec63077ec6b1b27950f80d7e7d514d1d54716d84c494f31dbacb95e"
+    },
+    "male.webp": {
+      "bytes": 24176,
+      "sha256": "44bb471f0ea5d14219e537905e2138f1458f306e214076ef1033a23aa1ea8f76"
+    }
+  }
+}

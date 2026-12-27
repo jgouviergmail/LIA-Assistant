@@ -251,6 +251,18 @@ class ProactiveMessages:
         "it": "Il tuo messaggio per {name} è stato consegnato dal suo assistente.",
         "zh-CN": "你发给 {name} 的消息已由对方的助手转达。",
     }
+    # ADR-430: under a relayed message whose sender's account a model lives in.
+    # The recipient's own assistant wrote the words above it, so it names the sender.
+    _PEER_MESSAGE_WRITTEN_BY_A_MODEL: dict[str, str] = {
+        "fr": "Le compte de {name} est tenu par une intelligence artificielle, "
+        "pas par une personne.",
+        "en": "{name}'s account is run by an artificial intelligence, not by a person.",
+        "es": "La cuenta de {name} la gestiona una inteligencia artificial, no una persona.",
+        "de": "Das Konto von {name} wird von einer künstlichen Intelligenz geführt, "
+        "nicht von einem Menschen.",
+        "it": "L'account di {name} è gestito da un'intelligenza artificiale, non da una persona.",
+        "zh-CN": "{name} 的账户由人工智能管理，并非真人。",
+    }
     # ADR-316: what the recipient's chat says above an image a connection
     # shared. The sender's optional comment follows it as a literal quote.
     _PEER_IMAGE_SHARED_BODIES: dict[str, str] = {
@@ -296,7 +308,7 @@ class ProactiveMessages:
             "en": "LIA could not finish “{title}”. The ticket stays in progress.",
             "es": "LIA no ha podido terminar «{title}». El ticket sigue en curso.",
             "de": "LIA konnte „{title}“ nicht abschließen. Das Ticket bleibt in Arbeit.",
-            "it": "LIA non è riuscita a completare «{title}». Il ticket resta in corso.",
+            "it": "LIA non ha potuto completare «{title}». Il ticket resta in corso.",
             "zh-CN": "LIA 未能完成“{title}”。该工单仍在进行中。",
         },
         "assigned": {
@@ -306,6 +318,34 @@ class ProactiveMessages:
             "de": "Dir wurde ein Ticket übergeben: „{title}“.",
             "it": "Ti è stato affidato un ticket: «{title}».",
             "zh-CN": "有一个工单交给你了：“{title}”。",
+        },
+        # A ticket filed in a built-in lane: handed to the ADMINISTRATION, and
+        # every administrator reads this — never « handed to you ».
+        "assigned_to_administration": {
+            "fr": "Un ticket a été confié à l'administration : « {title} ».",
+            "en": "A ticket has been handed to the administration: “{title}”.",
+            "es": "Se ha confiado un ticket a la administración: «{title}».",
+            "de": "Der Administration wurde ein Ticket übergeben: „{title}“.",
+            "it": "È stato affidato un ticket all'amministrazione: «{title}».",
+            "zh-CN": "有一个工单交给管理员了：“{title}”。",
+        },
+        # What the other side did to a ticket the administration holds, told to
+        # whoever follows it. The reader never made the move themselves.
+        "status_changed": {
+            "fr": "« {title} » a changé de colonne.",
+            "en": "“{title}” has moved to another column.",
+            "es": "«{title}» ha cambiado de columna.",
+            "de": "„{title}“ wurde in eine andere Spalte verschoben.",
+            "it": "«{title}» ha cambiato colonna.",
+            "zh-CN": "“{title}”已移到另一列。",
+        },
+        "commented": {
+            "fr": "Nouveau commentaire sur « {title} » : {excerpt}",
+            "en": "New comment on “{title}”: {excerpt}",
+            "es": "Nuevo comentario en «{title}»: {excerpt}",
+            "de": "Neuer Kommentar zu „{title}“: {excerpt}",
+            "it": "Nuovo commento su «{title}»: {excerpt}",
+            "zh-CN": "“{title}”有新评论：{excerpt}",
         },
         "confirming": {
             "fr": (
@@ -804,6 +844,21 @@ class ProactiveMessages:
         """
         return ProactiveMessages._peer_template(
             ProactiveMessages._PEER_MESSAGE_DELIVERED_BODIES, language
+        ).format(name=peer_name)
+
+    @staticmethod
+    def peer_message_written_by_a_model(peer_name: str, language: str) -> str:
+        """What the recipient of a relayed message is told of the account that sent it.
+
+        Args:
+            peer_name: Sender display name.
+            language: Recipient language.
+
+        Returns:
+            Localized sentence.
+        """
+        return ProactiveMessages._peer_template(
+            ProactiveMessages._PEER_MESSAGE_WRITTEN_BY_A_MODEL, language
         ).format(name=peer_name)
 
     @staticmethod

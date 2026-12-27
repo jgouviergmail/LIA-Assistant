@@ -307,23 +307,6 @@ export const OAUTH_HEALTH_TOAST_DEDUP_KEY = 'oauth_health_modal_shown';
 export const OAUTH_HEALTH_RECONNECT_PENDING_KEY = 'oauth_health_reconnect_pending';
 
 // ============================================================================
-// ONBOARDING
-// ============================================================================
-// Configuration for the onboarding tutorial displayed to new users.
-// Must align with backend constant ONBOARDING_TOTAL_PAGES in apps/api/src/core/constants.py
-
-/**
- * Total number of pages in the onboarding tutorial.
- * Pages: Welcome, Connectors, Personality, Memory, Interests, Notifications, Examples
- */
-export const ONBOARDING_TOTAL_PAGES = 7;
-
-/**
- * Scroll behavior for content reset on page change.
- */
-export const ONBOARDING_SCROLL_BEHAVIOR = 'smooth' as const;
-
-// ============================================================================
 // VOICE INPUT (STT - Speech-to-Text)
 // ============================================================================
 // Configuration for WebSocket audio streaming and transcription.

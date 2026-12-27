@@ -70,14 +70,24 @@ def _event_line(event: dict[str, Any], indent: str) -> str:
 
 
 def _section_calendar_events(context: HeartbeatContext, sections: list[str]) -> None:
-    if not context.calendar_events:
-        return
+    upcoming = [e for e in context.calendar_events or () if not e.get("ahead")]
+    ahead = [e for e in context.calendar_events or () if e.get("ahead")]
+    if upcoming:
+        _section_upcoming(context, upcoming, sections)
+    if ahead:
+        # Read while the work is on (``calendar_context``): to prepare, never to announce.
+        sections.append(
+            heartbeat_lines()["ahead_head"] + "\n" + "\n".join(_event_line(e, "  ") for e in ahead)
+        )
+
+
+def _section_upcoming(
+    context: HeartbeatContext, events: list[dict[str, Any]], sections: list[str]
+) -> None:
     hours = _window_hours(context)
     # What begins in the pause is shown apart only when its bounds can be said.
-    held = [e for e in context.calendar_events if hours and e.get("in_pause")]
-    lines = [
-        _event_line(e, "  ") for e in context.calendar_events if not (hours and e.get("in_pause"))
-    ]
+    held = [e for e in events if hours and e.get("in_pause")]
+    lines = [_event_line(e, "  ") for e in events if not (hours and e.get("in_pause"))]
     if held and hours is not None:
         lines.append(
             "  "
@@ -296,11 +306,14 @@ def _section_news_feed(context: HeartbeatContext, sections: list[str]) -> None:
     if not feed or not feed.get("headlines"):
         return
     lines = heartbeat_lines()
+    head = lines["news_head"].format(unread=feed.get("unread", "?"), hours=feed.get("hours", "?"))
+    if any(item.get("figure_to_check") for item in feed["headlines"]):
+        head += "\n" + lines["news_to_check"]
     sections.append(
         _quoted(
-            lines["news_head"].format(unread=feed.get("unread", "?"), hours=feed.get("hours", "?")),
+            head,
             [
-                lines["news_item"].format(
+                lines["news_item_to_check" if item.get("figure_to_check") else "news_item"].format(
                     title=item.get("title", "?"),
                     source=item.get("source", "?"),
                     published=item.get("published", "?"),

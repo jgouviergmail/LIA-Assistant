@@ -27,7 +27,7 @@ export function readCompanionSignals(now: number): LiveInputs {
   const environment = useCompanionEnvironmentStore.getState().environment;
   return {
     hourOfDay: environment ? localHourAt(now, environment.timezone) : new Date(now).getHours(),
-    lastStepKind: activity ? 'tool' : signals.lastStepKind,
+    lastStepKind: activity ? 'tool' : null,
     activity: activity?.family ?? null,
     voiceState: voice === 'idle' && signals.audioPlaying ? 'speaking' : voice,
     reaction: signals.liveReaction(now),

@@ -28,8 +28,9 @@ from src.core.repository import BaseRepository
 from src.domains.workboard.board_queries import visible_predicate
 from src.domains.workboard.models import WorkboardCategory, WorkboardTicket
 
-#: A lane's key in the counts: the category, or None for the unfiled lane.
-LaneKey = tuple[UUID | None, str]
+#: A lane's key in the counts, then the column: its category, or its built-in
+#: lane — both None for the unfiled lane (a ticket is never in two of them).
+LaneKey = tuple[UUID | None, str | None, str]
 
 
 class WorkboardCategoryRepository(BaseRepository[WorkboardCategory]):
@@ -106,7 +107,7 @@ class WorkboardCategoryRepository(BaseRepository[WorkboardCategory]):
 
     def lane_counts_stmt(
         self, filtered: Select[tuple[WorkboardTicket]]
-    ) -> Select[tuple[UUID | None, str, int]]:
+    ) -> Select[tuple[UUID | None, str | None, str, int]]:
         """One exact count per lane and per column, over the page's own filter.
 
         Args:
@@ -117,8 +118,15 @@ class WorkboardCategoryRepository(BaseRepository[WorkboardCategory]):
         """
         return (
             filtered.order_by(None)
-            .with_only_columns(WorkboardTicket.category_id, WorkboardTicket.status, func.count())
-            .group_by(WorkboardTicket.category_id, WorkboardTicket.status)
+            .with_only_columns(
+                WorkboardTicket.category_id,
+                WorkboardTicket.feedback_lane,
+                WorkboardTicket.status,
+                func.count(),
+            )
+            .group_by(
+                WorkboardTicket.category_id, WorkboardTicket.feedback_lane, WorkboardTicket.status
+            )
         )
 
     # ------------------------------------------------------------------ reads
@@ -222,7 +230,10 @@ class WorkboardCategoryRepository(BaseRepository[WorkboardCategory]):
             One entry per non-empty cell; the caller zero-fills the rest.
         """
         rows = (await self.db.execute(self.lane_counts_stmt(filtered))).all()
-        return {(category_id, str(status)): int(count) for category_id, status, count in rows}
+        return {
+            (category_id, lane, str(status)): int(count)
+            for category_id, lane, status, count in rows
+        }
 
     # ----------------------------------------------------------------- writes
 

@@ -60,6 +60,7 @@ def import_all_models() -> None:
     import src.domains.journals.evidence_models  # noqa: F401
     import src.domains.journals.models  # noqa: F401
     import src.domains.language_learning.models  # noqa: F401
+    import src.domains.lia_mailbox.models  # noqa: F401
     import src.domains.llm.models  # noqa: F401
     import src.domains.llm_config.jev_statistics_models  # noqa: F401
     import src.domains.llm_config.models  # noqa: F401
@@ -87,12 +88,12 @@ def import_all_models() -> None:
     import src.domains.psyche.models  # noqa: F401
     import src.domains.push_channels.models  # noqa: F401
     import src.domains.radio.models  # noqa: F401
-    import src.domains.rag_spaces.corpus_revision  # noqa: F401
     import src.domains.rag_spaces.file_models  # noqa: F401
     import src.domains.rag_spaces.models  # noqa: F401
     import src.domains.relations.debrief.models  # noqa: F401
     import src.domains.relations.models  # noqa: F401
     import src.domains.reminders.models  # noqa: F401
+    import src.domains.resident.models  # noqa: F401
     import src.domains.scheduled_actions.models  # noqa: F401
     import src.domains.shared.provenance  # noqa: F401
     import src.domains.skill_library.models  # noqa: F401

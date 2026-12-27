@@ -15,11 +15,19 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Final, Literal, get_args
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 from src.core.llm_usage import LLMBillingRecord
 from src.domains.heartbeat.context_prompt import render_context
@@ -139,6 +147,9 @@ class HeartbeatOutcome(StrEnum):
     INACTIVE = "inactive"
     #: The decision could not be taken — never a silence.
     FAILED = "failed"
+    #: The decision notified, and the work on it (``heartbeat/work``) found nothing worth
+    #: telling: a silence the work decided, the subject remembered for a few hours.
+    NOTHING_PREPARED = "nothing_prepared"
 
 
 class HeartbeatDecision(OutputSchema):
@@ -485,7 +496,8 @@ class HeartbeatContext:
     # Tonight's picks of the Media section — {screen, title} plus the channel and
     # the start on the person's clock for a broadcast, what a Stream pick is and
     # whether the person keeps it. And what is unread and newly published in the
-    # person's News — {unread, hours, headlines: [{title, source, published}]}.
+    # person's News — {unread, hours, headlines: [{title, source, published,
+    # figure_to_check when the title holds a figure in doubt}]}.
     # Serendipity, and third parties' words (rendered as external content): there
     # are picks every evening and articles every day, so neither is alone a reason
     # to ask for a decision (absent from has_meaningful_context).
@@ -517,6 +529,9 @@ class HeartbeatContext:
     # (title and last run). Entries carry {kind, created_at, content} so the
     # decision LLM can detect a same-topic multi-surface pile-up.
     recent_other_notifications: list[dict[str, str]] | None = None
+    # While the work is on: the subjects it found nothing worth telling about lately
+    # (``heartbeat/worked_memory``), {created_at, subject}, so no pass works them again.
+    recent_worked: list[dict[str, str]] | None = None
 
     # Source tracking
     available_sources: list[str] = field(default_factory=list)
@@ -584,6 +599,16 @@ class HeartbeatContext:
         return "\n".join(lines)
 
     @property
+    def recent_worked_summary(self) -> str | None:
+        """The subjects looked into lately, for the decision that knows a work follows."""
+        if not self.recent_worked:
+            return None
+        return "\n".join(
+            f"  - [{entry.get('created_at', '?')}] {entry.get('subject', '?')}"
+            for entry in self.recent_worked
+        )
+
+    @property
     def recent_other_notifications_summary(self) -> str | None:
         """Format other proactive surfaces (reminders, automations, calls).
 
@@ -611,7 +636,9 @@ class HeartbeatContext:
 class HeartbeatTarget:
     """Validated target from LLM decision: context + decision + decision tokens.
 
-    Carries all state needed by generate_content() to produce the final message.
+    Carries all state needed by generate_content() to produce the final message. The
+    ``decision_*`` counts are what the SELECTION spent: the decision, and the work on it
+    when one ran (``heartbeat/work``), so every path that bills a target bills both.
     """
 
     context: HeartbeatContext
@@ -622,11 +649,24 @@ class HeartbeatTarget:
     #: The part of ``decision_tokens_in`` Claude wrote to its prompt cache.
     decision_tokens_cache_write: int = 0
     billing_records: tuple[LLMBillingRecord, ...] = ()
+    #: The message the work wrote, sent as it is; None writes it in one call, as before.
+    prepared_message: str | None = None
 
 
 # ---------------------------------------------------------------------------
 # API Schemas — Settings
 # ---------------------------------------------------------------------------
+
+
+#: What the settings projection's panel note IS for the semantic contract: the source keys
+#: a moment kind waits on, a vocabulary the panel names, never an entity a tool acts on.
+#: Written as data, the heartbeat importing nothing of the agents' registry.
+_PANEL_NOTE: Final[dict[str, JsonValue]] = {
+    "x-semantic-disposition": {
+        "category": "description",
+        "reason": "A switched-off source a moment kind waits on, said by the settings panel",
+    }
+}
 
 
 class HeartbeatSettingsResponse(BaseModel):
@@ -689,6 +729,20 @@ class HeartbeatSettingsResponse(BaseModel):
             "Kinds that would yield nothing on this account, and the connector "
             "category each is waiting for (ADR-184)."
         ),
+    )
+    moment_kind_switched_off: dict[
+        str,
+        Annotated[
+            list[Annotated[str, Field(json_schema_extra=_PANEL_NOTE)]],
+            Field(json_schema_extra=_PANEL_NOTE),
+        ],
+    ] = Field(
+        default_factory=dict,
+        description=(
+            "Kinds the person left on that rest on a source they switched off, and "
+            "which: the sweep serves none of them while it is off (ADR-184)."
+        ),
+        json_schema_extra=_PANEL_NOTE,
     )
 
 

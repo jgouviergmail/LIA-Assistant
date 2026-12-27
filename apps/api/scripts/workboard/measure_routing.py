@@ -138,8 +138,11 @@ async def _ask(llm: Any, utterance: str, catalogue: str) -> str | None:
     Returns:
         The tool it chose, or None when it chose none.
     """
+    from src.infrastructure.llm.answer_text import parsable_text
+
     answer = await llm.ainvoke(_INSTRUCTIONS.format(catalogue=catalogue, utterance=utterance))
-    text = getattr(answer, "text", None) or str(answer.content)
+    # Parsed strictly below: an answer its provider declined holds nothing to parse.
+    text = parsable_text(answer)
     text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
     chosen = json.loads(text).get("tool")
     return str(chosen) if chosen else None

@@ -34,6 +34,13 @@ def test_the_code_a_raised_call_is_filed_under_has_a_meaning() -> None:
     assert any(ToolErrorCode.INTERNAL_ERROR.value in line for line in _meanings(_template()))
 
 
+def test_a_step_out_of_time_is_not_laid_at_the_provider_s_door() -> None:
+    """The plan's own time may be what ran out: the message says which, the code does not."""
+    (line,) = [line for line in _meanings(_template()) if ToolErrorCode.TIMEOUT.value in line]
+
+    assert "provider failed" not in line
+
+
 def test_no_line_has_the_model_quote_a_message_to_the_person() -> None:
     assert not re.search(r"\bquote the\b", _template(), re.IGNORECASE)
 

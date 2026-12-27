@@ -56,6 +56,19 @@ void gesture_config_default(gesture_config_t *cfg)
     };
 }
 
+void gesture_config_scale(gesture_config_t *cfg, float scale)
+{
+    if (!(scale > 0.0f) || !isfinite(scale)) {
+        return;
+    }
+    cfg->tap_max_move_px *= scale;
+    cfg->stroke_min_move_px *= scale;
+    cfg->stroke_max_speed_px_s *= scale;
+    cfg->circle_step_px *= scale;
+    cfg->circle_min_size_px *= scale;
+    cfg->flick_min_move_px *= scale;
+}
+
 void gesture_init(gesture_t *gesture, const gesture_config_t *cfg)
 {
     memset(gesture, 0, sizeof(*gesture));

@@ -31,7 +31,7 @@ flowchart LR
 | `answered` | received | the person sent, later and in the same conversation, a message to its sender — or the mailbox itself marks it answered | yes |
 | `answer_drafted` | received | an unsent answer of the person's sits in the mailbox | no |
 | `unanswered` | received | nothing from the person after it | no |
-| `reply_received` | sent by the person | someone else wrote in the conversation afterwards | yes |
+| `reply_received` | sent by the person | someone else than LIA wrote in the conversation afterwards | yes |
 | `awaiting_reply` | sent by the person | nobody wrote after it | no |
 
 The two facts are told whenever they are read. The three others are the reading of a moment:
@@ -42,6 +42,12 @@ out), its instants in the account's own zone.
 
 A forward to someone else is no answer. A note to oneself, a draft, a message with no date,
 and a « nothing found » that a cut conversation cannot vouch for have no state.
+
+LIA's words answer for nobody. Copied on a mail to a friend, LIA answers the person in the same
+conversation ([LIA_MAILBOX.md](LIA_MAILBOX.md)); its traffic is left out before anything is decided,
+so the mail still awaits the friend, and the conversation's size does not count it. An e-mail of
+LIA's own, which the person's own views show, is situated among them: what the person wrote back
+does answer it.
 
 ## The chain
 
@@ -119,8 +125,12 @@ annotation projection as « written by the account owner »; `OWN_PROJECTION`, `
 the declaration says `ANNOTATED`, and the readers by id that hand a model one mail annotate it
 too.
 
-**Adding a surface that lists mail**: call `attach_reply_states` (or `reply_states_of`) while
-the mailbox client is open, on the messages the surface actually shows; declare the module;
+**Adding a surface that lists mail**: ask `connectors/readable_mail` for the number of messages it
+wants, never a page it then filters (`search_shown_mail` where the person sees the mailbox as it
+is); call `attach_reply_states` (or `reply_states_of`) while
+the mailbox client is open, on the messages the surface actually shows, with LIA's addresses for the
+account (`lia_own_mail.lia_addresses_of`, read once for both), or `ANSWERED_ALONE` where only
+« answered » is kept, which LIA's words never settle; declare the module;
 project the state for a model through `core.mail_reply_state` (`reply_state_view`,
 `reply_state_text`, `reply_state_fields`) and never by hand. If a state would say nothing
 there, declare `NOT_SITUATED` and write why.

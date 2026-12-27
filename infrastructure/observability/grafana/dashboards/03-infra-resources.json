@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -232,6 +232,17 @@
           "legendFormat": "Swap Used",
           "range": true,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "node_memory_SwapTotal_bytes",
+          "instant": false,
+          "legendFormat": "total",
+          "range": true,
+          "refId": "B"
         }
       ],
       "title": "Host swap in use",
@@ -383,7 +394,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Bytes received and sent per second on each network interface of the host, loopback excluded.",
+      "description": "Bytes received and sent per second on each network card of the host (cable, Wi-Fi), read from the root group of cAdvisor. node-exporter runs in a container network and saw its own card only. Bridges and container cards are left out: they carry the same bytes a second time.",
       "fieldConfig": {
         "defaults": {
           "unit": "Bps"
@@ -415,9 +426,9 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(node_network_receive_bytes_total{device!=\"lo\"}[$__rate_interval])",
+          "expr": "sum by (interface) (rate(container_network_receive_bytes_total{id=\"/\",interface!~\"lo|veth.*|br-.*|docker.*\"}[$__rate_interval]))",
           "instant": false,
-          "legendFormat": "RX {{device}}",
+          "legendFormat": "RX {{interface}}",
           "range": true,
           "refId": "A"
         },
@@ -426,9 +437,9 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(node_network_transmit_bytes_total{device!=\"lo\"}[$__rate_interval])",
+          "expr": "sum by (interface) (rate(container_network_transmit_bytes_total{id=\"/\",interface!~\"lo|veth.*|br-.*|docker.*\"}[$__rate_interval]))",
           "instant": false,
-          "legendFormat": "TX {{device}}",
+          "legendFormat": "TX {{interface}}",
           "range": true,
           "refId": "B"
         }
@@ -441,7 +452,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Processes running or waiting to run, averaged over one, five and fifteen minutes. Compare it with the number of cores: above it, work is queueing.",
+      "description": "Processes running or waiting to run, averaged over one, five and fifteen minutes, against the number of hardware threads of the host. Lasting above that line, work waits for a processor.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -500,6 +511,17 @@
           "legendFormat": "Load 15m",
           "range": true,
           "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(count by (cpu) (node_cpu_seconds_total))",
+          "instant": false,
+          "legendFormat": "threads of the host",
+          "range": true,
+          "refId": "D"
         }
       ],
       "title": "Load average (1, 5 and 15 minutes)",
@@ -637,6 +659,159 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
+          "description": "CPU each container uses, as a share of the CPU limit it was given: the figure that reads the same on every machine. A container without a CPU limit has no line.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 0
+              },
+              "min": 0,
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 34
+          },
+          "id": 32,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\"$container\"}[$__rate_interval])) / on (name) max by (name) (container_spec_cpu_quota{name=~\"$container\"} / container_spec_cpu_period{name=~\"$container\"}) * 100",
+              "instant": false,
+              "legendFormat": "{{name}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "CPU by container, of its limit",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Share of the scheduler's periods in which the container used its whole CPU limit and was made to wait. Lasting above a few percent while the host has idle threads, the limit is too low for this machine (the *_CPU_LIMIT variables of the environment file).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 0
+              },
+              "min": 0,
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 34
+          },
+          "id": 33,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (name) (rate(container_cpu_cfs_throttled_periods_total{name=~\"$container\"}[$__rate_interval])) / on (name) (sum by (name) (rate(container_cpu_cfs_periods_total{name=~\"$container\"}[$__rate_interval])) > 0) * 100",
+              "instant": false,
+              "legendFormat": "{{name}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "CPU throttled, by container",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Memory the kernel cannot take back (working set minus the active page cache), as a share of the memory limit the container was given: the figure ContainerMemoryNearLimit judges.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 0
+              },
+              "min": 0,
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 34
+          },
+          "id": 34,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max by (name) (container_memory_working_set_bytes{name=~\"$container\"} - container_memory_total_active_file_bytes{name=~\"$container\"}) / on (name) (max by (name) (container_spec_memory_limit_bytes{name=~\"$container\"}) > 0) * 100",
+              "instant": false,
+              "legendFormat": "{{name}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Memory by container, of its limit",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Bytes each container receives per second (cAdvisor).",
           "fieldConfig": {
             "defaults": {
@@ -648,7 +823,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 34
+            "y": 42
           },
           "id": 12,
           "options": {
@@ -695,7 +870,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 34
+            "y": 42
           },
           "id": 13,
           "options": {
@@ -731,7 +906,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "One line per API worker process, read by each worker in its own /proc/self/status (RssAnon: the heap, what a leak grows). cAdvisor only sees the container; this says WHICH worker holds what. ApiWorkerMemoryHigh watches it. On a single-process development API the line is named « worker » alone.",
+          "description": "One line per API worker process, read by each worker in its own /proc/self/status (RssAnon: the heap, what a leak grows). cAdvisor only sees the container; this says WHICH worker holds what. ApiWorkerMemoryHigh watches it. On a single-process development API the line is named « worker » alone. The second line is the container's memory limit divided by the live workers: every worker at that line would fill the container.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -745,7 +920,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 42
+            "y": 50
           },
           "id": 29,
           "options": {
@@ -771,6 +946,17 @@
               "legendFormat": "worker {{pid}}",
               "range": true,
               "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(container_spec_memory_limit_bytes{name=~\"lia-api-(dev|prod)\"} > 0) / count(lia_worker_memory_bytes{kind=\"anon\"})",
+              "instant": false,
+              "legendFormat": "equal share of the container's limit",
+              "range": true,
+              "refId": "B"
             }
           ],
           "title": "API worker resident memory (heap)",
@@ -796,7 +982,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 42
+            "y": 50
           },
           "id": 30,
           "options": {
@@ -837,7 +1023,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 50
+        "y": 58
       },
       "id": 14,
       "panels": [
@@ -918,7 +1104,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 51
+            "y": 59
           },
           "id": 15,
           "options": {
@@ -987,7 +1173,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 51
+            "y": 59
           },
           "id": 16,
           "options": {
@@ -1067,7 +1253,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 51
+            "y": 59
           },
           "id": 17,
           "options": {
@@ -1114,7 +1300,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 59
+            "y": 67
           },
           "id": 18,
           "options": {
@@ -1172,7 +1358,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 59
+            "y": 67
           },
           "id": 19,
           "options": {
@@ -1219,7 +1405,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 59
+            "y": 67
           },
           "id": 20,
           "options": {
@@ -1266,7 +1452,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 67
+            "y": 75
           },
           "id": 21,
           "options": {
@@ -1313,7 +1499,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 67
+            "y": 75
           },
           "id": 22,
           "options": {
@@ -1381,7 +1567,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 75
+            "y": 83
           },
           "id": 31,
           "options": {
@@ -1422,7 +1608,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 83
+        "y": 91
       },
       "id": 23,
       "panels": [
@@ -1431,7 +1617,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Memory Redis reports as used by its data (redis-exporter).",
+          "description": "Memory Redis reports as used by its data (redis-exporter). Against the memory limit its container was given.",
           "fieldConfig": {
             "defaults": {
               "unit": "bytes"
@@ -1442,7 +1628,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 84
+            "y": 92
           },
           "id": 24,
           "options": {
@@ -1468,6 +1654,17 @@
               "legendFormat": "Used",
               "range": true,
               "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(container_spec_memory_limit_bytes{name=~\"lia-redis-(dev|prod)\"} > 0)",
+              "instant": false,
+              "legendFormat": "limit of the container",
+              "range": true,
+              "refId": "B"
             }
           ],
           "title": "Redis memory in use",
@@ -1489,7 +1686,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 84
+            "y": 92
           },
           "id": 25,
           "options": {
@@ -1536,7 +1733,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 84
+            "y": 92
           },
           "id": 26,
           "options": {
@@ -1583,7 +1780,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 92
+            "y": 100
           },
           "id": 27,
           "options": {
@@ -1641,7 +1838,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 92
+            "y": 100
           },
           "id": 28,
           "options": {
@@ -1684,8 +1881,7 @@
   "tags": [
     "lia",
     "infra",
-    "docker",
-    "raspberry-pi"
+    "docker"
   ],
   "templating": {
     "list": [

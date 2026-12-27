@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, field_validator
 
 from src.domains.agents.registry.value_dispositions import BEHAVIOUR_SWITCH
+from src.domains.workboard.constants import RUN_ID_MAX_CHARS
 from src.domains.workboard.schemas import TicketCreate
 
 
@@ -45,6 +46,11 @@ class WorkboardCreateSelection(BaseModel):
     owned_count: int = Field(ge=0)
     max_tickets: int = Field(ge=1)
     state_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    #: The chat turn that asked for the ticket, when one did: the registers'
+    #: join key, stored on the row so the turn can be read again. Pinned here
+    #: like the digest and out of the card's sight — a register key is no fact
+    #: of the ticket, and nobody is asked to approve one.
+    created_run_id: str | None = Field(default=None, min_length=1, max_length=RUN_ID_MAX_CHARS)
 
     def public_scope(self, *, after: bool = False) -> dict[str, JsonValue]:
         return {

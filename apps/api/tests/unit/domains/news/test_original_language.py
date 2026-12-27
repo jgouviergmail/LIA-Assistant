@@ -71,7 +71,7 @@ async def test_original_french_never_resolves_a_model_or_changes_one_character(
     plan = await service._build_plan(evidence)
     assert plan.config is None and not plan.units
     validate_plan_coverage(plan)
-    view = await _assemble(plan, ())
+    view = await _assemble(plan, (), job_id=uuid4())
     assert view.title == evidence.source.title
     assert view.blocks == evidence.source.blocks
     assert view.treatment == "original"
@@ -112,7 +112,7 @@ async def test_every_supported_language_keeps_originals(
 
     monkeypatch.setattr(service, "get_llm_config_for_agent", forbidden)
     plan = await service._build_plan(publication(text=text, declared=declared, target=target))
-    view = await _assemble(plan, ())
+    view = await _assemble(plan, (), job_id=uuid4())
     assert not plan.units and view.blocks[0].text == text
 
 
@@ -156,7 +156,7 @@ async def test_a_mixed_article_sends_only_foreign_blocks_and_keeps_complete_cove
             TranslatedBlock(id=span.id, text=translated) for span in plan.units[0].translation.spans
         ],
     )
-    view = await _assemble(plan, (answer.model_dump_json(),))
+    view = await _assemble(plan, (answer.model_dump_json(),), job_id=uuid4())
     assert view.blocks[0] == evidence.source.blocks[0]
     assert view.blocks[1].text == translated and view.treatment == "mixed"
     damaged = plan.model_copy(
@@ -176,7 +176,7 @@ async def test_a_long_same_language_body_is_examined_whole_and_preserved() -> No
     text = (FRENCH + "\n") * 180
     plan = await service._build_plan(publication(text=text, declared=None, target="fr"))
     assert not plan.units
-    assert (await _assemble(plan, ())).blocks[0].text == text
+    assert (await _assemble(plan, (), job_id=uuid4())).blocks[0].text == text
 
 
 @pytest.mark.parametrize(

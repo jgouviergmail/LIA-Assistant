@@ -50,10 +50,15 @@ def _prefer_ipv4_loopback(url: str) -> str:
 # container the suite lives at /app/tests and there is no repo root above it —
 # exactly the "root .env does not exist" case this block already tolerates.
 # Explicit disposable endpoints are test inputs even when the root template
-# declares them. Keep only nonempty external values across the developer scrub
-# and .env.test loading; empty template placeholders must still be removed.
+# declares them, and so is a job's promise of a database (LIA_REQUIRE_DB, F019):
+# the template declares it too, and scrubbed it turned every Docker hiccup of
+# `task test:backend:integration` into thousands of green skips (measured
+# 2026-12-27: 9,801 skipped, exit 0). Keep only nonempty external values across
+# the developer scrub and .env.test loading; empty template placeholders must
+# still be removed.
+EXPLICIT_TEST_INPUTS: tuple[str, ...] = ("TEST_DATABASE_URL", "TEST_REDIS_URL", "LIA_REQUIRE_DB")
 _explicit_test_endpoints = {
-    key: value for key in ("TEST_DATABASE_URL", "TEST_REDIS_URL") if (value := os.environ.get(key))
+    key: value for key in EXPLICIT_TEST_INPUTS if (value := os.environ.get(key))
 }
 _conftest_parents = Path(__file__).resolve().parents
 _root_env_file = _conftest_parents[3] / ".env" if len(_conftest_parents) > 3 else None
@@ -698,9 +703,6 @@ def _db_schema_ready(test_database_url_sync: str) -> Generator[None]:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
         Base.metadata.drop_all(conn)
         Base.metadata.create_all(conn)
-        from tests.helpers.database_contracts import install_database_contracts
-
-        install_database_contracts(conn)
     _provision_langgraph_tables(test_database_url_sync)
     yield
     with engine.begin() as conn:
@@ -796,10 +798,6 @@ def sync_engine(test_database_url_sync: str):
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    with engine.begin() as conn:
-        from tests.helpers.database_contracts import install_database_contracts
-
-        install_database_contracts(conn)
 
     yield engine
 
@@ -1144,7 +1142,7 @@ def psycopg_url_from_settings() -> Generator[None]:
 @pytest.fixture(scope="function")
 def agent_registry():
     """
-    Initialize AgentRegistry with agent builders for tests.
+    Initialize AgentRegistry with its catalogue for tests.
 
     This fixture is REQUIRED for any test that uses:
     - build_graph()
@@ -1154,16 +1152,14 @@ def agent_registry():
     The fixture:
     1. Creates a fresh AgentRegistry (without checkpointer/store for unit tests)
     2. Initializes the catalogue (tool/agent manifests)
-    3. Registers all available agent builders
-    4. Sets as global registry
-    5. Cleans up after test
+    3. Sets as global registry
+    4. Cleans up after test
 
     Usage:
         def test_my_agent(agent_registry):
             # agent_registry is already initialized
             graph, _ = await build_graph()
     """
-    from src.domains.agents.graphs import build_query_agent
     from src.domains.agents.registry import (
         AgentRegistry,
         reset_global_registry,
@@ -1179,9 +1175,6 @@ def agent_registry():
 
     # Initialize catalogue (registers agent manifests for planner)
     initialize_catalogue(registry)
-
-    # Register agent builders under the SAME names as production (startup/agents.py).
-    registry.register_agent("query_agent", build_query_agent)
 
     # Set as global singleton
     set_global_registry(registry)
@@ -1206,7 +1199,6 @@ async def agent_registry_with_store(async_session: AsyncSession):
     """
     from unittest.mock import AsyncMock
 
-    from src.domains.agents.graphs import build_query_agent
     from src.domains.agents.registry import (
         AgentRegistry,
         reset_global_registry,
@@ -1227,9 +1219,6 @@ async def agent_registry_with_store(async_session: AsyncSession):
 
     # Initialize catalogue
     initialize_catalogue(registry)
-
-    # Register agent builders under the SAME names as production (startup/agents.py).
-    registry.register_agent("query_agent", build_query_agent)
 
     # Set as global singleton
     set_global_registry(registry)

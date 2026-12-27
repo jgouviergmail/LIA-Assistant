@@ -30,7 +30,9 @@ from src.core.field_names import (
     FIELD_TOAST,
 )
 from src.core.i18n import normalize_language
+from src.core.llm_usage import LLMUsage
 from src.domains.agents.display.plain_text import plain_text_for_notification
+from src.domains.conversations.message_reads import declares_administration_notice
 from src.domains.notifications.preferences import push_data_flag
 from src.domains.shared.notification_events import NotificationEvent, is_administration_notice
 from src.infrastructure.cache.user_channel import user_notifications_channel
@@ -45,6 +47,10 @@ from src.infrastructure.proactive.channel_decisions import (
     decide_channels,
     event_of_task_type,
     queue_notice,
+)
+from src.infrastructure.proactive.notification_email import (
+    deliver_notification_email,
+    usage_stamped_on,
 )
 
 logger = get_logger(__name__)
@@ -90,6 +96,8 @@ class NotificationResult:
         message_id: Message ID in conversation archive
         notice_posted: Whether the banner keeps it until read (ADR-406) — committed
             with the archive
+        emailed: Whether it left as an e-mail from LIA's own mailbox (the mailbox
+            answered that it did)
     """
 
     fcm_success: int = 0
@@ -100,16 +108,17 @@ class NotificationResult:
     conversation_id: UUID | None = None
     message_id: UUID | None = None
     notice_posted: bool = False
+    emailed: bool = False
 
     @property
     def durably_delivered(self) -> bool:
         """Whether the person can still find the notification later.
 
-        Archived in the conversation, delivered as a push, or sent on an external
-        channel. A live SSE event alone is not durable: it reaches an open tab or
-        nobody (owner decision 2026-10-22, audit AC-003).
+        Archived in the conversation, delivered as a push, sent on an external channel
+        or as an e-mail. A live SSE event alone is not durable: it reaches an open tab
+        or nobody (owner decision 2026-10-22, audit AC-003).
         """
-        return self.archived or self.fcm_success > 0 or self.channel_sent > 0
+        return self.archived or self.fcm_success > 0 or self.channel_sent > 0 or self.emailed
 
 
 class NotificationNotDelivered(Exception):
@@ -128,7 +137,8 @@ class NotificationNotDelivered(Exception):
         super().__init__(
             "notification not durably delivered "
             f"(archived={result.archived}, fcm_success={result.fcm_success}, "
-            f"channel_sent={result.channel_sent}, sse_sent={result.sse_sent})"
+            f"channel_sent={result.channel_sent}, emailed={result.emailed}, "
+            f"sse_sent={result.sse_sent})"
         )
         self.result = result
 
@@ -262,6 +272,7 @@ class NotificationDispatcher:
     2. Redis Pub/Sub (SSE real-time) - for connected clients
     3. Conversation archive (historique) - for persistence and UI
     4. External channels (Telegram, etc.) - if bindings exist
+    5. E-mail from LIA's own mailbox - if the person switched the event to it
 
     Usage:
         >>> dispatcher = NotificationDispatcher()
@@ -415,6 +426,14 @@ class NotificationDispatcher:
                 target_id=target_id,
                 language=language,
             )
+        # The fourth channel, switched on its own: LIA's own mailbox. The caller's veto
+        # is on everything that leaves the app, an e-mail included.
+        if push_enabled and channels.email_allowed:
+            # A proactive run is billed AFTER this dispatch: its cost row is not written
+            # yet, and the figures its message states are what the e-mail can say.
+            result.emailed = await self._send_email(
+                user.id, title, content, run_id, language, usage_stamped_on(metadata)
+            )
         logger.info(
             "proactive_notification_dispatched",
             task_type=task_type,
@@ -427,6 +446,7 @@ class NotificationDispatcher:
             archived=result.archived,
             channel_sent=result.channel_sent,
             notice_posted=result.notice_posted,
+            emailed=result.emailed,
             push_withheld=push_enabled and not push,
         )
         if require_durable and not result.durably_delivered:
@@ -509,8 +529,12 @@ class NotificationDispatcher:
                 db=db,
                 conversation_id=conversation_id,
                 origin=origin,
-                # The instance's own notices to its operator are no exchange (ADR-416).
-                administration_notice=is_administration_notice(channels.event),
+                # The instance's own notices to its operator are no exchange (ADR-416): by
+                # the event they speak for, or because this one declares itself.
+                administration_notice=(
+                    is_administration_notice(channels.event)
+                    or declares_administration_notice(metadata)
+                ),
             )
             message_id = archived.get("message_id")
             queued = False
@@ -632,6 +656,38 @@ class NotificationDispatcher:
                 user_id=str(user_id),
                 error_type=type(e).__name__,
             )
+
+    async def _send_email(
+        self,
+        user_id: UUID,
+        title: str,
+        body: str,
+        run_id: str | None,
+        language: str,
+        usage_at_send: LLMUsage | None,
+    ) -> bool:
+        """Send the notification as an e-mail from LIA's own mailbox; never raises.
+
+        Args:
+            user_id: The account notified.
+            title: The notification's title: the e-mail's subject.
+            body: What it says, as the chat shows it.
+            run_id: The run whose cost the e-mail states, when it has one.
+            language: The account's language.
+            usage_at_send: The figures the notification's message states, when its run
+                is billed after this dispatch; None: the run's own cost row is read.
+
+        Returns:
+            Whether the mailbox answered that the e-mail left.
+        """
+        return await deliver_notification_email(
+            user_id,
+            title=title,
+            body=body,
+            run_id=run_id,
+            language=language,
+            usage_at_send=usage_at_send,
+        )
 
     async def _send_fcm(
         self,

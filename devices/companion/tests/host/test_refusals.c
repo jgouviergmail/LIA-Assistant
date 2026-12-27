@@ -26,7 +26,10 @@ static void each_code_its_family(void)
         {"external_access_capability_closed", NOTICE_KEY_REFUSED},
         {"connector_missing", NOTICE_NOT_CONNECTED},
         {"session_in_progress", NOTICE_BUSY},
-        {"phone_call_in_progress", NOTICE_BUSY},
+        /* The last session still closes its books at LIA's: no other conversation is under way
+         * (domains/live/errors.py), the door is to be asked again. */
+        {"session_closing", NOTICE_FINISHING},
+        {"phone_call_in_progress", NOTICE_ON_THE_PHONE},
         {"instance_busy", NOTICE_BUSY},
         {"external_access_admission_unavailable", NOTICE_BUSY},
         {"mint_rate_limited", NOTICE_TOO_SOON},

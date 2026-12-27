@@ -39,7 +39,6 @@ async def test_psyche_reader_never_materializes_state_and_pages_the_complete_own
             PsycheState(
                 user_id=test_user.id,
                 mood_pleasure=0.25,
-                narrative_identity="PRIVATE NARRATIVE",
                 last_appraisal={"private": "PRIVATE APPRAISAL"},
             )
         )
@@ -90,7 +89,6 @@ async def test_psyche_reader_never_materializes_state_and_pages_the_complete_own
         assert result.settings.psyche_enabled is (scenario != "personal_off")
         assert (result.state is None) is (scenario == "absent")
         assert (result.expression is None) is (scenario == "absent")
-        assert "PRIVATE NARRATIVE" not in result.model_dump_json()
         assert "PRIVATE APPRAISAL" not in result.model_dump_json()
         assert "FOREIGN SECRET" not in result.model_dump_json()
         seen.extend(entry.id for entry in result.history)

@@ -61,20 +61,21 @@ from src.core.i18n_drafts import (
 from src.core.i18n_hitl import HitlMessages, HitlMessageType
 from src.core.text_clip import one_line, spell_unseen
 from src.core.time_utils import format_value_if_datetime_string
+from src.domains.agents.application.cards.door import lot_warnings
 from src.domains.agents.drafts.card_html import card_surface
 from src.domains.agents.drafts.display import get_draft_display_config
 from src.domains.agents.drafts.models import Draft, DraftType
 from src.domains.agents.drafts.preview_renderer import render_confirmation_card
 from src.domains.agents.prompts import format_with_current_datetime
 from src.domains.shared.markdown_literal import markdown_data_literal
-from src.infrastructure.llm.message_text import coerce_content_to_text
+from src.infrastructure.llm.answer_text import streamed_answer
 from src.infrastructure.observability.logging import get_logger
 
 from ..action_requests import draft_card_controls
 from ..draft_modifier import is_editable
 from ..protocols import HitlInteractionType
 from ..registry import HitlInteractionRegistry
-from .text_tokens import text_tokens
+from .text_tokens import fallback_tokens, text_tokens
 
 if TYPE_CHECKING:
     from ..question_generator import HitlQuestionGenerator
@@ -173,6 +174,12 @@ async def _with_markdown_hard_breaks(
         yield pending
 
 
+def _said_above(context: dict[str, Any]) -> str:
+    """What the last edit could not do, a paragraph above what it left (ADR-132); or nothing."""
+    notice = context.get("edit_notice")
+    return f"{notice}\n\n" if notice else ""
+
+
 def _sequence_summary(context: dict[str, Any], user_language: str, user_timezone: str) -> list[str]:
     """The lines read before the first card of a sequence, or none.
 
@@ -202,6 +209,13 @@ def _sequence_summary(context: dict[str, Any], user_language: str, user_timezone
             lines.append(f"- {row}")
     lines.append("")
     return lines
+
+
+def _warned_above(drafts: list[dict[str, Any]], user_language: str, user_timezone: str) -> str:
+    """What the cards of a lot warn of, a paragraph each, above its question; or nothing."""
+    contents = [draft.get("draft_content") for draft in drafts]
+    warned = lot_warnings(contents, user_language, user_timezone)
+    return "".join(f"⚠️ {said}\n\n" for said in warned)
 
 
 @HitlInteractionRegistry.register(HitlInteractionType.DRAFT_CRITIQUE)
@@ -288,6 +302,7 @@ class DraftCritiqueInteraction:
         from src.infrastructure.observability.metrics_agents import (
             hitl_question_tokens_per_second,
             hitl_question_ttft_seconds,
+            hitl_streaming_fallback_total,
             registry_draft_critique_questions_total,
         )
 
@@ -350,7 +365,7 @@ class DraftCritiqueInteraction:
         # Batch path: generate static confirmation listing ALL items (no LLM needed)
         if batch_total > 1 and batch_drafts:
             start_time = time.time()
-            batch_message = self._generate_batch_critique(
+            batch_message = _said_above(context) + self._generate_batch_critique(
                 draft_type=draft_type,
                 batch_drafts=batch_drafts,
                 batch_total=batch_total,
@@ -374,7 +389,8 @@ class DraftCritiqueInteraction:
         # Otherwise, generate via LLM — under the card, which the renderer
         # writes and streams first (lot 14): the model is asked for the
         # question alone, so the fields have one shape whatever it answers.
-        prefix = _card_prefix(draft_type, draft_content, user_language, user_timezone)
+        card = _card_prefix(draft_type, draft_content, user_language, user_timezone)
+        prefix = _said_above(context) + card
         # The prefix ends on the separator's own newlines, so re-adding one per
         # line reproduces it EXACTLY once the split's empty tail is dropped.
         for line in prefix.split("\n")[:-1]:
@@ -428,6 +444,9 @@ class DraftCritiqueInteraction:
             )
 
         except Exception as e:
+            hitl_streaming_fallback_total.labels(
+                type="draft_critique", error_type=type(e).__name__
+            ).inc()
             logger.warning(
                 "draft_critique_llm_failed_using_fallback",
                 draft_id=draft_id,
@@ -436,7 +455,7 @@ class DraftCritiqueInteraction:
             # The card is already out — it streamed before the model was
             # asked — so only the QUESTION follows, word by word.
             fallback = self._fallback_question(draft_type, user_language, draft_content)
-            for token in text_tokens(fallback):
+            for token in fallback_tokens(fallback, after_words=token_count > 0):
                 yield token
 
     async def _generate_critique_via_llm(
@@ -461,6 +480,9 @@ class DraftCritiqueInteraction:
 
         Yields:
             str: Tokens from LLM
+
+        Raises:
+            NoFinishedAnswer: The model asked nothing, or its question was not finished.
         """
         # Build prompt for LLM
         prompt = self._build_critique_prompt(
@@ -495,13 +517,10 @@ class DraftCritiqueInteraction:
 
         config = enrich_config_with_node_metadata(config, "hitl_draft_critique")
 
-        # Stream from LLM
-        async for chunk in self._question_generator.tool_question_llm.astream(
-            prompt, config=config
+        async for words in streamed_answer(
+            self._question_generator.tool_question_llm.astream(prompt, config=config)
         ):
-            # Gemini 3.x streams list[dict] content blocks; normalize to text.
-            content = coerce_content_to_text(chunk.content)
-            yield content
+            yield words
 
     def _build_critique_prompt(
         self,
@@ -715,7 +734,8 @@ Generate the review question:"""
         items_section += "\n"
 
         # Warning + question — action-appropriate. Deletes get the strong
-        # irreversible warning + the deletion question; other mutations get NO
+        # irreversible warning + the deletion question; other mutations get what
+        # their own cards warn of (an operation of LIA declares it), NO
         # irreversible-delete warning and the neutral FOR_EACH confirmation
         # question (localized, consistent with the pipeline FOR_EACH
         # send/create/update flow).
@@ -724,7 +744,7 @@ Generate the review question:"""
             question = f"**{destructive_ui['confirm_question']}**"
         else:
             for_each_ui = HitlMessages.get_for_each_confirm_translations(user_language)
-            warning = ""
+            warning = _warned_above(batch_drafts, user_language, user_timezone)
             question = f"**{for_each_ui['confirm_question']}**"
 
         return header + items_section + warning + question

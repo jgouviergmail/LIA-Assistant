@@ -169,3 +169,13 @@ Completes waves 1–3 ([ADR-094](ADR-094-Remove-Dead-Per-Node-Windowing-Helpers.
 [ADR-095](ADR-095-Systemic-Guards-Wave2-Audit.md),
 [ADR-096](ADR-096-Performance-Boundary-Hardening-Wave3-Audit.md)) on the
 concurrency & lifecycle axis the earlier waves deferred.
+
+## Amendment 2026-12-23 — N-179b left with the agents it served
+
+The history middleware N-179b hardened (`before_model`, atomic tool-call units) fed the
+compiled agents alone and left with them on 2026-12-22; its pairing net,
+`enforce_tool_message_pairing`, which nothing else called, left the following night
+([ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendments 2026-12-22 (d) and 2026-12-23).
+The provider's pairing contract is held where turns run: the state reducer drops an orphan
+tool result, the ReAct finalize answers an unanswered call, and the turn-start repair mends
+what a killed turn left.

@@ -24,6 +24,11 @@
  * - **The cursor follows the category that moved.** Reordering re-inserts the
  *   row's node, and a re-inserted node loses the focus; it is given back to the
  *   same control of the same category, so three presses move it three places.
+ * - **The two built-in lanes are shown, and offer nothing.** « Ideas » and
+ *   « Bugs » are on every board of the instance: they are listed under the
+ *   reader's categories so the dialog accounts for every lane of the board,
+ *   with no field and no action — nobody renames, reorders or deletes them —
+ *   and one line saying who reads what is filed there.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +49,8 @@ import { useConfirm } from '@/components/ui/use-confirm';
 import type { UseWorkboardCategoriesResult } from '@/hooks/useWorkboardCategories';
 import { ArrowDown, ArrowUp, Plus, Tags, Trash2 } from '@/lib/icons';
 import { TOO_MANY_CATEGORIES, toastWorkboardError } from '@/lib/workboard/errors';
-import type { CategoryRow } from '@/types/workboard';
+import { laneIcon, partyIcon } from '@/lib/workboard/icons';
+import type { CategoryRow, FeedbackLane } from '@/types/workboard';
 
 /** What the dialog reads and writes: the reader's categories and their three verbs. */
 export type CategorySource = Pick<
@@ -56,8 +62,37 @@ export interface CategoryManagerProps {
   open: boolean;
   onClose: () => void;
   source: CategorySource;
+  /** The built-in lanes the board carries: shown, never administered. */
+  feedbackLanes?: readonly FeedbackLane[];
   /** A category was created, renamed, moved or deleted: the board's lanes changed. */
   onChanged: () => void;
+}
+
+/** The lanes every board has: named, and offering nothing to change. */
+function BuiltInLanes({ lanes }: { lanes: readonly FeedbackLane[] }) {
+  const { t } = useTranslation();
+  if (lanes.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="wb-built-in-lanes"
+      className="space-y-2 border-t border-border pt-4"
+      data-testid="built-in-lanes"
+    >
+      <h3 id="wb-built-in-lanes" className="flex items-center gap-2 text-sm font-semibold">
+        {partyIcon('admin', 'h-4 w-4 shrink-0 text-primary')}
+        {t('workboard.categories.built_in_title')}
+      </h3>
+      <ul className="space-y-1">
+        {lanes.map(lane => (
+          <li key={lane} className="flex items-center gap-2 text-sm">
+            {laneIcon(lane, 'h-4 w-4 shrink-0 text-primary')}
+            <span className="min-w-0 break-words">{t(`workboard.lanes.${lane}`)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">{t('workboard.categories.built_in_note')}</p>
+    </section>
+  );
 }
 
 /** Whether the focus is nowhere a person left it: on the page, or on the dialog's own box. */
@@ -163,7 +198,13 @@ function CategoryLine({
   );
 }
 
-export function CategoryManager({ open, onClose, source, onChanged }: CategoryManagerProps) {
+export function CategoryManager({
+  open,
+  onClose,
+  source,
+  feedbackLanes = [],
+  onChanged,
+}: CategoryManagerProps) {
   const { t } = useTranslation();
   const { confirm, confirmDialog } = useConfirm();
   const { own, maxCategories, nameMaxChars } = source;
@@ -370,6 +411,8 @@ export function CategoryManager({ open, onClose, source, onChanged }: CategoryMa
               {t('workboard.categories.add')}
             </Button>
           </form>
+
+          <BuiltInLanes lanes={feedbackLanes} />
 
           <div className="flex justify-end">
             <Button variant="outline" onClick={onClose}>

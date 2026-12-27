@@ -137,3 +137,47 @@ Two proofs listed above changed with it: `test_memory_cleanup_pin_race.py` now p
 connections, that a pin or a recall committed while the nightly statement waits withdraws
 that fact; `test_pin_protects_only_from_forgetting.py` proves the pin against the day a fact
 fades.
+
+## Amendment 2026-12-21 — a merge loses nothing
+
+The memory now keeps what passes ([ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md),
+amendment of the same day), so it holds facts that look alike: two trips, two exams, two births.
+The daily consolidation kept one of any two near memories and retired the other.
+
+**Nearness in meaning cannot tell two facts from two wordings of one.** Measured on the runtime's
+own vectors: distinct dated occasions stand at 0.922 to 0.983 from one another, two allergies at
+0.906, two wordings of one fact at 0.972 to 0.991. No threshold separates them. Of the 6 merges
+the development instance's trail still held, 5 had made words disappear.
+
+### Decision
+
+1. **Nearness finds the candidates, the words decide.** A memory is replaced only when a NEWER
+   one says all of its words, in their order (`memories/restatement.restates`): no detail, no
+   date and nothing said last is ever lost. Filed at the same instant (an import), the one that
+   says everything stays. This replaces the consequence « a merge keeps the more important or the
+   more complete wording »; the category and the emotional rules are unchanged.
+2. **What the replaced memory held besides its words goes to the one that stays**: its pin
+   (decision 4 above), its greater importance, and its later recall, which is what a passing
+   fact fades by.
+3. **A pair where neither replaces the other stays for good**, counted `skipped_distinct`, and
+   uses none of the account's budget: `MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER` bounds the pairs
+   that can be merged, or a store holding many look-alikes would never be settled.
+
+It is strict on purpose: a rewording that changes one word stays beside the first, which costs a
+line of context. The extraction, which reads both texts, is where a fact said otherwise is
+corrected.
+
+### Rejected
+
+- **A higher threshold**: two distinct occasions stand nearer than some duplicates.
+- **Asking a model about each pair**: a spend every night, on an answer that can still lose a
+  fact, to save a line of context.
+
+### Proofs
+
+- `apps/api/tests/unit/domains/memories/test_restatement.py` — what restates what, accents, case,
+  punctuation and Chinese included.
+- `apps/api/tests/unit/infrastructure/scheduler/test_memory_consolidation.py`,
+  `apps/api/tests/integration/test_memory_consolidation_incremental.py`,
+  `apps/api/tests/integration/test_memory_merge_pin_race.py` — who stays, what it takes, the
+  budget, and on PostgreSQL two look-alike facts both kept.

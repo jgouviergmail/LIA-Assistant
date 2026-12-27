@@ -16,7 +16,7 @@ ni ajouter d'état au checkpoint LangGraph.
 
 ## Vue d'Ensemble
 
-LIA utilise **LangGraph v1.2.14** avec exécution parallèle native **asyncio** pour orchestrer un assistant intelligent multi-domaines. L'architecture supporte:
+LIA utilise **LangGraph v1.3.0** avec exécution parallèle native **asyncio** pour orchestrer un assistant intelligent multi-domaines. L'architecture supporte:
 
 **Domaines actifs**: Contacts, Emails, Calendar, Drive, Tasks, Weather, Wikipedia, Perplexity, Places, Routes, Brave Search, Web Fetch, Browser, MCP, Sub-Agents
 
@@ -439,9 +439,11 @@ exécutée.** Le ctx est gardé par `plan_id` + `turn_id` et purgé au résultat
 │      (filtered via `initiative_eligible` field on ToolManifest   │
 │       and `is_initiative_eligible()` helper)                     │
 │   3. LLM structured output → InitiativeDecision                 │
-│   4. Si should_act: execute_plan_parallel (initiative-eligible)  │
-│   5. Merge initiative results into agent_results + registry     │
-│   6. Suggestion field for response_node context                 │
+│      (décision, actions, suggestion — sans les chips)            │
+│   4. Appel des chips lancé à côté de la réponse (followup_call)  │
+│   5. Si should_act: execute_plan_parallel (initiative-eligible)  │
+│   6. Merge initiative results into agent_results + registry     │
+│   7. Suggestion field for response_node context                 │
 ├─────────────────────────────────────────────────────────────────┤
 │ OUTPUT                                                          │
 │   • initiative_results: Résultats des actions complémentaires   │
@@ -462,6 +464,10 @@ exécutée.** Le ctx est gardé par `plan_id` + `turn_id` et purgé au résultat
 **Protected registry items** (v1.15.1): The intelligent filtering protection in `response_node` now extends beyond initiative items. Items of type `MCP_APP` (interactive widgets like Excalidraw diagrams) and `DRAFT` (HITL confirmation flows) are unconditionally preserved after `filter_registry_by_relevant_ids()`, as they are structural items that should never be filtered by relevance. The protection handles both dict (serialized via `model_dump`) and Pydantic `RegistryItem` object formats.
 
 **Initiative skip after HITL** (v1.14.5): The initiative node now short-circuits (skips execution entirely) when `draft_action_result` or `tool_confirmation_result` is present in state. These fields indicate a HITL interaction was just resolved, meaning the current graph re-entry is a continuation rather than a fresh turn — running initiative analysis would be redundant and potentially disruptive.
+
+**Follow-up chips beside the answer** (ADR-062 amendment 2026-12-26): the evaluation's blocking call decides, plans its read-only checks and writes the suggestion the answer carries; the follow-up chips and their motivation, which nothing the answer writes reads, are written by a second call on the same `initiative` slot (`services/streaming/followup_call.py`, prompt `initiative_followups_prompt.txt`), started as soon as the decision is known and told the checks under way. The stream settles it once the answer ended, after signalling the voice, and before it pops the run's extras (`pop_turn_extras`), waiting at most `INITIATIVE_FOLLOWUPS_AWAIT_SECONDS`; a late call is cancelled, awaited and counted (`initiative_followup_calls_total{outcome}`), and the turn's `FollowupScope` closes any call left on every other exit, before the tracker files. The call is filed with the turn through its own `TokenTrackingCallback`, never the graph's. Measured on production's slot configuration: the answer starts 2.0 s earlier at the median, every decision unchanged. The state key `initiative_followups` is gone (the chips never were read from the state).
+
+**Prompts judged on the production slot's model** (ADR-062 amendment 2026-12-26 (b)): the decision reasons from what the person will need to know, decide or have ready next (the frame of the heartbeat's work, ADR-431), answers a plain lookup without a check, puts what must be read or ready before the journey and the weather only where the person will be outdoors, reaches a departure before it, and its suggestion asks for ONE act named with its details, never an offer to look, check or draft; the chips close on a check of what each would add, which must be named in the results, the memories or the interests. A category tool no provider of the account serves (`unserved_category`) is never offered to the evaluation; in such a turn the decision also names its suggestion's provider category (`InitiativeDecisionWithCategory`, never told which one is missing) and the node withholds a suggestion whose category is unserved (`initiative_suggestions_withheld_total`), a turn with every provider served keeping the measured prompt and schema. A prompt that needs a stronger model than the slot's is reworked, never the slot raised; `test_initiative_prompt_contract.py` holds each measured rule.
 
 **Cross-domain filtering**: The initiative node only considers tools from domains that were **not** already executed during the current turn. This prevents redundant calls and ensures initiative enrichment is strictly cross-domain. Tool eligibility is determined by the `initiative_eligible` field on `ToolManifest` and the `is_initiative_eligible()` function, replacing the former "read-only tools" heuristic with an explicit opt-in mechanism.
 

@@ -15,16 +15,19 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import structlog
 from langchain.tools import ToolRuntime
-from langchain_core.tools import InjectedToolArg, tool
+from langchain_core.tools import BaseTool, InjectedToolArg, tool
 from pydantic import BaseModel, Field
 
 from src.core.config import settings
 from src.core.constants import BROWSER_FIND_DEFAULT_RESULTS, BROWSER_FIND_MAX_RESULTS
-from src.domains.agents.api.run_origin import chat_cards_reach_the_person
 from src.domains.agents.browser import site_sessions
 from src.domains.agents.browser.takeover import TakeoverReason, open_request
 from src.domains.agents.constants import AGENT_BROWSER
 from src.domains.agents.context.runtime_context import LiaRuntimeContext, tool_runtime_context
+from src.domains.agents.tools.browser_handover_policy import (
+    NO_PERSON_IN_THIS_RUN,
+    handover_refusal,
+)
 from src.domains.agents.tools.browser_sign_in import browser_sign_in_tool
 from src.domains.agents.tools.browser_tool_support import held, run_page_tool, shown
 from src.domains.agents.tools.common import ToolErrorCode
@@ -586,38 +589,6 @@ async def browser_handle_dialog_tool(
     return await run_page_tool(runtime, "browser_handle_dialog", act, "INVALID_INPUT")
 
 
-#: Told to the agent when no person can take a page in this run (technical English, ADR-256).
-_NO_PERSON_IN_THIS_RUN = (
-    "No person can take the wheel in this run: stop, and report that this step needs the person."
-)
-_NO_LIVE_VIEW_WHERE_THEY_WRITE = (
-    "The person is writing from a surface that shows no card, hence no live view: a page is "
-    "handed over in LIA's web chat only. Stop, and report that this step needs them there "
-    "(they ask again from the web chat)."
-)
-
-
-def _nobody_to_hand_the_page_to(context: LiaRuntimeContext | None, page: object) -> str | None:
-    """Why no page can be handed over in this run, as the agent is told; None when one can.
-
-    A page is taken from the card of the chat, which opens its live view: a run nobody
-    typed has nobody to take it, and a surface that draws no card (a messaging channel) has
-    nothing to take it from — the tool refuses there rather than ask for a card nobody sees
-    (ADR-327's rule, ``chat_cards_reach_the_person``).
-    """
-    if (
-        not settings.browser_takeover_enabled
-        or context is None
-        or context.is_automated_source
-        or page is None
-        or context.delivery_runtime_id is None
-    ):
-        return _NO_PERSON_IN_THIS_RUN
-    if not chat_cards_reach_the_person():
-        return _NO_LIVE_VIEW_WHERE_THEY_WRITE
-    return None
-
-
 @tool
 @track_tool_metrics(
     tool_name="browser_request_takeover",
@@ -647,12 +618,13 @@ async def browser_request_takeover_tool(
     """
 
     async def act(_pool: BrowserPool, session: BrowserSession) -> UnifiedToolOutput:
-        context = tool_runtime_context(runtime)
         page = session.page
-        nobody = _nobody_to_hand_the_page_to(context, page)
+        # Not bound where no handover can happen (``browser_handover_policy``); asked anyway,
+        # or on a page that closed meanwhile, it refuses as it always did.
+        nobody = handover_refusal(tool_runtime_context(runtime))
         if nobody is not None or page is None:
             return UnifiedToolOutput.failure(
-                message=nobody or _NO_PERSON_IN_THIS_RUN,
+                message=nobody or NO_PERSON_IN_THIS_RUN,
                 error_code=ToolErrorCode.CAPABILITY_DISABLED,
             )
         if session.commitments or session.sign_in_asked is not None:
@@ -731,6 +703,24 @@ BROWSER_PAGE_TOOLS = (
     browser_request_takeover_tool,
 )
 
+
+def page_tools_for(*, handover_offered: bool) -> list[BaseTool]:
+    """The page tools a browsing task binds: the takeover only where a page can be handed over.
+
+    Args:
+        handover_offered: What ``browser_handover_policy.handover_refusal`` decided for the run.
+
+    Returns:
+        :data:`BROWSER_PAGE_TOOLS`, without ``browser_request_takeover_tool`` where nobody
+        could take the page.
+    """
+    return [
+        page_tool
+        for page_tool in BROWSER_PAGE_TOOLS
+        if handover_offered or page_tool is not browser_request_takeover_tool
+    ]
+
+
 __all__ = [
     "BROWSER_PAGE_TOOLS",
     "BrowserFormField",
@@ -750,4 +740,5 @@ __all__ = [
     "browser_snapshot_tool",
     "browser_tabs_tool",
     "browser_wait_for_tool",
+    "page_tools_for",
 ]

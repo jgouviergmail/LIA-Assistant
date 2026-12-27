@@ -142,9 +142,12 @@ class FakeImap:
         mark_seen: bool = True,
         reverse: bool = False,
         headers_only: bool = False,
+        uid_list: Any = None,
         **kwargs: Any,
     ) -> Iterator[MailMessage]:
-        uids = self._matching(criteria)
+        # As the library does it: messages named by number are searched for no more, and an
+        # EMPTY list of them names none, so the criteria are searched after all.
+        uids = list(uid_list) if uid_list else self._matching(criteria)
         if reverse:
             uids = uids[::-1]
         if isinstance(limit, slice):
@@ -152,7 +155,14 @@ class FakeImap:
         elif isinstance(limit, int):
             uids = uids[:limit]
         for uid in uids:
+            if uid not in self.store[self.selected]:
+                # RFC 3501 §6.4.8: a number that names no message is ignored.
+                continue
             raw, flags = self.store[self.selected][uid]
+            if mark_seen and "\\Seen" not in flags:
+                # RFC 3501 §6.4.5: fetched without PEEK, headers alone included, it is read.
+                flags = (*flags, "\\Seen")
+                self.store[self.selected][uid] = (raw, flags)
             if headers_only:
                 raw = raw.split(b"\n\n", 1)[0] + b"\n\n"
             head = f"1 (UID {uid} FLAGS ({' '.join(flags)}) RFC822 {{{len(raw)}}}".encode()

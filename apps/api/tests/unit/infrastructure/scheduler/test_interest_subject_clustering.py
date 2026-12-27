@@ -1,16 +1,24 @@
 """Tests for the batch subject clustering job (ADR-131)."""
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
+from langchain_core.messages import AIMessage
 from sqlalchemy.dialects import postgresql
 
 from src.core.config import settings
+from src.infrastructure.scheduler import interest_subject_clustering as clustering
 from src.infrastructure.scheduler.interest_subject_clustering import (
     parse_assignments,
     refresh_candidates_statement,
     stale_candidates_statement,
 )
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 
 @pytest.mark.unit
@@ -49,6 +57,47 @@ class TestParseAssignments:
         assert parse_assignments("not json at all", {1}, 100) == {}
         assert parse_assignments('{"assignments": "nope"}', {1}, 100) == {}
         assert parse_assignments('{"assignments": [{"index": "1", "subject": 3}]}', {1}, 100) == {}
+
+
+_NAMED = json.dumps({"assignments": [{"index": 1, "subject": "montagne"}]})
+
+
+@pytest.mark.parametrize(
+    ("reply", "subject"),
+    [
+        (in_blocks(_NAMED), "montagne"),
+        (cut(_NAMED), "montagne"),
+        (cut(_NAMED[:-3]), "sport"),
+        (declined(_NAMED), "sport"),
+        (wordless(), "sport"),
+    ],
+    ids=["finished", "whole-at-the-edge-of-its-budget", "cut", "declined", "wordless"],
+)
+async def test_a_subject_changes_only_on_an_answer_its_provider_stands_by(
+    reply: AIMessage, subject: str
+) -> None:
+    """What the provider declined parsed like any other (ADR-285 amendment 2026-12-22): the
+    previous label is kept, as for an answer nobody can read."""
+    interest = SimpleNamespace(topic="escalade", category="sports", subject="sport")
+    rows, user = MagicMock(), MagicMock()
+    rows.scalars.return_value.all.return_value = [interest]
+    user.scalar_one_or_none.return_value = SimpleNamespace(language="fr")
+    db = AsyncMock()
+    db.execute.side_effect = [rows, user]
+
+    @asynccontextmanager
+    async def database() -> AsyncIterator[AsyncMock]:
+        yield db
+
+    with (
+        patch.object(clustering, "get_db_context", database),
+        patch.object(clustering, "get_llm", return_value=SimpleNamespace(model="a-model")),
+        patch.object(clustering, "track_proactive_tokens", AsyncMock()),
+        patch.object(clustering, "invoke_with_instrumentation", AsyncMock(return_value=reply)),
+    ):
+        labeled = await clustering.recluster_user_subjects(uuid4())
+
+    assert (interest.subject, labeled) == (subject, int(subject == "montagne"))
 
 
 class TestTheCandidateSweepNeverStarvesAUser:

@@ -5,44 +5,49 @@ A `mail_match` watch is read TWICE, by design and unavoidably:
 - the push wake sweep reads the raw Gmail delta it already holds
   (``mail_watches.mail_matches``, over ``payload.headers``), to decide whether
   to bring the routine's run forward;
-- the executor re-reads through the briefing projection
-  (``_eval_mail_match``, over ``subject`` / ``sender_name`` / ``sender_email``),
+- the executor opens the mailbox (``_eval_mail_match``, through
+  ``briefing/awaited_mail``: the inbox, then every folder for the last days),
   to decide whether to notify.
 
-The shapes are different and neither can serve the other: the wake holds a
-Gmail resource with no display projection, and the executor holds a projection
-with no headers. Two readings of one question is exactly the drift this
-codebase names everywhere — so it is pinned rather than hoped for.
+The predicate is ONE (``mail_watches.is_awaited``, ADR-322 amendment
+2026-12-27), but what each side hands it is not the same: the wake holds raw
+headers, the executor the message as the client normalised it, and what the
+executor may read at all is decided by its searches. Two readings of one
+question is exactly the drift this codebase names everywhere — so it is pinned
+rather than hoped for.
 
-This guard is the oracle: for the same logical mail and the same query, both
-answers are the same. If someone widens one reading (the body, the snippet, a
-fuzzy match) this file reddens, and the other reading must follow or the
-divergence must be written down.
+This guard is the oracle: for the same mail and the same query, both answers
+are the same, wherever the mail is kept. The real reader runs, over a mailbox
+that answers as Gmail does; the wake reads the resource that mailbox serves. If
+someone widens one reading (the body, the snippet, a fuzzy match) this file
+reddens, and the other reading must follow or the divergence must be written
+down.
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
-from typing import Any
-from unittest.mock import AsyncMock, patch
-from zoneinfo import ZoneInfo
+from uuid import uuid4
 
 import pytest
 
-from src.domains.briefing.schemas import MailItem
+from src.core.constants import ROUTINE_MAIL_WATCH_WINDOW_DAYS
+from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.scheduled_actions.mail_watches import mail_matches
+from src.infrastructure.scheduler.condition_evaluators import _eval_mail_match
+from tests.helpers.gmail_mailbox import GmailMailbox
+from tests.helpers.watched_mailbox import CHECKED_AT, checked_gmail
 
 pytestmark = pytest.mark.unit
 
-_EVALUATORS = "src.infrastructure.scheduler.condition_evaluators"
-
-#: One logical mail, described the way each side actually receives it.
-#: ``(label, subject, sender_name, sender_email, query)``
+#: One mail and one query: ``(label, subject, sender_name, sender_email, query)``.
 CASES: list[tuple[str, str, str, str, str]] = [
     ("subject match", "Re: le devis", "Marie", "marie@acme.fr", "devis"),
     ("sender name match", "Bonjour", "Marie Dupont", "m@acme.fr", "Dupont"),
     ("address match", "Bonjour", "Marie", "marie@acme.fr", "acme.fr"),
     ("full address match", "Bonjour", "Marie", "marie@acme.fr", "marie@acme.fr"),
+    ("name and address match", "Bonjour", "Marie", "marie@acme.fr", "Marie <marie@acme.fr>"),
     ("case is ignored", "LE DEVIS", "Marie", "m@acme.fr", "devis"),
     ("no match at all", "Newsletter", "Publicité", "news@vendor.com", "devis"),
     ("a word of the query only", "Re: le devis signé", "Marie", "m@acme.fr", "devis signé"),
@@ -50,59 +55,52 @@ CASES: list[tuple[str, str, str, str, str]] = [
     ("punctuation inside the subject", "[URGENT] devis", "Marie", "m@acme.fr", "urgent"),
     ("an accent in the query", "Réunion annulée", "Marie", "m@acme.fr", "annulée"),
     ("a digit in the query", "Facture 2026-114", "Compta", "c@acme.fr", "2026-114"),
+    ("a query that reads as an operator", "Re: in:trash", "Marie", "m@acme.fr", "in:trash"),
+    ("a query that is one", "Le devis", "Marie", "m@acme.fr", "is:unread"),
+    ("no subject, asked for by its label", "", "Marie", "m@acme.fr", "subject"),
 ]
+#: Where the mail is when the executor reads: a wake is shown it wherever it is kept.
+KEPT = {"in the inbox": ("INBOX", "UNREAD"), "filed by a rule": ("UNREAD", "Label_clients")}
 
 
-def _gmail(subject: str, name: str, email: str) -> dict[str, Any]:
-    """What the wake holds: a ``format=metadata`` resource."""
-    return {
-        "id": "m-1",
-        "labelIds": ["INBOX", "UNREAD"],
-        "payload": {
-            "headers": [
-                {"name": "Subject", "value": subject},
-                # Gmail's own From shape carries the name AND the address.
-                {"name": "From", "value": f"{name} <{email}>"},
-            ]
-        },
-    }
+def _mailbox(
+    subject: str, name: str, email: str, *, labels: tuple[str, ...], days_ago: int = 0
+) -> GmailMailbox:
+    """A mailbox holding that one mail."""
+    mailbox = GmailMailbox(address="robin@example.test")
+    headers = [("Subject", subject), ("From", f"{name} <{email}>"), ("To", mailbox.address)]
+    arrived = CHECKED_AT - timedelta(days=days_ago, hours=1)
+    mailbox.receive("m-1", headers, at=arrived, labels=labels)
+    return mailbox
 
 
-def _briefing(subject: str, name: str, email: str) -> MailItem:
-    """What the executor holds: the briefing's display projection."""
-    return MailItem(
-        subject=subject, sender_name=name, sender_email=email, received_local="09:00", id="m-1"
-    )
+async def _wake_says(client: GoogleGmailClient, query: str) -> bool:
+    """The delta's own reading, of the resource the mailbox serves it."""
+    return mail_matches(await client.get_message("m-1", format="metadata", use_cache=False), query)
 
 
-async def _executor_says(subject: str, name: str, email: str, query: str) -> bool:
-    """Run the REAL evaluator over the real projection."""
-    from src.infrastructure.scheduler.condition_evaluators import _eval_mail_match
-
-    data = SimpleNamespace(items=[_briefing(subject, name, email)])
-    user = SimpleNamespace(language="fr")
-    with (
-        patch(f"{_EVALUATORS}.resolve_user_timezone", return_value=ZoneInfo("UTC")),
-        patch("src.domains.briefing.fetchers.fetch_mails", AsyncMock(return_value=data)),
-    ):
-        verdict = await _eval_mail_match(user, {"type": "mail_match", "query": query})
-    return verdict.met
+async def _executor_says(query: str) -> bool:
+    """The REAL evaluator, over the real reader and the real client."""
+    user = SimpleNamespace(id=uuid4(), language="fr", timezone="UTC")
+    return (await _eval_mail_match(user, {"type": "mail_match", "query": query})).met
 
 
+@pytest.mark.parametrize("kept", KEPT)
 @pytest.mark.parametrize(
     ("label", "subject", "name", "email", "query"),
     CASES,
     ids=[case[0] for case in CASES],
 )
 async def test_both_readings_agree(
-    label: str, subject: str, name: str, email: str, query: str
+    label: str, subject: str, name: str, email: str, query: str, kept: str
 ) -> None:
     """One question, one answer, whichever side asks it."""
-    wake = mail_matches(_gmail(subject, name, email), query)
-    executor = await _executor_says(subject, name, email, query)
+    async with checked_gmail(_mailbox(subject, name, email, labels=KEPT[kept])) as client:
+        wake = await _wake_says(client, query)
+        executor = await _executor_says(query)
 
     assert wake == executor, (
-        f"{label}: the wake says {wake} and the executor says {executor} — "
+        f"{label}, {kept}: the wake says {wake} and the executor says {executor} — "
         "a watch would be armed and then refused, or missed and then fired"
     )
 
@@ -111,41 +109,45 @@ class TestTheCorpusIsWorthSomething:
     """A guard whose cases all answer the same thing proves nothing."""
 
     async def test_it_covers_both_verdicts(self) -> None:
-        verdicts = {mail_matches(_gmail(s, n, e), q) for _, s, n, e, q in CASES}
+        verdicts = set()
+        for _label, subject, name, email, query in CASES:
+            mailbox = _mailbox(subject, name, email, labels=KEPT["in the inbox"])
+            async with checked_gmail(mailbox) as client:
+                verdicts.add(await _wake_says(client, query))
 
         assert verdicts == {True, False}
 
 
 class TestWhereTheyCannotAgree:
-    """The one divergence, stated rather than discovered."""
+    """The divergences, stated rather than discovered: in the DATA, never in the predicate."""
 
-    async def test_the_executor_only_ever_sees_unread_inbox_mail(self) -> None:
-        """The briefing reads ``is:unread in:inbox``; the delta reads arrivals.
+    async def test_a_mail_read_since_is_awaited_no_more(self) -> None:
+        """The delta reads arrivals, the executor UNREAD mail: read between the wake and the
+        executor's tick, a mail settles the armed watch as « not met ». That is the right
+        outcome — the person has seen it."""
+        async with checked_gmail(
+            _mailbox("Re: le devis", "Marie", "m@acme.fr", labels=("INBOX",))
+        ) as client:
+            assert await _wake_says(client, "devis") is True
+            assert await _executor_says("devis") is False
 
-        A mail read between the wake and the executor's tick therefore leaves
-        the executor's view entirely, and the armed watch settles as « not
-        met ». That is the right outcome — the person has seen it — but it is a
-        DIFFERENCE in the data, not in the predicate, which is why it is
-        recorded here and not repaired in either reading.
-        """
-        message = _gmail("Re: le devis", "Marie", "m@acme.fr")
+    async def test_a_part_of_a_word_is_not_found_in_filed_mail(self) -> None:
+        """Outside the inbox the executor SEARCHES, and Gmail finds whole words. The wake
+        reads the arrival itself, so it arms for « factur » and the check says no."""
+        async with checked_gmail(
+            _mailbox("Vos factures", "Compta", "c@acme.fr", labels=KEPT["filed by a rule"])
+        ) as client:
+            assert await _wake_says(client, "factur") is True
+            assert await _executor_says("factur") is False
 
-        assert mail_matches(message, "devis") is True
-        # The executor, handed an empty inbox projection, says no.
-        assert await _executor_says_nothing_is_unread("devis") is False
-
-
-async def _executor_says_nothing_is_unread(query: str) -> bool:
-    from src.infrastructure.scheduler.condition_evaluators import _eval_mail_match
-
-    with (
-        patch(f"{_EVALUATORS}.resolve_user_timezone", return_value=ZoneInfo("UTC")),
-        patch(
-            "src.domains.briefing.fetchers.fetch_mails",
-            AsyncMock(return_value=SimpleNamespace(items=[])),
-        ),
-    ):
-        verdict = await _eval_mail_match(
-            SimpleNamespace(language="fr"), {"type": "mail_match", "query": query}
+    async def test_a_mail_filed_before_the_window_is_not_read(self) -> None:
+        """No wake is shown one either: a delta names what just arrived."""
+        old = _mailbox(
+            "Re: le devis",
+            "Marie",
+            "m@acme.fr",
+            labels=KEPT["filed by a rule"],
+            days_ago=ROUTINE_MAIL_WATCH_WINDOW_DAYS,
         )
-    return verdict.met
+        async with checked_gmail(old):
+            assert await _executor_says("devis") is False

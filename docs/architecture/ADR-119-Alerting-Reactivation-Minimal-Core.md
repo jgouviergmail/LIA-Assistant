@@ -75,7 +75,8 @@ The 2026-07 audit found the consequences:
 - Assumed limitation: if Alertmanager itself is down, `AlertmanagerDown` fires
   but cannot email (Alertmanager is the mailer). It is visible in the
   Prometheus UI and the logwatch digest. An external dead-man's-switch
-  (e.g. healthchecks.io watchdog) is the documented future hardening.
+  (e.g. healthchecks.io watchdog) is the documented future hardening
+  (done: amendment 2026-12-26).
 - The SSE latency threshold (60s p95 TTFT) is set above the measured
   production baseline to detect *degradation*; it must be tightened after the
   latency-optimization work lands.
@@ -512,3 +513,84 @@ lines behind each counter, each read beside a witness event known to occur.
 
 **Still not added.** Redis memory: no `maxmemory` is configured, so there is nothing to be
 near.
+
+## Amendment 2026-12-26 — what could not speak
+
+The owner asked whether the rules were relevant and whether any was missing. Every rule was read
+against the code that produces its series. What follows is proven by promtool, by `amtool` on the
+rendered configuration, by an Alertmanager run for twenty-two minutes and by the unit guards; the
+thresholds were then read back on production (« Measured on production », below).
+
+1. **The alerting chain has a witness outside the host.** `AlertingHeartbeat` (`vector(1)`,
+   `severity: none`) always fires; Alertmanager forwards it every five minutes to
+   `ALERTMANAGER_HEARTBEAT_URL`, a monitor that writes when the pings stop. This closes the
+   « future hardening » of the Consequences and what the 2026-11-10 amendment left unsolved. The
+   body is fixed: the default one names the host, the rules and the internal addresses to a third
+   party. A resolution is never sent, since it means that Prometheus went silent. Measured:
+   pings at 3, 303, 603 and 903 seconds, the source stopped at 783, and none in the seven
+   minutes that followed the last. With no URL,
+   nothing leaves, and the banner says so. The heartbeat is no alert anywhere else: not in the
+   e-mails, the incidents, the daily report, nor in the dashboards' readings of `ALERTS`, each of
+   which would have shown one alert firing for ever (`test_alerts_core_guard` refuses a reader
+   that does not leave it out).
+2. **`SSELatencyP95High` could not fire, and is replaced.** The 2026-10-18 amendment gave it the
+   floor a p95 needs, twenty turns in ten minutes, and said that production peaks at eight.
+   `ChatFirstAnswerSlow` counts: at least three answers in an hour whose first word took more than
+   60 seconds, and more than half of that hour's answers. It reads the journey the 2026-10-28
+   amendment prepared, from the request, MCP preparation included. The bound must be a bucket of
+   the histogram: `le="60"` where the metric writes `le="60.0"` reads nothing, in silence (guard).
+3. **The security audience is reached.** Its route waited for a critical `component: oauth`, which
+   no rule has ever carried; it now receives `component: auth`. The declaration of a dormant route
+   is gone from its guard, which holds an empty list.
+4. **Seven silences get a rule**, each at the core's standard:
+   - `ApiNotReady` (critical): blackbox-exporter asks `GET /ready`. `up` reads the metrics port,
+     served by a thread of its own, and stays at 1 while the event loop is stuck. The probe is left
+     out of the HTTP metrics: counted, a failing one would read as people's 5xx and a healthy one
+     would lift a quiet night above the traffic floors.
+   - `RedisPersistenceFailing` (critical): after a failed save Redis answers `PING` and refuses
+     every write.
+   - `BackupStale` (critical): when the last dump succeeded and what it weighs, recorded by a hook
+     of the sidecar and served by node-exporter. The page `BackupFailed` reads forgets a failure at
+     each restart, never fails when the schedule stops, and calls an empty dump a success.
+   - `BackgroundJobFailing`: errors against runs per job, over 3 hours and over 25 for the daily
+     ones. The names are exported at zero, errors and durations, and an AST guard holds the list to
+     the jobs that file their errors. **The others file none**: that is a debt, stated in the
+     runbook.
+   - `ToolFamilyMissing`: a tool module that failed to import when the API started. Its series is
+     born with the failure, so its presence is read (`present_over_time`), and a guard refuses its
+     export at zero.
+   - `LifetimeMetricsStale`: three alerts on the registers read gauges one loop sets.
+   - `PrometheusDegraded`: rules in error, alerts refused, configuration refused.
+5. **Each new alert has its evidence** (ADR-266): the recipes and queries of
+   `diagnostics/evidence_recipes_upkeep.py` and `query_catalogue_upkeep.py`.
+6. **A figure is read for what it is.** `increase()` extrapolates and `humanize` keeps three
+   decimals: one lock wait left as « 1.034 » and, once translated, was read as 1 034 of them. Every
+   figure the core prints is rounded, and a guard refuses the formats that are not. The one
+   exception is a size, which Prometheus scales without rounding and prints beside its unit.
+
+**Its cost.** One HTTP request every 30 seconds inside the compose network, one HTTPS request every
+five minutes to the monitor when one is configured, eight rules. No model call, no provider call.
+
+**Not added, on purpose.** Bursts of refused password sign-ins and refused OAuth refreshes: both
+need counters that do not exist, and the first a decision on what the logs may say of an account.
+
+**What stays true.** An SMTP refusal reaches nobody in real time while e-mail is the only human
+channel: the heartbeat goes on, since the chain works up to the mail.
+
+**Measured on production** (2026-12-26, read-only, over the seven days Prometheus keeps; the host
+changed on the last one):
+
+- 69 rules loaded, none in error, and every metric they name exists, but for
+  `loki_discarded_samples_total`, which Loki creates with its first refusal.
+- Two rules had spoken, both on a real fault: `OutOfTurnRunsFailing` (news, one night) and
+  `DatabaseBoundReached` (`lock_timeout`, two evenings in a row at the same hour). Eight e-mails
+  left, no delivery failed.
+- `SSELatencyP95High` never could: at most 6 turns in ten minutes, for the 20 it asked.
+  `ChatFirstAnswerSlow` would have spoken twice: 13 of 46 answers came after 60 seconds.
+- `PrometheusDegraded`: 3 rule failures in the week, all within five minutes, under the 5 it
+  tolerates. `LifetimeMetricsStale`: the gauge reads 0 at each start, which the ten minutes of
+  `for` absorb. `RedisPersistenceFailing`: both series exist and never left 1.
+- `BackgroundJobFailing`: the eighteen jobs that count their runs all ran, and none filed an error.
+- `HighMemoryUsage`: past 85 % for three minutes at most, under its fifteen.
+- No value had to move. `BackupStale` and `ApiNotReady` read series that only a deployment brings,
+  and remain to be read back.

@@ -18,6 +18,7 @@ import { useVoiceInput } from '@/hooks/useVoiceInput';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { formatEuro } from '@/lib/format';
+import { refusalKey } from '@/lib/voice-input-service';
 
 export interface DictationActProps {
   lng: Language;
@@ -56,9 +57,10 @@ export function DictationAct({ lng, compact = false, onWords, onEnd }: Dictation
       }
       latest.current.onEnd();
     },
-    onError: () => {
+    onError: error => {
       if (!alive.current) return;
-      toast.error(t('selectionAssist.voice.dictation_failed'));
+      // A refusal the server worded (a spend ceiling) reads its own sentence.
+      toast.error(t(refusalKey(error) ?? 'selectionAssist.voice.dictation_failed'));
       latest.current.onEnd();
     },
   });

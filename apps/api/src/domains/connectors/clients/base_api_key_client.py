@@ -14,6 +14,12 @@ the breaker every account shares, its retries are jittered, and once they are
 spent it is handed back as a typed ``ConnectorAPIError`` carrying the delay
 (ADR-108 amendment 2026-10-13).
 
+The calls are paced BEFORE they leave, in the window the provider counts in
+(``infrastructure/rate_limiting/client_shaping``, ADR-108 amendment 2026-12-26):
+the setting's rate over ONE second — it was counted over sixty, so it never
+shaped a burst — or, once the provider stated it for this key in its policy
+header, that window when it is tighter. The 429 handling stays the net behind it.
+
 Unlike OAuth clients (BaseGoogleClient), API Key clients:
 - Don't require token refresh
 - Have simpler authentication flow
@@ -50,12 +56,17 @@ from src.core.exceptions import (
     ConnectorAPIError,
     ExternalServiceError,
     MaxRetriesExceededError,
-    RateLimitError,
 )
 from src.core.read_budget import source_http_hooks
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import APIKeyCredentials
-from src.infrastructure.rate_limiting import RedisRateLimiter, get_rate_limiter
+from src.infrastructure.rate_limiting.client_shaping import (
+    CallWindow,
+    learned_window,
+    pace,
+    policy_window,
+    remember_window,
+)
 from src.infrastructure.resilience import CircuitBreaker, CircuitBreakerError, get_circuit_breaker
 from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
@@ -158,9 +169,12 @@ class BaseAPIKeyClient(ABC):
         self._rate_limit_per_second = rate_limit_per_second
         self._rate_limit_interval = 1.0 / rate_limit_per_second
         self._last_request_time = 0.0
+        #: The setting's window: its rate over one second, never over a minute.
+        self._window = CallWindow.per_second(rate_limit_per_second)
+        #: The window the provider last stated for this key, once per client.
+        self._stated_window: CallWindow | None = None
         self._http_client: httpx.AsyncClient | None = None
         self._circuit_breaker: CircuitBreaker | None = None
-        self._redis_rate_limiter: RedisRateLimiter | None = None
 
     def _get_http_timeout(self) -> float:
         """
@@ -244,12 +258,6 @@ class BaseAPIKeyClient(ABC):
     # RATE LIMITING (Redis + Local Fallback)
     # =========================================================================
 
-    async def _get_redis_rate_limiter(self) -> RedisRateLimiter:
-        """Get the shared Redis rate limiter (module-level singleton, cache DB)."""
-        if self._redis_rate_limiter is None:
-            self._redis_rate_limiter = await get_rate_limiter()
-        return self._redis_rate_limiter
-
     def _get_rate_limit_key(self) -> str:
         """
         Get the rate limit key for this client.
@@ -260,14 +268,12 @@ class BaseAPIKeyClient(ABC):
         return f"apikey:user:{self.user_id}:{self.connector_type.value}"
 
     async def _rate_limit(self) -> None:
-        """
-        Apply distributed rate limiting using Redis.
+        """Pace this call in the provider's window, shared by every worker through Redis.
 
-        Uses Redis sliding window algorithm for accurate rate limiting across
-        multiple application instances (horizontal scaling).
-
-        Falls back to local time-based throttling if Redis is unavailable or
-        rate limiting is disabled.
+        The window is the setting's rate over one second, or the one the provider
+        stated for this key when tighter. The wait is bounded by the request's own
+        timeout: a shaper, never a gate — the provider's 429 handling is the net.
+        Redis unavailable, the client paces locally on the setting's interval.
         """
         if not settings.rate_limit_enabled:
             logger.debug(
@@ -277,62 +283,35 @@ class BaseAPIKeyClient(ABC):
             )
             return
 
+        key = self._get_rate_limit_key()
         try:
-            limiter = await self._get_redis_rate_limiter()
-            rate_limit_key = self._get_rate_limit_key()
-
-            # Convert per-second limit to per-minute for sliding window.
-            # int() for the Redis limiter contract; max(1, ...) so fractional
-            # rates (e.g. 0.01/s) never collapse to a zero-call window.
-            max_calls = max(1, int(self._rate_limit_per_second * 60))
-            window_seconds = 60
-
-            # Try to acquire rate limit token with retries
-            max_retries = 5
-            for attempt in range(max_retries):
-                allowed = await limiter.acquire(
-                    key=rate_limit_key,
-                    max_calls=max_calls,
-                    window_seconds=window_seconds,
-                )
-
-                if allowed:
-                    logger.debug(
-                        "rate_limit_acquired",
-                        user_id=str(self.user_id),
-                        client_type=self.__class__.__name__,
-                        max_calls=max_calls,
-                    )
-                    return
-
-                # Rate limit exceeded, wait and retry
-                wait_time = 1.0 * (attempt + 1)
-                logger.warning(
-                    "rate_limit_exceeded_retrying",
-                    user_id=str(self.user_id),
-                    client_type=self.__class__.__name__,
-                    attempt=attempt + 1,
-                    wait_time_seconds=wait_time,
-                )
-                await asyncio.sleep(wait_time)
-
-            # Max retries exceeded
-            logger.error(
-                "rate_limit_max_retries_exceeded",
-                user_id=str(self.user_id),
-                client_type=self.__class__.__name__,
-            )
-            self._on_rate_limit_exceeded()
-
+            window = self._window.tighter(await learned_window(key))
+            await pace(key, window, budget_seconds=self._get_http_timeout())
         except Exception as e:
             # On Redis failure, fall back to local time-based throttling
             logger.warning(
                 "rate_limit_redis_fallback",
                 user_id=str(self.user_id),
                 client_type=self.__class__.__name__,
-                error=str(e),
+                error_type=type(e).__name__,
             )
             await self._local_rate_limit()
+
+    async def _learn_window(self, response: httpx.Response) -> None:
+        """Remember the window the provider states for this key, when it states one.
+
+        Brave sends ``X-RateLimit-Policy: 1;w=1, 15000;w=2592000`` on a one-per-second
+        plan: its next calls, from any worker, are paced at one per second instead of
+        drawing a 429 each. Written once per client, refreshed by the next one.
+
+        Args:
+            response: Any answer of the provider, a 429 included.
+        """
+        window = policy_window(response.headers)
+        if window is None or window == self._stated_window:
+            return
+        self._stated_window = window
+        await remember_window(self._get_rate_limit_key(), window)
 
     async def _local_rate_limit(self) -> None:
         """
@@ -352,20 +331,6 @@ class BaseAPIKeyClient(ABC):
             await asyncio.sleep(wait_time)
 
         self._last_request_time = time.monotonic()
-
-    def _on_rate_limit_exceeded(self) -> None:
-        """
-        Called when the client-side rate limit is exceeded after all retries.
-
-        Raises:
-            RateLimitError: 429 with the effective per-minute limit.
-        """
-        raise RateLimitError(
-            limit=max(1, int(self._rate_limit_per_second * 60)),
-            window_seconds=60,
-            retry_after=60,
-            connector_type=self.connector_type.value,
-        )
 
     async def _check_circuit(self) -> None:
         """Refuse at once while the breaker of this connector type is open.
@@ -479,6 +444,7 @@ class BaseAPIKeyClient(ABC):
         attempt = 0
         while True:
             response = await send()
+            await self._learn_window(response)
             if response.status_code != 429:
                 return response
             await self._breaker_success()
@@ -490,7 +456,10 @@ class BaseAPIKeyClient(ABC):
             ):
                 raise self._rate_limited(delay, attempts=attempt)
             wait_time = delay + random.uniform(0.0, min(delay, 1.0))  # noqa: S311
-            logger.warning(
+            # The designed answer to a provider's backpressure, not a fault: said at
+            # INFO, counted by the provider's own window next time (``_learn_window``);
+            # only a 429 handed back is a WARNING.
+            logger.info(
                 "api_rate_limited_retrying",
                 user_id=str(self.user_id),
                 connector_type=self.connector_type.value,

@@ -328,7 +328,8 @@ response's, the loop's own cross-turn history, the post-response extractions, th
 seven histories read from production held one to six such turns. A conversation whose assistant
 turns reproduce reasoning is what the vendor refuses. The instruction alone is not the trigger:
 Claude, given the prompt and a plain question, wrote no `<thought>` (its reasoning stays in its
-native thinking) and was never refused.
+native thinking) and was never refused. *(With the loop's tools declared, it is: amendment
+2026-12-22.)*
 
 **Measured** (2026-11-24, budget 0.50 EUR granted by the owner, 0.222 USD spent; Claude Haiku 5.5
 in the production request shape: adaptive thinking omitted, effort `low`, the binding-control
@@ -387,7 +388,7 @@ that does not means a writer still leaves reasoning in the thread.
 
 The prompt is unchanged. The tags are what makes the removal exact, findings outside and
 reasoning inside; dropping the instruction would change what the loop writes and is a decision to
-measure on its own. After the loop, nothing read the reasoning: the response prompt never
+measure on its own *(dropped since for the models that may decline it: amendment 2026-12-22)*. After the loop, nothing read the reasoning: the response prompt never
 mentioned the blocks, and the declarations are kept.
 
 **Rejected.** Stripping the blocks at each reader: eight readers through three projection
@@ -410,3 +411,87 @@ read that failed forces a pass only when its error code leaves the turn a chance
 (`FAILED_READ_LEAVES_A_CHANCE`) and no later read of the same tool answered it. Measured in
 production before: 9 of the 18 passes the code forced followed a refusal of LIA's own limiter,
 none recovered; and a pass that corrected the call was reported `still_unresolved`.
+
+## Amendment 2026-12-22: the written reasoning is asked only where it may be, and a declined reply ends the loop
+
+**The defect.** Some generations of Claude may decline a request whose prompt asks them to write
+their reasoning in their answer: an HTTP 200, no answer, category `reasoning_extraction`. The
+loop's prompt asks for it (`<thought>`). The amendment of 2026-11-24 took those blocks out of the
+history and kept the instruction, a plain question having been answered three times of three. That
+measurement declared no tool. With the tools, the instruction is what is declined:
+
+| Measured on 2026-12-22 | Declined |
+|---|---|
+| Opus 5.6, the loop's prompt and its tools | 3 of 3 |
+| the same without the instruction | 0 of 2 |
+| loop calls of production since 2026-12-07, on the Claude models in service | 14 of 314 |
+| the same in development | 12 of 575 |
+| loop calls on the other providers, production and development | 1 of more than 6 300 |
+| browser agent, same instruction, production and development | 0 of 883, 264 of them with the thinking off |
+
+What the history holds does not explain it: of 155 loop calls read in the checkpoints, the 126 with
+no `<thought>` before them hold the 7 declined ones.
+
+Nobody was told. The empty reply entered the thread and passed for the loop's answer; the response
+node then answered, 14 times of 14 in production, without saying that the loop had stopped.
+
+**Decision.**
+
+1. **The instruction is written only for a model that may receive it.**
+   `claude_surface.refuses_written_reasoning` holds the vendor's fact, one column per generation;
+   `llm_config_helper.may_write_its_reasoning` reads the slot; `prompts/scratchpad.py` renders the
+   three passages of the two prompts that carry them, the loop's and the browser agent's. These
+   models think on their own, and « Change the prompt » is the vendor's remedy. For every other
+   model both prompts are what they were, to the byte.
+2. **A slot whose thinking is off keeps it**: the block is then the only deliberation its model
+   has. The vendor exempts no setting, so this is a known risk, taken on 0 refusals in 264 calls.
+3. **A declined reply is not a reply** (`react_output_guard.model_call_update`). Nothing of it
+   enters the thread and none of its calls runs. The loop ends on `output_refused`: the answer says
+   it was interrupted, the decision register and the turn's panel say why, and
+   `react_output_refused_total{reason}` counts it. Nothing asks again: the same request is usually
+   declined again.
+4. **A call whose arguments did not read is answered where it was written**
+   (`utils/unreadable_calls.py`). LangChain files it apart (`invalid_tool_calls`), where neither
+   loop looked: the words announcing the call became the answer (production, 2026-07-28, in a
+   sub-loop). It is now a call that never ran, with an answer that says so, and the model writes it
+   again.
+
+**Not measured.** What the loop's answers gain or lose without the written reasoning on these
+models. `measure_recovery.py --baseline-prompt` compares the two, and says a declined reply apart
+from an empty one.
+
+**Rejected.** Dropping the instruction for every model: where a model does not think on its own, it
+is its only deliberation. The vendor's `fallbacks`: « No fallback model is recommended » for this
+category.
+
+Pinned by `test_written_reasoning.py` (the two prompts byte for byte, the column of each
+generation, every bench that loads these prompts), `test_react_output_refusal.py` and
+`test_react_unreadable_call.py`.
+
+## Amendment 2026-12-25: a sentence saying nothing is missing declares nothing
+
+**The defect.** The prompt asks for no block when nothing is missing. A model writes one all the
+same, and says so in a sentence: « Aucun élément manquant pour le premier trimestre. » The reader
+knew the bare words (« none », « aucun »), so the sentence was a gap and bought a pass that had
+nothing to find. Of the 33 distinct blocks kept from the real turns of ADR-428's bench, 12 were
+one of these; 17 named a gap; 4 were already read as empty.
+
+**Decision.** `declared_unresolved` reads such a sentence for what it says, in the six languages:
+a negation, at most three plain words, « missing » or « unresolved », then nothing or a
+complement; or a bare « none » that ends its sentence. Everything else stays a gap, because a pass
+for nothing costs less than a gap nobody looked for again: a word that introduces another thing
+(« no access to the missing statement »), what was done (« no missing statement was found »), an
+exception anywhere in the line (« nothing missing except April »). Replayed on the 33 blocks: the
+12 sentences are silent, and the one real gap that opens on a negation (« Aucune donnée pour
+avril… ») is kept.
+
+**Not changed**: the prompt. The line that asks for no block is already there; another wording
+would have to be compared over alternated runs. Pinned by
+`test_a_sentence_saying_nothing_is_missing_declares_nothing` and
+`test_a_gap_that_opens_on_a_negation_stays_declared`.
+
+**The same day, the directive of a pass says who reads the draft: nobody.** On one of those turns
+the answer that replaced a draft told the person that « ma réponse précédente affirmait ce
+contrôle sans l'avoir fait ». The directive said the final message replaces the answer above, never
+that the person had not seen it, and what it forbade was to speak of the pass alone. It now says
+both (`react_recovery_directive.txt`), pinned by `test_react_recovery_doctrine.py`.

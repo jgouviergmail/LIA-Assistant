@@ -26,6 +26,8 @@ const BACKEND_ADMINISTRABLE = [
   'google_contacts',
   'google_tasks',
   'google_places',
+  // LIA's own mailbox (spec 2026-12-23): closing the type disconnects every mailbox.
+  'google_lia_mailbox',
   'google_routes',
   'google_weather',
   'google_environment',

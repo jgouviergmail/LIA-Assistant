@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from src.core.config import settings
+from src.core.constants import RAG_LEXICAL_FILL_BATCH_SIZE, RAG_LEXICAL_FILL_BUDGET_SECONDS
 from src.core.exceptions import BaseAPIException, ResourceConflictError
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.space_delete import (
@@ -14,6 +15,7 @@ from src.domains.agents.application.space_delete import (
     prepare_space_deletion,
 )
 from src.domains.agents.application.space_delete_schemas import SpaceDeleteInput
+from src.domains.rag_spaces.lexical_fill import fill_pending_lexemes
 from src.domains.rag_spaces.models import (
     RAGChunk,
     RAGDocument,
@@ -56,8 +58,9 @@ async def seed_space(db, owner):
     return space.id, doc.id
 
 
+@pytest.mark.parametrize("words_filled_after_consent", [False, True])
 async def test_deletion_prepares_without_effect_then_removes_cascades_and_files(
-    async_session, test_user, monkeypatch, tmp_path
+    async_session, test_user, monkeypatch, tmp_path, words_filled_after_consent
 ):
     monkeypatch.setattr(settings, "rag_spaces_enabled", True)
     monkeypatch.setattr(settings, "rag_spaces_storage_path", str(tmp_path))
@@ -83,6 +86,12 @@ async def test_deletion_prepares_without_effect_then_removes_cascades_and_files(
     assert draft.before["space_delete"]["documents"] == 1
     assert draft.before["space_delete"]["chunks"] == 1
     assert "Private source text" not in str(draft.model_dump(mode="json"))
+    if words_filled_after_consent:
+        # The maintenance writes the passage's words, derived from its text: no act of
+        # the person, so the consent given before still names exactly what is deleted.
+        await fill_pending_lexemes(
+            batch_size=RAG_LEXICAL_FILL_BATCH_SIZE, budget_seconds=RAG_LEXICAL_FILL_BUDGET_SECONDS
+        )
     receipt = PreferenceWriteReceipt()
     await execute_space_deletion(async_session, owner, draft, receipt)
     assert receipt.committed and not directory.exists()

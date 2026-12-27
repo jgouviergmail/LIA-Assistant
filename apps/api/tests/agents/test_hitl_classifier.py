@@ -7,8 +7,7 @@ Tests the HitlResponseClassifier service covering:
 - Context formatting and prompt building
 - Contextual examples generation
 - EDIT demotion logic (missing params and low confidence)
-- Result parsing and validation
-- Error handling and LLM failures
+- Answers nobody can use, and LLM failures
 - Metrics tracking
 - Edge cases (empty context, ambiguous responses)
 
@@ -16,13 +15,14 @@ Coverage target: 85%+ for hitl_classifier.py
 """
 
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from src.core.config import settings
-from src.core.constants import HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT
+from src.core.constants import HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT, HITL_REPLY_READINGS_MAX
 from src.core.prompt_layout import single_call_messages
 from src.domains.agents.constants import (
     ACTION_TYPE_CREATE,
@@ -36,6 +36,7 @@ from src.domains.agents.constants import (
 from src.domains.agents.services.hitl_classifier import (
     ClassificationResult,
     HitlResponseClassifier,
+    UnreadReplyError,
     _load_classifier_example_sections,
 )
 
@@ -55,45 +56,22 @@ def _real_classifier_examples() -> None:
     _load_classifier_example_sections()
 
 
-class _LlmReply:
-    """Stand-in for the message the classifier reads back from the LLM.
-
-    LangChain 1.x exposes the text through ``.text``; this suite was written
-    against ``.content`` and, once the accessor changed, every ``classify``
-    test here fed the parser a ``MagicMock`` instead of a JSON string. The
-    module-level credential skip meant nobody ever saw it. Mirroring both
-    accessors keeps the original test literals while exercising the one
-    production actually reads.
-    """
-
-    def __init__(self) -> None:
-        self._value: str = ""
-
-    @property
-    def content(self) -> str:
-        """Legacy accessor, kept so existing assignments read naturally."""
-        return self._value
-
-    @content.setter
-    def content(self, value: str) -> None:
-        self._value = value
-
-    @property
-    def text(self) -> str:
-        """The accessor ``HitlResponseClassifier.classify`` uses."""
-        return self._value
-
-
 @pytest.fixture
 def mock_llm():
-    """Mock get_llm factory to return mocked LLM.
+    """The slot's model, asked in words: its verdict comes back as the JSON it wrote.
 
-    ``with_structured_output`` is left as a plain ``MagicMock``: awaiting it
-    raises, which is exactly what drives the classifier down its documented
-    "structured output failed, fall back to raw invoke + JSON parsing" path —
-    the path these tests assert on.
+    Only the model is a double. Its answer goes through the structured door of every
+    slot, which reads it, or says why nobody can.
     """
-    with patch("src.domains.agents.services.hitl_classifier.get_llm") as mock:
+    slot = SimpleNamespace(provider="perplexity", model="m", temperature=0.0)
+    with (
+        patch("src.domains.agents.services.hitl_classifier.get_llm") as mock,
+        patch(
+            "src.domains.agents.services.hitl_classifier.get_llm_config_for_agent",
+            return_value=slot,
+        ),
+        patch("src.infrastructure.llm.structured_output.enforce_usage_limit", AsyncMock()),
+    ):
         llm_instance = MagicMock()
         llm_instance.ainvoke = AsyncMock()
         mock.return_value = llm_instance
@@ -104,14 +82,6 @@ def mock_llm():
 def classifier(mock_llm):
     """HitlResponseClassifier instance with mocked LLM."""
     return HitlResponseClassifier()
-
-
-@pytest.fixture
-def mock_tracker():
-    """Mock TrackingContext for token tracking."""
-    tracker = MagicMock()
-    tracker.get_summary = MagicMock(return_value={"tokens_in": 50, "tokens_out": 100})
-    return tracker
 
 
 # ============================================================================
@@ -469,7 +439,7 @@ class TestPromptBuilding:
         mock_load_prompt.return_value = "Classification for {action_type}: {action_desc}\nResponse: {response}\n[[EXAMPLES_PLACEHOLDER]]"
 
         context = [{"name": "search_contacts", "args": {"query": "John"}}]
-        rendered = classifier._render_prompt("oui", context)
+        rendered = classifier._render_prompt("oui", context, "Europe/Paris")
 
         assert "recherche" in rendered.lower()
         assert "oui" in rendered
@@ -485,7 +455,9 @@ class TestPromptBuilding:
         """The real template: rules and examples as the system message, the reply as the user's."""
         context = [{"name": "search_contacts", "args": {"query": "John"}}]
 
-        system, user = single_call_messages(classifier._render_prompt("oui", context))
+        system, user = single_call_messages(
+            classifier._render_prompt("oui", context, "Europe/Paris")
+        )
 
         assert isinstance(system, SystemMessage) and isinstance(user, HumanMessage)
         assert "oui" in user.content and "oui" not in system.content
@@ -500,98 +472,10 @@ class TestPromptBuilding:
         ]
 
         for _expected_type, context in test_cases:
-            messages = single_call_messages(classifier._render_prompt("oui", context))
+            messages = single_call_messages(
+                classifier._render_prompt("oui", context, "Europe/Paris")
+            )
             assert [type(message) for message in messages] == [SystemMessage, HumanMessage]
-
-
-# ============================================================================
-# Test Result Parsing
-# ============================================================================
-
-
-class TestResultParsing:
-    """Test _parse_result method."""
-
-    def test_parse_valid_approve_result(self, classifier):
-        """Test parsing valid APPROVE JSON result."""
-        json_content = json.dumps(
-            {
-                "decision": "APPROVE",
-                "confidence": 0.95,
-                "reasoning": "User said 'oui'",
-            }
-        )
-
-        result = classifier._parse_result(json_content)
-        assert isinstance(result, ClassificationResult)
-        assert result.decision == "APPROVE"
-        assert result.confidence == 0.95
-        assert result.reasoning == "User said 'oui'"
-
-    def test_parse_valid_edit_result_with_params(self, classifier):
-        """Test parsing valid EDIT result with edited_params."""
-        json_content = json.dumps(
-            {
-                "decision": "EDIT",
-                "confidence": 0.85,
-                "reasoning": "User corrected query",
-                "edited_params": {"query": "paul"},
-            }
-        )
-
-        result = classifier._parse_result(json_content)
-        assert result.decision == "EDIT"
-        assert result.edited_params == {"query": "paul"}
-
-    def test_parse_valid_ambiguous_result_with_clarification(self, classifier):
-        """Test parsing valid AMBIGUOUS result with clarification."""
-        json_content = json.dumps(
-            {
-                "decision": "AMBIGUOUS",
-                "confidence": 0.50,
-                "reasoning": "Unclear response",
-                "clarification_question": "Peux-tu préciser ?",
-            }
-        )
-
-        result = classifier._parse_result(json_content)
-        assert result.decision == "AMBIGUOUS"
-        assert result.clarification_question == "Peux-tu préciser ?"
-
-    def test_parse_invalid_json(self, classifier):
-        """Test parsing invalid JSON raises ValueError."""
-        invalid_json = "not valid json"
-        with pytest.raises(ValueError, match="Invalid JSON from classifier"):
-            classifier._parse_result(invalid_json)
-
-    def test_parse_missing_required_fields(self, classifier):
-        """Test parsing JSON missing required fields raises ValueError."""
-        # Missing confidence
-        json_content = json.dumps({"decision": "APPROVE", "reasoning": "Test"})
-        with pytest.raises(ValueError, match="Missing required fields"):
-            classifier._parse_result(json_content)
-
-        # Missing decision
-        json_content = json.dumps({"confidence": 0.9, "reasoning": "Test"})
-        with pytest.raises(ValueError, match="Missing required fields"):
-            classifier._parse_result(json_content)
-
-        # Missing reasoning
-        json_content = json.dumps({"decision": "APPROVE", "confidence": 0.9})
-        with pytest.raises(ValueError, match="Missing required fields"):
-            classifier._parse_result(json_content)
-
-    def test_parse_invalid_decision_type(self, classifier):
-        """Test parsing JSON with invalid decision type."""
-        json_content = json.dumps(
-            {
-                "decision": "INVALID_TYPE",
-                "confidence": 0.9,
-                "reasoning": "Test",
-            }
-        )
-        with pytest.raises(ValueError):  # Pydantic validation error
-            classifier._parse_result(json_content)
 
 
 # ============================================================================
@@ -606,7 +490,7 @@ class TestClassifyApprove:
     async def test_classify_approve_simple_yes(self, classifier, mock_llm):
         """Test classification of simple 'oui' as APPROVE."""
         # Mock LLM response
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "APPROVE",
@@ -617,7 +501,7 @@ class TestClassifyApprove:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "John"}}]
-        result = await classifier.classify("oui", context)
+        result = await classifier.classify("oui", context, "Europe/Paris")
 
         assert result.decision == "APPROVE"
         assert result.confidence == 0.95
@@ -625,7 +509,7 @@ class TestClassifyApprove:
 
     async def test_classify_approve_ok_vas_y(self, classifier, mock_llm):
         """Test classification of 'ok vas-y' as APPROVE."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "APPROVE",
@@ -636,7 +520,7 @@ class TestClassifyApprove:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "send_email", "args": {"to": "john@example.com"}}]
-        result = await classifier.classify("ok vas-y", context)
+        result = await classifier.classify("ok vas-y", context, "Europe/Paris")
 
         assert result.decision == "APPROVE"
         assert result.confidence >= 0.90
@@ -653,7 +537,7 @@ class TestClassifyReject:
 
     async def test_classify_reject_simple_no(self, classifier, mock_llm):
         """Test classification of simple 'non' as REJECT."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "REJECT",
@@ -664,14 +548,14 @@ class TestClassifyReject:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "John"}}]
-        result = await classifier.classify("non", context)
+        result = await classifier.classify("non", context, "Europe/Paris")
 
         assert result.decision == "REJECT"
         assert result.confidence >= 0.90
 
     async def test_classify_reject_non_annule(self, classifier, mock_llm):
         """Test classification of 'non annule' as REJECT."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "REJECT",
@@ -682,7 +566,7 @@ class TestClassifyReject:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "delete_contact", "args": {"id": "123"}}]
-        result = await classifier.classify("non annule", context)
+        result = await classifier.classify("non annule", context, "Europe/Paris")
 
         assert result.decision == "REJECT"
 
@@ -698,7 +582,7 @@ class TestClassifyEdit:
 
     async def test_classify_edit_with_new_query(self, classifier, mock_llm):
         """Test classification of 'non recherche paul' as EDIT with new query."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -710,7 +594,7 @@ class TestClassifyEdit:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("non recherche paul", context)
+        result = await classifier.classify("non recherche paul", context, "Europe/Paris")
 
         assert result.decision == "EDIT"
         assert result.edited_params == {"query": "paul"}
@@ -718,7 +602,7 @@ class TestClassifyEdit:
 
     async def test_classify_edit_plutot_jean(self, classifier, mock_llm):
         """Test classification of 'plutôt jean' as EDIT."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -730,7 +614,7 @@ class TestClassifyEdit:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "marie"}}]
-        result = await classifier.classify("plutôt jean", context)
+        result = await classifier.classify("plutôt jean", context, "Europe/Paris")
 
         assert result.decision == "EDIT"
         assert result.edited_params == {"query": "jean"}
@@ -763,7 +647,7 @@ class TestEditDemotion:
 
     async def test_edit_demoted_missing_params(self, classifier, mock_llm):
         """Test EDIT demoted to AMBIGUOUS when edited_params is missing."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -775,7 +659,7 @@ class TestEditDemotion:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("change it", context)
+        result = await classifier.classify("change it", context, "Europe/Paris")
 
         # Should be demoted to AMBIGUOUS
         assert result.decision == "AMBIGUOUS"
@@ -788,7 +672,7 @@ class TestEditDemotion:
 
     async def test_edit_demoted_empty_params(self, classifier, mock_llm):
         """Test EDIT demoted to AMBIGUOUS when edited_params is empty dict."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -800,23 +684,24 @@ class TestEditDemotion:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("change it", context)
+        result = await classifier.classify("change it", context, "Europe/Paris")
 
         # Should be demoted to AMBIGUOUS (empty dict is falsy)
         assert result.decision == "AMBIGUOUS"
         assert result.clarification_question is None
 
     async def test_edit_not_demoted_low_confidence_with_valid_params(self, classifier, mock_llm):
-        """Test EDIT NOT demoted when confidence < 0.75 but params are present.
+        """Test EDIT NOT demoted under the confidence threshold when params are present.
 
         Issue #60 Fix: Don't demote if edited_params contains valid values!
         If the LLM extracted actual parameters, trust the extraction even with lower confidence.
         """
-        mock_response = _LlmReply()
+        unsure = settings.hitl_classifier_confidence_threshold - 0.1
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
-                "confidence": 0.70,  # Below 0.75 threshold but HAS valid params
+                "confidence": unsure,
                 "reasoning": "Edit intent with params",
                 "edited_params": {"query": "paul"},  # Valid params = no demotion
             }
@@ -824,16 +709,16 @@ class TestEditDemotion:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("maybe paul", context)
+        result = await classifier.classify("maybe paul", context, "Europe/Paris")
 
         # Should NOT be demoted because edited_params has values (Issue #60)
         assert result.decision == "EDIT"
-        assert result.confidence == 0.70  # Original confidence kept
+        assert result.confidence == unsure  # Original confidence kept
         assert result.edited_params == {"query": "paul"}  # Params preserved
 
     async def test_edit_not_demoted_high_confidence_with_params(self, classifier, mock_llm):
         """Test EDIT not demoted when confidence >= 0.75 and params present."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -845,7 +730,7 @@ class TestEditDemotion:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("non recherche paul", context)
+        result = await classifier.classify("non recherche paul", context, "Europe/Paris")
 
         # Should NOT be demoted
         assert result.decision == "EDIT"
@@ -854,7 +739,7 @@ class TestEditDemotion:
 
     async def test_edit_demoted_with_existing_clarification(self, classifier, mock_llm):
         """Test EDIT demotion preserves existing clarification question."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -867,7 +752,7 @@ class TestEditDemotion:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("edit it", context)
+        result = await classifier.classify("edit it", context, "Europe/Paris")
 
         # Should preserve existing clarification
         assert result.decision == "AMBIGUOUS"
@@ -894,7 +779,7 @@ class TestClassifyAmbiguous:
 
     async def test_classify_ambiguous_unclear_response(self, classifier, mock_llm):
         """Test classification of unclear response as AMBIGUOUS."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "AMBIGUOUS",
@@ -906,63 +791,10 @@ class TestClassifyAmbiguous:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("peut-être", context)
+        result = await classifier.classify("peut-être", context, "Europe/Paris")
 
         assert result.decision == "AMBIGUOUS"
         assert result.clarification_question is not None
-
-
-# ============================================================================
-# Test Classification with Tracker
-# ============================================================================
-
-
-@pytest.mark.asyncio
-class TestClassifyWithTracker:
-    """Test classify method with token tracking."""
-
-    async def test_classify_with_tracker(self, classifier, mock_llm, mock_tracker):
-        """Test classification with tracker passes it to LLM."""
-        mock_response = _LlmReply()
-        mock_response.content = json.dumps(
-            {
-                "decision": "APPROVE",
-                "confidence": 0.95,
-                "reasoning": "Approved",
-            }
-        )
-        mock_llm.ainvoke.return_value = mock_response
-
-        context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        await classifier.classify("oui", context, tracker=mock_tracker)
-
-        # Verify tracker was passed to LLM
-        mock_llm.ainvoke.assert_called_once()
-        call_kwargs = mock_llm.ainvoke.call_args.kwargs
-        assert "config" in call_kwargs
-        assert "callbacks" in call_kwargs["config"]
-        assert mock_tracker in call_kwargs["config"]["callbacks"]
-
-    async def test_classify_without_tracker(self, classifier, mock_llm):
-        """Test classification without tracker (no config parameter)."""
-        mock_response = _LlmReply()
-        mock_response.content = json.dumps(
-            {
-                "decision": "APPROVE",
-                "confidence": 0.95,
-                "reasoning": "Approved",
-            }
-        )
-        mock_llm.ainvoke.return_value = mock_response
-
-        context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        await classifier.classify("oui", context, tracker=None)
-
-        # Verify no config was passed
-        mock_llm.ainvoke.assert_called_once()
-        call_args = mock_llm.ainvoke.call_args
-        # Should be called with just the prompt (no config)
-        assert len(call_args.args) == 1 or "config" not in call_args.kwargs
 
 
 # ============================================================================
@@ -974,35 +806,41 @@ class TestClassifyWithTracker:
 class TestErrorHandling:
     """Test error handling in classification."""
 
-    async def test_classify_llm_error(self, classifier, mock_llm):
-        """Test classification handles LLM errors."""
-        mock_llm.ainvoke.side_effect = Exception("LLM API error")
+    async def test_a_failed_call_is_an_unread_reply(self, classifier, mock_llm):
+        """The type every caller answers with its safe decision, the cause kept behind it."""
+        failure = Exception("LLM API error")
+        mock_llm.ainvoke.side_effect = failure
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        with pytest.raises(Exception, match="LLM API error"):
-            await classifier.classify("oui", context)
+        with pytest.raises(UnreadReplyError) as unread:
+            await classifier.classify("oui", context, "Europe/Paris")
 
-    async def test_classify_json_parse_error(self, classifier, mock_llm):
-        """Test classification handles JSON parsing errors."""
-        mock_response = _LlmReply()
-        mock_response.content = "not valid json"
-        mock_llm.ainvoke.return_value = mock_response
+        assert unread.value.__cause__.original_error is failure
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            "not valid json",
+            ["not", "a", "string"],
+            json.dumps({"decision": "APPROVE", "reasoning": "no confidence"}),
+            json.dumps({"confidence": 0.9, "reasoning": "no decision"}),
+            json.dumps({"decision": "APPROVE", "confidence": 0.9}),
+            json.dumps({"decision": "PERHAPS", "confidence": 0.9, "reasoning": "unknown"}),
+        ],
+        ids=["prose", "blocks", "no-confidence", "no-decision", "no-reasoning", "unknown-decision"],
+    )
+    async def test_an_answer_that_names_no_verdict_is_an_unread_reply(
+        self, classifier, mock_llm, written
+    ):
+        """What it wrote never travels with the error: it may quote the person."""
+        mock_llm.ainvoke.return_value = AIMessage(written)
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        with pytest.raises(ValueError, match="Invalid JSON from classifier"):
-            await classifier.classify("oui", context)
+        with pytest.raises(UnreadReplyError) as unread:
+            await classifier.classify("oui", context, "Europe/Paris")
 
-    async def test_classify_handles_list_content(self, classifier, mock_llm):
-        """Test classification handles LLM returning list content."""
-        mock_response = _LlmReply()
-        mock_response.content = ["not", "a", "string"]  # List instead of string
-        mock_llm.ainvoke.return_value = mock_response
-
-        context = [{"name": "search_contacts", "args": {"query": "john"}}]
-
-        # Should convert to string and fail JSON parsing
-        with pytest.raises(ValueError):
-            await classifier.classify("oui", context)
+        assert str(unread.value) == "StructuredOutputError"
+        assert mock_llm.ainvoke.await_count == HITL_REPLY_READINGS_MAX
 
 
 # ============================================================================
@@ -1021,7 +859,7 @@ class TestMetricsTracking:
         self, mock_confidence, mock_duration, mock_method, classifier, mock_llm
     ):
         """Test metrics are recorded for APPROVE classification."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "APPROVE",
@@ -1032,7 +870,7 @@ class TestMetricsTracking:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        await classifier.classify("oui", context)
+        await classifier.classify("oui", context, "Europe/Paris")
 
         # Verify metrics were incremented
         mock_method.labels.assert_called_with(method="llm", decision="APPROVE")
@@ -1050,7 +888,7 @@ class TestMetricsTracking:
         self, mock_demoted, mock_fallback, classifier, mock_llm
     ):
         """Test demotion metric recorded when EDIT demoted for missing params."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -1061,7 +899,7 @@ class TestMetricsTracking:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        await classifier.classify("change it", context)
+        await classifier.classify("change it", context, "Europe/Paris")
 
         # Verify demotion metric was incremented
         mock_demoted.labels.assert_called_with(
@@ -1079,7 +917,7 @@ class TestMetricsTracking:
         Issue #60 Fix: Demotion only happens if confidence is low AND no params extracted.
         This test uses empty params to trigger the demotion path.
         """
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -1091,7 +929,7 @@ class TestMetricsTracking:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        await classifier.classify("maybe paul", context)
+        await classifier.classify("maybe paul", context, "Europe/Paris")
 
         # Verify demotion metric was incremented (empty params triggers missing_params path)
         mock_demoted.labels.assert_called_with(
@@ -1102,7 +940,7 @@ class TestMetricsTracking:
     @patch("src.infrastructure.observability.metrics_agents.hitl_clarification_fallback_total")
     async def test_metrics_recorded_on_ambiguous(self, mock_fallback, classifier, mock_llm):
         """Test clarification fallback metric recorded for AMBIGUOUS."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "AMBIGUOUS",
@@ -1114,7 +952,7 @@ class TestMetricsTracking:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        await classifier.classify("peut-être", context)
+        await classifier.classify("peut-être", context, "Europe/Paris")
 
         # Verify clarification fallback metric was incremented, WITH its label:
         # incrementing it bare raised inside the classification and turned every
@@ -1143,7 +981,7 @@ class TestEdgeCases:
 
     async def test_classify_empty_response(self, classifier, mock_llm):
         """Test classification with empty user response."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "AMBIGUOUS",
@@ -1155,7 +993,7 @@ class TestEdgeCases:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("", context)
+        result = await classifier.classify("", context, "Europe/Paris")
 
         assert result.decision == "AMBIGUOUS"
         # Verify fallback clarification is used
@@ -1163,7 +1001,7 @@ class TestEdgeCases:
 
     async def test_classify_very_long_response(self, classifier, mock_llm):
         """Test classification with very long user response."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -1176,13 +1014,13 @@ class TestEdgeCases:
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
         long_response = "non, " * 100 + "recherche paul"
-        result = await classifier.classify(long_response, context)
+        result = await classifier.classify(long_response, context, "Europe/Paris")
 
         assert result.decision == "EDIT"
 
     async def test_classify_empty_action_context(self, classifier, mock_llm):
         """Test classification with empty action context."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "APPROVE",
@@ -1192,13 +1030,13 @@ class TestEdgeCases:
         )
         mock_llm.ainvoke.return_value = mock_response
 
-        result = await classifier.classify("oui", [])
+        result = await classifier.classify("oui", [], "Europe/Paris")
 
         assert result.decision == "APPROVE"
 
     async def test_classify_with_unicode_characters(self, classifier, mock_llm):
         """Test classification with Unicode characters in response."""
-        mock_response = _LlmReply()
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
@@ -1210,18 +1048,18 @@ class TestEdgeCases:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "jean"}}]
-        result = await classifier.classify("non recherche Huà", context)
+        result = await classifier.classify("non recherche Huà", context, "Europe/Paris")
 
         assert result.decision == "EDIT"
         assert result.edited_params["query"] == "Huà"
 
     async def test_classify_confidence_exactly_at_threshold(self, classifier, mock_llm):
-        """Test EDIT with confidence exactly at 0.75 threshold (should NOT demote)."""
-        mock_response = _LlmReply()
+        """Test EDIT with confidence exactly at the threshold (should NOT demote)."""
+        mock_response = AIMessage("")
         mock_response.content = json.dumps(
             {
                 "decision": "EDIT",
-                "confidence": 0.75,  # Exactly at threshold
+                "confidence": settings.hitl_classifier_confidence_threshold,
                 "reasoning": "Edit at threshold",
                 "edited_params": {"query": "paul"},
             }
@@ -1229,107 +1067,7 @@ class TestEdgeCases:
         mock_llm.ainvoke.return_value = mock_response
 
         context = [{"name": "search_contacts", "args": {"query": "john"}}]
-        result = await classifier.classify("recherche paul", context)
-
-        # Should NOT be demoted (>= 0.75)
-        assert result.decision == "EDIT"
-        assert result.confidence == 0.75
-
-
-# ============================================================================
-# Test the PRIMARY path (structured output)
-#
-# Everything above drives the classifier down its documented fallback ("raw
-# invoke + JSON parsing"), because the mocked LLM cannot satisfy
-# `with_structured_output`. That is real behaviour, but it is the DEGRADED one:
-# in production the structured-output call succeeds and `_parse_result` never
-# runs. The post-processing (EDIT demotion, metrics, AMBIGUOUS handling) lives
-# AFTER the two paths converge, so it must hold on the primary one too.
-# ============================================================================
-
-
-@pytest.mark.asyncio
-class TestPrimaryStructuredOutputPath:
-    """Post-processing invariants when structured output succeeds."""
-
-    @pytest.fixture(autouse=True)
-    def mock_metrics(self):
-        """Mock Prometheus metrics to avoid multiprocess registry issues in tests."""
-        with (
-            patch(
-                "src.infrastructure.observability.metrics_agents.hitl_classification_demoted_total"
-            ) as mock_demoted,
-            patch(
-                "src.infrastructure.observability.metrics_agents.hitl_clarification_fallback_total"
-            ) as mock_fallback,
-        ):
-            mock_demoted.labels.return_value.inc = MagicMock()
-            mock_fallback.inc = MagicMock()
-            yield
-
-    @staticmethod
-    def _structured(result: ClassificationResult):
-        """Patch the structured-output helper to return ``result`` directly."""
-        return patch(
-            "src.domains.agents.services.hitl_classifier.get_structured_output",
-            AsyncMock(return_value=result),
-        )
-
-    async def test_approve_passes_through_untouched(self, classifier, mock_llm):
-        approved = ClassificationResult(decision="APPROVE", confidence=0.95, reasoning="clear yes")
-        with self._structured(approved):
-            result = await classifier.classify("oui", [{"name": "search_contacts"}])
-
-        assert result.decision == "APPROVE"
-        assert result.confidence == 0.95
-        # The raw fallback must NOT have been used.
-        assert not mock_llm.ainvoke.called
-
-    async def test_edit_without_params_is_demoted_here_too(self, classifier):
-        edit = ClassificationResult(decision="EDIT", confidence=0.95, reasoning="wants a change")
-        with self._structured(edit):
-            result = await classifier.classify("change it", [{"name": "search_contacts"}])
-
-        assert result.decision == "AMBIGUOUS"
-        assert result.confidence == settings.hitl_demotion_confidence
-        assert result.edited_params == {}
-        assert result.clarification_question is None
-
-    async def test_low_confidence_edit_without_params_is_demoted(self, classifier):
-        edit = ClassificationResult(
-            decision="EDIT",
-            confidence=settings.hitl_classifier_confidence_threshold - 0.1,
-            reasoning="unsure",
-        )
-        with self._structured(edit):
-            result = await classifier.classify("hmm", [{"name": "search_contacts"}])
-
-        assert result.decision == "AMBIGUOUS"
-
-    async def test_low_confidence_edit_with_params_is_trusted(self, classifier):
-        """Extracted parameters outweigh a low confidence (Issue #60)."""
-        edit = ClassificationResult(
-            decision="EDIT",
-            confidence=settings.hitl_classifier_confidence_threshold - 0.1,
-            reasoning="unsure but explicit",
-            edited_params={"query": "paul"},
-        )
-        with self._structured(edit):
-            result = await classifier.classify("plutot paul", [{"name": "search_contacts"}])
+        result = await classifier.classify("recherche paul", context, "Europe/Paris")
 
         assert result.decision == "EDIT"
-        assert result.edited_params == {"query": "paul"}
-
-    async def test_llm_question_survives_the_demotion(self, classifier):
-        """A question the model produced is more specific than any fallback."""
-        edit = ClassificationResult(
-            decision="EDIT",
-            confidence=0.95,
-            reasoning="wants a change",
-            clarification_question="Welches Feld?",
-        )
-        with self._structured(edit):
-            result = await classifier.classify("ändern", [{"name": "search_contacts"}])
-
-        assert result.decision == "AMBIGUOUS"
-        assert result.clarification_question == "Welches Feld?"
+        assert result.confidence == settings.hitl_classifier_confidence_threshold

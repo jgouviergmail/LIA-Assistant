@@ -14,6 +14,14 @@ The loop also closes BEFORE its history outgrows its model's context window: a l
 task (a browser one reads page after page) answers with what it found, where the next
 call would have been refused by the provider and the run would have ended with nothing.
 
+And the native agent runs every call a reply carries, whatever the provider says of that
+reply (amendment 2026-12-22). One the provider CUT while it was calling tools may hold
+half-written arguments: none of its calls runs, and the loop closes. One the provider
+DECLINED may hold a whole call: it runs nothing either, and the loop ends there. A call whose
+arguments did not read was the reverse: the agent, which reads ``tool_calls`` alone, took the
+words announcing it for the loop's answer. It goes to the tools node like any other call, which
+answers it without running anything (``utils/unreadable_calls``): no step is added.
+
 What the loop read stays third-party data: each result is wrapped as external
 content, because a tool output moved into a USER message would otherwise read
 with the authority of the one who asked.
@@ -32,6 +40,7 @@ from langchain.agents.middleware import (
     AgentState,
     ModelRequest,
     ModelResponse,
+    ToolCallRequest,
 )
 from langchain.agents.middleware.types import PrivateStateAttr
 from langchain_core.messages import (
@@ -43,6 +52,7 @@ from langchain_core.messages import (
 )
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.managed.is_last_step import RemainingStepsManager
+from langgraph.types import Command
 
 from src.core.config import settings
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
@@ -52,7 +62,10 @@ from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.tools.react_runner_budget import CLOSING_BELOW_REMAINING_STEPS
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.agents.utils.token_utils import count_tokens
+from src.domains.agents.utils.unreadable_calls import answer_unreadable_calls
 from src.infrastructure.llm.message_text import coerce_content_to_text
+from src.infrastructure.llm.output_refusal import provider_refusal
+from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.tool_call_blocks import has_tool_call_block
 
 logger = structlog.get_logger(__name__)
@@ -169,13 +182,28 @@ def closing_message(messages: ModelInput) -> HumanMessage:
     return HumanMessage(content=directive)
 
 
-def _without_unbound_calls(response: ModelResponse[Any]) -> ModelResponse[Any]:
-    """Reject a closing narration without dispatching its proposed calls; keep billed usage."""
+def _calls_a_tool(message: BaseMessage) -> bool:
+    """Whether a reply asks for a tool, in any of the shapes a provider writes it."""
+    return isinstance(message, AIMessage) and bool(
+        message.tool_calls or message.invalid_tool_calls or has_tool_call_block(message.content)
+    )
+
+
+def _was_declined(response: ModelResponse[Any]) -> bool:
+    """Whether the provider declined to give this reply."""
+    return any(provider_refusal(message) is not None for message in response.result)
+
+
+def _was_cut_while_calling(response: ModelResponse[Any]) -> bool:
+    """Whether the provider cut a reply that was asking for tools."""
+    return any(_calls_a_tool(m) and is_output_truncated(m) for m in response.result)
+
+
+def _without_calls(response: ModelResponse[Any]) -> ModelResponse[Any]:
+    """The reply with neither its calls nor the words announcing them; its usage stays."""
     messages: list[BaseMessage] = []
     for message in response.result:
-        if isinstance(message, AIMessage) and (
-            message.tool_calls or message.invalid_tool_calls or has_tool_call_block(message.content)
-        ):
+        if isinstance(message, AIMessage) and _calls_a_tool(message):
             message = AIMessage(
                 content="",
                 id=message.id,
@@ -206,6 +234,8 @@ class ClosingMiddleware(AgentMiddleware[ClosingState, LiaRuntimeContext]):
         self._overhead_tokens: int | None = None
         self._history_tokens = 0
         self._largest_round = 0
+        #: The answers of the calls that did not read, by call id, until the tools node asks.
+        self._unread: dict[str, ToolMessage] = {}
 
     async def awrap_model_call(
         self,
@@ -213,13 +243,20 @@ class ClosingMiddleware(AgentMiddleware[ClosingState, LiaRuntimeContext]):
         handler: Callable[[ModelRequest[LiaRuntimeContext]], Awaitable[ModelResponse[Any]]],
     ) -> ModelResponse[Any]:
         if not request.tools:
-            return _without_unbound_calls(await handler(request))
+            return _without_calls(await handler(request))
         remaining = request.state.get("remaining_steps")
         steps_left = not isinstance(remaining, int) or remaining >= CLOSING_BELOW_REMAINING_STEPS
         room_left = self._room_for_one_more_round(request)
+        cut: list[BaseMessage] = []
         if steps_left and room_left:
-            return await handler(request)
-        if not room_left:
+            reply = await handler(request)
+            if _was_declined(reply):
+                return _without_calls(reply)
+            if not _was_cut_while_calling(reply):
+                return self._with_unread_calls(reply)
+            logger.warning("react_runner_closing_on_cut_calls")
+            cut = _without_calls(reply).result
+        elif not room_left:
             logger.info(
                 "react_runner_closing_on_context",
                 overhead_tokens=self._overhead_tokens,
@@ -231,7 +268,30 @@ class ClosingMiddleware(AgentMiddleware[ClosingState, LiaRuntimeContext]):
         closing = request.override(
             messages=[closing_message(request.messages)], tools=[], tool_choice=None
         )
-        return _without_unbound_calls(await handler(closing))
+        answer = _without_calls(await handler(closing))
+        # The cut reply stays, emptied, for the usage it was billed.
+        return ModelResponse(
+            result=[*cut, *answer.result], structured_response=answer.structured_response
+        )
+
+    async def awrap_tool_call(
+        self,
+        request: ToolCallRequest,
+        handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]],
+    ) -> ToolMessage | Command[str]:
+        """Answer a call whose arguments did not read; hand any other to its tool."""
+        answer = self._unread.pop(str(request.tool_call["id"]), None)
+        return await handler(request) if answer is None else answer
+
+    def _with_unread_calls(self, response: ModelResponse[Any]) -> ModelResponse[Any]:
+        """The reply, its unreadable calls written as calls the tools node will answer."""
+        messages: list[BaseMessage] = []
+        for message in response.result:
+            if isinstance(message, AIMessage):
+                message, answers = answer_unreadable_calls(message)
+                self._unread |= {answer.tool_call_id: answer for answer in answers}
+            messages.append(message)
+        return ModelResponse(result=messages, structured_response=response.structured_response)
 
     def _room_for_one_more_round(self, request: ModelRequest[LiaRuntimeContext]) -> bool:
         """Whether one more round still fits: the prompt, then a round as large as any so far.

@@ -62,9 +62,17 @@ LOADED_INDIRECTLY: dict[str, str] = {}
 #: declared, source-relative, and read by the same AST walk — a wrong path or a
 #: renderer that stopped producing a key fails the build.
 RENDERED_BY: dict[str, tuple[str, ...]] = {
-    # Loaded by ``semantic_validator.validator_lines``; the chained-value verdict
-    # (ADR-335) is rendered by the pre-execution link check it hands them to.
-    "semantic_validator_lines": ("domains/agents/orchestration/plan_link_check.py",),
+    # Loaded by ``rag_spaces/retrieval``, which renders a passage's labels; the lines
+    # of a result's coverage are rendered by the module that counts it.
+    "rag_context_format": ("domains/rag_spaces/coverage.py",),
+    # Loaded by ``validator_lines``; each verdict is rendered where it is reached: the
+    # validator, the loop rules, the checks of a plan's links (ADR-335) and instants.
+    "semantic_validator_lines": (
+        "domains/agents/orchestration/semantic_validator.py",
+        "domains/agents/orchestration/for_each_rules.py",
+        "domains/agents/orchestration/plan_link_check.py",
+        "domains/agents/orchestration/plan_instant_check.py",
+    ),
     # News reads the shared prompt store without importing the agent domain.
     "news_translation_prompt": ("domains/news/translation/planning.py",),
     # The name is a constant of ``briefing/constants.py``; ``briefing/llm.py`` formats.
@@ -77,6 +85,9 @@ RENDERED_BY: dict[str, tuple[str, ...]] = {
     "document_generation_tabular_prompt": ("domains/document_generation/service.py",),
     "document_generation_sectioned_prompt": ("domains/document_generation/service.py",),
     "document_generation_slides_prompt": ("domains/document_generation/service.py",),
+    # Loaded by name in the service, which renders it into the writer prompt's ``data``
+    # placeholder, only for a document built on a dataset.
+    "document_generation_data_prompt": ("domains/document_generation/service.py",),
     # Loaded by ``document_generation/prompts.document_lines``; the illustration
     # rules are rendered by the service, an image's prompt by the illustrations.
     "document_generation_lines": (
@@ -86,6 +97,18 @@ RENDERED_BY: dict[str, tuple[str, ...]] = {
     # Loaded by ``interactive_pages/prompts.load_page_lines``; the service renders
     # one line per map tile source.
     "interactive_page_lines": ("domains/interactive_pages/service.py",),
+    # Loaded by ``rag_spaces/datasets/prompting.scaffold_lines``; the transcription's
+    # messages render some lines, what a writer is told of a dataset the others.
+    "document_dataset_lines": (
+        "domains/rag_spaces/datasets/prompting.py",
+        "domains/rag_spaces/datasets/material.py",
+    ),
+    # Loaded by ``interactive_pages/prompts.load_page_data_prompt``; the service renders
+    # it into the page prompt's ``data`` placeholder, only for a page built on data.
+    "interactive_page_data_prompt": ("domains/interactive_pages/service.py",),
+    # Loaded by ``interactive_pages/prompts.load_page_run_lines``; the note a writer reads
+    # to correct a page its run found at fault.
+    "interactive_page_run_lines": ("domains/interactive_pages/run_note.py",),
     "briefing_synthesis_prompt": ("domains/briefing/llm.py",),
     # ``{language}`` is deliberately left for the per-language batch in
     # ``diagnostics/diagnosis.py`` (one variant per admin language).
@@ -127,9 +150,13 @@ RENDERED_BY: dict[str, tuple[str, ...]] = {
     ),
     # Loaded by the agents-side wrapper, rendered by the diagnostics builder.
     "runtime_failures_directive": ("domains/diagnostics/failure_context.py",),
-    # Both are the ``prompt_name`` of a ``ReactSubAgentRunner``, which formats.
+    # Each is the ``prompt_name`` of a ``ReactSubAgentRunner``, which formats.
     "skill_react_agent_prompt": ("domains/agents/tools/react_runner.py",),
     "subagent_react_prompt": ("domains/agents/tools/react_runner.py",),
+    "resident_charter": ("domains/agents/tools/react_runner.py",),
+    # The heartbeat's work (2026-12-26): its values built by ``heartbeat/work``, carried by
+    # the shared port, formatted by the runner with ``tool_groups`` the agents add.
+    "heartbeat_work_prompt": ("domains/agents/tools/react_runner.py",),
     # Loaded by the phone's mandates; its ``personality`` line is rendered by the
     # ONE helper every voice mandate shares (ADR-301, ``personality_block``).
     "telephony_self_call_lines": ("domains/voice_sessions/mandate.py",),

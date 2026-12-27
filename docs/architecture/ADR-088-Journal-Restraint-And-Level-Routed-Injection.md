@@ -186,3 +186,16 @@ full count of relevant rules; a doubted or contradicted pattern is not read; a r
 excluding L2 reads none; a relevant pattern is read once; the most trusted is first; the
 budget keeps the patterns), and ten mutations of the block and of the repository's
 reading, each red as aimed.
+
+## Amendment 2026-12-22 — the turn is no longer the only writer of an observation
+
+The amendment of 2026-12-10 made the turn write an observation whenever its last message
+shows one. A turn reads its last message alone: what shows only across several exchanges
+stayed unwritten. Since 2026-12-22 the consolidation notes it, in the same form
+(`Observed: …`) and at the same level (L0, never injected), each note citing the lines of
+the person it was seen in — decision, bounds and measurements in
+[ADR-079](ADR-079-Stratified-Journal-Consciousness.md) (amendment 2026-12-22).
+
+What stays this ADR's: the restraint on DIRECTIVES. The consolidation no longer creates
+one directly — a finding is an observation first — and the bound « at most one per turn »
+is the turn's; a pass has its own (`JOURNAL_CONSOLIDATION_OBSERVATIONS_MAX`).

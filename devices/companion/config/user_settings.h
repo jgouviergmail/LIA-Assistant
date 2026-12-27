@@ -24,6 +24,8 @@ _Static_assert(COMPANION_VOLUME_PERCENT >= 0 && COMPANION_VOLUME_PERCENT <= 100,
                "COMPANION_VOLUME_PERCENT: from 0 to 100");
 _Static_assert(COMPANION_MIC_GAIN_PERCENT >= 0 && COMPANION_MIC_GAIN_PERCENT <= 100,
                "COMPANION_MIC_GAIN_PERCENT: from 0 to 100");
+_Static_assert(COMPANION_BATTERY_MAH >= 0 && COMPANION_BATTERY_MAH <= 10000,
+               "COMPANION_BATTERY_MAH: the cell's capacity in mAh, 0 when not known");
 _Static_assert(COMPANION_BRIGHTNESS_CEILING_PERCENT >= 10 &&
                    COMPANION_BRIGHTNESS_CEILING_PERCENT <= 100,
                "COMPANION_BRIGHTNESS_CEILING_PERCENT: from 10 to 100");

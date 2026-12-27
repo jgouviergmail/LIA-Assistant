@@ -2,6 +2,7 @@
  * What each material of the props is made of: how it answers the light, its colour, the
  * colour it turns to in its thin, deep or shaded part, and its gloss. Colours are linear.
  */
+import { linearColour } from './colour';
 
 /** How the shader treats a material; the numbers are the ones it compares. */
 export const PROP_KINDS = {
@@ -37,7 +38,7 @@ const paint = (
   gloss: number
 ): PropPaint => ({ kind, colour, turned, gloss });
 
-/** Every material the file of props may name (`PROP_MATERIALS`, `export_bip3d.py`). */
+/** Every material a file of props may name (`scripts/assets/props/`). */
 export const PROP_PAINTS: Readonly<Record<string, PropPaint>> = {
   cloth: paint('thin', '#17838c', '#0c5f6b', 0.5),
   'cloth-light': paint('thin', '#f6ead0', '#dcc79b', 0.4),
@@ -64,18 +65,22 @@ export const PROP_PAINTS: Readonly<Record<string, PropPaint>> = {
   spark: paint('glow', '#ffe9a3', '#ffb02e', 0.6),
   mark: paint('paint', '#2f93ff', '#1560d8', 1),
   soft: paint('mist', '#ffffff', '#ffffff', 0),
+  // What the theatre brings: Puce is coral, so that she reads beside a blue and white robot.
+  coral: paint('paint', '#ff7c50', '#c84d2c', 0.9),
+  pin: paint('paint', '#e0aa45', '#a9741f', 1),
+  ceramic: paint('paint', '#fffaf2', '#d8cdbd', 1),
+  ink: paint('paint', '#1e222d', '#101218', 1),
+  coffee: paint('paint', '#4b2513', '#2a1108', 1),
+  red: paint('paint', '#f2405a', '#b3142f', 1),
+  iron: paint('paint', '#454e63', '#232938', 0.9),
+  page: paint('thin', '#fcfbf6', '#ccd5e2', 0.3),
+  'page-shade': paint('thin', '#dbe4f0', '#a9b8cc', 0.3),
+  'bow-red': paint('paint', '#b01e36', '#6d0f20', 0.9),
+  /** A brow taken away: white, to be seen in the colour of whoever lost it. */
+  light: paint('glow', '#ffffff', '#a8c4d8', 0.2),
+  /** A line drawn with a finger on a misty glass. */
+  trace: paint('gust', '#1d6fd0', '#1d6fd0', 0),
 };
-
-/** One channel of a web colour, as light. */
-function linear(hex: string, at: number): number {
-  const value = parseInt(hex.slice(at, at + 2), 16) / 255;
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-}
-export const linearColour = (hex: string): [number, number, number] => [
-  linear(hex, 1),
-  linear(hex, 3),
-  linear(hex, 5),
-];
 
 /** The two tables the shader reads, in the order of the file's own materials. */
 export function paintTables(materials: readonly string[]) {

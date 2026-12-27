@@ -459,7 +459,7 @@ def _read_instant(start_at: str) -> datetime | UnifiedToolOutput:
     if start is None or start.tzinfo is None:
         return rejected_input(
             "start_at is not an instant with its offset: give the `start_at` a guide answer "
-            "returned (e.g. 2026-11-26T20:10:00+00:00)."
+            "returned (YYYY-MM-DDTHH:MM:SS+00:00)."
         )
     return start
 

@@ -1,7 +1,7 @@
 """A notification LIA decided to send is an ACTION, and it is recorded.
 
 Reported from production, 2026-09-07: a proactive notification arrived and
-« Actions menées d'elle-même » showed nothing. It was not a filter defect —
+« Actions menées de sa propre initiative » showed nothing. It was not a filter defect —
 ``agent_effects`` had never held a single ``proactive`` row, on any deployment,
 because the effect register is fed by the tool gate alone and the proactive
 pipeline calls no tool.
@@ -245,8 +245,8 @@ class TestTheRowIsClosedFromAnExplicitResult:
 
 
 class TestADiscussionLIAOpenedIsAnAction:
-    """Measured 2026-10-21: every opening was published while « Actions menées
-    d'elle-même » held none — the run's consultations were filed, its act was not."""
+    """Measured 2026-10-21: every opening was published while « Actions menées de sa
+    propre initiative » held none — the run's consultations were filed, its act was not."""
 
     async def test_the_opening_is_claimed_as_LIA_s_own_act_under_its_run(self) -> None:
         claim, close = _ledger()

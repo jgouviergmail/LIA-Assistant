@@ -34,7 +34,7 @@ from typing import Any
 import pytest
 
 from src.core.access_levels import AccessLevel
-from src.core.field_names import FIELD_EXTERNAL_ACCESS, FIELD_HIDDEN
+from src.core.field_names import FIELD_EXTERNAL_ACCESS, FIELD_HIDDEN, FIELD_LIA_MAILBOX
 from src.domains.agents.api import archive_metadata
 from src.domains.agents.api.access_scope import ExternalAccessContext, external_access_ctx
 from src.domains.agents.api.archive_metadata import (
@@ -45,6 +45,7 @@ from src.domains.agents.api.archive_metadata import (
     build_live_turn_metadata,
     build_turn_note_metadata,
 )
+from src.domains.agents.api.mailbox_scope import MailboxTurn, mailbox_turn_ctx
 from src.domains.agents.api.run_origin import RunOrigin, out_of_turn_origin_ctx
 from src.domains.agents.services.streaming.followup_metadata import NO_TURN_EXTRAS
 
@@ -168,12 +169,26 @@ class TestTheStampReachesEveryRowOfATurn:
         assert FIELD_HIDDEN not in produced, name
 
     @pytest.mark.parametrize("name", sorted(_builders()))
+    def test_every_builder_names_the_email_that_started_the_turn(self, name: str) -> None:
+        turn = MailboxTurn(message_id=uuid.uuid4())
+        token = mailbox_turn_ctx.set(turn)
+        try:
+            produced = _builders()[name]()
+        finally:
+            mailbox_turn_ctx.reset(token)
+
+        assert produced[FIELD_LIA_MAILBOX] == {"message_id": str(turn.message_id)}, name
+        # The person wrote it: the turn is theirs to read in the chat.
+        assert FIELD_HIDDEN not in produced, name
+
+    @pytest.mark.parametrize("name", sorted(_builders()))
     def test_an_ordinary_chat_turn_is_untouched(self, name: str) -> None:
         produced = _builders()[name]()
 
         assert FIELD_HIDDEN not in produced, name
         assert "workboard" not in produced, name
         assert FIELD_EXTERNAL_ACCESS not in produced, name
+        assert FIELD_LIA_MAILBOX not in produced, name
 
     def test_the_proven_list_is_every_builder_the_module_has(self) -> None:
         """A builder nobody proves is a builder that may forget the stamp."""

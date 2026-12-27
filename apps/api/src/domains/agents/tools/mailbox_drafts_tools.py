@@ -25,7 +25,7 @@ from langchain_core.tools import InjectedToolArg
 from pydantic import Field
 
 from src.core.config import settings
-from src.core.field_names import FIELD_SET_ASIDE_ON_PAGE
+from src.core.field_names import FIELD_SEARCH_TRUNCATED
 from src.core.i18n import get_locale_for_language
 from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
 from src.domains.agents.context.runtime_context import (
@@ -50,6 +50,7 @@ from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
 from src.domains.agents.tools.email_files import draft_files, signed_body
 from src.domains.agents.tools.mailbox_draft_base import (
+    MAIL_SEARCH_REFUSALS,
     MAILBOX_REFUSALS,
     MailboxDraftTool,
     one_line,
@@ -60,6 +61,7 @@ from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.reply_writing import written_reply
 from src.domains.agents.tools.runtime_helpers import get_user_preferences
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
+from src.domains.connectors.readable_mail import search_mailbox_drafts
 
 logger = structlog.get_logger(__name__)
 
@@ -95,7 +97,7 @@ class ListMailboxDraftsTool(MailboxDraftTool):
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Read one page of drafts, whole.
+        """Read the drafts asked for, whole, past what the mailbox's own checks set aside.
 
         Args:
             client: The active mailbox (Gmail, Outlook or iCloud).
@@ -104,23 +106,27 @@ class ListMailboxDraftsTool(MailboxDraftTool):
                 person's ``user_timezone`` / ``locale``.
 
         Returns:
-            The drafts under ``emails``, the provider's total and the next page.
+            The drafts under ``emails``, the provider's total, the next page, and whether
+            the search stopped before the number asked.
         """
         query = str(kwargs.get("query") or "")
-        listing = await client.list_drafts(
-            query=query,
-            max_results=_page_size(kwargs.get("max_results")),
-            page_token=kwargs.get("page_token"),
-            headers_only=False,
-        )
-        drafts = await finish_messages(client, list(listing.get("messages", [])))
+        try:
+            found = await search_mailbox_drafts(
+                client,
+                query,
+                count=_page_size(kwargs.get("max_results")),
+                page_token=kwargs.get("page_token"),
+            )
+        except MAIL_SEARCH_REFUSALS as error:
+            return refusal_for(error)
+        drafts = await finish_messages(client, found.messages)
         logger.info("mailbox_drafts_listed", user_id=str(user_id), count=len(drafts))
         return {
             **self.drafts_result(drafts, **kwargs),
             "query": query or None,
-            "result_size_estimate": listing.get("resultSizeEstimate"),
-            "next_page_token": listing.get("next_page_token"),
-            FIELD_SET_ASIDE_ON_PAGE: listing.get(FIELD_SET_ASIDE_ON_PAGE),
+            "result_size_estimate": found.size_estimate,
+            "next_page_token": found.next_page_token,
+            FIELD_SEARCH_TRUNCATED: found.stopped_short or None,
             "locale": kwargs.get("locale", get_locale_for_language(None)),
         }
 
@@ -160,9 +166,9 @@ async def list_mailbox_drafts_tool(
         runtime: Tool runtime (injected).
 
     Returns:
-        UnifiedToolOutput with the drafts as message items; ``set_aside_on_page``,
-        when present, counts drafts of the page a date condition set aside after
-        the provider's search — more may follow on ``next_page_token``.
+        UnifiedToolOutput with the drafts as message items; ``search_truncated``,
+        when present, says the search stopped before the number asked: more may
+        match, and ``next_page_token`` continues it.
     """
     user_timezone, _, locale = await get_user_preferences(runtime)
     return await _list_mailbox_drafts_tool_instance.execute(

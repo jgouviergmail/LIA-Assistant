@@ -64,6 +64,7 @@ from src.domains.agents.tools.runtime_helpers import (
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.clients.mailbox_drafts import TRASH_NOT_FOUND, ensure_draft_revision
 from src.domains.connectors.clients.normalizers.reply_trimming import split_quoted_history
+from src.domains.connectors.readable_mail import ReadableMail, search_mailbox_drafts
 
 logger = structlog.get_logger(__name__)
 
@@ -339,12 +340,11 @@ def _asked_count(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def _more_remaining(listing: dict[str, Any], served: int) -> bool:
+def _more_remaining(found: ReadableMail) -> bool:
     """Whether the mailbox holds more matching drafts than one call served."""
-    total = listing.get("resultSizeEstimate")
-    if isinstance(total, int) and not isinstance(total, bool):
-        return total > served
-    return bool(listing.get("next_page_token"))
+    if found.size_estimate is not None:
+        return found.size_estimate > len(found.messages)
+    return found.next_page_token is not None
 
 
 class DeleteMailboxDraftsTool(MailboxDraftTool):
@@ -367,14 +367,14 @@ class DeleteMailboxDraftsTool(MailboxDraftTool):
         """The drafts a search, a count or « all » names; whether more remain."""
         bound = settings.email_drafts_bulk_max
         size = bound if all_drafts else bounded_count(max_results, bound)
-        listing = await client.list_drafts(query=query, max_results=size, headers_only=True)
-        drafts = list(listing.get("messages", []))
-        handles = [str(draft[FIELD_MAILBOX_DRAFT_ID]) for draft in drafts]
-        # A count within the bound is all the person asked for: nothing « remains ».
-        # Beyond it, the call moved the bound and says what is left.
+        found = await search_mailbox_drafts(client, query, count=size, headers_only=True)
+        described = {str(draft[FIELD_MAILBOX_DRAFT_ID]): draft for draft in found.messages}
+        # A count within the bound is all the person asked for: nothing « remains », unless
+        # the search stopped before it. Beyond it, the call moved the bound and says what
+        # is left.
         asked_beyond = max_results is None or max_results > bound
-        more = asked_beyond and _more_remaining(listing, len(handles))
-        return handles, {str(d[FIELD_MAILBOX_DRAFT_ID]): d for d in drafts}, more
+        more = found.stopped_short or (asked_beyond and _more_remaining(found))
+        return list(described), described, more
 
     async def execute_api_call(
         self,

@@ -49,7 +49,7 @@ def _record(text: str = "only the ones open on Sunday", **overrides: Any) -> dic
 
 def _loop() -> list[BaseMessage]:
     return [
-        SystemMessage("system"),
+        SystemMessage("system", id="s1"),
         HumanMessage("Find restaurants near the station", id="h1"),
         AIMessage("", id="a1", tool_calls=[{"id": "c1", "name": "places", "args": {}}]),
         ToolMessage("r1", tool_call_id="c1", id="t1"),
@@ -66,7 +66,7 @@ class TestWhereACallShowsANote:
     def test_a_note_follows_the_message_the_loop_had_when_it_read_it(self) -> None:
         out = _shown(_loop(), [_record()])
 
-        assert [m.id for m in out[:4]] == [None, "h1", "a1", "t1"]
+        assert [m.id for m in out[:4]] == ["s1", "h1", "a1", "t1"]
         note = out[4]
         assert isinstance(note, HumanMessage)
         assert [m.id for m in out[5:]] == ["a2", "t2"]
@@ -117,18 +117,19 @@ class TestANoteBesideARecoveryPass:
             *notes.notes_shown([_record(passes_before=passes_before)], ZONE),
         ]
         out = with_shown(_loop()[:4], shown)
-        return [
-            (
-                "note"
-                if isinstance(m, HumanMessage) and "while you were working" in str(m.content)
-                else (
-                    "directive"
-                    if isinstance(m, HumanMessage) and m.id is None
-                    else str(m.id or m.content)
-                )
-            )
-            for m in out[3:]
-        ]
+        return [self._label(m) for m in out[3:]]
+
+    @staticmethod
+    def _label(message: BaseMessage) -> str:
+        """What a shown message is, by its words; a message of the loop, by its id."""
+        text = str(message.content)
+        if isinstance(message, HumanMessage) and "while you were working" in text:
+            return "note"
+        if isinstance(message, HumanMessage) and "RECOVERY LADDER" in text:
+            return "directive"
+        if isinstance(message, AIMessage) and text:
+            return text
+        return str(message.id)
 
     def test_a_note_read_before_the_pass_comes_before_its_draft(self) -> None:
         assert self._out(passes_before=0) == ["t1", "note", "D1", "directive"]

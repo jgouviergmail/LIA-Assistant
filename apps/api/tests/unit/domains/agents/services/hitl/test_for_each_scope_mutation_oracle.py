@@ -61,7 +61,6 @@ def _scope_at(count: int, tool_name: str):
         iteration_count=count,
         tool_name=tool_name,
         is_mutation=False,
-        for_each_max=count,
     )
 
 
@@ -164,6 +163,5 @@ class TestReadOnlyKeepsLenientRegime:
             iteration_count=settings.for_each_mutation_threshold,
             tool_name="get_emails_tool",
             is_mutation=True,
-            for_each_max=1,
         )
         assert scope.requires_approval is True

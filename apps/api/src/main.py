@@ -41,6 +41,7 @@ from src.infrastructure.observability.tracing import configure_tracing
 from src.infrastructure.startup import (
     agents,
     caches,
+    draining,
     integrations,
     liveness,
     observability,
@@ -80,6 +81,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """
     # ------------------------------------------------------------------
     # STARTUP ORDER DEPENDENCIES (do not reorder without reading this):
+    # 0. The drain door first: from here on, whatever stops this worker (a
+    #    signal, a request limit) says so before uvicorn waits for the open
+    #    connections, and what registers on it later is told (ADR-117).
     # 1. Domain models first — SQLAlchemy mappers must be fully configured
     #    before any query (string-referenced relationships).
     # 2. Metrics server, then fail-fast validations + tool schemas, before
@@ -141,6 +145,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     # Log event loop configuration (Windows-specific fix for psycopg v3)
     log_event_loop_configuration()
+    draining.arm_for_this_worker()
 
     observability.start_metrics_server()
     registries.run_failfast_validations()

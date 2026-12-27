@@ -15,8 +15,8 @@ The capture rules deliberately mirror the frontend accumulator
   persisted trace covers the answering invocation only.
 - A step is kept only when it carries an ``i18n_key``: the persisted form is
   ``{emoji, i18n_key, category}`` and the label is re-resolved client-side at
-  hydration. This is the PII guard as a structural property — free-text
-  ``detail`` and ``reasoning`` deltas have no slot to land in.
+  hydration. This is the PII guard as a structural property — a free-text
+  ``detail`` has no slot to land in.
 - ``tool_error`` sub-events feed the connector notice banner, never the trace
   (same exclusion as the frontend interception).
 - The cap keeps the TAIL — the most informative part of a long FOR_EACH run —
@@ -43,8 +43,8 @@ logger = get_logger(__name__)
 _TRACE_CATEGORIES: frozenset[str] = frozenset({"system", "agent", "tool", "context"})
 
 #: Sub-events that ride the ``execution_step`` channel but are not trace steps:
-#: reasoning deltas (excluded by the PII guard) and connector-notice signals.
-_EXCLUDED_STEP_TYPES: frozenset[str] = frozenset({"reasoning", "tool_error"})
+#: connector-notice signals.
+_EXCLUDED_STEP_TYPES: frozenset[str] = frozenset({"tool_error"})
 
 #: Seed emitted on ``router_decision`` — the frontend seeds the same step with
 #: the translated ``execution.steps.router_decision`` label (handlers.ts).

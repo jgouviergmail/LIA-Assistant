@@ -166,7 +166,7 @@ systematically served last, however many users the instance hosts.
 
 ## Where do I find LIA's proposals, and what happens when I accept one?
 
-In **Alerts › Proposals**, at the top of the page — and, at most once a day, under one of LIA’s answers in the chat, with the same buttons. The section’s counter says how many proposals await your decision; each one says, with numbers, what LIA observed and what she proposes to do about it:
+In **Alerts › Proposals**, at the top of the page — and, at most once a day, under one of LIA’s answers in the chat, with the same buttons. The section’s counter says how many proposals await your decision; each one says, with numbers, what LIA observed and what it proposes to do about it:
 
 • **automate a need** — a routine that has it ready before you ask
 • **move a routine** — one you run yourself at another time than planned
@@ -221,7 +221,7 @@ Each is re-checked just before it is served: an invitation already answered or a
 
 ## Do proactive notifications still offer to run a request I usually make?
 
-No. That “missed routine” offer waited for the same request at the same hour and has been retired: it was wrong as soon as you asked earlier or later one day. LIA no longer nudges you about a forgotten request; she proposes instead to have it ready *before* you ask, as a routine, in **Alerts › Proposals** — see “Will LIA suggest automating a request I make regularly?” in the Habits section.
+No. That “missed routine” offer waited for the same request at the same hour and has been retired: it was wrong as soon as you asked earlier or later one day. LIA no longer nudges you about a forgotten request; LIA proposes instead to have it ready *before* you ask, as a routine, in **Alerts › Proposals** — see “Will LIA suggest automating a request I make regularly?” in the Habits section.
 
 Proactive notifications still take your rhythm into account to choose their moment, without ever widening the hours you configured.
 
@@ -246,3 +246,21 @@ A **proactive discussion** is a personal conversation LIA starts with you of its
 **Cost:** every model call and every paid read of a discussion or a rebuild is counted on your account like a conversation turn, and your usage quotas apply to it: a run your quota refuses reads nothing and says so. It also stays within the spending limits your administrator sets per run, per account per day and for the whole instance per day. Without those limits nothing starts, and your administrator can switch the feature off.
 
 **In the registers:** each discussion LIA opens is listed under **LIA's own initiative › Actions taken on its own** (« Discussion started »), and the sources its run read under **Sources consulted on its own**; a rebuild you asked for is filed as your request.
+
+## Can a proactive notification bring me the work already done?
+
+Yes, when your administrator has switched it on. Instead of pointing out a subject and offering to
+deal with it (“want me to prepare this meeting?”), LIA first does the work, then writes to you:
+• **It chooses the subject** as before, from your sources, at the right moment
+• **It reads what the subject needs** with its reading tools only — your e-mails, your agenda, your
+  documents, the web — and looks at the coming days of your agenda to prepare them, never to
+  announce them
+• **The message brings the result**: a review written out, options found, a reply ready to send, a
+  time slot proposed precisely
+
+**🔒 What it never does:** nothing is sent, booked, deleted or changed during this work; acting stays
+yours, with the usual confirmation. When nothing is worth telling, LIA says nothing.
+
+**🔌 Your switches still decide:** a source you switched off never triggers a notification, even
+though the work may read it to prepare a subject that matters to you. The work counts in your usage
+like any request.

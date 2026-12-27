@@ -230,7 +230,7 @@ describe('narrowing to a lane', () => {
   ];
   const [HOME, SHARED] = LANES;
   const base: Filters = { assignee: 'all', sort: 'position' };
-  const control = () => screen.queryByRole('combobox', { name: 'workboard.filters.category' });
+  const control = () => screen.queryByRole('combobox', { name: 'workboard.filters.lane' });
 
   function renderLanes(filters: Filters = base, collapsible = false) {
     return renderWithProviders(
@@ -239,6 +239,8 @@ describe('narrowing to a lane', () => {
         filters={filters}
         onChange={onChange}
         lanes={LANES}
+        // The reader has a category of their own: « Maison ».
+        categorized
         collapsible={collapsible}
       />
     );
@@ -253,11 +255,11 @@ describe('narrowing to a lane', () => {
   it('offers every lane in sight, « all » first and the unfiled lane before the categories', async () => {
     const { user } = renderLanes();
 
-    expect(control()).toHaveTextContent('workboard.filters.category_any');
-    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.category' }));
+    expect(control()).toHaveTextContent('workboard.filters.lane_any');
+    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.lane' }));
     const options = await screen.findAllByRole('option');
     expect(options.map(option => option.textContent)).toEqual([
-      'workboard.filters.category_any',
+      'workboard.filters.lane_any',
       'workboard.lanes.unfiled',
       'Maison',
       'Chantier · Marie',
@@ -268,7 +270,7 @@ describe('narrowing to a lane', () => {
 
   it('narrows to one category, as a LIST', async () => {
     const { user } = renderLanes();
-    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.category' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.lane' }));
     await user.click(await screen.findByRole('option', { name: 'Maison' }));
 
     expect(onChange).toHaveBeenCalledWith({
@@ -280,7 +282,7 @@ describe('narrowing to a lane', () => {
 
   it('narrows to what is not filed yet, which is not a category', async () => {
     const { user } = renderLanes({ ...base, category: [HOME.id] });
-    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.category' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.lane' }));
     await user.click(await screen.findByRole('option', { name: 'workboard.lanes.unfiled' }));
 
     expect(onChange).toHaveBeenCalledWith({ ...base, category: undefined, uncategorized: true });
@@ -290,8 +292,8 @@ describe('narrowing to a lane', () => {
     const { user } = renderLanes({ ...base, uncategorized: true });
 
     expect(control()).toHaveTextContent('workboard.lanes.unfiled');
-    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.category' }));
-    await user.click(await screen.findByRole('option', { name: 'workboard.filters.category_any' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.lane' }));
+    await user.click(await screen.findByRole('option', { name: 'workboard.filters.lane_any' }));
 
     expect(onChange).toHaveBeenCalledWith({
       ...base,
@@ -309,7 +311,34 @@ describe('narrowing to a lane', () => {
   it('shows « all » for a lane the board no longer carries, rather than nothing', () => {
     renderLanes({ ...base, category: ['33333333-3333-4333-8333-333333333333'] });
 
-    expect(control()).toHaveTextContent('workboard.filters.category_any');
+    expect(control()).toHaveTextContent('workboard.filters.lane_any');
+  });
+
+  it('calls the unfiled lane « tickets » for a reader with no category, open and folded', async () => {
+    const { user, unmount } = renderWithProviders(
+      <BoardFilters
+        lng="fr"
+        filters={{ ...base, uncategorized: true }}
+        onChange={onChange}
+        feedbackLanes={['ideas', 'bugs']}
+      />
+    );
+    expect(control()).toHaveTextContent('workboard.lanes.tickets');
+    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.lane' }));
+    expect(await screen.findByRole('option', { name: 'workboard.lanes.tickets' })).toBeVisible();
+    expect(screen.queryByRole('option', { name: 'workboard.lanes.unfiled' })).toBeNull();
+    unmount();
+
+    renderWithProviders(
+      <BoardFilters
+        lng="fr"
+        filters={{ ...base, uncategorized: true }}
+        onChange={onChange}
+        feedbackLanes={['ideas', 'bugs']}
+        collapsible
+      />
+    );
+    expect(screen.getByText('workboard.lanes.tickets')).toBeInTheDocument();
   });
 
   it('names the lane in the folded summary, and counts it once', () => {

@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "character": "spirit3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 653909,
+  "assets": {
+    "female-garments.bin": {
+      "bytes": 90948,
+      "sha256": "ced4ff99beb530e34661578e73b37c0f9d1992d66cf6c481a8deaf3348c109aa"
+    },
+    "female.bin": {
+      "bytes": 231759,
+      "sha256": "ba158eb8e272cc0b29f24941cc04036824c6c9a0f367b8b192bdc5495028535a"
+    },
+    "female.webp": {
+      "bytes": 11762,
+      "sha256": "9a11cc4382aa80e1b49c655937be44e5ce30aa03e2940a47911b13520959c9a6"
+    },
+    "male-garments.bin": {
+      "bytes": 90948,
+      "sha256": "128b7378d69db53e52bbfac3d27ec49255f0b5a4cee3173b4e74158e1f0c7b49"
+    },
+    "male.bin": {
+      "bytes": 217894,
+      "sha256": "eb28f8bffc3febc45f7ed4a99b66aea1946c2df0b2f9d64275c7f229b6adc953"
+    },
+    "male.webp": {
+      "bytes": 10598,
+      "sha256": "78933d2fee504697e4668f2492d6ed9a8a5b56cbd76e516655dbedccd0cf8376"
+    }
+  }
+}

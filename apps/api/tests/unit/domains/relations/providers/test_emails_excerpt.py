@@ -46,7 +46,9 @@ async def _fetch(messages: list[dict]) -> list:
     async def _search(query: str, **kwargs: object) -> dict:
         return {"messages": messages if query.startswith("from:") else []}
 
-    client = SimpleNamespace(search_emails=AsyncMock(side_effect=_search))
+    client = SimpleNamespace(
+        SEARCH_HITS_ARE_WHOLE=True, search_emails=AsyncMock(side_effect=_search)
+    )
 
     @contextlib.asynccontextmanager
     async def _open(category: str, user_id: object):

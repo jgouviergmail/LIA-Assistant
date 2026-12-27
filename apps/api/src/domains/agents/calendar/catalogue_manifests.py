@@ -105,7 +105,7 @@ _get_events_desc = (
     "- 'doctor / medical appointment' → NO query (list + filter the concept)\n"
     "- 'show this event details' → event_id=ID from $steps or CONTEXT\n"
     "\n"
-    "**Time Format**: ISO 8601 (e.g., '2025-01-15T00:00:00+01:00').\n"
+    "**Time Format**: ISO 8601 (YYYY-MM-DDTHH:MM:SS+HH:MM).\n"
     "**RETURNS**: Full event info (description, attendees, conference link, etc.)."
 )
 
@@ -369,14 +369,14 @@ create_event_catalogue_manifest = ToolManifest(
             name="start_datetime",
             type="string",
             required=True,
-            description="Start in LOCAL time (user timezone), ISO WITHOUT offset e.g. '2025-01-15T19:00:00'. NEVER convert to UTC.",
+            description="Start in LOCAL time (user timezone), ISO WITHOUT offset (YYYY-MM-DDTHH:MM:SS). NEVER convert to UTC.",
             semantic_type="event_start_datetime",
         ),
         ParameterSchema(
             name="end_datetime",
             type="string",
             required=True,
-            description="End in LOCAL time (user timezone), ISO WITHOUT offset e.g. '2025-01-15T20:00:00'. NEVER convert to UTC.",
+            description="End in LOCAL time (user timezone), ISO WITHOUT offset (YYYY-MM-DDTHH:MM:SS). NEVER convert to UTC.",
             semantic_type="datetime",
         ),
         ParameterSchema(

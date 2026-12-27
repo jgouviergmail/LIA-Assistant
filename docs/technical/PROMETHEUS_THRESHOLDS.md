@@ -56,19 +56,27 @@ The `ALERT_CORE_*` block at the top of each `thresholds/*.env` file feeds
 - **They are live in production** — treat every change like a production change.
 - Descriptions in the template reference the **same variables** as expressions,
   so displayed thresholds can never drift from firing thresholds.
-- `ALERT_CORE_SSE_TTFT_P95_SECONDS` is set **above the measured production
-  baseline** (TTFT p95 16–57s), not to an aspirational SLA — but the rule
-  (`SSELatencyP95High`) is evaluated only when its window holds at least
-  `ALERT_CORE_SSE_TTFT_MIN_OBSERVATIONS` turns a person waited for: below
-  `1 / (1 - 0.95)` observations a p95 is the slowest single turn (ADR-119,
-  amendment 2026-10-18). **Production's chat traffic stays far below that
-  floor, so on production this alert never fires and catches no degradation at
-  all**; read the TTFT panels of
-  `infrastructure/observability/grafana/dashboards/01-app-overview.json` and
-  `infrastructure/observability/grafana/dashboards/26-product-value.json` there
-  instead. Tightening the threshold changes
-  nothing on such an instance; lowering the floor brings back a « p95 » that is
-  one slow turn.
+- `ALERT_CORE_CHAT_FIRST_ANSWER_SECONDS` is set **above the measured production
+  baseline** (first token p95 16–57s), not to an aspirational SLA, and **must be
+  a bucket of `chat_journey_first_token_seconds`, written as the metric writes
+  it** (`60.0`, never `60`): any other value names a series that does not exist,
+  and `ChatFirstAnswerSlow` would read nothing
+  (`test_alerts_core_guard::TestBucketBoundsExist`). The rule counts slow answers
+  (`ALERT_CORE_CHAT_SLOW_ANSWERS_1H`) and their share
+  (`ALERT_CORE_CHAT_SLOW_ANSWER_PERCENT`) over an hour. It replaced on 2026-12-26
+  a p95 that asked for twenty turns in ten minutes, which production's chat never
+  reaches: that alert could not fire there.
+- `ALERT_CORE_BACKUP_STALE_SECONDS` follows `POSTGRES_BACKUP_SCHEDULE`: an
+  instance that dumps less often than daily raises it above its own interval,
+  renders and deploys. The two are not tied by the code: one is a schedule the
+  sidecar reads, the other a threshold rendered in the repository.
+- The thresholds added on 2026-12-26 (`ALERT_CORE_BACKUP_*`,
+  `ALERT_CORE_PROMETHEUS_RULE_FAILURES_15M`, `ALERT_CORE_BACKGROUND_JOB_*`,
+  `ALERT_CORE_LIFETIME_METRICS_STALE_SECONDS`, `ALERT_CORE_CHAT_*`) come from the
+  code's own intervals. They were then **read back on production** the same day,
+  over the seven days Prometheus keeps, and none had to move: ADR-119's amendment
+  of 2026-12-26 lists what was measured. `ALERT_CORE_BACKUP_*` alone awaits its
+  series, which the deployment of the sidecar's hook brings.
 - The thresholds of `HighMemoryUsage`, `ChatTurnsFailing`,
   `OAuthCallbacksRefused` and `OutOfTurnRunsFailing` were set from a
   **production measurement** taken on 2026-12-04 — seven days of Prometheus (its

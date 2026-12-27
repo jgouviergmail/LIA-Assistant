@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, get_args
 from uuid import UUID, uuid4
@@ -29,10 +30,12 @@ from src.core.constants import (
 )
 from src.core.i18n import normalize_language
 from src.core.llm_usage import LLMBillingRecord
+from src.core.time_utils import resolve_user_timezone
 from src.domains.habits.presence import last_seen_at
 from src.domains.habits.tick_scoring import TickSurface, should_defer_tick_for_rhythm
+from src.domains.heartbeat import work as heartbeat_work
 from src.domains.heartbeat.context_aggregator import ContextAggregator
-from src.domains.heartbeat.continuity import store_heartbeat_continuity
+from src.domains.heartbeat.cooldown_bumps import bump_used_open_loops, bump_used_workboard
 from src.domains.heartbeat.delivery import delivery_traits, nature_of, title_of
 from src.domains.heartbeat.departure import departure_due, note_departure_told
 from src.domains.heartbeat.engagement import note_replyable
@@ -44,6 +47,7 @@ from src.domains.heartbeat.prompts import (
 )
 from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatOutcome, HeartbeatTarget
 from src.domains.heartbeat.sms_context import settle_sms_notification
+from src.domains.heartbeat.worked_memory import recent_worked
 from src.domains.moments.busy_gate import agenda_verdict
 from src.domains.moments.schemas import ServedMoment
 from src.domains.push_channels.wake import WakePayload
@@ -81,6 +85,19 @@ def _export_decision_series() -> None:
 
 
 _export_decision_series()
+
+
+@dataclass(frozen=True, slots=True)
+class _Writing:
+    """What writing the message here added to a target: its spend, and the facts it cites."""
+
+    tokens_in: int = 0
+    tokens_out: int = 0
+    tokens_cache: int = 0
+    tokens_cache_write: int = 0
+    billing_records: tuple[LLMBillingRecord, ...] = ()
+    citations: tuple[str, ...] = ()
+    story_keys: tuple[str, ...] = ()
 
 
 def _as_uuid(value: str | None) -> UUID | None:
@@ -299,6 +316,12 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
             # Admitted while the person writes: the departure advice alone.
             context.departure_only = admitted_past_activity()
 
+        if heartbeat_work.work_enabled():
+            # What a work found nothing worth telling about lately: never worked again.
+            context.recent_worked = await recent_worked(
+                user_id, zone=resolve_user_timezone(user), now=datetime.now(UTC)
+            )
+
         if not context.has_meaningful_context():
             logger.debug(
                 "heartbeat_skip_no_context",
@@ -325,8 +348,9 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
 
         # LLM Decision (structured output, cheap model)
         user_language = normalize_language(getattr(user, "language", None))
+        work = heartbeat_work.work_enabled()
         decision, tok_in, tok_out, tok_cache, tok_write, records = await get_heartbeat_decision(
-            context, user_language=user_language, user_id=user_id
+            context, user_language=user_language, user_id=user_id, work=work
         )
 
         # Fail-open guard (ADR-135): interest_topic must be one of the
@@ -334,15 +358,18 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
         if decision.interest_topic is not None:
             sample_topics = {i.get("topic") for i in (context.trending_interests or [])}
             if decision.interest_topic not in sample_topics:
-                logger.warning(
+                # A secondary field the guard tolerates: the topic is dropped, the
+                # decision kept (a closed list in the schema would refuse the whole
+                # decision for one stray word). Said at INFO: nothing for an operator.
+                logger.info(
                     "heartbeat_interest_topic_invalid",
                     user_id=str(user_id),
                     invalid_topic_length=len(decision.interest_topic),
                 )
                 decision.interest_topic = None
 
-        self._count(decision.outcome)
         if decision.action == "skip":
+            self._count(decision.outcome)
             logger.info(
                 "heartbeat_llm_skip",
                 user_id=str(user_id),
@@ -358,7 +385,7 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
             await self._track_skip_tokens(user_id, tok_in, tok_out, tok_cache, tok_write, records)
             return None
 
-        return HeartbeatTarget(
+        target = HeartbeatTarget(
             context=context,
             decision=decision,
             decision_tokens_in=tok_in,
@@ -367,6 +394,43 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
             decision_tokens_cache_write=tok_write,
             billing_records=records,
         )
+        if not work or not heartbeat_work.work_wanted(target):
+            self._count(decision.outcome)
+            return target
+        return await self._worked(user_id, target, user_language)
+
+    async def _worked(
+        self, user_id: UUID, target: HeartbeatTarget, user_language: str
+    ) -> HeartbeatTarget | None:
+        """Work the retained subject before it is told, and count what became of it once.
+
+        Args:
+            user_id: The account the decision is for.
+            target: The decision that notifies.
+            user_language: The person's language.
+
+        Returns:
+            What is told — the worked message, or the fact to write in one call — or None
+            when the work found nothing worth telling (its spend billed with the decision's).
+        """
+        settled = await heartbeat_work.work_on(
+            user_id,
+            target,
+            language=user_language,
+            personality=await self._get_user_personality(user_id),
+        )
+        self._count(settled.outcome)
+        if settled.target is None:
+            spent = settled.spent
+            await self._track_skip_tokens(
+                user_id,
+                spent.decision_tokens_in,
+                spent.decision_tokens_out,
+                spent.decision_tokens_cache,
+                spent.decision_tokens_cache_write,
+                spent.billing_records,
+            )
+        return settled.target
 
     async def _resolve_interest_for_enrichment(
         self,
@@ -528,8 +592,11 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
         Rewrites the decision's message_draft with personality and language.
         When the decision centers on an interest (ADR-135), real facts are
         fetched first so the message proposes something concrete, and the
-        sources are appended as clickable links.
+        sources are appended as clickable links. A message the work wrote
+        (``heartbeat/work``) is sent as it is: nothing is written again.
         """
+        if target.prepared_message is not None:
+            return self._told(target, target.prepared_message, user_language, _Writing())
         personality = await self._get_user_personality(user_id)
 
         # Use the message_draft from the decision phase
@@ -560,7 +627,8 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
         except Exception as exc:  # noqa: BLE001 — what was spent must still be billed
             return self._failed_after_spending(target, exc)
 
-        if citations:
+        # Links under a message nobody wrote would pass for one.
+        if citations and message.strip():
             from src.domains.interests.sources import build_sources_block
 
             message += build_sources_block(
@@ -569,12 +637,38 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
                 max_links=get_settings().interest_sources_max_links,
             )
 
-        # Aggregate tokens: decision + message phases (the enrichment calls no model)
-        total_in = target.decision_tokens_in + msg_tok_in
-        total_out = target.decision_tokens_out + msg_tok_out
-        total_cache = target.decision_tokens_cache + msg_tok_cache
-        total_cache_write = target.decision_tokens_cache_write + msg_tok_write
-        records = target.billing_records + msg_records
+        # The enrichment calls no model: the writing's spend is the message's.
+        writing = _Writing(
+            msg_tok_in,
+            msg_tok_out,
+            msg_tok_cache,
+            msg_tok_write,
+            msg_records,
+            tuple(citations),
+            tuple(story_keys),
+        )
+        return self._told(target, message, user_language, writing)
+
+    @staticmethod
+    def _told(
+        target: HeartbeatTarget, message: str, user_language: str, writing: _Writing
+    ) -> ProactiveTaskResult:
+        """The notification of a target: its message, and what selecting and writing it cost.
+
+        Args:
+            target: The decision, its context, and what the selection spent.
+            message: The message to send.
+            user_language: The person's language.
+            writing: What writing it here added (nothing for a worked message).
+
+        Returns:
+            The result the runner dispatches and bills.
+        """
+        total_in = target.decision_tokens_in + writing.tokens_in
+        total_out = target.decision_tokens_out + writing.tokens_out
+        total_cache = target.decision_tokens_cache + writing.tokens_cache
+        total_cache_write = target.decision_tokens_cache_write + writing.tokens_cache_write
+        records = target.billing_records + writing.billing_records
 
         from src.core.llm_config_helper import get_llm_config_for_agent
 
@@ -611,11 +705,11 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
                 "priority": target.decision.priority,
                 "sources_used": target.decision.sources_used,
                 "decision_reason": target.decision.reason,
-                "interest_topic": interest_topic,
-                "citations": citations,
+                "interest_topic": target.decision.interest_topic,
+                "citations": list(writing.citations),
                 # The stories the facts came from: what the unified ledger remembers
                 # as told, for both proactive flows (ADR-407).
-                "story_keys": story_keys,
+                "story_keys": list(writing.story_keys),
                 # P5 — loop ids surfaced this cycle, consumed by the
                 # post-notification cooldown bump (on_notification_sent).
                 "open_loop_ids": [
@@ -772,11 +866,11 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
             # P5 — cooldown bump: only when the delivered notification actually
             # used the OPEN_LOOPS source (fetch-time bumping would suppress
             # loops the decision LLM chose to skip).
-            await _bump_used_open_loops(db, user_id, result.metadata)
+            await bump_used_open_loops(db, user_id, result.metadata)
 
             # ADR-276 D14 — same doctrine again: a ticket the decision saw and
             # chose not to mention must not burn its cooldown.
-            await _bump_used_workboard(db, user_id, result.metadata)
+            await bump_used_workboard(db, user_id, result.metadata)
 
             await db.commit()
 
@@ -787,7 +881,6 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
         )
         # From now on, and for the reply window, a message of theirs may answer it.
         await note_replyable(user_id)
-        await store_heartbeat_continuity(user_id, result)
 
     async def _track_skip_tokens(
         self,
@@ -836,63 +929,3 @@ class HeartbeatProactiveTask(ExemptsActivityCooldown):
                 error=str(e),
             )
             return None
-
-
-async def _bump_used_workboard(db: Any, user_id: UUID, metadata: dict[str, Any]) -> None:
-    """Start the cooldown on tickets a delivered notification surfaced (D14).
-
-    Runs only when the decision actually used the WORKBOARD source: bumping at
-    fetch time would silence a ticket the decision chose not to mention, which
-    is the opposite of what a cooldown is for. Malformed ids are skipped rather
-    than failing the whole bump — the notification has already gone out.
-
-    Args:
-        db: Session of the audit transaction.
-        user_id: Whose board. Not decoration: it is the clause that stops an id
-            from anywhere else touching somebody else's ticket.
-        metadata: What the delivered notification carried.
-    """
-    ticket_ids = metadata.get("workboard_ticket_ids") or []
-    if "WORKBOARD" not in metadata.get("sources_used", []) or not ticket_ids:
-        return
-    from src.domains.workboard.repository import WorkboardRepository
-
-    parsed_ids = []
-    for raw_id in ticket_ids:
-        try:
-            parsed_ids.append(UUID(str(raw_id)))
-        except ValueError:
-            continue
-    if parsed_ids:
-        bumped = await WorkboardRepository(db).bump_nudged(parsed_ids, user_id=user_id)
-        logger.info(
-            "workboard_nudge_bumped",
-            user_id=str(user_id),
-            count=bumped,
-        )
-
-
-async def _bump_used_open_loops(db: Any, user_id: UUID, metadata: dict[str, Any]) -> None:
-    """Bump the nudge cooldown for loops a delivered notification surfaced.
-
-    Hoisted out of ``on_notification_sent`` (CC ratchet). Only runs when the
-    decision actually used the OPEN_LOOPS source; malformed ids are skipped.
-    """
-    open_loop_ids = metadata.get("open_loop_ids") or []
-    if "OPEN_LOOPS" not in metadata.get("sources_used", []) or not open_loop_ids:
-        return
-    from src.domains.open_loops.repository import OpenLoopRepository
-
-    parsed_ids = []
-    for raw_id in open_loop_ids:
-        try:
-            parsed_ids.append(UUID(str(raw_id)))
-        except ValueError:
-            continue
-    if parsed_ids:
-        await OpenLoopRepository(db).bump_nudged(parsed_ids, user_id=user_id)
-        logger.info(
-            "open_loops_nudge_bumped",
-            user_id=str(user_id),
-            count=len(parsed_ids),
-        )

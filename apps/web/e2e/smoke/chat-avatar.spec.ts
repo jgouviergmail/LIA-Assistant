@@ -2,7 +2,7 @@
 import { test, expect, chatRoutes, waitForClockedHydration } from '../fixtures';
 import { scanPage } from '../a11y/scan';
 import type { Locator, Page } from '@playwright/test';
-import { MAX_FRAME_MS } from '../../src/components/eyes/rig/scheduler';
+import { advanceSparsely } from '../fixtures/companion';
 import { SKETCH_FIRST_MAX_DELAY_MS } from '../../src/components/eyes/rig/sketches';
 import { GAZE_TARGET_ATTRIBUTE } from '../../src/components/eyes/gaze-target';
 import { HAND_OVER_AFTER_MS } from '../../src/components/eyes/exchange-beats';
@@ -99,22 +99,6 @@ test('drawn eyes respect reduced motion and the widget remains keyboard operable
   const { blocking, summary } = await scanPage(page, testInfo, 'chat-avatar');
   expect(blocking, summary).toEqual([]);
 });
-
-/**
- * Advance half a second sparsely, in jumps no longer than the longest slice
- * the rig integrates at once, so each one is a single step. runFor executes
- * and yields after every 16 ms rAF; under WebKit tracing, idle frames can
- * consume the test's 90 s.
- */
-async function advanceSparsely(page: Page): Promise<void> {
-  for (let remaining = 500; remaining > 0; ) {
-    // runFor may end between rAFs; leave room for that first remainder.
-    const cap = remaining === 500 ? MAX_FRAME_MS / 2 : MAX_FRAME_MS;
-    const step = Math.min(remaining, cap);
-    await page.clock.fastForward(step);
-    remaining -= step;
-  }
-}
 
 /** Longer than the longest wait before a first scene: on a face at rest, one
  * has played by then (the last scenario of this file proves it on this page). */

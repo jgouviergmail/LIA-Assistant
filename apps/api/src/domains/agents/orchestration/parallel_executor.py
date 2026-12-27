@@ -76,7 +76,9 @@ import inspect
 import json
 import threading
 import time
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -108,16 +110,22 @@ from src.domains.agents.effects.scope import effect_scope, scope_from_config, st
 from src.domains.agents.orchestration.condition_evaluator import (
     ConditionEvaluator,
     ReferenceResolver,
-    StepDependencyError,
 )
 from src.domains.agents.orchestration.dependency_graph import DependencyGraph
-from src.domains.agents.orchestration.for_each_aggregation import aggregate_for_each_results
+from src.domains.agents.orchestration.for_each_aggregation import (
+    LIMIT,
+    STOPPED,
+    LeftOut,
+    aggregate_for_each_results,
+)
 from src.domains.agents.orchestration.for_each_utils import (
     is_for_each_ready_for_expansion,
+    items_walked,
+    reads_an_item,
 )
 
 # Issue #41: Jinja2 template evaluation for conditional parameters
-from src.domains.agents.orchestration.held_steps import held_now
+from src.domains.agents.orchestration.held_steps import ONE_PER_TURN, held_now
 from src.domains.agents.orchestration.jinja_evaluator import (
     EmptyResultError,
     JinjaTemplateEvaluator,
@@ -130,7 +138,7 @@ from src.domains.agents.orchestration.step_results import (
     pending_draft_infos,
     project_tool_result,
 )
-from src.domains.agents.orchestration.step_scopes import one_per_scope
+from src.domains.agents.orchestration.step_scopes import exclusive_scope_of, one_per_scope
 from src.domains.agents.orchestration.step_timeouts import compute_step_timeout
 
 # 2026-01: Text compaction for token optimization (post-Jinja evaluation)
@@ -138,6 +146,7 @@ from src.domains.agents.orchestration.text_compaction import compact_text_params
 from src.domains.agents.orchestration.type_coercion import (
     coerce_args_to_schema as _coerce_args_to_schema,
 )
+from src.domains.agents.orchestration.unresolved_input import unresolved_input
 from src.domains.agents.registry.input_requirements import (
     get_jinja_required_params as _get_jinja_required_params,
 )
@@ -163,7 +172,6 @@ from src.domains.agents.semantic.reference_bindings import parameters_before_int
 from src.domains.agents.services.connector_error_notice import (
     emit_connector_notice_for_exception,
 )
-from src.domains.agents.services.hitl.scope_detector import detect_for_each_scope
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.input_validation import validated_tool_input
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -196,6 +204,8 @@ class ParallelExecutionResult(BaseModel):
                       None if no draft requires confirmation
         pending_drafts: All drafts requiring confirmation (batch path for FOR_EACH)
                        Empty list if no drafts require confirmation
+        out_of_time: The steps the plan had no time left to start, left to the pass that
+                    follows; empty when none does (each is then a failure of its own)
     """
 
     completed_steps: dict[str, dict[str, Any]]
@@ -204,6 +214,7 @@ class ParallelExecutionResult(BaseModel):
     pending_drafts: list[PendingDraftInfo] = []  # Batch support for FOR_EACH
     # Spec D7: each step that reads a draft's result waits, with the drafts it waits for.
     held_steps: dict[str, list[str]] = {}
+    out_of_time: list[str] = []
     semantic_source_valid_after: str | None = Field(
         default=None, description="Latest admitted-effect boundary for checkpointed evidence"
     )
@@ -406,6 +417,11 @@ class StepResult(BaseModel):
     structured_data: dict[str, Any] | None = None
 
     model_config = ConfigDict(frozen=True)  # Immutable after creation (performance + safety)
+
+    @property
+    def failure_code(self) -> str | None:
+        """The code a failure carries: the typed one, else the free-form one of its payload."""
+        return self.error_code.value if self.error_code else error_code_of(self.result)
 
 
 # ============================================================================
@@ -635,6 +651,121 @@ def _check_plan_completion(
 # Wave Execution
 # ============================================================================
 
+#: How a step is run: a wave and a loop each fill in what their steps share.
+RunStep = Callable[[ExecutionStep], Awaitable[StepResult]]
+
+
+async def _run_isolated(step: ExecutionStep, run: RunStep, wave_id: int) -> StepResult:
+    """One step's result; an exception that escaped it is its failure, and its alone.
+
+    It ends neither the steps beside it nor the plan. A cancellation is no failure (the turn
+    is over): it goes through.
+
+    Args:
+        step: The step to run.
+        run: How it is run.
+        wave_id: Current wave number.
+
+    Returns:
+        The step's result, or the failure the exception amounts to.
+    """
+    try:
+        return await run(step)
+    except Exception as error:
+        code = (
+            ToolErrorCode.TIMEOUT
+            if isinstance(error, TimeoutError)
+            else ToolErrorCode.INTERNAL_ERROR
+        )
+        logger.error(
+            "step_execution_exception",
+            step_id=step.step_id,
+            tool_name=step.tool_name,
+            error_type=type(error).__name__,
+            error_code=code.value,
+            exc_info=True,
+        )
+        # Lot 3 P3 (ADR-134): typed connector auth failures surface an actionable
+        # "reconnect" notice in the chat (best-effort, deduped frontend-side).
+        emit_connector_notice_for_exception(error, tool_name=step.tool_name or "unknown")
+        return _failure_of(step, f"{type(error).__name__}: {error}", code, wave_id)
+
+
+def _failure_of(step: ExecutionStep, error: str, code: ToolErrorCode, wave_id: int) -> StepResult:
+    """The failure of a step whose tool never answered, or was never called.
+
+    Args:
+        step: The step.
+        error: What happened, for the model to read.
+        code: Its code.
+        wave_id: Current wave number.
+
+    Returns:
+        The step's failed result.
+    """
+    return StepResult(
+        step_id=step.step_id,
+        step_type=step.step_type,
+        tool_name=step.tool_name,
+        args=step.parameters,
+        success=False,
+        error=error,
+        error_code=code,
+        execution_time_ms=0,
+        wave_id=wave_id,
+    )
+
+
+@dataclass(slots=True)
+class _PlanClock:
+    """The time a plan has, and what it left unstarted.
+
+    Attributes:
+        deadline: When the plan's time is up (``time.time()``).
+        unstarted: The steps it had no time to start, a loop's items among them.
+    """
+
+    deadline: float
+    unstarted: list[str] = field(default_factory=list)
+
+    @property
+    def is_up(self) -> bool:
+        """Whether the plan's time is spent."""
+        return time.time() > self.deadline
+
+
+def _out_of_time(step: ExecutionStep, wave_id: int) -> StepResult:
+    """The failure of a step the turn had no time left to start."""
+    said = "The turn ran out of time before this step could start."
+    return _failure_of(step, said, ToolErrorCode.TIMEOUT, wave_id)
+
+
+async def _run_together(
+    steps: Sequence[ExecutionStep], run: RunStep, wave_id: int
+) -> list[StepResult]:
+    """Run steps side by side.
+
+    Args:
+        steps: The steps, which share nothing two calls cannot use at once.
+        run: How each is run.
+        wave_id: Current wave number.
+
+    Returns:
+        Their results, in the order of the steps.
+
+    Raises:
+        asyncio.CancelledError: One was cancelled: the wave is over, once each has stopped.
+    """
+    outcomes = await asyncio.gather(
+        *(_run_isolated(step, run, wave_id) for step in steps), return_exceptions=True
+    )
+    results: list[StepResult] = []
+    for outcome in outcomes:
+        if isinstance(outcome, BaseException):
+            raise outcome
+        results.append(outcome)
+    return results
+
 
 async def _execute_wave_parallel(
     next_wave: set[str],
@@ -702,16 +833,13 @@ async def _execute_wave_parallel(
         step_ids=sorted(next_wave),
     )
 
-    # Build tasks for asyncio.gather()
     # INTELLIA LocalQueryEngine: Pass accumulated_registry for local_query_engine_tool injection
     # BugFix 2025-12-19: Pass turn_id for RegistryItem.meta injection
-    # FIX 2026-02-06: Convert set to sorted list ONCE for consistent ordering
-    # This ensures exception handling can correctly map results back to steps
-    step_ids_ordered = sorted(next_wave)
     consumed = execution_plan.consumed_step_ids()
-    tasks = [
-        _execute_single_step_async(
-            step=steps_by_id[step_id],
+
+    def _run(step: ExecutionStep) -> Awaitable[StepResult]:
+        return _execute_single_step_async(
+            step=step,
             completed_steps=completed_steps,
             config=config,
             wave_id=current_wave_id,
@@ -719,60 +847,20 @@ async def _execute_wave_parallel(
             context=context,
             accumulated_registry=accumulated_registry,
             turn_id=turn_id,
-            intermediate=step_id in consumed,
+            intermediate=step.step_id in consumed,
         )
-        for step_id in step_ids_ordered
-    ]
 
-    # Execute in parallel with exception isolation
-    # FIX 2026-02-06: Use return_exceptions=True to isolate step failures
-    # Without this, one failing step cancels all parallel steps, causing
-    # incomplete plan execution and data inconsistency
-    #
     # NOTE: per-step timeouts are already enforced individually inside
-    # `_execute_single_step_async` via `compute_step_timeout`, so each task
-    # in this gather is already wall-clock bounded (sub-agent 180–300s,
+    # `_execute_single_step_async` via `compute_step_timeout`, so each step
+    # of the wave is already wall-clock bounded (sub-agent 180–300s,
     # browser 300–600s, generic 30–120s, image 90s, devops 120s). The
     # plan-wide budget (`task_orchestrator_execution_timeout_seconds`) is
     # enforced at the next-wave boundary in the outer loop — see the soft
     # check in `execute_plan_parallel` — to avoid cancelling a legitimate
     # sub-agent in flight.
-    raw_results = await asyncio.gather(*tasks, return_exceptions=True)
-
-    # Convert exceptions to failed StepResults for consistent handling
-    step_results: list[StepResult] = []
-    for i, result in enumerate(raw_results):
-        if isinstance(result, Exception):
-            step_id = step_ids_ordered[i]
-            step = steps_by_id[step_id]
-            is_timeout = isinstance(result, TimeoutError)
-            logger.error(
-                "step_execution_exception",
-                step_id=step_id,
-                tool_name=step.tool_name,
-                error_type=type(result).__name__,
-                error_message=str(result),
-            )
-            # Lot 3 P3 (ADR-134): typed connector auth failures surface an
-            # actionable "reconnect" notice in the chat (best-effort, deduped
-            # frontend-side).
-            emit_connector_notice_for_exception(result, tool_name=step.tool_name or "unknown")
-            step_results.append(
-                StepResult(
-                    step_id=step_id,
-                    step_type=step.step_type,
-                    tool_name=step.tool_name,
-                    success=False,
-                    error=f"{type(result).__name__}: {result}",
-                    error_code=(
-                        ToolErrorCode.TIMEOUT if is_timeout else ToolErrorCode.INTERNAL_ERROR
-                    ),
-                    execution_time_ms=0,
-                    wave_id=current_wave_id,
-                )
-            )
-        else:
-            step_results.append(result)
+    step_results = await _run_together(
+        [steps_by_id[step_id] for step_id in sorted(next_wave)], _run, current_wave_id
+    )
 
     # Merge results into completed_steps
     # Data Registry LOT 5.2: Also accumulate registry items
@@ -1067,6 +1155,7 @@ async def execute_plan_parallel(
     turn_id: int | None = None,
     initial_completed_steps: dict[str, dict[str, Any]] | None = None,
     pre_executed_registry: dict[str, Any] | None = None,
+    another_pass_follows: bool = False,
 ) -> ParallelExecutionResult:
     """
     Execute ExecutionPlan with true parallel execution using asyncio.
@@ -1094,11 +1183,14 @@ async def execute_plan_parallel(
                                  Steps in this dict will be skipped during execution.
         pre_executed_registry: Registry items from pre-executed steps (FOR_EACH HITL flow).
                               These are added to BOTH accumulated_registry AND current_turn_touched_ids.
+        another_pass_follows: This run only comes first, and the plan runs whole after it: a
+                              step it has no time to start is left to that run.
 
     Returns:
         ParallelExecutionResult with:
         - completed_steps: Dict mapping step_id -> result data
         - registry: Dict of data registry items (accumulated from all tools)
+        - out_of_time: The steps left to the pass that follows, for lack of time
 
     Algorithm:
         1. Build dependency graph
@@ -1162,6 +1254,9 @@ async def execute_plan_parallel(
     # bounds the whole multi-wave execution against
     # ``settings.task_orchestrator_execution_timeout_seconds``.
     plan_start_time = time.time()
+    clock = _PlanClock(
+        deadline=plan_start_time + settings.task_orchestrator_execution_timeout_seconds
+    )
 
     config = plan_proof_config(config, step_tools=execution_plan.step_tools())
 
@@ -1229,59 +1324,33 @@ async def execute_plan_parallel(
     # Data Registry LOT 4.3: Collect draft_info from tools requiring confirmation
     accumulated_drafts: list[dict[str, Any]] = []
 
-    # Track steps to exclude (CONDITIONAL branches not taken)
-    # Updated after each wave containing CONDITIONAL steps
-    excluded_steps: set[str] = set()
+    # Track steps to exclude (CONDITIONAL branches not taken): those a run taken up again
+    # had already set aside, then those of each wave containing CONDITIONAL steps.
+    excluded_steps = _identify_skipped_steps(execution_plan, completed_steps)
+    out_of_time: list[str] | None = None
 
     while True:
-        # =====================================================================
-        # GLOBAL ORCHESTRATOR TIMEOUT (Vague 5 — wires the previously orphan
-        # `task_orchestrator_execution_timeout_seconds` setting).
-        # =====================================================================
-        # Soft timeout applied at the start of each wave iteration: when the
-        # wall-clock budget is exceeded, we stop scheduling new waves and
-        # return whatever is already in `completed_steps`. We do NOT cancel
-        # in-flight tasks (the previous wave's `gather` already completed
-        # before reaching here) — this is intentional, the goal is to bound
-        # plan duration without violently truncating an active wave.
-        # The default 120 s matches the historical .env value; the field
-        # was previously declared but never read (audit V3, F1).
-        elapsed_total = time.time() - plan_start_time
-        if elapsed_total > settings.task_orchestrator_execution_timeout_seconds:
-            from src.infrastructure.observability.metrics_agents import (
-                parallel_execution_global_timeout_total,
-            )
-
-            plan_outcome = "partial" if completed_steps else "empty"
-            parallel_execution_global_timeout_total.labels(plan_outcome=plan_outcome).inc()
-            logger.warning(
-                "parallel_execution_global_timeout",
-                run_id=run_id,
-                plan_id=execution_plan.plan_id,
-                elapsed_seconds=round(elapsed_total, 1),
-                timeout_seconds=settings.task_orchestrator_execution_timeout_seconds,
-                completed_count=len(completed_steps),
-                total_steps=len(execution_plan.steps),
-                plan_outcome=plan_outcome,
-            )
+        # A loop whose items run one after the other stops at the same deadline.
+        out_of_time = _stopped_by_the_clock(
+            execution_plan,
+            completed_steps,
+            excluded_steps,
+            accumulated_drafts,
+            clock=clock,
+            another_pass_follows=another_pass_follows,
+            wave_id=current_wave_id,
+        )
+        if out_of_time is not None:
             break
 
-        # =====================================================================
-        # FOR_EACH PRE-EXPANSION CHECK (DRY - uses shared helper)
-        # =====================================================================
-        # BugFix 2026-01-19: Check FOR_EACH expansion BEFORE calculating next wave.
-        # This is critical when initial_completed_steps contains pre-executed providers.
-        # Without this check:
-        # - get_next_wave() returns the unexpanded FOR_EACH step
-        # - $item references are NOT substituted (step not expanded)
-        # - Tool execution fails with literal "$item.field" values
-        # =====================================================================
         # Spec D7: a step reading a draft's result waits — never run on a placeholder.
         held = held_now(execution_plan, accumulated_drafts, completed_steps)
-        expansion_result = await _expand_and_execute_for_each_if_ready(
+
+        # A loop whose turn has come is unfolded and run BEFORE the next wave is worked
+        # out: its own step never runs, and what its items did changes what may run next.
+        unfolded = await _expand_and_execute_for_each_if_ready(
             execution_plan=execution_plan,
             dep_graph=dep_graph,
-            steps_by_id=steps_by_id,
             completed_steps=completed_steps,
             excluded_steps=excluded_steps | held.keys(),
             config=config,
@@ -1293,10 +1362,11 @@ async def execute_plan_parallel(
             accumulated_drafts=accumulated_drafts,
             current_turn_touched_ids=current_turn_touched_ids,
             turn_id=turn_id,
+            clock=clock,
         )
-        if expansion_result:
-            execution_plan, dep_graph, steps_by_id = expansion_result
-        held = held_now(execution_plan, accumulated_drafts, completed_steps)
+        if unfolded:
+            execution_plan, dep_graph, steps_by_id = unfolded
+            continue
 
         # Calculate next wave based on completed steps AND excluded steps
         # This is dynamic to handle CONDITIONAL branching
@@ -1348,32 +1418,6 @@ async def execute_plan_parallel(
             turn_id=turn_id,
         )
 
-        # =====================================================================
-        # FOR_EACH EXPANSION: Expand for_each steps when provider completes
-        # =====================================================================
-        # After wave completes, check if any pending for_each steps can be expanded.
-        # Uses shared helper to avoid code duplication (DRY).
-        # =====================================================================
-        expansion_result = await _expand_and_execute_for_each_if_ready(
-            execution_plan=execution_plan,
-            dep_graph=dep_graph,
-            steps_by_id=steps_by_id,
-            completed_steps=completed_steps,
-            excluded_steps=excluded_steps
-            | held_now(execution_plan, accumulated_drafts, completed_steps).keys(),
-            config=config,
-            store=store,
-            context=context,
-            current_wave_id=current_wave_id,
-            run_id=run_id,
-            accumulated_registry=accumulated_registry,
-            accumulated_drafts=accumulated_drafts,
-            current_turn_touched_ids=current_turn_touched_ids,
-            turn_id=turn_id,
-        )
-        if expansion_result:
-            execution_plan, dep_graph, steps_by_id = expansion_result
-
         # CRITICAL FIX: After wave execution, identify newly skipped steps
         # If this wave contained CONDITIONAL steps, their untaken branches
         # must be excluded from future waves
@@ -1393,6 +1437,11 @@ async def execute_plan_parallel(
 
         current_wave_id += 1
 
+    if clock.unstarted:
+        _report_cut_short(
+            execution_plan, completed_steps, clock, left_to_a_pass=bool(out_of_time), run_id=run_id
+        )
+
     total_execution_time_ms = int((time.time() - plan_start_time) * 1000)
 
     logger.info(
@@ -1401,19 +1450,9 @@ async def execute_plan_parallel(
         plan_id=execution_plan.plan_id,
         total_steps=len(execution_plan.steps),
         completed_steps=len(completed_steps),
+        completed_steps_keys=list(completed_steps),
         total_waves=current_wave_id,
         total_time_ms=total_execution_time_ms,
-    )
-
-    # DEBUG: Log completed_steps structure to diagnose reference resolution issues
-    logger.info(
-        "parallel_execution_completed_steps_structure",
-        run_id=run_id,
-        plan_id=execution_plan.plan_id,
-        completed_steps_keys=list(completed_steps.keys()),
-        search_step_structure=(
-            completed_steps.get("search") if "search" in completed_steps else "NOT_FOUND"
-        ),
     )
 
     # BugFix 2025-12-01 v2: Return items TOUCHED this turn (new + updated)
@@ -1470,9 +1509,94 @@ async def execute_plan_parallel(
         pending_draft=pending_draft,
         pending_drafts=pending_drafts,
         held_steps=held_now(execution_plan, accumulated_drafts, completed_steps),
+        out_of_time=out_of_time or [],
         semantic_source_valid_after=effective_source_cutoff(config),
         semantic_source_revision=effective_source_revision(config),
         semantic_registry_proofs=effective_registry_proofs(config),
+    )
+
+
+def _stopped_by_the_clock(
+    plan: ExecutionPlan,
+    completed_steps: dict[str, dict[str, Any]],
+    excluded_steps: set[str],
+    accumulated_drafts: list[dict[str, Any]],
+    *,
+    clock: _PlanClock,
+    another_pass_follows: bool,
+    wave_id: int,
+) -> list[str] | None:
+    """Stop a plan whose time is up, and settle the steps it leaves unstarted.
+
+    A soft bound (``settings.task_orchestrator_execution_timeout_seconds``), read between two
+    waves: it bounds the plan without cutting a call short. A step it leaves out is a failure
+    of its own, for a step absent from the results reads as one nobody asked for — unless
+    another pass follows, which has a time of its own: the one that runs the plan whole, or
+    the one the person's answer brings when an act awaits it.
+
+    Args:
+        plan: The plan as it runs.
+        completed_steps: Steps completed so far (such a failure is added in place).
+        excluded_steps: The branches not taken, which nobody misses.
+        accumulated_drafts: What the person is asked to confirm.
+        clock: The time the plan has (what it leaves unstarted is added in place).
+        another_pass_follows: The plan runs whole after this run.
+        wave_id: Current wave number.
+
+    Returns:
+        None while the plan goes on: time is left, or nothing is left to start. Once it is
+        stopped, the steps left to the pass that follows, in plan order, empty when none does.
+    """
+    if not clock.is_up:
+        return None
+    waiting = held_now(plan, accumulated_drafts, completed_steps)
+    settled = completed_steps.keys() | excluded_steps | waiting.keys()
+    unstarted = [step for step in plan.steps if step.step_id not in settled]
+    if not unstarted:
+        return None
+    clock.unstarted += [step.step_id for step in unstarted]
+    if another_pass_follows or accumulated_drafts:
+        return [step.step_id for step in unstarted]
+    for step in unstarted:
+        _merge_single_step_result(completed_steps, _out_of_time(step, wave_id))
+    return []
+
+
+def _report_cut_short(
+    plan: ExecutionPlan,
+    completed_steps: dict[str, dict[str, Any]],
+    clock: _PlanClock,
+    *,
+    left_to_a_pass: bool,
+    run_id: str,
+) -> None:
+    """Tell the operators, once per plan, that the clock left steps or items unstarted.
+
+    Args:
+        plan: The plan as it ran.
+        completed_steps: What it completed, the steps it could not start among them.
+        clock: Its time, and what that left unstarted.
+        left_to_a_pass: The pass that follows runs them: nothing is lost.
+        run_id: Run ID for logging.
+    """
+    from src.infrastructure.observability.metrics_agents import (
+        parallel_execution_global_timeout_total,
+    )
+
+    completed = len(completed_steps.keys() - set(clock.unstarted))
+    plan_outcome = "partial" if completed else "empty"
+    parallel_execution_global_timeout_total.labels(plan_outcome=plan_outcome).inc()
+    logger.warning(
+        "parallel_execution_global_timeout",
+        run_id=run_id,
+        plan_id=plan.plan_id,
+        overrun_seconds=round(time.time() - clock.deadline, 1),
+        timeout_seconds=settings.task_orchestrator_execution_timeout_seconds,
+        completed_count=completed,
+        total_steps=len(plan.steps),
+        unstarted_steps=clock.unstarted,
+        left_to_a_pass=left_to_a_pass,
+        plan_outcome=plan_outcome,
     )
 
 
@@ -1604,6 +1728,7 @@ async def _execute_single_step_async(
             "step_execution_completed",
             step_id=step.step_id,
             success=result.success,
+            error_code=result.failure_code,
             execution_time_ms=result.execution_time_ms,
             wave_id=wave_id,
         )
@@ -1866,23 +1991,10 @@ def _resolve_step_references(
         )
         return resolved_args, None
     except (ValueError, KeyError) as e:
-        if isinstance(e, StepDependencyError):
-            logger.info(
-                "step_dependency_failed",
-                step_id=step.step_id,
-                tool=step.tool_name,
-                dependency_step_id=e.step_id,
-                error_code=e.error_code,
-            )
-        else:
-            logger.error(
-                "reference_resolution_failed",
-                step_id=step.step_id,
-                tool=step.tool_name,
-                argument_count=len(step.parameters or {}),
-                error_type=type(e).__name__,
-                error_code=ToolErrorCode.INVALID_INPUT.value,
-            )
+        # A failed producer, an empty result, a reference that does not fit: each says so.
+        error, error_code = unresolved_input(
+            step.step_id, step.tool_name, len(step.parameters or {}), e
+        )
         execution_time_ms = int((time.time() - start_time) * 1000)
         error_result = StepResult(
             step_id=step.step_id,
@@ -1890,16 +2002,8 @@ def _resolve_step_references(
             tool_name=step.tool_name,
             args=step.parameters,
             success=False,
-            error=(
-                str(e)
-                if isinstance(e, StepDependencyError)
-                else "Failed to resolve the selected input reference. Read the source before retrying."
-            ),
-            error_code=(
-                ToolErrorCode.DEPENDENCY_ERROR
-                if isinstance(e, StepDependencyError)
-                else ToolErrorCode.INVALID_INPUT
-            ),
+            error=error,
+            error_code=error_code,
             execution_time_ms=execution_time_ms,
             wave_id=wave_id,
         )
@@ -2028,6 +2132,36 @@ def _flatten_dict_values(d: dict[str, object]) -> list[object]:
     return values
 
 
+def _loop_left_whole(
+    step: ExecutionStep,
+    completed_steps: dict[str, dict[str, object]],
+    *,
+    start_time: float,
+    wave_id: int,
+) -> StepResult | None:
+    """The failure of a loop whose list could not be read, or of an item read outside a loop.
+
+    Its turn came and it is still whole: run as it stands, its tool would receive the text
+    ``$item.id`` as a value.
+
+    Args:
+        step: The step about to run.
+        completed_steps: Map of step_id -> result data.
+        start_time: Step execution start time.
+        wave_id: Current wave number.
+
+    Returns:
+        The failure, a failed source named as such; None for a step that reads no item.
+    """
+    parameters = step.parameters or {}
+    if not step.for_each and not reads_an_item(parameters):
+        return None
+    listed = step.model_copy(update={"parameters": {**parameters, "for_each": step.for_each}})
+    _, unreadable = _resolve_step_references(listed, completed_steps, None, start_time, wave_id)
+    said = "The step reads an item of a list this plan does not iterate over."
+    return unreadable or _failure_of(step, said, ToolErrorCode.INVALID_INPUT, wave_id)
+
+
 def _prepare_step_parameters(
     step: ExecutionStep,
     completed_steps: dict[str, dict[str, object]],
@@ -2037,6 +2171,9 @@ def _prepare_step_parameters(
     wave_id: int,
 ) -> ExecutionStep | StepResult:
     """Preserve native source values before evaluating intentional text templates."""
+    left_whole = _loop_left_whole(step, completed_steps, start_time=start_time, wave_id=wave_id)
+    if left_whole is not None:
+        return left_whole
     try:
         parameters = parameters_before_interpolation(step.parameters or {}, native=native)
         prepared = step.model_copy(update={"parameters": parameters})
@@ -2746,11 +2883,7 @@ def _merge_single_step_result(
             completed_steps[step_result.step_id] = {
                 "success": False,
                 "error": step_result.error,
-                FIELD_ERROR_CODE: (
-                    step_result.error_code.value
-                    if step_result.error_code
-                    else error_code_of(step_result.result)
-                ),
+                FIELD_ERROR_CODE: step_result.failure_code,
             }
 
     elif step_result.step_type == StepType.CONDITIONAL:
@@ -2765,6 +2898,7 @@ def _merge_single_step_result(
             completed_steps[step_result.step_id] = {
                 "success": False,
                 "error": step_result.error,
+                FIELD_ERROR_CODE: step_result.failure_code,
             }
 
     else:
@@ -2896,7 +3030,6 @@ def _collect_branch_steps(
 async def _expand_and_execute_for_each_if_ready(
     execution_plan: ExecutionPlan,
     dep_graph: DependencyGraph,
-    steps_by_id: dict[str, ExecutionStep],
     completed_steps: dict[str, dict[str, Any]],
     excluded_steps: set[str],
     config: RunnableConfig,
@@ -2908,24 +3041,20 @@ async def _expand_and_execute_for_each_if_ready(
     accumulated_drafts: list[dict[str, Any]],
     current_turn_touched_ids: set[str],
     turn_id: int | None = None,
+    clock: _PlanClock | None = None,
 ) -> tuple[ExecutionPlan, DependencyGraph, dict[str, ExecutionStep]] | None:
     """
-    Check for FOR_EACH steps ready for expansion, expand and execute them.
+    Unfold the loop whose turn has come, if any, and run its items.
 
-    This is a DRY helper that encapsulates the complete FOR_EACH handling logic.
-    Called at two points in execute_plan_parallel:
-    1. BEFORE calculating next wave (handles initial_completed_steps case)
-    2. AFTER executing a wave (handles normal flow)
-
-    BugFix 2026-01-19: Created to avoid code duplication. The same logic was
-    previously duplicated in two places, violating DRY principle.
+    A loop is a step like any other until then: it waits for every step it depends on, its
+    source among them, and stays folded in a branch not taken or behind a pending act. One
+    loop at a time: what it did may be what the next one walks.
 
     Args:
         execution_plan: Current ExecutionPlan
         dep_graph: Current DependencyGraph
-        steps_by_id: Current step lookup dict
         completed_steps: Steps completed so far (modified in place)
-        excluded_steps: Steps to exclude (skipped branches)
+        excluded_steps: Steps that must not run (skipped branches, held steps)
         config: RunnableConfig
         store: AsyncPostgresStore
         context: Conversation context
@@ -2935,84 +3064,30 @@ async def _expand_and_execute_for_each_if_ready(
         accumulated_drafts: Drafts accumulator (modified in place)
         current_turn_touched_ids: Set of IDs touched this turn (modified in place)
         turn_id: Current turn ID
+        clock: The time the plan has, None for no bound
 
     Returns:
-        Tuple of (updated_plan, updated_dep_graph, updated_steps_by_id) if expansion
-        occurred, None otherwise.
+        Tuple of (updated_plan, updated_dep_graph, updated_steps_by_id) when a loop was
+        unfolded, None when none was ready.
     """
-    # Check for FOR_EACH steps ready for expansion
-    for_each_steps_to_expand = [
-        step
-        for step in execution_plan.steps
-        if step.is_for_each_step
-        and step.step_id not in completed_steps
-        and step.step_id not in excluded_steps
-        and is_for_each_ready_for_expansion(step, completed_steps)
-    ]
-
-    if not for_each_steps_to_expand:
+    turn = dep_graph.get_next_wave(completed=set(completed_steps), excluded=excluded_steps)
+    loop = next(
+        (
+            step
+            for step in execution_plan.steps
+            if step.step_id in turn and is_for_each_ready_for_expansion(step, completed_steps)
+        ),
+        None,
+    )
+    if loop is None:
         return None
 
-    logger.info(
-        "for_each_expansion_triggered",
-        run_id=run_id,
-        wave_id=current_wave_id,
-        steps_to_expand=[s.step_id for s in for_each_steps_to_expand],
-    )
-
-    # Expand FOR_EACH steps
-    expanded_steps, expansion_map = dep_graph.expand_for_each_steps(completed_steps)
-
-    # Log scope check (HITL already handled in task_orchestrator_node)
-    for original_step in for_each_steps_to_expand:
-        expanded_ids = expansion_map.get(original_step.step_id, [])
-        iteration_count = len(expanded_ids)
-
-        if iteration_count > 0:
-            scope = detect_for_each_scope(
-                iteration_count=iteration_count,
-                tool_name=original_step.tool_name or "unknown",
-                is_mutation=False,
-                for_each_max=original_step.for_each_max,
-            )
-
-            if scope.requires_approval:
-                logger.info(
-                    "for_each_scope_check_at_execution",
-                    run_id=run_id,
-                    step_id=original_step.step_id,
-                    tool_name=original_step.tool_name,
-                    iteration_count=iteration_count,
-                    is_mutation=scope.is_mutation,
-                    risk_level=scope.risk_level.value,
-                    reason=scope.reason,
-                    for_each_max=original_step.for_each_max,
-                    note="HITL already handled pre-execution in task_orchestrator_node",
-                )
-            else:
-                logger.debug(
-                    "for_each_hitl_not_required",
-                    run_id=run_id,
-                    step_id=original_step.step_id,
-                    iteration_count=iteration_count,
-                    risk_level=scope.risk_level.value,
-                )
-
-    # Execute expanded steps (respects delay_between_items_ms, on_item_error)
-    for original_step in for_each_steps_to_expand:
-        expanded_step_ids = expansion_map.get(original_step.step_id, [])
-        if not expanded_step_ids:
-            continue
-
-        expanded_ids_set = set(expanded_step_ids)
-        expanded_step_objs = [step for step in expanded_steps if step.step_id in expanded_ids_set]
-
-        if not expanded_step_objs:
-            continue
-
-        results, errors = await _execute_for_each_wave(
-            expanded_steps=expanded_step_objs,
-            original_step=original_step,
+    steps, expansion = dep_graph.expand_for_each_steps(completed_steps, loops={loop.step_id})
+    item_ids = expansion[loop.step_id]
+    if item_ids:
+        results = await _execute_for_each_wave(
+            expanded_steps=[step for step in steps if step.step_id in item_ids],
+            original_step=loop,
             completed_steps=completed_steps,
             config=config,
             store=store,
@@ -3020,12 +3095,10 @@ async def _expand_and_execute_for_each_if_ready(
             wave_id=current_wave_id,
             run_id=run_id,
             accumulated_registry=accumulated_registry,
-            accumulated_drafts=accumulated_drafts,
-            current_turn_touched_ids=current_turn_touched_ids,
             turn_id=turn_id,
+            intermediate=loop.step_id in execution_plan.consumed_step_ids(),
+            clock=clock,
         )
-
-        # Merge results into completed_steps
         for result in results:
             _merge_single_step_result(
                 completed_steps,
@@ -3034,47 +3107,58 @@ async def _expand_and_execute_for_each_if_ready(
                 accumulated_drafts,
                 current_turn_touched_ids,
             )
-
-        # Log errors if using collect_errors mode
-        if errors and original_step.on_item_error == "collect_errors":
-            logger.warning(
-                "for_each_collected_errors",
-                run_id=run_id,
-                original_step_id=original_step.step_id,
-                error_count=len(errors),
-                errors=errors,
-            )
-
-        # Aggregate expanded results under original step_id for downstream parameter resolution
-        # This enables $steps.step_2.places to resolve even after step_2 is expanded to step_2_item_N
-        expanded_ids = expansion_map.get(original_step.step_id, [])
+        # The loop is over: left in the plan, an item it did not run would leave with the
+        # next wave, or wait for an answer that brings it nothing. Gone, it holds nothing
+        # back: the graph waits for no step the plan does not have.
+        never_ran = set(item_ids) - {result.step_id for result in results}
+        steps = [step for step in steps if step.step_id not in never_ran]
+        # Under the loop's own id, for the steps that read it ($steps.step_2.places).
         aggregate_for_each_results(
             completed_steps=completed_steps,
-            original_step_id=original_step.step_id,
-            expanded_step_ids=expanded_ids,
+            original_step_id=loop.step_id,
+            expanded_step_ids=item_ids,
+            left_out=_left_out(loop, completed_steps, item_ids, results),
         )
 
-    # Update execution_plan with expanded steps
-    updated_plan = ExecutionPlan(
-        user_id=execution_plan.user_id,
-        session_id=execution_plan.session_id,
-        plan_id=execution_plan.plan_id,
-        execution_mode=execution_plan.execution_mode,
-        steps=expanded_steps,
-        metadata=execution_plan.metadata,
-    )
-    updated_steps_by_id = {step.step_id: step for step in updated_plan.steps}
-    updated_dep_graph = DependencyGraph(updated_plan)
-
+    updated_plan = execution_plan.model_copy(update={"steps": steps})
     logger.info(
         "for_each_expansion_completed",
         run_id=run_id,
         wave_id=current_wave_id,
-        expansion_map=expansion_map,
-        new_step_count=len(updated_plan.steps),
+        expansion_map=expansion,
+        new_step_count=len(steps),
     )
+    return updated_plan, DependencyGraph(updated_plan), {step.step_id: step for step in steps}
 
-    return updated_plan, updated_dep_graph, updated_steps_by_id
+
+def _left_out(
+    loop: ExecutionStep,
+    completed_steps: dict[str, dict[str, Any]],
+    item_ids: list[str],
+    results: list[StepResult],
+) -> LeftOut | None:
+    """What a loop left of its list, and why.
+
+    Args:
+        loop: The loop.
+        completed_steps: Steps completed so far, its source among them.
+        item_ids: The items it unfolded into: its list, up to its cap.
+        results: Those that ran, in their order (one at least).
+
+    Returns:
+        How many items the list held, how many never ran, and the reason; None when each ran.
+    """
+    found = len(items_walked(loop.for_each or "", completed_steps) or ())
+    left = found - len(results)
+    if left <= 0:
+        return None
+    if len(results) == len(item_ids):
+        reason = LIMIT
+    elif loop.on_item_error == "stop" and not results[-1].success:
+        reason = STOPPED
+    else:
+        reason = ONE_PER_TURN
+    return LeftOut(found=found, left=left, reason=reason)
 
 
 async def _execute_for_each_wave(
@@ -3087,16 +3171,17 @@ async def _execute_for_each_wave(
     wave_id: int,
     run_id: str,
     accumulated_registry: dict[str, Any] | None = None,
-    accumulated_drafts: list[dict[str, Any]] | None = None,
-    current_turn_touched_ids: set[str] | None = None,
     turn_id: int | None = None,
-) -> tuple[list[StepResult], list[dict[str, Any]]]:
+    intermediate: bool = False,
+    clock: _PlanClock | None = None,
+) -> list[StepResult]:
     """
-    Execute for_each expanded steps with delay and error handling.
+    Run a loop's items, side by side or one after the other.
 
-    This function handles the special execution of for_each expanded steps,
-    respecting delay_between_items_ms and on_item_error settings from the
-    original step.
+    One after the other when the loop spaces them (``delay_between_items_ms``), when it must
+    stop at its first failure (side by side, every item has run by the time one fails: F17,
+    2026-07), and when its tool holds a resource two calls cannot share (the conversation's
+    one browser page).
 
     Args:
         expanded_steps: List of expanded steps (step_2_item_0, step_2_item_1, etc.)
@@ -3108,185 +3193,114 @@ async def _execute_for_each_wave(
         wave_id: Current wave number
         run_id: Run ID for logging
         accumulated_registry: Optional dict to accumulate data registry items
-        accumulated_drafts: Optional list to accumulate draft_info
-        current_turn_touched_ids: Optional set to track IDs added/updated this turn
         turn_id: Current turn ID for RegistryItem.meta injection
+        intermediate: Another step consumes what the loop finds (``consumed_step_ids``)
+        clock: The time the plan has, None for no bound
 
     Returns:
-        Tuple of:
-        - List of StepResult objects (one per expanded step)
-        - List of error details (for on_item_error="collect_errors")
+        The result of each item that ran, in the order of the items.
 
     Behavior based on on_item_error:
         - "continue": Execute all items, ignore failures
         - "stop": Stop on first failure
         - "collect_errors": Execute all items, collect all errors for reporting
     """
-    results: list[StepResult] = []
-    collected_errors: list[dict[str, Any]] = []
-    delay_ms = original_step.delay_between_items_ms
-    error_mode = original_step.on_item_error
 
+    def _run(step: ExecutionStep) -> Awaitable[StepResult]:
+        return _execute_single_step_async(
+            step=step,
+            completed_steps=completed_steps,
+            config=config,
+            wave_id=wave_id,
+            store=store,
+            context=context,
+            accumulated_registry=accumulated_registry,
+            turn_id=turn_id,
+            # The items share one data budget (ADR-347).
+            data_share=len(expanded_steps),
+            intermediate=intermediate,
+        )
+
+    exclusive = exclusive_scope_of(original_step) is not None
+    in_turn = (
+        exclusive
+        or original_step.delay_between_items_ms > 0
+        or (original_step.on_item_error == "stop" and settings.for_each_stop_forces_sequential)
+    )
     logger.info(
         "for_each_wave_started",
         run_id=run_id,
         original_step_id=original_step.step_id,
         expanded_count=len(expanded_steps),
-        delay_ms=delay_ms,
-        error_mode=error_mode,
+        in_turn=in_turn,
+        delay_ms=original_step.delay_between_items_ms,
+        error_mode=original_step.on_item_error,
         wave_id=wave_id,
     )
-
-    # If no delay, execute all in parallel (standard behavior).
-    # F17 fix (2026-07): "stop" error mode is meaningless in parallel — by the
-    # time gather() returns, every item already ran, so the historical `break`
-    # only truncated error collection while all post-failure mutations had
-    # executed anyway. When the planner asks for on_item_error="stop", force
-    # the sequential path (no throttling sleep) so "stop" actually stops.
-    force_sequential_for_stop = (
-        error_mode == "stop"
-        and getattr(settings, "for_each_stop_forces_sequential", True)
-        and len(expanded_steps) > 1
-    )
-    if force_sequential_for_stop and delay_ms == 0:
-        logger.info(
-            "for_each_stop_mode_sequential",
-            run_id=run_id,
-            original_step_id=original_step.step_id,
-            expanded_count=len(expanded_steps),
+    if in_turn:
+        results = await _run_in_turn(
+            expanded_steps,
+            _run,
+            wave_id,
+            loop=original_step,
+            exclusive=exclusive,
+            clock=clock,
         )
-
-    if delay_ms == 0 and not force_sequential_for_stop:
-        tasks = [
-            _execute_single_step_async(
-                step=step,
-                completed_steps=completed_steps,
-                config=config,
-                wave_id=wave_id,
-                store=store,
-                context=context,
-                accumulated_registry=accumulated_registry,
-                turn_id=turn_id,
-                # The items share one data budget (ADR-347).
-                data_share=len(expanded_steps),
-            )
-            for step in expanded_steps
-        ]
-        # FIX 2026-02-06: Use return_exceptions=True for FOR_EACH parallel execution
-        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        # F18 fix (2026-07): CancelledError is a BaseException in Python 3.12 —
-        # gather(return_exceptions=True) hands it back as a "result" that the
-        # isinstance(Exception) conversion below would NOT catch (it would then
-        # crash on `.success`). A cancelled item means the whole wave is being
-        # cancelled: propagate.
-        for result in raw_results:
-            if isinstance(result, asyncio.CancelledError):
-                raise result
-
-        # Convert exceptions to failed StepResults
-        results = []
-        for i, result in enumerate(raw_results):
-            if isinstance(result, Exception):
-                step = expanded_steps[i]
-                logger.error(
-                    "for_each_step_exception",
-                    step_id=step.step_id,
-                    tool_name=step.tool_name,
-                    error_type=type(result).__name__,
-                    error_message=str(result),
-                )
-                results.append(
-                    StepResult(
-                        step_id=step.step_id,
-                        step_type=step.step_type,
-                        tool_name=step.tool_name,
-                        success=False,
-                        error=f"{type(result).__name__}: {result}",
-                        error_code=ToolErrorCode.INTERNAL_ERROR,
-                        execution_time_ms=0,
-                        wave_id=wave_id,
-                    )
-                )
-            else:
-                results.append(result)
-
-        # Handle error collection for on_item_error modes
-        for result in results:
-            if not result.success:
-                error_info = {
-                    "step_id": result.step_id,
-                    "error": result.error,
-                    "error_code": result.error_code,
-                }
-                collected_errors.append(error_info)
-
-                if error_mode == "stop":
-                    logger.warning(
-                        "for_each_stopped_on_error",
-                        run_id=run_id,
-                        original_step_id=original_step.step_id,
-                        failed_step_id=result.step_id,
-                        error=result.error,
-                    )
-                    break
     else:
-        # Execute with delay between items (sequential with throttling)
-        for i, step in enumerate(expanded_steps):
-            # Add delay before each step (except the first)
-            if i > 0 and delay_ms > 0:
-                await asyncio.sleep(delay_ms / 1000.0)
+        results = await _run_together(expanded_steps, _run, wave_id)
 
-            result = await _execute_single_step_async(
-                step=step,
-                completed_steps=completed_steps,
-                config=config,
-                wave_id=wave_id,
-                store=store,
-                context=context,
-                accumulated_registry=accumulated_registry,
-                turn_id=turn_id,
-                data_share=len(expanded_steps),
-            )
-            results.append(result)
-
-            if not result.success:
-                error_info = {
-                    "step_id": result.step_id,
-                    "error": result.error,
-                    "error_code": result.error_code,
-                }
-                collected_errors.append(error_info)
-
-                if error_mode == "stop":
-                    logger.warning(
-                        "for_each_stopped_on_error_with_delay",
-                        run_id=run_id,
-                        original_step_id=original_step.step_id,
-                        failed_step_id=result.step_id,
-                        error=result.error,
-                        completed_items=i + 1,
-                        total_items=len(expanded_steps),
-                    )
-                    break
-
-    # Log completion
-    success_count = sum(1 for r in results if r.success)
+    failed = [result for result in results if not result.success]
     logger.info(
         "for_each_wave_completed",
         run_id=run_id,
         original_step_id=original_step.step_id,
         total_items=len(expanded_steps),
         executed_items=len(results),
-        success_count=success_count,
-        error_count=len(collected_errors),
-        error_mode=error_mode,
+        error_count=len(failed),
+        # The codes alone: a failure's words may quote what the person wrote (ADR-317).
+        error_codes=sorted({result.failure_code or "" for result in failed}),
         wave_id=wave_id,
     )
+    return results
 
-    return results, collected_errors
 
+async def _run_in_turn(
+    steps: Sequence[ExecutionStep],
+    run: RunStep,
+    wave_id: int,
+    *,
+    loop: ExecutionStep,
+    exclusive: bool,
+    clock: _PlanClock | None,
+) -> list[StepResult]:
+    """Run a loop's items one after the other, until one of them ends it.
 
-# NOTE: _get_for_each_provider_step_id and _is_for_each_ready_for_expansion
-# have been moved to for_each_utils.py for DRY compliance.
-# Import from: src.domains.agents.orchestration.for_each_utils
+    Args:
+        steps: The items' steps.
+        run: How each is run.
+        wave_id: Current wave number.
+        loop: The loop: the time it leaves between two items, and what a failure does.
+        exclusive: The items hold in turn a resource two calls cannot share.
+        clock: The time the plan has (an item it leaves unstarted is added in place),
+            None for no bound.
+
+    Returns:
+        The results of those that ran. None starts after a failure of a loop that stops on
+        one, nor after an item that asked the person while it holds the one resource: what
+        they are shown must stay as it is. Once the plan's time is up, each is a failure.
+    """
+    results: list[StepResult] = []
+    for step in steps:
+        if clock is not None and clock.is_up:
+            clock.unstarted.append(step.step_id)
+            result = _out_of_time(step, wave_id)
+        else:
+            if results and loop.delay_between_items_ms > 0:
+                await asyncio.sleep(loop.delay_between_items_ms / 1000.0)
+            result = await _run_isolated(step, run, wave_id)
+        results.append(result)
+        if not result.success and loop.on_item_error == "stop":
+            break
+        if exclusive and result.draft_infos:
+            break
+    return results

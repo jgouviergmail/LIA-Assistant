@@ -5,6 +5,289 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.2.0] - 2026-12-27
+
+**LIA writes, works and reads whole.** LIA gets a mailbox of its own: you write to it from your mail
+client, it answers by e-mail, asks its confirmations there and can send you your notifications. A page
+or a document built on your files now reads every document the subject concerns, whole, and is run
+before it is shown. A proactive message can bring the work already done instead of an offer to do
+it. A new account is welcomed by a guided tour it plays, the application gains an illustrated user
+guide, every companion becomes a 3D character with scenes of its own, and an account may be lived in
+by a model that never passes for a person.
+
+### Added
+
+#### ✉️ LIA's own mailbox
+
+- 📮 **A private line with one person** (ADR-427): a Gmail account you create for LIA and connect
+  once in **Settings › Connectors › LIA's own mailbox** (`ConnectorType.GOOGLE_LIA_MAILBOX`, alone
+  on a grant of its own). The connection is refused, and the card says why, when the account's
+  address is not verified, when the chosen mailbox is yours or one of your services', or when
+  another instance already uses it; a mailbox already holding mail is connected only after a
+  confirmation, and nothing that was there is read or moved.
+- 💬 **Write to LIA as you would in the chat**: an e-mail from your verified address becomes a message
+  of your main discussion, answered by e-mail within minutes and shown in the chat; replying goes
+  on; attachments are read like a file dropped in the chat, the files LIA makes come attached, a
+  forward is your message and what it carries somebody else's text. Only mail the delivering
+  service proves to come from your address is answered: everything else goes to the mailbox's trash
+  unread, counted on the card (**Received**, **Answered**, **Set aside**).
+- 🔒 **It writes to you, and to nobody else**: from that mailbox LIA writes to the account's
+  verified address only — answers, questions, what you ask it to send, notifications; writing to
+  anyone else still goes through your own mailbox, with your confirmation.
+- ✅ **A confirmation asked by e-mail** (ADR-427, ADR-263): an act that needs your approval sends its
+  question by e-mail; a reply to that very e-mail answers it (yes, no, or a change in your words),
+  the chat can settle it too, and the question waits for a stated time, after which nothing is done.
+- 🔔 **A fourth notification channel** (ADR-406 amendment 2026-12-24): **Settings › Notifications ›
+  By event** gains an **Email** column, off for every kind of message until you switch it on; it
+  leaves with the mailbox.
+- 📊 Its sweep, its ledger (migration `4ad8d080417d`), its alerts and runbooks, its purge with the
+  account, and LIA's own mail set aside from every reader of your mail (ADR-379 amendment
+  2026-12-24); FAQ section « LIA's own mailbox », `docs/technical/LIA_MAILBOX.md`.
+
+#### 📚 Documents read whole
+
+- 📑 **What a set of documents gives is read from whole documents** (ADR-428): a request on « every
+  line of every invoice » no longer reads a sample. A search says what it covers, a tool lists the
+  documents a subject is about (`list_user_documents`), they are transcribed into data by one door
+  (`extract_documents_data`, a slot of its own, migration `af3477b1ab03`), and the values a page or a
+  document shows come from that data, never retyped by a model.
+- 🧪 **A written page is run before it is shown** (ADR-370 amendments 2026-12-24 and 2026-12-25): a
+  page that fails is said, never announced as finished, and the turn revises the page it has just
+  made instead of starting another one.
+- 🧭 **LIA decides between search and whole reading**, without you saying which: the automatic mode
+  gains a fifteenth reason (ADR-390), and a knowledge source sits past the catalogue's cap (ADR-183
+  amendment 2026-12-24).
+- 📄 **PDF tables read as tables** (ADR-400 amendments 2026-12-21 and 2026-12-25): a ruled table of a
+  PDF page is read as rows and a merged cell stays one cell; a text read by windows says it goes on
+  (ADR-336 amendment 2026-12-25), and what is built on your documents goes to the loop (ADR-390
+  amendment 2026-12-24).
+
+#### 🫀 Proactive messages that bring the work done
+
+- 🛠️ **The heartbeat works a subject before it tells it** (ADR-431): while the work is on, the
+  decision chooses the subject and writes a brief; the agents' ReAct loop, on the slot renamed
+  **Heartbeat Message (ReAct)**, then reads what is needed with LIA's reading tools — a review
+  written out, options found, a reply ready to send, a time slot proposed precisely — and writes
+  the message, or stays silent. Nothing it does writes or sends anything; a switched-off source
+  never triggers a message, though a work may read it. It sees the next days of the agenda « to
+  prepare for, never to announce », and the subjects already worked for nothing. Off by default
+  (`HEARTBEAT_WORK_ENABLED`); `docs/technical/HEARTBEAT_AUTONOME.md` § « The work ».
+- 💡 **Suggestions written beside the answer** (ADR-062 amendments 2026-12-26 (a) and (b)): the
+  follow-up chips no longer hold the answer back (2.0 s median gained), and the initiative's
+  prompts were rewritten for the production slot's light model: correct decisions 85 → 99 %,
+  invented chips 22 → 5 on the bench.
+
+#### 🧭 A guided tour and a user guide
+
+- 🎬 **The guided tour is played, not told** (ADR-429): a new account is welcomed by its own
+  companion through scenes of LIA's interface in miniature — a request prepared and its draft
+  confirmed, a memory kept then erased, a day's messages given a verdict, an answer said in another
+  tone — written in advance, so nothing is asked of a model or a connector. The colour, the look
+  and the tone chosen there are saved like the settings; it ends on the FAQ and the guide, and the
+  Help page plays it again (**See the guided tour again**), recording nothing.
+- 📖 **An illustrated user guide in the application** (`/dashboard/faq/guide`): every page, setting
+  and gesture explained in chapters, with a search and a first-steps path, in six languages; a test
+  refuses a page or a setting no chapter covers. `docs/technical/USER_GUIDE.md`.
+
+#### 🤖 Autonomous accounts
+
+- 🧑‍💻 **A model may hold an account, and never passes for a person** (ADR-430): an administrator
+  makes an ordinary account autonomous in **Settings › Administration › Autonomous accounts**. Its
+  holder uses LIA through the chat like a non-administrator person, answers cards by a structured
+  decision, keeps a notebook read whole at each wake (**The model's notebook**), wakes on its own
+  schedule and on its mail, and is paused or ended in one gesture; whatever it writes to others
+  says that a model wrote it. Both spending ceilings apply (migration `caacf5a43f26`);
+  `docs/technical/RESIDENT.md`.
+- 🗂️ **Two Workboard lanes handed to the administrators** (ADR-276 amendment 2026-12-24): **Ideas**
+  and **Bugs**, read by the administrators, who are told what becomes of each ticket (migration
+  `ef8167a574bf`).
+- 🧩 **A proposed skill installs from the chat** (ADR-327 amendments 2026-12-24 and 2026-12-25): the
+  card's button installs the version it described, a confirmed command does it where no card is
+  drawn, one version waits per discussion, and the settings say they manage skills.
+
+#### 🎭 The 3D companions
+
+- 🎪 **A theatre written once for every body** (ADR-426): every companion becomes a real 3D model, in
+  two bodies (BIP included), and plays little scenes of its own life — it walks away, turns its
+  back, holds a thing, reacts to what you do — on robots, round spirits without elbows, a cloud
+  without limbs and a screen on its stand alike. A jointed toy: nothing stretches and nothing comes
+  apart, by construction; bodies have weight (ADR-425 amendments 2026-12-20 and 2026-12-22).
+
+#### 🏠 A new home page
+
+- 🌐 **A short home page, a presentation and a demo page**: the home page keeps the hero and the films
+  and says in a few illustrated sections what LIA does, for whom and how it differs; everything
+  else moves to `/presentation`; `/demo` is rewritten (the guided showroom missions retired), with
+  its captures filtered by the instance's capabilities, and the badge is redrawn.
+
+#### 📟 The connected medallion
+
+- 🟢 **One firmware, two boards**: the round ESP32-S3-Touch-AMOLED-1.75C joins the 1.8 (its power
+  chip set up with temperature-guarded charging, a battery bar, a two-page status card, sleep on
+  battery with a third less drawn, a welcome image).
+- 🗣️ **Full duplex**: you can speak over LIA, the echo canceller working only under its voice; the
+  Wi-Fi is measured at every press (« weak Wi-Fi ») and the radio leaves the 802.11b rates.
+- 👀 **Eyes with character**: exaggerated cartoon reactions, a cheaper engine, the breath held during a
+  conversation; a device that starts takes the account's voice slot, and a session closing its
+  books says so (ADR-424 amendments 2026-12-22, ADR-301).
+
+#### 🧠 Memory and journal
+
+- ⏳ **What passes is kept too** (ADR-415 amendments 2026-12-21/22, ADR-166): a passing fact (a trip,
+  a week of exams) is admitted with the duration the extraction gives it, then forgotten on time; a
+  merge loses nothing of a pinned memory (ADR-405 amendment 2026-12-21), and each thing said in a
+  voice session is learnt from (ADR-299 amendment 2026-12-21).
+- ⚖️ **Memories chosen by JEV** (ADR-313, ADR-325, ADR-374): a judge reads every candidate memory
+  and adds the ones the message needs (`memory_selection`, threshold 0.60; ADR-313 amendment
+  2026-12-22), its counts kept durably (`jev_tally_daily`, migration `769d8f3cb045`); four extraction observers retired
+  (migration `0ee340e9929e`).
+- 📓 **The journal reviews its consolidation cold** (ADR-079, ADR-088 amendments 2026-12-22): an
+  observation is promoted on recorded evidence, confidence follows evidence, a theme moved keeps its
+  proofs, and the turn is no longer the only writer of an observation; the portrait refuses a
+  synthesis of nothing the journal holds (ADR-343 amendment 2026-12-22).
+
+#### 🔎 Knowledge spaces and search
+
+- 🧮 **The lexical road reads the passages' words in the database** (ADR-242 amendments 2026-12-21 to
+  2026-12-24, migration `83b4d093f81b`): no index rebuilt at each search, an apostrophe ends a word,
+  a search asked for loses none of the passages it admitted, and with JEV's reranking on, lexical
+  candidates enter under its floor and a reranked search also reads the nearest passages of its first
+  documents; a retrieved mail passage names its message (ADR-262 amendment 2026-12-21).
+- 🔤 **A search reads every word, in any order** (ADR-417 amendment 2026-12-24): one door
+  (`core/sql_search.containing_every_word`) for the person's records, the web's search following it.
+- 🗣️ **A domain says each of its tools** (ADR-404 amendments 2026-12-21 and 2026-12-25): twenty domain
+  descriptions written to measure, the tool groups announced without leaving a tool out, both halves
+  of a deferred search or neither, one door for the domain a tool belongs to.
+
+#### 🧠 Models
+
+- ✨ **Claude Opus 5.6 and Claude Sonnet 5.6** (ADR-306 amendment 2026-12-21, migration `35eb3a80c073`),
+  priced and selectable.
+- 🎚️ **A model shows only the levels it runs** (ADR-245 amendment 2026-12-22) on the model
+  administration screen.
+- 📚 **The model catalogue refreshed and corrected** (ADR-244 amendments 2026-12-24/25, migration
+  `7750f6c3a86d`): one door for what an instance references, the next correction written by
+  `task llm:catalogue:correct`, the registries' age read every week by the dependency watch.
+- 🔍 **Perplexity on its Agent API** (ADR-108 amendment 2026-12-24).
+
+### Changed
+
+- 🦜 **LangGraph 1.3.0, LangChain 1.5.3, langchain-core 1.9.3** (ADR-022, ADR-111 amendments): a
+  conversation keeps of its checkpoint history only what its next turn reads (`CHECKPOINT_PRUNE_ENABLED`),
+  a thread nothing names is removed once (migration `53508c84d3c1`), the library's pool-aware cursor
+  replaces our override, and every function LIA binds says `strict: false` (ADR-404 amendment
+  2026-12-23).
+- 🕰️ **Every prompt reads the person's clock** (ADR-381 amendment 2026-12-25): the hour told to a model
+  is the person's, in their zone.
+- 🗣️ **LIA is « an assistant », never « she »**: the gendered marks for LIA left the screens, the
+  server, the install manifests, the native shells' pages and the public pages in six languages, and
+  the application says « tu » unless the personality asks for « vous »; a guard holds the pronouns
+  (`lia-neutral-pronoun.guard.test.ts`).
+- 📨 **LIA's words answer for nobody** (ADR-379 amendment 2026-12-25): copied on a mail to somebody,
+  LIA answers the person in the same conversation, never the third party.
+- 📬 **« Received » is the side of the reading** (ADR-287 amendments 2026-12-26/27): « my five last
+  received e-mails » counts five, an e-mail you sent yourself is received too (`SENT_TO_SELF`), no
+  implicit 90-day window remains (`GMAIL_DEFAULT_SEARCH_DAYS` removed), and a cap is stated with its
+  continuation; sending and receiving are two facts (ADR-412 amendment 2026-12-26), and the chat
+  reads beyond what a page discards (ADR-287 amendment 2026-12-25).
+- 🫀 **The heartbeat announces only unread mail still in the inbox** (ADR-261 amendments
+  2026-12-27): a delta names what arrived, never the saves of a draft, and mail put away is no
+  longer announced.
+- 🔁 **One reminder per authorization to give again** (ADR-302 amendment 2026-12-27).
+- 🎛️ The settings rail's groups fold, and arrive folded (ADR-227 amendment 2026-12-23).
+- 📋 A list of several operations says each one by its card (ADR-410 amendment 2026-12-25).
+- 🏷️ The execution trace no longer carries reasoning (ADR-133 amendment 2026-12-23).
+- 🐳 **Production sized by variables**: the production compose reads its CPU, memory and PostgreSQL
+  sizes from the environment (defaults = the former values), and the dashboards read each
+  container's usage against its configured limit.
+
+### Fixed
+
+- 📰 **News: « The preparation failed »** on articles in some languages (ADR-402 amendment (t),
+  migration `e5a27c91d4b8`): a figure the translation cannot verify no longer refuses the article;
+  it is said beside its block (« Figure to check »), in the reader and everywhere the title shows.
+- 📧 **A mail watch reads past the inbox** (ADR-322 amendment 2026-12-27): a reply you filed or
+  archived is seen; an anticipated moment rests on its sources' switch (ADR-281 amendment
+  2026-12-26).
+- 🍎 **iCloud: an accented word is found** (ADR-287 amendment 2026-12-27).
+- 📝 **Gmail: a draft saved is no longer « a new message »**, and a 404 on a draft is understood as a
+  draft saved again (ADR-261).
+- 🗓️ **An event draft's correction naming another calendar is followed, or said** (ADR-132 amendment
+  2026-12-25), in the chat and by e-mail; an approval ends with what it approves (ADR-339).
+- 🔁 **A plan's loop processes what was approved, and says what it leaves** (ADR-185, ADR-184
+  amendments 2026-12-25): a loop runs when its turn comes, what a plan never started is said, an
+  instant that has passed is met before the plan runs (ADR-346 amendments 2026-12-25), and a
+  sentence saying nothing is missing declares nothing (ADR-310 amendment 2026-12-25).
+- 🧵 **Streams**: a silent stream lasts as long as its slot allows, a stream that closes before saying
+  how it ended is no answer, no call that binds a tool is streamed, and an unknown stop word ends no
+  answer (ADR-221, ADR-275 amendments 2026-12-23).
+- 🚦 **Eleven production defects read in the logs** (2026-12-26): the stop pauses the jobs at once
+  and a new leader runs what was due (ADR-046), a worker says it is stopping the moment the stop is
+  decided (ADR-117), a client paces its calls in its provider's window (ADR-108), overlapping ticks
+  share one bound, routines are claimed by free slots, a failure's log level says who must act
+  (ADR-303), a pin the vendor no longer serves is said once a day, the browser takeover is offered
+  only where a page can be handed over (ADR-403), the web server withholds the query string itself
+  (ADR-317), and a lost trace span is counted (`TracesNotDelivered`, ADR-333).
+- 🔑 A live connector's save asks the provider with nothing locked (ADR-304 amendment 2026-12-26).
+- 🧠 Two spends of a turn reached no ledger, and a ceiling met during the turn keeps its name
+  (ADR-272 amendment 2026-12-22).
+- 🧩 The ReAct loop reads a manifest's bounds in the schema it binds, and a sub-loop runs no call of a
+  reply its provider cut or declined (ADR-083, ADR-184 amendments 2026-12-22/26).
+
+### Removed
+
+- 🧹 **What nothing ran any more** (ADR-107 amendments 2026-12-22/23, migration `74b41eebf34f`): the
+  weekly psyche narrative, the compiled `query_agent` and the last compiled-agent builder, the live
+  reasoning display (silent since June), the SMS model boundary no loop mounted, the agent
+  middleware stack and its fifteen settings, the continuity summary, three call variants and the
+  pairing helper; `llm_type_map` leaves with its builder. No sub-graph is compiled by domain any
+  more (ADR-043 amendment 2026-12-22).
+- 🗑️ The per-space corpus revisions and their triggers leave with the in-memory lexical index they
+  kept fresh: every passage write paid a lock nothing read any more (migration `22910f87dbba`).
+
+### Security
+
+- 📦 **Dependencies moved after their cooldown**: the LangChain family (langgraph 1.3.0,
+  langgraph-checkpoint-postgres 3.2.1, langchain-core 1.9.3, langchain-anthropic 1.9.0,
+  langchain-openai 1.8.8, langchain-google-genai 4.4.3, langchain-ollama 1.2.0, langsmith 0.14.12),
+  each above its security floor; parse5 8.1.1 forced on the web; markdown-it-py 4.3.0 with raw HTML,
+  linkify and the typographer off; rank-bm25 removed with the in-memory lexical index.
+- 🛡️ **The release's dependency watch, settled** (24 advisories): starlette 1.11.2, python-dotenv
+  1.2.5, soupsieve 4.1.6, lxml-html-clean 0.4.9, httpx2 2.18.2 and niquests 3.21.6 as manifest floors,
+  onnx 1.24.0 and starlette 1.11.2 in the wake-word toolbox; on the web i18next 27.2.17, and glob
+  15.0.14, minimatch 11.0.25, tar 8.2.1, re2js 2.13.0, inline-style-parser 0.2.11 and
+  nonrecursive-glob-match 1.1.13 forced — each pinned to the fixed release the advisory names rather
+  than to one published hours before.
+- 🔍 Code scanning: an event of Fish Audio's Realtime socket reaches only an entry of its handler
+  table, the Android location grant implements its callback explicitly, and two benches' rule lists
+  no longer rely on implicit string concatenation; four PEP 695 aliases and one documented default
+  that CodeQL cannot read are dismissed with their reason, as before.
+
+### Tests and operations
+
+- 🗺️ **An architecture plan of LIA**, generated from the repository (`task docs:architecture`) and
+  served at `/architecture-plan.html`: the global technical architecture and each sub-architecture
+  drawn, every figure counted by a check that fails.
+- 📟 Eight new alert runbooks, the logwatch Docker filter reading the level instead of a word, and
+  Tempo computing the metrics Grafana asks it for (ADR-333 amendment 2026-12-26 (b)).
+- 🏗️ 14 migrations: passage lexemes, RAG corpus revisions dropped, Claude Opus 5.6 and Sonnet 5.6,
+  the psyche narrative and the query slot retired, JEV's daily tallies, the extraction observers
+  retired, unnamed checkpoint threads removed, LIA's mailbox ledger, the Workboard's lanes, the
+  document extraction slot, the personalities' French spelling, the resident tables, the catalogue
+  correction after the December refresh, and News figures to check — each replayed on a real
+  PostgreSQL.
+- 🧪 A local `task test:backend:integration` keeps its promise of a database (F019): the root `.env`
+  declares `LIA_REQUIRE_DB` and the test configuration scrubbed every key it declares, so a slow
+  Docker skipped the whole suite in green; the promise is now an explicit test input, held by a test.
+  Two browser journeys follow the product (a retry sentence that now says « tu », a companion's
+  entrance waited for by the rig's steps rather than by painted frames), and the deploy tests carry
+  the backup hook every bundle mounts.
+- 🧭 The guided installer offers LIA's own mailbox (`lia_mailbox` → `LIA_MAILBOX_ENABLED`), off unless
+  the operator opts in; it uses the Google OAuth client configured after installation.
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides): 128,942 inventoried tests (98,834 backend and 30,108 frontend),
+  1,654,075 source lines across 78 backend domain packages, 42 agents and 383 tools.
+
 ## [7.1.0] - 2026-12-19
 
 **One LIA, wherever you are.** In a browser, on iOS and Android, and now on a small ESP32-S3 board
@@ -131,8 +414,9 @@ model, and your data export carries everything that is yours.
   one WebGL picture per frame of the shared clock, body, face, garments, weather and signs together,
   its mouth one expressive stroke that never opens, its brows never on its eyes. Two small programs
   and no 3D library, shapes written by Blender scripts kept in the repository, and something always
-  shows: a still picture, a portrait, the living model. The home page presents it; the application's
-  default stays BIP.
+  shows: a still picture, a portrait, the living model. The home page presents it, and it is the
+  application's default (ADR-425 amendment): a browser that has saved no avatar meets it, a saved
+  choice is kept.
 - 🎯 **An avatar campaign names its style** (ADR-342 amendment): beside `AVATAR_STYLE_ROLLOUT_ID`,
   `AVATAR_STYLE_ROLLOUT_STYLE` lets an operator select BIP 3D, or any other style, once for every
   browser of a deployment. Empty keeps BIP, an unknown style disables the campaign, and a page left

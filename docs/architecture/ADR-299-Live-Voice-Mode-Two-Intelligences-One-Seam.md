@@ -362,3 +362,21 @@ the caller shares video ». Two choices of the amendment above did not hold for 
   second » (the capabilities guide, read 2026-12-18), Gemini Live 1 and Gemini 4 Live included:
   the image interval stays bounded there. Gemini Live 1's WebRTC transport belongs to the Live
   Interactions API, which LIA does not speak (owner decision 2026-12-17), and reads 1 FPS too.
+
+## Amendment 2026-12-21 — each thing said in a session is learnt from
+
+**What LIA learns (R4)** said that the voice-only exchanges feed the memory and the interests at
+the session's end. They did not: the whole session was handed once to two extractors that read the
+LAST message of the person, the ones before being its context, so a session taught its last
+sentence alone.
+
+- The end of the session now goes through it as the chat would have: each thing the person said is
+  read with what came before it (`infrastructure/scheduler/voice_learning.py`, extracted from
+  `voice_session_closing`), under the same run, the same switches and the same accounting. An
+  empty word (« ok », « thanks ») costs no call, as a typed one.
+- What it costs: one memory reading and one interest reading for each thing said, where a session
+  paid one of each. The card's bill, restated once the learning is persisted
+  ([ADR-301](ADR-301-Voice-Sessions-One-Policy-Per-Mode.md), amendment 2026-10-24), carries it.
+- A DIRECT session is not concerned: its words are relayed as the person's own turn, which learns.
+
+Proof: `apps/api/tests/unit/infrastructure/scheduler/test_voice_session_learning.py`.

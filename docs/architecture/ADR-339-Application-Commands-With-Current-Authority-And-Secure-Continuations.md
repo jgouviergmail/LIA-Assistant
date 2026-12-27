@@ -96,3 +96,25 @@ or declared generic there with its reason, and a census guard refuses a new
 code that is neither. A cancel that could not withdraw a command no longer
 reads « cancelled » (`CANCELLATION_UNAVAILABLE`): the command may already
 run. See [ADR-303](ADR-303-Tool-Failure-Restitution.md), amendment 2026-10-14.
+
+## Amendment 2026-12-25 — an approval ends with what it approves
+
+Point 3's expiry was one setting for every act on every surface. Played by e-mail on a real
+mailbox ([ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md)),
+it stated two things that were not so.
+
+- **A reminder confirmed after its hour was refused as « something changed »**, when nothing
+  had: the hour it approved had passed. The approval of a reminder — created, or moved — ends
+  with the first occurrence it shows, as a download's already ended with its archive. Its card
+  says so before the person answers, and a later answer reads that the time allowed ran out.
+  The execution holds the reminder's own hour too, whatever end the envelope states: a draft
+  may have been prepared before this bound existed.
+- **The question's e-mail promised a longer wait than the act's own**, in the same message as
+  the card that gave its end. An act a reply can finish, asked by e-mail, holds at least as
+  long as the engine keeps the question that asks for it
+  ([`action_preparation.py`](../../apps/api/src/domains/agents/application/action_preparation.py)),
+  and the e-mail states the shorter of the two. What no reply finishes — a private form, an
+  upload — keeps the setting: its short validity is its protection.
+
+A longer validity widens no authority: the content approved is still compared with the state
+read again at execution, and point 2's checks run again.

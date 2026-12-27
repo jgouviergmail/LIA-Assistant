@@ -64,6 +64,9 @@ from src.domains.agents.application.skill_delete_schemas import canonical_skill_
 from src.domains.agents.application.skill_download_schemas import canonical_skill_download
 from src.domains.agents.application.skill_file_upload_schemas import canonical_skill_file_upload
 from src.domains.agents.application.skill_library_import_schemas import canonical_library_import
+from src.domains.agents.application.skill_proposal_install_schemas import (
+    canonical_skill_proposal_install,
+)
 from src.domains.agents.application.skill_restore_schemas import canonical_skill_restore
 from src.domains.agents.application.skill_update_schemas import canonical_skill_update
 from src.domains.agents.application.skill_url_import_schemas import canonical_skill_url_import
@@ -115,6 +118,7 @@ MANAGEMENT_CANONICAL = {
     "personal_mcp.oauth_authorize": canonical_personal_mcp_oauth,
     "skill_settings.delete": canonical_skill_deletion,
     "skill_settings.restore_previous": canonical_skill_restore,
+    "skill_proposal.install": canonical_skill_proposal_install,
     "memories.import": canonical_memory_import,
     "plugin.delete": canonical_plugin_deletion,
     "plugin_url.import": canonical_plugin_url_import,

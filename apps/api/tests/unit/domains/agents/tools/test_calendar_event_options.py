@@ -60,6 +60,10 @@ def isolate_owner_preferences(monkeypatch: pytest.MonkeyPatch) -> None:
         "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
         AsyncMock(return_value="calendar@example.org"),
     )
+    monkeypatch.setattr(
+        "src.domains.agents.calendar.draft_target.configured_owner_container",
+        AsyncMock(return_value=None),
+    )
 
 
 def _bound(client: object) -> dict[str, object]:
@@ -218,6 +222,9 @@ class TestTheToolsPrepareThem:
             close=AsyncMock(),
             credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
             get_event=AsyncMock(return_value={"id": "e1"}),
+            list_calendars=AsyncMock(
+                return_value={"items": [{"id": "calendar@example.org", "primary": True}]}
+            ),
         )
         client.get_event = AsyncMock(return_value=dict(_MEETING))
         return client

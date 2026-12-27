@@ -417,6 +417,33 @@ class TestUserRagDebugPayload:
 
 
 @pytest.mark.unit
+@pytest.mark.asyncio
+class TestAMessagesDocumentsAreDeclaredUnasked:
+    """The documents a message is given on its own are the one unasked context.
+
+    A reranking may leave a passage out of them alone; a search a turn or a person asks
+    for says nothing and loses none (ADR-325 amendment 2026-12-23).
+    """
+
+    async def test_the_injection_tells_the_search_nobody_asked(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        retrieve = AsyncMock(return_value=None)
+        monkeypatch.setattr(rc.settings, "rag_spaces_enabled", True, raising=False)
+        monkeypatch.setattr("src.domains.rag_spaces.retrieval.retrieve_rag_context", retrieve)
+
+        with installed_runtime_context(user_id=uuid4(), thread_id="t-1"):
+            await rc.fetch_user_rag_context(
+                config={"configurable": {"thread_id": "t-1"}},
+                last_user_message="what does my contract say?",
+                run_id="run-1",
+            )
+
+        retrieve.assert_awaited_once()
+        assert retrieve.await_args.kwargs["unasked"] is True
+
+
+@pytest.mark.unit
 class TestExtractLastUserMessage:
     """extract_last_user_message mirrors the response-node convention."""
 

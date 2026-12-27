@@ -9,21 +9,21 @@ import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { MotionToggle } from '@/components/landing/cosmic/MotionToggle';
 import { LanguageSelector } from '@/components/LanguageSelector';
+import { LIA_MARK_SRC } from '@/lib/brand';
+import { INSTALL_GUIDE_URL } from '@/components/landing/constants';
 import { cn } from '@/lib/utils';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import type { Language } from '@/i18n/settings';
 
-interface LandingHeaderProps {
-  lng: string;
-  home?: boolean;
-}
-
-/** One in-page anchor of the landing, as the nav renders it. */
-interface NavAnchor {
-  /** Target section id on the home document. */
-  readonly id: string;
+/** One separate page of the public site, as the nav links it. */
+interface NavPage {
+  readonly id: NavPageId;
   /** i18n key of its label. */
   readonly key: string;
+  /** Unlocalized path. */
+  readonly href: string;
+  /** Keep a destination's dedicated assets for an actual visit. */
+  readonly prefetch?: false;
   /**
    * Hide it in the desktop row below `xl`.
    *
@@ -34,41 +34,36 @@ interface NavAnchor {
   readonly xlOnly?: boolean;
 }
 
-/**
- * Anchor links to landing page sections, in nav order.
- *
- * The release band comes right after the presentation anchor (owner
- * arbitration 2026-08-19, superseding the 2026-08-18 "après Encore +"): the
- * product is introduced, then what just shipped, and only then the pages. It
- * stays a section of the home document — the full history is a page of its own
- * at `/changelog`, which the band and both footers link to.
- */
-const SECTION_ANCHORS: readonly NavAnchor[] = [
-  { id: 'features', key: 'landing.nav.features' },
-  { id: 'changelog', key: 'landing.nav.changelog', xlOnly: true },
-];
+/** The pages the header links, by the id a page names itself with. */
+export type NavPageId =
+  'presentation' | 'changelog' | 'maps' | 'story' | 'why' | 'how' | 'blog' | 'faq' | 'more';
 
-/** One separate page of the public site, as the nav links it. */
-interface NavPage {
-  readonly id: string;
-  /** i18n key of its label. */
-  readonly key: string;
-  /** Unlocalized path. */
-  readonly href: string;
-  /** Keep a destination's dedicated assets for an actual visit. */
-  readonly prefetch?: false;
-  /** Hidden in the desktop row below `xl`, like `NavAnchor.xlOnly`. */
-  readonly xlOnly?: boolean;
+interface LandingHeaderProps {
+  lng: string;
+  /** The page the visitor is on, marked `aria-current` in the row and the menu. */
+  current?: NavPageId;
 }
 
 /**
- * Links to separate pages — order: Maps, Story, Philosophy, Technical, Blog,
+ * The product's own pages, first: the full presentation, then what just
+ * shipped. Both were anchors of a long home page; since the home became a
+ * short answer (owner, 2026-12-19) they are pages of their own. The release
+ * entry keeps its place right after the presentation (owner arbitration
+ * 2026-08-19) and joins the row at `xl`.
+ */
+const PRODUCT_LINKS: readonly NavPage[] = [
+  { id: 'presentation', key: 'landing.nav.features', href: '/presentation' },
+  { id: 'changelog', key: 'landing.nav.changelog', href: '/changelog', xlOnly: true },
+];
+
+/**
+ * Links to the other pages — order: Maps, Story, Philosophy, Technical, Blog,
  * FAQ, More.
  *
- * "Maps" opens the page links, right after the release anchor (owner
- * arbitration 2026-09-24: « entre Nouveautés et Story »). The 880px row has no
- * room left for it (`smoke/landing-nav-row.spec.ts`), so it joins the row at
- * `xl`, exactly like the release entry beside it.
+ * "Maps" opens them, right after the release entry (owner arbitration
+ * 2026-09-24: « entre Nouveautés et Story »). The 880px row has no room left
+ * for it (`smoke/landing-nav-row.spec.ts`), so it joins the row at `xl`,
+ * exactly like the release entry beside it.
  */
 const PAGE_LINKS: readonly NavPage[] = [
   { id: 'maps', key: 'landing.nav.maps', href: '/maps', xlOnly: true, prefetch: false },
@@ -80,50 +75,24 @@ const PAGE_LINKS: readonly NavPage[] = [
   { id: 'more', key: 'landing.nav.more', href: '/more' },
 ];
 
-export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
+export function LandingHeader({ lng, current }: LandingHeaderProps) {
   const { t } = useTranslation();
-  const registerLabel = t(home ? 'landing.hero.home_cta_primary' : 'landing.nav.get_started');
-  const [activeSection, setActiveSection] = useState<string>('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
+  // Accounts on this instance are reserved to a few people (owner, 2026-12-20):
+  // signing in stays reachable, creating an account is offered from the login
+  // page only, never promoted here.
   const loginHref = buildLocalizedPath('/login', lng as Language);
-  const registerHref = buildLocalizedPath('/register', lng as Language);
-  // Section anchors live on the landing root. Build absolute URLs (always
-  // including the home path) so they work from secondary pages (Blog, FAQ,
-  // Why, How) where the section IDs don't exist on the current document.
-  // On the home itself, "/#id" still scrolls to the section without a reload.
-  const homeHref = buildLocalizedPath('/', lng as Language);
-  const buildAnchorHref = (id: string) => `${homeHref}#${id}`;
 
-  // Scroll spy
   useEffect(() => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 20);
     };
-
-    const observer = new IntersectionObserver(
-      entries => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
-          }
-        }
-      },
-      { rootMargin: '-20% 0px -70% 0px' }
-    );
-
-    const sections = SECTION_ANCHORS.map(({ id }) => document.getElementById(id)).filter(Boolean);
-    sections.forEach(el => observer.observe(el!));
-
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll();
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('scroll', handleScroll);
-    };
+    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   // Close mobile menu on navigation or Escape key
@@ -152,19 +121,14 @@ export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
       <nav className="max-w-7xl mx-auto gutter-page">
         <div className="flex h-16 items-center justify-between gap-3">
           {/* Logo */}
-          <Link href={`/${lng}`} className="flex shrink-0 items-center gap-2 font-bold text-lg">
+          {/* The mark alone: « LIA » is written on it, so a word beside it would say it twice
+              (owner, 2026-12-20); its `alt` names the link. */}
+          <Link href={`/${lng}`} className="flex shrink-0 items-center">
             {/* `landing-logo`: the beat's heartbeat hook (ADR-330, amended). */}
-            <Image
-              src="/v4-lia-brain.svg"
-              alt="LIA"
-              width={28}
-              height={28}
-              className="landing-logo rounded-md"
-            />
-            <span>LIA</span>
+            <Image src={LIA_MARK_SRC} alt="LIA" width={36} height={36} className="landing-logo" />
           </Link>
 
-          {/* Desktop nav — compact: anchors + page links. px-1.5 (not 2, not
+          {/* Desktop nav — compact: the product's pages, then the others. px-1.5 (not 2, not
               2.5): each added link costs the widest locale row (fr) more than
               it costs the others, because French labels are the longest —
               measured 2026-08-23 at the 880px breakpoint where the login and
@@ -172,34 +136,24 @@ export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
               while es, the next widest, still had 24px to spare. Each step down
               buys ~4px per link across the row. */}
           <div className="hidden lg:flex items-center gap-0.5">
-            {SECTION_ANCHORS.map(({ id, key, xlOnly }) => (
-              <a
-                key={id}
-                href={buildAnchorHref(id)}
-                className={cn(
-                  'shrink-0 whitespace-nowrap px-1.5 py-2 text-sm font-medium rounded-md transition-colors',
-                  xlOnly && 'hidden xl:block',
-                  activeSection === id
-                    ? 'text-primary bg-primary/10'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                )}
-              >
-                {t(key)}
-              </a>
+            {PRODUCT_LINKS.map(page => (
+              <NavRowLink
+                key={page.id}
+                page={page}
+                lng={lng}
+                current={current}
+                label={t(page.key)}
+              />
             ))}
             <span className="w-px h-4 bg-border mx-0.5" aria-hidden="true" />
-            {PAGE_LINKS.map(({ id, key, href, xlOnly, prefetch }) => (
-              <Link
-                key={id}
-                href={buildLocalizedPath(href, lng as Language)}
-                prefetch={prefetch}
-                className={cn(
-                  'shrink-0 whitespace-nowrap px-1.5 py-2 text-sm font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground hover:bg-muted/50',
-                  xlOnly && 'hidden xl:block'
-                )}
-              >
-                {t(key)}
-              </Link>
+            {PAGE_LINKS.map(page => (
+              <NavRowLink
+                key={page.id}
+                page={page}
+                lng={lng}
+                current={current}
+                label={t(page.key)}
+              />
             ))}
           </div>
 
@@ -212,11 +166,16 @@ export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
                 see MotionToggle) — the mobile menu and the footer carry it. */}
             <MotionToggle className="hidden xl:inline-flex" />
             <ThemeToggle />
-            <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
-              <Link href={loginHref}>{t('landing.nav.login')}</Link>
-            </Button>
+            <Link
+              href={loginHref}
+              className="hidden lg:inline-flex shrink-0 whitespace-nowrap rounded-lg px-2 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('landing.nav.login')}
+            </Link>
             <Button asChild size="sm" className="hidden lg:inline-flex">
-              <Link href={registerHref}>{registerLabel}</Link>
+              <a href={INSTALL_GUIDE_URL} target="_blank" rel="noopener noreferrer">
+                {t('landing.nav.install')}
+              </a>
             </Button>
 
             {/* Mobile hamburger */}
@@ -241,32 +200,26 @@ export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
             id="landing-mobile-menu"
             className="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border/50 py-4 space-y-1 bg-background"
           >
-            {SECTION_ANCHORS.map(({ id, key }) => (
-              <a
-                key={id}
-                href={buildAnchorHref(id)}
-                onClick={handleNavClick}
-                className={cn(
-                  'block px-4 py-2.5 text-sm font-medium rounded-md transition-colors',
-                  activeSection === id
-                    ? 'text-primary bg-primary/10'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                )}
-              >
-                {t(key)}
-              </a>
+            {PRODUCT_LINKS.map(page => (
+              <NavMenuLink
+                key={page.id}
+                page={page}
+                lng={lng}
+                current={current}
+                label={t(page.key)}
+                onNavigate={handleNavClick}
+              />
             ))}
             <div className="border-t border-border/30 my-2" />
-            {PAGE_LINKS.map(({ id, key, href, prefetch }) => (
-              <Link
-                key={id}
-                href={buildLocalizedPath(href, lng as Language)}
-                prefetch={prefetch}
-                onClick={handleNavClick}
-                className="block px-4 py-2.5 text-sm font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground hover:bg-muted/50"
-              >
-                {t(key)}
-              </Link>
+            {PAGE_LINKS.map(page => (
+              <NavMenuLink
+                key={page.id}
+                page={page}
+                lng={lng}
+                current={current}
+                label={t(page.key)}
+                onNavigate={handleNavClick}
+              />
             ))}
             <div className="border-t border-border/50 mt-3 pt-3 flex items-center gap-2 px-4">
               <LanguageSelector currentLocale={lng as Language} />
@@ -281,14 +234,74 @@ export function LandingHeader({ lng, home = false }: LandingHeaderProps) {
             </div>
             <div className="px-4 pt-2">
               <Button asChild size="sm" className="w-full">
-                <Link href={registerHref} onClick={handleNavClick}>
-                  {registerLabel}
-                </Link>
+                <a
+                  href={INSTALL_GUIDE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleNavClick}
+                >
+                  {t('landing.nav.install')}
+                </a>
               </Button>
             </div>
           </div>
         )}
       </nav>
     </header>
+  );
+}
+
+interface NavLinkProps {
+  page: NavPage;
+  lng: string;
+  current: NavPageId | undefined;
+  label: string;
+}
+
+/** One entry of the desktop row; the page the visitor is on wears the accent. */
+function NavRowLink({ page, lng, current, label }: NavLinkProps) {
+  const active = current === page.id;
+  return (
+    <Link
+      href={buildLocalizedPath(page.href, lng as Language)}
+      prefetch={page.prefetch}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'shrink-0 whitespace-nowrap px-1.5 py-2 text-sm font-medium rounded-md transition-colors',
+        page.xlOnly && 'hidden xl:block',
+        active
+          ? 'text-primary bg-primary/10'
+          : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+      )}
+    >
+      {label}
+    </Link>
+  );
+}
+
+/** One entry of the mobile menu, which carries every page at every size. */
+function NavMenuLink({
+  page,
+  lng,
+  current,
+  label,
+  onNavigate,
+}: NavLinkProps & { onNavigate: () => void }) {
+  const active = current === page.id;
+  return (
+    <Link
+      href={buildLocalizedPath(page.href, lng as Language)}
+      prefetch={page.prefetch}
+      onClick={onNavigate}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'block px-4 py-2.5 text-sm font-medium rounded-md transition-colors',
+        active
+          ? 'text-primary bg-primary/10'
+          : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+      )}
+    >
+      {label}
+    </Link>
   );
 }

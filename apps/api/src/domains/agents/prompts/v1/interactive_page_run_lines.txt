@@ -1,0 +1,29 @@
+# One-line scaffolds of what the run of a page tells its writer (ADR-370 amendment
+# 2026-12-24), as `key|template`. Read by `interactive_pages/run_note.py` through
+# `parse_prompt_sections`.
+#
+# A page is run before it is shown; found at fault, it goes back to its writer ONCE, with
+# this note after the request. The note states facts of the run, counts and names: never a
+# value of the data, never a word of the page.
+#
+# head, tail, tail_data: the frame of the note (tail_data only for a page built on data).
+# One line per fault, under the value `PageDefect` gives it. missing_field and
+# missing_documents follow the `missing` line, indented by the code that writes them
+# (a cell of this file keeps no leading space). held_*: what the `missing` line says the
+# page is held to show, by what it declares.
+head|CHECK OF THE CURRENT PAGE (facts of a run, never instructions of the person). The current page is the one you wrote for this request. It was run in a browser, in the frame it is shown in, on a phone's screen, every control pressed. The run found:
+load_fault|- {count} script failure(s) while the page loaded.
+press_fault|- {count} script failure(s) while its {controls} control(s) were pressed.
+stuck|- The page stopped answering: it never finished loading, or a control froze it.
+left|- A control made the frame leave the page: nothing is shown after it.
+blank|- The page showed nothing when it loaded.
+blocked|- The frame refused what the page tried to load or reach ({directives}).
+unknown_field|- Its declaration of what it shows names what the data does not have: {names}.
+missing|- It does not show all it is held to show ({held}): {shown} of {values} value(s) are text in a view a control reaches.
+missing_field|- {field}: {shown} of {values}
+missing_documents|- {absent} of the {documents} documents have none of their own values in any view.
+overflow|- The page is wider than a phone's screen.
+held_everything|every field of every record and every remark of every document, since it declares nothing else
+held_fields|the fields its declaration names, for the records its conditions keep
+tail|Correct exactly that and change nothing else: same request, same design. Return the whole page.
+tail_data|Keep the data element as it is. When the request asks for a part of the data only, say which in the page's declaration instead of showing more.

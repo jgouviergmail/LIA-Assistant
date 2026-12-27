@@ -317,7 +317,7 @@ describe('moving a card to another lane', () => {
     await waitFor(() => expect(result.current.firstLoad).toBe(false));
 
     await act(async () => {
-      await result.current.move('a', 'todo', 0, null);
+      await result.current.move('a', 'todo', 0, 'unfiled');
     });
 
     expect(api.move).toHaveBeenCalledWith('a', {

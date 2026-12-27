@@ -45,14 +45,16 @@ _MAIL: dict[str, Any] = {
 
 
 def _mailbox() -> AsyncMock:
-    client = AsyncMock()
+    client = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
     client.search_emails = AsyncMock(return_value={"messages": [dict(_COMMAND), dict(_MAIL)]})
     client.conversations_of = AsyncMock(return_value={})
     return client
 
 
 async def test_the_exchange_searched_by_address_leaves_it_out() -> None:
-    found = await _search_one(_mailbox(), "from:jeanne@example.org", "received", 5, uuid4())
+    found = await _search_one(
+        _mailbox(), "from:jeanne@example.org", "received", 5, uuid4(), frozenset()
+    )
 
     assert [email.id for email, _message in found] == ["m1"]
 

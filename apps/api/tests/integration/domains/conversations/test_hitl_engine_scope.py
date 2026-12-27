@@ -124,7 +124,13 @@ async def test_a_lost_approval_read_cannot_turn_yes_into_a_fresh_request(
     async with owned_execution(reserved):
         monkeypatch.setattr(HITLStore, "get_interrupt", unavailable)
         with pytest.raises(CacheError):
-            await parse_approval_decision("yes", reserved.target.runtime_id, reserved.run_id, "en")
+            await parse_approval_decision(
+                "yes",
+                reserved.target.runtime_id,
+                reserved.run_id,
+                "en",
+                user_timezone="Europe/Paris",
+            )
 
 
 @pytest.mark.parametrize("acknowledged_delete", [False, True])

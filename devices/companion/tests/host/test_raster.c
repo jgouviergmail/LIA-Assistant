@@ -260,13 +260,26 @@ static void a_band_equals_the_same_region_of_the_whole_frame(void)
     CHECK(differences == 0);
 }
 
-static void two_eyes_on_the_same_place_do_not_overflow(void)
+static void two_eyes_on_the_same_place_are_one_eye(void)
 {
-    eyes_pose_t pose = two_eyes();
-    pose.eye[EYES_RIGHT] = pose.eye[EYES_LEFT];
-    render(&pose, s_frame_a);
-    CHECK(at(s_frame_a, 110, 224) == 255);
-    CHECK(at(s_frame_a, 184, 224) == 0);
+    /* A cyclops, a periscope: the eyes come together into one. Its edge is an eye's, as soft: the
+     * lights of the two do not add up. */
+    eyes_pose_t one = two_eyes();
+    one.softness = 4.5f;
+    one.eye[EYES_LEFT].lid_top = 0.2f; /* flat rows, soft rows, a slope: every way to draw one */
+    one.eye[EYES_LEFT].lid_top_tilt = 0.1f;
+    eyes_pose_t both = one;
+    one.eye[EYES_RIGHT].hw = 0.0f;
+    both.eye[EYES_RIGHT] = both.eye[EYES_LEFT];
+    both.eye[EYES_RIGHT].lid_top_tilt = -0.1f; /* a tilt is towards the nose: the same slope */
+    render(&one, s_frame_a);
+    render(&both, s_frame_b);
+    CHECK(at(s_frame_b, 110, 224) == 255);
+    int apart = 0;
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        apart += s_frame_a[i] != s_frame_b[i] ? 1 : 0;
+    }
+    CHECK(apart == 0);
 }
 
 static void identical_poses_need_no_update(void)
@@ -370,22 +383,20 @@ static float ease(float share)
 static float column_light(const eyes_shape_t *shape, eyes_side_t side,
                           const eyes_outline_t *outline, float softness, int px, float y)
 {
-    const float first = outline->x_first;
-    const float last = first + (float)(outline->count - 1) * outline->step;
-    const float from = (float)px > first ? (float)px : first;
-    const float to = (float)px + 1.0f < last ? (float)px + 1.0f : last;
+    const float from = (float)px > outline->x_from ? (float)px : outline->x_from;
+    const float to = (float)px + 1.0f < outline->x_to ? (float)px + 1.0f : outline->x_to;
     if (!(to > from)) {
         return 0.0f;
     }
     float share = to - from;
-    float at = (0.5f * (from + to) - first) / outline->step;
+    float at = (0.5f * (from + to) - outline->x_first) / outline->step;
     at = at < 0.0f ? 0.0f : at;
     int i = (int)at;
     i = i > outline->count - 2 ? outline->count - 2 : i;
     float along = at - (float)i;
     along = along > 1.0f ? 1.0f : along;
-    const bool here = outline->bottom[i] > outline->top[i];
-    const bool next = outline->bottom[i + 1] > outline->top[i + 1];
+    const bool here = outline->bottom[i] >= outline->top[i];
+    const bool next = outline->bottom[i + 1] >= outline->top[i + 1];
     float top;
     float bottom;
     if (here && next) {
@@ -431,7 +442,8 @@ static int reference_pixel(const eyes_pose_t *pose, const eyes_outline_t outline
             light += weight * column_light(&pose->eye[side], (eyes_side_t)side, &outlines[side],
                                            softness, px + j, (float)py + 0.5f);
         }
-        value += (int)(light * 255.0f + 0.5f);
+        const int lit = (int)(light * 255.0f + 0.5f);
+        value = lit > value ? lit : value; /* where the two meet, the more lit of them */
     }
     return value > 255 ? 255 : value;
 }
@@ -474,6 +486,54 @@ static void the_fast_drawing_matches_its_definition(void)
     printf("     the fast drawing is at most %d levels of 255 away from its definition\n", worst);
     CHECK(far_off == 0);
     CHECK(compared > 1000000);
+}
+
+/* A column whose soft rows are its neighbour's (a straight edge, a lid cut flat) is drawn from
+ * what the neighbour kept, not worked out again: the same column. Drawn one column of pixels at
+ * a time, no column has a neighbour to draw from, and the picture is the same, pixel for pixel. */
+static void a_column_drawn_from_its_neighbour_is_the_same_column(void)
+{
+    long alike = 0;
+    long differing = 0;
+    for (int iteration = 0; iteration < 90; iteration++) {
+        eyes_pose_t pose = {.softness = iteration % 4 == 3 ? random_between(1.0f, 9.0f) : 4.5f};
+        pose.eye[EYES_LEFT] = eye_at(106.0f + random_between(-8.0f, 8.0f), 212.3f);
+        pose.eye[EYES_RIGHT] = eye_at(262.0f + random_between(-8.0f, 8.0f), 211.6f);
+        switch (iteration % 3) {
+        case 0: /* lids cut flat: every column under them is its neighbour */
+            pose.eye[EYES_LEFT].lid_top = random_between(0.1f, 0.8f);
+            pose.eye[EYES_RIGHT].lid_bottom = random_between(0.1f, 0.5f);
+            break;
+        case 1: /* square corners, slanted and arched lids, a bend: few are */
+            pose.eye[EYES_LEFT].radius = random_between(0.0f, 8.0f);
+            pose.eye[EYES_LEFT].lid_top = random_between(0.0f, 0.5f);
+            pose.eye[EYES_LEFT].lid_top_tilt = random_between(-0.4f, 0.4f);
+            pose.eye[EYES_RIGHT].bend = random_between(-14.0f, 14.0f);
+            pose.eye[EYES_RIGHT].lid_top_arch = random_between(0.0f, 12.0f);
+            break;
+        default: /* any eye */
+            pose.eye[EYES_LEFT] = random_eye();
+            pose.eye[EYES_RIGHT] = random_eye();
+            break;
+        }
+        eyes_pose_quantize(&pose, 0.25f);
+        render(&pose, s_frame_a);
+        memset(s_frame_b, 0xAA, sizeof(s_frame_b));
+        for (int x = 0; x < SCREEN_W; x++) {
+            const eyes_rect_t column = {.x = (int16_t)x, .y = 0, .w = 1, .h = SCREEN_H};
+            eyes_raster_band(&s_frame, &column, s_frame_b + x, SCREEN_W);
+        }
+        differing += memcmp(s_frame_a, s_frame_b, sizeof(s_frame_a)) != 0 ? 1 : 0;
+        for (int side = 0; side < EYES_COUNT; side++) {
+            const eyes_drawing_t *eye = &s_frame.eye[side];
+            for (int k = 0; k < eye->cells + 2 * eye->reach; k++) {
+                alike += eye->column[k].alike != 0 ? 1 : 0;
+            }
+        }
+    }
+    printf("     %ld columns drawn from their neighbour\n", alike);
+    CHECK(differing == 0);
+    CHECK(alike > 2000);
 }
 
 static bool inside_any(const eyes_rect_t *rects, int count, int x, int y);
@@ -693,8 +753,7 @@ static void any_difference_is_a_change(void)
 }
 
 /* An eye of the face's register (a rectangle cut straight by its lids, open by two fifths at
- * least where a slanted lid is lowest: expr_table.c), with a bend, as the device rounds it. A
- * shape cut down to a point is another matter: rounding erases its tip by whole steps. */
+ * least where a slanted lid is lowest: expr_table.c), with a bend, as the device rounds it. */
 static eyes_shape_t shown_eye(float cx)
 {
     eyes_shape_t eye = eye_at(cx + random_between(-8.0f, 8.0f), 212.0f + random_between(-30.0f, 30.0f));
@@ -710,17 +769,29 @@ static eyes_shape_t shown_eye(float cx)
     return eye;
 }
 
-static void below_half_a_pixel_no_pixel_changes_much(void)
+/* An eye cut down to a point: it melts, or lies flat, its sides half circles, a lid across it. */
+static eyes_shape_t melting_eye(float cx)
 {
-    /* A change under half a pixel may wait: what stays on screen is then close to what should
-     * be there, pixel by pixel. Half a pixel across an edge 4.5 px soft is a sixth of the way
-     * from dark to lit. */
-    int compared = 0;
+    eyes_shape_t eye =
+        eye_at(cx + random_between(-8.0f, 8.0f), 300.0f + random_between(-60.0f, 60.0f));
+    eye.hw = random_between(45.0f, 65.0f);
+    eye.hh = random_between(14.0f, 45.0f);
+    eye.radius = random_between(0.85f, 1.1f) * eye.hh;
+    eye.lid_top = random_between(0.0f, 0.5f);
+    eye.lid_bottom = random_between(0.0f, 0.1f);
+    eye.bend = random_between(-4.0f, 16.0f);
+    eye.fillet = 9.0f;
+    return eye;
+}
+
+/* The most a pixel differs between two poses under half a pixel apart, of eyes of this kind. */
+static int worst_of_small_changes(eyes_shape_t (*an_eye)(float), int *compared)
+{
     int worst = 0;
     for (int iteration = 0; iteration < 600; iteration++) {
         eyes_pose_t before = {.softness = 4.5f};
-        before.eye[EYES_LEFT] = shown_eye(106.0f);
-        before.eye[EYES_RIGHT] = shown_eye(262.0f);
+        before.eye[EYES_LEFT] = an_eye(106.0f);
+        before.eye[EYES_RIGHT] = an_eye(262.0f);
         eyes_pose_quantize(&before, 0.25f);
         eyes_pose_t after = before;
         for (int side = 0; side < EYES_COUNT; side++) {
@@ -743,12 +814,28 @@ static void below_half_a_pixel_no_pixel_changes_much(void)
                                                         : s_frame_b[i] - s_frame_a[i];
             worst = off > worst ? off : worst;
         }
-        compared++;
+        (*compared)++;
     }
-    printf("     under half a pixel of change, a pixel differs by %d levels at most (%d pairs)\n",
-           worst, compared);
-    CHECK(compared > 150);
-    CHECK(worst <= 64);
+    return worst;
+}
+
+static void below_half_a_pixel_no_pixel_changes_much(void)
+{
+    /* A change under half a pixel may wait: what stays on screen is then close to what should
+     * be there, pixel by pixel. Half a pixel across an edge 4.5 px soft is a sixth of the way
+     * from dark to lit. An eye cut to a point is held to the same: its tips move with its lids,
+     * never by a whole column at once. */
+    int shown = 0;
+    int melting = 0;
+    const int worst_shown = worst_of_small_changes(shown_eye, &shown);
+    const int worst_melting = worst_of_small_changes(melting_eye, &melting);
+    printf("     under half a pixel of change, a pixel differs by %d levels at most (%d pairs), "
+           "by %d on an eye cut to a point (%d pairs)\n",
+           worst_shown, shown, worst_melting, melting);
+    CHECK(shown > 150);
+    CHECK(melting > 150);
+    CHECK(worst_shown <= 64);
+    CHECK(worst_melting <= 64);
 }
 
 int main(void)
@@ -768,7 +855,7 @@ int main(void)
     RUN(a_soft_edge_never_brightens_outwards);
     RUN(a_line_thinner_than_its_soft_edge_keeps_its_light);
     RUN(a_band_equals_the_same_region_of_the_whole_frame);
-    RUN(two_eyes_on_the_same_place_do_not_overflow);
+    RUN(two_eyes_on_the_same_place_are_one_eye);
     RUN(identical_poses_need_no_update);
     RUN(one_moving_eye_dirties_one_rectangle);
     RUN(a_change_of_softness_redraws_both_eyes);
@@ -777,5 +864,6 @@ int main(void)
     RUN(every_changed_pixel_lies_in_an_even_rectangle_inside_the_screen);
     RUN(eyes_that_leave_the_screen_are_drawn_as_far_as_it_goes);
     RUN(the_fast_drawing_matches_its_definition);
+    RUN(a_column_drawn_from_its_neighbour_is_the_same_column);
     return test_summary("test_raster");
 }

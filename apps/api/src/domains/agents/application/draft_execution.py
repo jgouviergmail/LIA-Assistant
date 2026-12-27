@@ -112,6 +112,7 @@ from src.domains.agents.application.routine_update import execute_routine_update
 from src.domains.agents.application.secure_handoff import secure_handoff_outcome
 from src.domains.agents.application.skill_delete import execute_skill_deletion
 from src.domains.agents.application.skill_library_import import execute_library_import
+from src.domains.agents.application.skill_proposal_install import execute_skill_proposal_install
 from src.domains.agents.application.skill_restore import execute_skill_restore
 from src.domains.agents.application.skill_update import execute_skill_update
 from src.domains.agents.application.skill_url_import import execute_skill_url_import
@@ -225,6 +226,7 @@ async def _apply_approved_action(
             "composio.tools.update": execute_composio_tools,
             "skill_settings.delete": execute_skill_deletion,
             "skill_settings.restore_previous": execute_skill_restore,
+            "skill_proposal.install": execute_skill_proposal_install,
             "memories.import": execute_memory_import,
             "plugin.delete": execute_plugin_deletion,
             "skill_url.import": execute_skill_url_import,

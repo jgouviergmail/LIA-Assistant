@@ -2,7 +2,7 @@
  * Zustand store for the expressive-eyes live signals (ephemeral, not persisted).
  *
  * Non-React code records here what the eyes should notice:
- *  - SSE `execution_step` handler → kind of the latest step (reasoning/tool)
+ *  - SSE `execution_step` handler → the activity a step gives evidence of
  *  - chat page notification callback → proactive-notification ping
  *  - chat input change callback → typing activity
  *  - chat page done-transition effect → held post-response reaction
@@ -32,8 +32,6 @@ import {
 /** Alias kept local so non-widget callers don't import the whole engine. */
 export const NOTIFICATION_SIGNAL_TTL_MS = NOTIFICATION_PING_MS;
 
-export type EyesStepKind = 'reasoning' | 'tool';
-
 interface EyesSignalsState {
   turnOpen: boolean;
   answerId: string | null;
@@ -45,8 +43,6 @@ interface EyesSignalsState {
   endTurn: () => void;
   recordActivity: (event: Activity, answerId: string, replay: boolean, at?: number) => void;
   liveActivity: (now: number) => Activity | null;
-  /** Kind of the latest execution step of the current turn. */
-  lastStepKind: EyesStepKind | null;
   /** Timestamp of the last proactive notification (ms epoch), or null. */
   notificationAt: number | null;
   /** Timestamp of the last keystroke in the chat input (ms epoch), or null. */
@@ -69,7 +65,6 @@ interface EyesSignalsState {
   pendingTone: ToneAnnotation | null;
 
   // Recorders (non-React callers)
-  recordStep: (kind: EyesStepKind) => void;
   recordNotification: (at?: number) => void;
   recordTyping: (at?: number) => void;
   setReaction: (
@@ -117,7 +112,6 @@ const INITIAL = {
   activities: [] as readonly ActivityRecord[],
   lastActivity: null as ActivityRecord | null,
   completedAnswerId: null as string | null,
-  lastStepKind: null as EyesStepKind | null,
   notificationAt: null as number | null,
   typingAt: null as number | null,
   reaction: null as {
@@ -131,8 +125,6 @@ const INITIAL = {
 
 export const useEyesSignalsStore = create<EyesSignalsState>((set, get) => ({
   ...INITIAL,
-
-  recordStep: kind => set({ lastStepKind: kind }),
 
   recordNotification: (at = Date.now()) => set({ notificationAt: at }),
 
@@ -152,7 +144,6 @@ export const useEyesSignalsStore = create<EyesSignalsState>((set, get) => ({
       activities: [],
       lastActivity: null,
       completedAnswerId: null,
-      lastStepKind: null,
       reaction: null,
       pendingTone: null,
     });
@@ -175,7 +166,6 @@ export const useEyesSignalsStore = create<EyesSignalsState>((set, get) => ({
     set({
       turnOpen: false,
       activities: [],
-      lastStepKind: null,
       pendingTone: null,
       lastActivity: get().completedAnswerId ? get().lastActivity : null,
     }),

@@ -8,11 +8,17 @@ failure never masquerades as a successfully read empty mailbox.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from typing import Any
 
 import structlog
 
 from src.core.constants import GMAIL_FORMAT_FULL
+from src.core.field_names import (
+    FIELD_PAGE_CEILING,
+    FIELD_SEARCH_TRUNCATED,
+    FIELD_SET_ASIDE_ON_PAGE,
+)
 from src.domains.agents.emails.message_finishing import finish_messages
 from src.domains.connectors.clients.protocols import EmailClientProtocol
 
@@ -45,3 +51,38 @@ async def fetch_messages(
         if failure is not None:
             raise failure
     return await finish_messages(client, fetched)
+
+
+def what_the_page_leaves_out(result: Mapping[str, Any]) -> str:
+    """What a page of e-mails does not hold, in the words its tool's message ends on.
+
+    The model that answers a pipeline turn reads the tool's message and its data, never
+    the manifest that explains them (ADR-347): told a bare ``set_aside_on_page``, it said
+    there was no other e-mail (2026-12-25).
+
+    Args:
+        result: The page, as the tool built it.
+
+    Returns:
+        One sentence per fact, each on its line; empty for a page that holds everything.
+    """
+    said: list[str] = []
+    if own := result.get(FIELD_SET_ASIDE_ON_PAGE):
+        said.append(
+            f"{own} e-mail(s) LIA exchanged with the account owner were left out: LIA's own "
+            "e-mails are never listed."
+        )
+    if result.get(FIELD_SEARCH_TRUNCATED):
+        said.append(
+            "The search stopped before the number asked was found: more matching e-mails may "
+            "exist, never say there is no other."
+        )
+    if ceiling := result.get(FIELD_PAGE_CEILING):
+        said.append(
+            f"This page holds at most {ceiling} e-mails per request, the most one request "
+            "serves: more matching e-mails may exist, never say there is no other; "
+            "next_page_token continues."
+        )
+    if failed := result.get("failed_read_count"):
+        said.append(f"{failed} requested message(s) could not be read; these results are partial.")
+    return "".join(f"\n{sentence}" for sentence in said)

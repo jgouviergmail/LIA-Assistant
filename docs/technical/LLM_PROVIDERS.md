@@ -111,10 +111,10 @@ OLLAMA_BASE_URL=http://localhost:11434  # URL du serveur Ollama local (pas une c
 ### Anthropic
 
 Modèles du catalogue (`llm_models`, tarifs dans `llm_model_pricing` : seed de
-référence + migrations `c3e7a1f5d9b2`, `fc0147eeb095`, `36ecac9a51ea` et `5cccb7a8d77f` pour
-les instances déjà en place) : `claude-fable-5-2`, `claude-fable-5-1`, `claude-fable-5`,
-`claude-opus-5-5`, `claude-opus-5`,
-`claude-sonnet-5-5`, `claude-sonnet-5`, `claude-haiku-5-5`, `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6`,
+référence + migrations `c3e7a1f5d9b2`, `fc0147eeb095`, `36ecac9a51ea`, `5cccb7a8d77f` et
+`35eb3a80c073` pour les instances déjà en place) : `claude-fable-5-2`, `claude-fable-5-1`,
+`claude-fable-5`, `claude-opus-5-6`, `claude-opus-5-5`, `claude-opus-5`,
+`claude-sonnet-5-6`, `claude-sonnet-5-5`, `claude-sonnet-5`, `claude-haiku-5-5`, `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6`,
 `claude-sonnet-4-6`, `claude-opus-4-5`, `claude-sonnet-4-5`, `claude-haiku-4-5` — plus
 les deux `claude-3-5-*`, retirés par l'éditeur et encore actifs au catalogue (leur
 retrait passe par le flux d'ADR-244). Fenêtres, plafonds de sortie et prix vivent
@@ -135,10 +135,14 @@ pas.
   température n'est pas envoyée à partir d'Opus 4.7 (l'API la refuse) ni pendant une
   réflexion.
 - **Réflexion** : par le niveau de raisonnement du poste (ADR-245), jamais par
-  `PROVIDER_CONFIG`. Elle ne se désactive pas sur Fable 5, Fable 5.1, Fable 5.2 et
-  Opus 5.5 (Fable 5.2 garde la surface de Fable 5.1 — `tool_choice` forcé refusé,
-  réflexion liée à sa conversation, sur tout compte quel que soit son âge ; mesuré sur
-  l'API le 2026-11-11) ; elle
+  `PROVIDER_CONFIG`. Elle ne se désactive pas sur Fable 5, Fable 5.1, Fable 5.2,
+  Opus 5.5, Opus 5.6 et Sonnet 5.6 (Fable 5.2 garde la surface de Fable 5.1 —
+  `tool_choice` forcé refusé, réflexion liée à sa conversation, sur tout compte quel que
+  soit son âge ; mesuré sur l'API le 2026-11-11 ; Opus 5.6 et Sonnet 5.6 gardent celle
+  d'Opus 5.5, profondeur implicite `medium`, sur tout compte elles aussi, et Sonnet 5.6
+  refuse `between_tools` ; lu dans la documentation de l'éditeur le 2026-12-21 et sur la
+  fiche de chaque modèle, `GET /v1/models/{id}` ; les requêtes que LIA leur envoie ont été
+  acceptées par l'API le 2026-12-22, ADR-306 et ADR-404) ; elle
   est active quand aucun niveau n'est choisi sur Opus 5, Sonnet 5, Sonnet 5.5 et
   Haiku 5.5 (profondeur implicite `medium` sur ce dernier, qui accepte `disabled`
   jusqu'à l'effort `high` et, seul parmi les générations qui lient leur réflexion, un
@@ -171,6 +175,34 @@ pas.
   (`ClaudeSurface.binds_thinking_to_conversation`), la requête porte l'en-tête bêta
   `thinking-binding-controls-2026-08-01` et `prefix_mismatch_behavior: drop_block`,
   filet pour un historique tronqué en cours de boucle.
+- **Sortie structurée non conforme** : Opus 5.6 et Sonnet 5.6 peuvent rendre, en HTTP 200,
+  `stop_reason: "schema_enforcement_failed"` — contenu absent, coupé ou faux. La réponse est
+  écartée avant toute lecture et toute réparation (`output_truncation.is_schema_unmatched`),
+  comptée `rejected`, et redemandée par les appelants qui relancent, dans leur limite.
+- **Réponse déclinée** : l'éditeur peut décliner une demande en HTTP 200
+  (`stop_reason: "refusal"`), avec un contenu absent, incomplet, ou un appel d'outil entier
+  qu'il ne faut pas lancer. Aucune porte n'en fait une réponse : les mots
+  (`llm/answer_text`, ADR-285), la sortie structurée (`structured_output_results.settle_answer`,
+  ADR-275) et les boucles d'outils (`nodes/react_output_guard.py`, ADR-310 ;
+  `tools/react_runner_closing.py`, ADR-083).
+- **Raisonnement demandé par écrit** : les générations dont la ligne porte
+  `refuses_written_reasoning` peuvent décliner, catégorie `reasoning_extraction`, un prompt
+  qui leur fait écrire leur raisonnement dans la réponse. Les deux prompts qui le demandent
+  (boucle ReAct, agent navigateur) ne portent plus cette consigne pour elles, sauf si le
+  poste a coupé leur réflexion (`agents/prompts/scratchpad.py`, ADR-310, amendement du
+  2026-12-22).
+- **Fenêtre de contexte pleine** : `stop_reason: "model_context_window_exceeded"`, sur
+  tous les modèles depuis Claude 4.5. La réponse est coupée et traitée comme telle
+  (`output_truncation.is_output_truncated`, ADR-275) : elle n'entre pas dans le fil, et
+  aucune réparation ne la referme.
+- **Recherche d'outils par l'éditeur** (ADR-404) : la requête porte les deux moitiés d'une
+  recherche — l'appel et son résultat — ou aucune
+  (`providers/anthropic_server_tools.py`) ; une note jointe au tour ou une passe de
+  rattrapage retirait le résultat, et l'API refusait le reste du tour.
+- **Conservation des données** : Fable 5, Fable 5.1, Fable 5.2 et Opus 5.6 exigent la
+  conservation de 30 jours chez l'éditeur. Un compte ordinaire la remplit déjà ; une
+  organisation en conservation zéro que l'éditeur n'a pas admise reçoit un 400 à chaque
+  requête, et choisit un autre modèle.
 - Mode rapide et `inference_geo` non utilisés ; les modèles Mythos (Project Glasswing)
   ne sont pas proposés.
 
@@ -356,6 +388,36 @@ Le champ `provider_config` d'un poste passe des options specifiques au provider 
 {"safety_settings": [{"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"}]}
 ```
 
+### Flux : silence et signal de fin (ADR-221)
+
+La fabrique pose deux reglages de flux sur chaque modele qu'elle construit, et ce qu'un operateur ecrit ici prime sur les deux, quelle que soit la famille (le constructeur propre a OpenAI les laisse passer depuis le 2026-12-23) :
+
+- `stream_chunk_timeout` : la duree de silence toleree dans un flux, par defaut le delai du poste ;
+- `require_finish_signal` : exige que le flux dise comment il finit, par defaut pour OpenAI, Anthropic, DeepSeek, Perplexity et Qwen. Un flux coupe net echoue alors comme une panne du fournisseur au lieu d'etre rendu comme une reponse complete. Ollama et Gemini n'y sont pas soumis (`STREAMS_NAME_THEIR_END`, `providers/adapter.py`).
+
+Un serveur compatible qui ne dit jamais la fin de ses flux ferait echouer chaque reponse diffusee d'une famille soumise ; il s'exempte ainsi :
+
+```json
+{"require_finish_signal": false}
+```
+
+### Un mot d'arret que LIA ne connait pas (ADR-275)
+
+Chaque fournisseur dit comment sa reponse a fini par un mot a lui (`stop_reason`, `finish_reason`, `done_reason`). LIA n'en lit la fin que sur les mots declares dans `infrastructure/llm/output_truncation.py` ; tout autre mot est lu comme une interruption : le texte est retenu, une structure n'est gardee que si elle est entiere, la boucle s'arrete, et la meme requete peut etre redemandee.
+
+Le signe d'un mot nouveau est la ligne de journal `model_stop_word_unknown` (une fois par mot et par processus, avec le champ, le mot, le fournisseur et le modele), accompagnee de reponses retenues sur ce fournisseur.
+
+Deux remedes, selon d'ou vient le mot :
+
+- **Une passerelle compatible qui finit chaque reponse sur un mot a elle** : son operateur le declare, sans toucher au code.
+
+  ```bash
+  LLM_FINISHED_STOP_WORDS=eos,end_of_text
+  ```
+
+  Un mot declare finit une reponse pour tous les lecteurs. Un mot que LIA trie deja garde son sens (declarer `length` ne change rien : un operateur peut ajouter une fin, jamais faire d'une coupure une reponse). Le reglage ne tient que des mots (lettres, chiffres, `_`, `-`, `.`, `:`), seize au plus ; autre chose arrete le demarrage. Dans un fichier d'environnement, ne pas mettre de commentaire en fin de ligne apres une valeur vide : il serait lu comme la valeur.
+- **Un vrai fournisseur qui ajoute une facon de finir** : trier le mot dans `output_truncation.py` (fini, coupe, interrompu, ou lu par un autre predicat). Le test `test_output_truncation.py` tient ces listes egales a ce que declarent les SDK installes.
+
 > **Note** : Le `PROVIDER_CONFIG` est un mecanisme pass-through. Les options valides dependent du SDK LangChain de chaque provider. Consultez la documentation LangChain du provider concerne.
 
 ---
@@ -372,7 +434,6 @@ Chaque composant a son propre poste ; la liste complete est `LLM_TYPES_REGISTRY`
 | `semantic_validator` | Validation du plan | Non | Oui | 0.0 |
 | `planner` | Generation du plan d'execution | Non | Oui | 0.0 |
 | `response` | Synthese de la reponse finale | Non | Non | 0.7 |
-| `query_agent` | Agent de requete generique | Oui | Non | 0.0 |
 
 ### Redaction des e-mails
 
@@ -380,7 +441,7 @@ Chaque composant a son propre poste ; la liste complete est `LLM_TYPES_REGISTRY`
 |----------------------------|---------|:-:|
 | `emails_agent` | E-mails | 0.0 |
 
-> **Contrainte** : `emails_agent` et `query_agent` sont **refuses** sur `deepseek-reasoner`
+> **Contrainte** : `emails_agent` est **refusé** sur `deepseek-reasoner`
 > (`_validate_provider_model`). Les autres domaines n'ont pas de poste ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md)).
 
 ### Services auxiliaires
@@ -407,14 +468,17 @@ Chaque composant a son propre poste ; la liste complete est `LLM_TYPES_REGISTRY`
 
 ### ModelFallbackMiddleware
 
-**Non monte aujourd'hui (verifie le 2026-10-29)** : `create_agent_middleware_stack` n'ajoute la chaine que si
-son appelant passe le modele principal de l'agent, et son seul appelant (`base_agent_builder`) ne l'a jamais
-fait. La brancher ou la retirer reste une decision du proprietaire (amendement ADR-221). Une fois montee, en
-cas d'echec du provider principal, elle bascule sur les modeles de fallback :
+**Non montée aujourd'hui (vérifié le 2026-12-22)** : aucun appel de modèle n'entre dans la chaîne. La pile
+d'intergiciels des agents compilés, qui pouvait la monter et ne l'a jamais fait, a été retirée
+([ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md), amendements 2026-12-22 (b) et (d)). La chaîne
+est annoncée au démarrage et lue par la vérification du catalogue ; sa politique et son constructeur restent
+dans `infrastructure/llm/fallback_policy.py`. Où la brancher sur les appels qui tournent reste une décision du
+propriétaire (amendement ADR-221). Une fois montée, en cas d'échec du provider principal, elle basculerait sur
+les modèles de fallback :
 
 ```bash
 # Liste ordonnee de fallback (CSV)
-FALLBACK_MODELS=claude-sonnet-4-6,deepseek-v4-flash
+FALLBACK_MODELS=claude-haiku-5-5,deepseek-flash
 ```
 
 Le middleware detecte automatiquement le provider a partir du nom du modele et tente chaque fallback dans l'ordre.
@@ -454,9 +518,9 @@ L'eligibilite est determinee par le pattern regex `^(gpt-4\.1|gpt-5|o[1-9])`, ce
 
 ### Regles de validation automatiques
 
-1. **`deepseek-reasoner`** + `emails_agent` ou `query_agent` -> **Erreur** (ValueError) : pas de tools
+1. **`deepseek-reasoner`** + `emails_agent` -> **Erreur** (ValueError) : pas de tools
 2. **`deepseek-reasoner`** + `planner` -> **Warning** : pas de structured output
-3. **Ollama/Perplexity** + `emails_agent` ou `query_agent` -> **Warning** : support tools non garanti
+3. **Ollama/Perplexity** + `emails_agent` -> **Warning** : support tools non garanti
 4. **Reasoning model OpenAI** + `temperature != 1.0` -> temperature **omis** automatiquement
 5. **Reasoning model OpenAI** + `top_p`/`frequency_penalty`/`presence_penalty` -> **retires** automatiquement
 6. **`gpt-5.4` et versions ulterieures** (`/v1/chat/completions`) + function tools -> `reasoning_effort` **omis** automatiquement par l'adapter. L'API OpenAI ne supporte pas `reasoning_effort` simultanement avec des function tools sur ces modeles. Les appels sans tools conservent `reasoning_effort` normalement.
@@ -591,9 +655,9 @@ openai.BadRequestError: Error code: 400 - {
 }
 ```
 
-### Pourquoi `langchain-deepseek` (1.1.0 incluse) ne le fait pas
+### Pourquoi `langchain-deepseek` (1.2.1 incluse) ne le fait pas
 
-Le ``ChatDeepSeek`` upstream (vérifié jusqu'à la 1.1.0, sortie le 2026-06-03, latest sur PyPI au 2026-08-16) hérite de ``BaseChatOpenAI``. Le path ``_get_request_payload`` y délègue à ``_convert_message_to_dict`` qui **drop** silencieusement les ``additional_kwargs`` lors de la sérialisation. Côté lecture (réponse → AIMessage) le package extrait correctement ``reasoning_content`` dans ``additional_kwargs``, mais côté écriture (AIMessage → payload du tour suivant), rien ne le ré-injecte.
+Le ``ChatDeepSeek`` upstream (vérifié sur la 1.1.0 le 2026-08-16, puis sur la 1.2.1 installée le 2026-12-23 : le champ y est lu dans une réponse, jamais écrit dans une requête) hérite de ``BaseChatOpenAI``. Le path ``_get_request_payload`` y délègue à ``_convert_message_to_dict`` qui **drop** silencieusement les ``additional_kwargs`` lors de la sérialisation. Côté lecture (réponse → AIMessage) le package extrait correctement ``reasoning_content`` dans ``additional_kwargs``, mais côté écriture (AIMessage → payload du tour suivant), rien ne le ré-injecte.
 
 Six PRs upstream tentent ce fix sur six mois ; aucune n'a été mergée :
 

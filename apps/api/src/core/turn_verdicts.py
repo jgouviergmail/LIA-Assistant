@@ -8,6 +8,7 @@ VERDICT_KINDS: frozenset[str] = frozenset(
         "parameter_clamped",
         "history_repaired",
         "output_truncated",
+        "output_refused",
         "capability_refused",
         "quota_refused",
     }

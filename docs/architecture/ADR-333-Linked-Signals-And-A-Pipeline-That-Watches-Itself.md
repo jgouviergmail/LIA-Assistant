@@ -201,3 +201,54 @@ tested: they left the next day, with what only they read (ADR-107, amendment
 2026-12-04). It keeps
 event counters drawn as per-second rates where they already were; counting them per
 interval everywhere would change how four hundred graphs read.
+
+## Amendment 2026-12-26 — a lost span is counted where its log line is withheld
+
+**Measured** in production on 2026-12-26: while Tempo started after the move to the new host,
+the API's OTLP exporter logged every batch it could not hand over, 39 ERROR and 49 WARNING lines
+in four minutes. Tempo down is already `ObservabilityScrapeTargetMissing`'s, so those lines are
+withheld (`UnreachableTraceStoreFilter` in `apps/api/src/infrastructure/observability/logging.py`,
+read from the gRPC code the record carries, a refusal still logged). Withheld alone, they would
+hide the one case Tempo's `up` cannot see: a Tempo answering its scrape and out of the API's
+reach, its traces lost in silence.
+
+**Decision.**
+
+- **The exporter's result is counted**, not its words: every batch the OTLP exporter is handed
+  counts its spans `exported`, or `dropped` once the exporter's retries ran out
+  (`SpanExportResult.FAILURE`) or it raised (`CountedSpanExporter` in
+  `apps/api/src/infrastructure/observability/tracing.py`, `trace_spans_export_total` exported at
+  zero from boot, ADR-119).
+- **`TracesNotDelivered`** (core, warning): spans dropped in every 5-minute window for 15 minutes
+  while Tempo answers its scrape. A Tempo restart during a deployment drops a few minutes of
+  spans and does not fire; Tempo down stays its scrape target's alert. Its evidence recipe reads
+  the count by outcome and Tempo's own log (`trace_delivery_losses`), its runbook says where to
+  look (`docs/runbooks/alerts/TracesNotDelivered.md`).
+- **Dashboard 16** draws the API's side beside Tempo's: « Spans the API exported and dropped »
+  next to « Spans received and refused ».
+
+**Guards.** The promtool cases of `TracesNotDelivered` (it fires on lasting losses, not while
+Tempo is down, not on a restart's burst; without its `unless`, the second case fails),
+`TestTheSpansThatReachTheTraceStoreAreCounted` (`test_tracing.py`), and the zero-export guard,
+which reads the alert's series at boot.
+
+## Amendment 2026-12-26 (b) — Tempo computes the metrics Grafana asks it for
+
+Grafana's Traces Drilldown answered « localblocks processor not found »: it draws
+everything from TraceQL metrics (`{} | rate()`), which Tempo computes on the blocks of
+the metrics generator's `local-blocks` processor. `tempo.yml` gave that processor its
+directory (`traces_storage`) and never enabled it.
+
+- **`local-blocks` is enabled, on every span and flushed to storage.** Reproduced and
+  compared on Tempo 2.10.8, the pinned version, with this file: enabling the processor
+  alone silences the error and lies twice. It keeps root and server spans only (100
+  database spans out of 120 missing), and past `query_backend_after` (30 minutes) the
+  query answers 200 with no series, since storage holds none of its blocks.
+  `filter_server_spans: false` and `flush_to_storage: true` close both.
+- **Cost.** A second copy of the spans under the same seven days. After a minute at 300 spans per
+  second: 224 MB resident against 150 MB without it, measured on x86, not on the
+  production host, whose container is capped at 768 MB.
+- **What it does not do.** A query covers three hours at most (Tempo's default, kept);
+  the traces recorded before the change have no metrics; dashboard 06 keeps reading the
+  span metrics in Prometheus, which have no such limit. Tempo 3.0 removes this
+  processor (grafana/tempo#6555): that upgrade has to move off it.

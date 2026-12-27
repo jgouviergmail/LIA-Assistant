@@ -83,7 +83,7 @@ def _classifier(monkeypatch, decision="APPROVE"):
         )
     )
     monkeypatch.setattr(
-        "src.domains.agents.services.hitl_classifier.get_structured_output", baseline
+        "src.domains.agents.services.hitl_classifier.get_structured_output_with_retry", baseline
     )
     return classifier, baseline
 
@@ -103,8 +103,7 @@ async def test_current_tracker_has_authority_before_graph_runtime(native_context
 
 async def test_refusal_skips_generative_and_returns_no_parameters(native_context, monkeypatch):
     classifier, baseline = _classifier(monkeypatch)
-    # The old argument can be a TokenTrackingCallback; it is never the owner.
-    result = await classifier.classify("Stop all proposed work.", ACTIONS, tracker=object())
+    result = await classifier.classify("Stop all proposed work.", ACTIONS, "Europe/Paris")
     assert result.decision == "REJECT"
     assert result.reasoning == ""
     assert result.edited_params is result.clarification_question is None
@@ -117,7 +116,9 @@ async def test_other_replies_keep_original_classifier(native_context, monkeypatc
     _, native, action = native_context
     native.return_value = DecisionAttempt(answer=_answer("other"), outcome="success")
     classifier, baseline = _classifier(monkeypatch, decision)
-    result = await classifier.classify("No, use the other recipient instead.", ACTIONS)
+    result = await classifier.classify(
+        "No, use the other recipient instead.", ACTIONS, "Europe/Paris"
+    )
     assert result.decision == decision
     baseline.assert_awaited_once()
     assert action.await_args.kwargs["target"] == "hitl_classifier"
@@ -166,7 +167,7 @@ async def test_a_refused_withdrawal_is_compared_with_the_classifier_verdict(
         answer=_answer(confidence=REFUSED_CONFIDENCE), outcome="success"
     )
     classifier, _ = _classifier(monkeypatch, decision)
-    result = await classifier.classify("No thanks, drop it.", ACTIONS)
+    result = await classifier.classify("No thanks, drop it.", ACTIONS, "Europe/Paris")
     assert result.decision == decision
     key = (
         now_utc().date(),
@@ -185,9 +186,8 @@ async def test_a_classifier_that_failed_is_no_disagreement(native_context, monke
     )
     classifier, baseline = _classifier(monkeypatch)
     baseline.side_effect = RuntimeError("synthetic provider failure")
-    classifier.llm.ainvoke = AsyncMock(side_effect=RuntimeError("synthetic provider failure"))
     with pytest.raises(RuntimeError):
-        await classifier.classify("No thanks, drop it.", ACTIONS)
+        await classifier.classify("No thanks, drop it.", ACTIONS, "Europe/Paris")
     assert sink.take().fallback == {}
 
 
@@ -228,7 +228,7 @@ async def test_runtime_off_or_paid_failure_keeps_baseline_and_accounting(
     classifier, baseline = _classifier(monkeypatch, "REJECT")
     token = current_tracker.set(tracker)
     try:
-        result = await classifier.classify("No thanks.", ACTIONS)
+        result = await classifier.classify("No thanks.", ACTIONS, "Europe/Paris")
         calls = pending_calls(tracker)
     finally:
         current_tracker.reset(token)

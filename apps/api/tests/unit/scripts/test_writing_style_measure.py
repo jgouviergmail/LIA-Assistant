@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from scripts.emails.measure_writing_style import (
     ARMS,
@@ -148,9 +149,18 @@ def test_a_composed_answer_is_scored_on_its_body() -> None:
 def test_an_answer_of_blocks_is_read_as_its_words() -> None:
     """A Responses-API family answers with blocks: its repr would read as no greeting at all."""
     reply = "Salut Claire,\n\nOk pour vendredi.\n\n++\nSeb"
-    blocks = [{"type": "text", "text": reply}]
-    assert answer_text(blocks) == reply
-    assert marks(SEB.style, answer_text(blocks))["greeting"]
+    answer = AIMessage(content=[{"type": "text", "text": reply}])
+    assert answer_text(answer) == reply
+    assert marks(SEB.style, answer_text(answer))["greeting"]
+
+
+def test_a_draft_its_provider_declined_or_cut_is_no_draft() -> None:
+    """It reads as an unparsed draft, never as a short one that greets nobody."""
+    words = "Salut Claire,\n\nOk pour"
+    declined = AIMessage(content=words, response_metadata={"stop_reason": "refusal"})
+    cut = AIMessage(content=words, response_metadata={"finish_reason": "length"})
+    assert answer_text(declined) == ""
+    assert answer_text(cut) == ""
 
 
 def test_the_profile_is_asked_as_production_asks_it() -> None:

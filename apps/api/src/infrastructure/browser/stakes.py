@@ -30,8 +30,6 @@ import json
 import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from functools import lru_cache
-from importlib import resources
 from typing import Any, Literal
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
@@ -45,6 +43,7 @@ from src.core.constants import (
     BROWSER_TYPED_CONTACT_MIN_CHARS,
     BROWSER_TYPED_CONTACTS_KEPT,
 )
+from src.core.zone_places import place_of_zone
 from src.domains.shared.text_normalization import fold_name
 
 logger = structlog.get_logger(__name__)
@@ -199,18 +198,6 @@ def region_of_number(e164: str | None) -> str | None:
     return str(region) if region else None
 
 
-@lru_cache(maxsize=1)
-def _zone_regions() -> dict[str, str]:
-    """The country of every time zone, from the IANA table of one country a zone (read once)."""
-    try:
-        table = resources.files("tzdata.zoneinfo").joinpath("zone.tab").read_text("utf-8")
-    except (ModuleNotFoundError, OSError) as exc:
-        logger.warning("browser_zone_table_unreadable", error_type=type(exc).__name__)
-        return {}
-    rows = (line.split("\t") for line in table.splitlines() if not line.startswith("#"))
-    return {columns[2]: columns[0] for columns in rows if len(columns) >= 3}
-
-
 def region_of_timezone(name: str) -> str | None:
     """The region whose clock a time zone keeps: where its person most likely lives.
 
@@ -218,10 +205,11 @@ def region_of_timezone(name: str) -> str | None:
         name: An IANA zone (``Europe/Paris``).
 
     Returns:
-        Its country; None for a zone that belongs to none (``UTC``) or that the table
-        does not hold.
+        Its country; None for a zone that belongs to none (``UTC``) or that the tables
+        do not settle.
     """
-    return _zone_regions().get(name)
+    place = place_of_zone(name)
+    return place.country if place else None
 
 
 def _reaches_a_phone(value: str, regions: tuple[str, ...]) -> bool:

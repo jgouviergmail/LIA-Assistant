@@ -84,6 +84,25 @@ class TestPdfPages:
         (page,) = pdf_pages(_pdf(("", False)))
         assert not page.needs_ocr
 
+    def test_a_glyph_the_font_names_no_letter_for_costs_no_word(self) -> None:
+        """Read as U+0000, it made PostgreSQL refuse the whole document (2026-12-26)."""
+        import pymupdf
+
+        doc = pymupdf.open()
+        sheet = doc.new_page()
+        sheet.insert_text((72, 72), "The boiler")
+        (contents,) = sheet.get_contents()
+        line = rb"(The boiler\000 is checked each spring)"
+        doc.update_stream(contents, b"BT /helv 12 Tf 72 720 Td " + line + b" Tj ET")
+        data = bytes(doc.tobytes())
+        doc.close()
+        with pymupdf.open(stream=data, filetype="pdf") as raw:
+            assert "\x00" in raw[0].get_text()
+
+        (page,) = pdf_pages(data)
+
+        assert page.text.split() == ["The", "boiler", "is", "checked", "each", "spring"]
+
 
 class TestRendering:
     def test_only_the_named_pages_are_rendered_held_to_the_edge(self) -> None:

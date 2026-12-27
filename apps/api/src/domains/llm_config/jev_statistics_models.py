@@ -1,14 +1,19 @@
-"""Daily JEV statistics: judgements by bucket, outcomes, the two agreements (ADR-374).
+"""Daily JEV statistics: judgements by bucket, outcomes, what LIA decided of an answer
+it did not apply, the usages' own sums (ADR-374).
 
 Four counters, one row per natural key and UTC day, written only through the sorted
 UPSERT of ``JevStatisticsRepository.upsert``. They hold the registry's own
-vocabulary (a usage, a gate key, an outcome code, a verdict) and counts, never user
-content and never a user id: an instance-wide aggregate, like ``instance_daily_budget``.
-Each natural key opens with ``day``, so the unique index also serves the window reads.
+vocabulary (a usage, a gate key, an outcome code, a declared tally) and counts, never
+user content and never a user id: an instance-wide aggregate, like
+``instance_daily_budget``. Each natural key opens with ``day``, so the unique index
+also serves the window reads.
 
-Two of them compare JEV with what LIA decides without it: an observer's verdict beside
-its extractor's proposal, and an answer that was not applied beside what the existing
-processing then decided (2026-12-15).
+One of them compares JEV with what LIA decides without it: an answer that was not
+applied beside what the existing processing then decided (2026-12-15). Another keeps
+what a usage counts of its own work (``JevUsageSpec.tallies``, 2026-12-23): what the
+operations did, beside how they ended. A fifth counter held the extraction observers'
+verdicts beside their extractors' proposals until those usages were retired
+(2026-12-23).
 """
 
 from datetime import date
@@ -36,12 +41,11 @@ BUCKET_COMMENT = (
     "ceil(min(p, 1 - p) x 100) for a margin."
 )
 OUTCOME_COMMENT = "The outcome code the consumer counted (jev_decisions_total's label)."
-VERDICT_COMMENT = "The observer's answer: useful, empty or uncertain."
-PROPOSED_COMMENT = "Whether the extractor itself proposed anything (its own parse)."
-AGREEMENT_BUCKET_COMMENT = "floor(confidence x 100) of the observer's verdict."
 AGREED_COMMENT = (
     "Whether the existing processing decided what the unapplied answer would have applied."
 )
+TALLY_COMMENT = "What the usage counts of its own work: a name its registry entry declares."
+TALLY_COUNT_COMMENT = "The sum of what was counted under this name that day, across workers."
 
 
 class JevJudgementDaily(BaseModel):
@@ -78,34 +82,6 @@ class JevOutcomeDaily(BaseModel):
     )
 
 
-class JevObserverAgreementDaily(BaseModel):
-    """An observer's verdict beside what the extractor proposed, by confidence bucket."""
-
-    __tablename__ = "jev_observer_agreement_daily"
-
-    day: Mapped[date] = mapped_column(Date, nullable=False, comment=DAY_COMMENT)
-    usage: Mapped[str] = mapped_column(String(50), nullable=False, comment=USAGE_COMMENT)
-    verdict: Mapped[str] = mapped_column(String(16), nullable=False, comment=VERDICT_COMMENT)
-    bucket: Mapped[int] = mapped_column(
-        SmallInteger, nullable=False, comment=AGREEMENT_BUCKET_COMMENT
-    )
-    proposed: Mapped[bool] = mapped_column(Boolean, nullable=False, comment=PROPOSED_COMMENT)
-    count: Mapped[int] = mapped_column(Integer, nullable=False, comment=COUNT_COMMENT)
-
-    __table_args__ = (
-        UniqueConstraint(
-            "day",
-            "usage",
-            "verdict",
-            "bucket",
-            "proposed",
-            name="uq_jev_observer_agreement_daily_key",
-        ),
-        CheckConstraint("bucket BETWEEN 0 AND 100", name="ck_jev_observer_agreement_daily_bucket"),
-        CheckConstraint("count > 0", name="ck_jev_observer_agreement_daily_count"),
-    )
-
-
 class JevFallbackAgreementDaily(BaseModel):
     """An answer that was not applied, beside what the existing processing then decided.
 
@@ -134,4 +110,20 @@ class JevFallbackAgreementDaily(BaseModel):
         ),
         CheckConstraint("bucket BETWEEN 0 AND 100", name="ck_jev_fallback_agreement_daily_bucket"),
         CheckConstraint("count > 0", name="ck_jev_fallback_agreement_daily_count"),
+    )
+
+
+class JevTallyDaily(BaseModel):
+    """How much of one thing a usage did on one day: a sum its registry entry declares."""
+
+    __tablename__ = "jev_tally_daily"
+
+    day: Mapped[date] = mapped_column(Date, nullable=False, comment=DAY_COMMENT)
+    usage: Mapped[str] = mapped_column(String(50), nullable=False, comment=USAGE_COMMENT)
+    tally: Mapped[str] = mapped_column(String(40), nullable=False, comment=TALLY_COMMENT)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, comment=TALLY_COUNT_COMMENT)
+
+    __table_args__ = (
+        UniqueConstraint("day", "usage", "tally", name="uq_jev_tally_daily_key"),
+        CheckConstraint("count > 0", name="ck_jev_tally_daily_count"),
     )

@@ -1,0 +1,22 @@
+# What the browser agent's prompt says of handing a page to the person, rendered into
+# browser_agent_prompt.txt by domains/agents/tools/browser_handover_policy.py.
+# A page is handed over from the chat's card, which opens its live view (ADR-403): each
+# passage has its `_offered` words, where a handover can happen, and its `_withheld` words,
+# where none can (a run nobody typed; a surface that draws no card: a messaging channel, an
+# account lived in by a model, a mailbox turn). There the tool is not bound, and the prompt
+# never names it (ADR-284).
+# boundary: the Safety Stopping Boundary, once the step belongs to the person.
+# after_sign_in: what follows the sign-in tool's answer that no login can be used.
+# tool: the tool's own entry in the tool list; none where no handover can happen.
+# security: containment rule 3's last resort.
+# report: the report's entry for a page handed over; none where no handover can happen.
+boundary_offered|Hand the page to them with `browser_request_takeover_tool` (`sign_in` or `human_check`). After either, act on the page no more and end your turn with what is done so far and what remains: the task PAUSES while they take the wheel from their card, and goes on by itself, from the page as they left it, once they gave it back.
+boundary_withheld|Nobody can take the page in this run: act on it no more and end your turn with what is done so far and what remains, saying that this step needs them. After a sign-in LIA asked for, end your turn the same way: the task PAUSES, and goes on by itself once signed in.
+after_sign_in_offered|then hand the page over.
+after_sign_in_withheld|then report that this step needs the person.
+tool_offered|- `browser_request_takeover_tool(reason: string)`: Hands the page to the person for a sign-in (`sign_in`, once `browser_sign_in_tool` answered that no login is kept or that it can no longer be opened) or a human check (`human_check`): they take the wheel from a card in the chat and act on it with their own hands. Act on the page no more after it and end your turn with your report: the task pauses, and goes on by itself once they gave the page back. Refused while an act you prepared awaits their confirmation: end your turn first.
+tool_withheld|
+security_offered|else hand them to the person (`browser_request_takeover_tool`).
+security_withheld|else report that they need the person.
+report_offered|- Handed to the Person: The site and why (a sign-in, a human check), when you handed them the page, and what remains to do once they gave it back.
+report_withheld|

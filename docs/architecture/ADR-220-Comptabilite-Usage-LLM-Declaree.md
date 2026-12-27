@@ -108,3 +108,18 @@ qui porte `prompt_eval_count` / `eval_count` sur CHAQUE réponse, diffusée ou n
 Ollama passe donc en `native`, comme Anthropic et Gemini : le registre reçoit des
 comptes de jetons exacts à 0 € au lieu d'un trou, l'alerte reste un signal.
 Perplexity reste `excluded`, pour la raison qui était la bonne.
+
+## Amendement (2026-12-22) — la récupération JSON est linéaire
+
+`extract_json_payload` essaie chaque ouverture comme point de départ, et chacune
+relisait tout le reste du texte : 8 000 accolades écrites par un modèle qui boucle
+occupaient la boucle d'événements 6,7 s, pour toutes les personnes que ce worker
+servait. Une structure emboîtée à plus de 64 niveaux n'est pas une réponse (le
+schéma le plus profond que LIA demande en a 7) : la lecture s'y arrête, et le même
+texte prend de 19 à 60 ms.
+
+Un saut de ligne écrit tel quel dans une chaîne est lu, comme les adaptateurs le
+lisent dans les arguments d'un appel d'outil.
+
+La dépense de deux appels du tour manquait encore au registre : ADR-272,
+amendement du même jour.

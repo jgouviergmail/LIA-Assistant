@@ -7,8 +7,31 @@
 # second instruction here reached the model together with the section's own,
 # and the two disagreed.
 
+#
+# A passage of a followed mail thread also names its message (ADR-262 amendment
+# 2026-12-21): measured 2026-12-18 on 24 cases and two model families, the
+# current value and the sender were found 48/48 with this line, 1/48 without.
+
 user_header|## USER KNOWLEDGE SPACES (RAG Documents)
 system_header|## APP KNOWLEDGE (FAQ / Help)
 chunk_space|[Space: {space_name}]
 chunk_source|Source: {original_filename}
+chunk_message|Message sent {sent_at} by {sender}
+chunk_message_unsigned|Message sent {sent_at}
 chunk_separator|---
+
+#
+# What a result covers of what was searched (rag_spaces/coverage.py): each passage says
+# its place in its document, and the result ends on what it shows of what matched and of
+# what each space it touches holds. These lines state FACTS of the result, never how to
+# use it. Measured 2026-12-23 on a real turn (a page asked about every value of thirteen
+# documents, built on five passages of four of them): told nothing, the loop wrote the
+# page at once 3 times in 6; with the counts and what they mean, never in 6.
+
+chunk_part|Part {part} of {parts} of this document
+chunk_whole|The whole document (a single part)
+coverage|Coverage of this result: {shown} passages shown out of {matched} that matched the request (the others are not shown).
+coverage_at_least|Coverage of this result: {shown} passages shown out of at least {matched} that matched the request (the others are not shown).
+coverage_all|Coverage of this result: the {shown} passages that matched the request are all shown.
+coverage_space|They come from {documents_shown} of the {documents} documents of the space "{space_name}" ({passages} passages in all).
+coverage_meaning|These passages are a SAMPLE found for a precise question: never every document of a set, and never the whole content of a document made of several parts.

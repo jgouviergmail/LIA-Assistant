@@ -10,7 +10,7 @@ soundfile==0.14.0
 # the dev stack): ONNX Runtime with its CUDA provider for the feature stages
 # (built for CUDA 13, the libraries torch already installs) and torch.onnx's exporter.
 onnxruntime-gpu==1.30.0
-onnx==1.23.1
+onnx==1.24.0  # SECURITY: GHSA-vp4x-w727-9g9v, GHSA-45c2-8qgc-cgpc, GHSA-2hf9-3p9h-w7ch (shape inference out of bounds, link followed on save)
 onnxscript==0.7.2
 # Security floors on purely transitive packages (ADR-331: a fix lives in its
 # manifest, never in a lockfile alone).
@@ -28,5 +28,5 @@ pillow>=13.0.0  # the 43 Pillow advisories fixed in 13.0.0 (GHSA-v9pv-5gc8-w2m6 
 fastapi>=0.163.2  # GHSA-f56c-v883-vx8r (quadratic request-parameter extraction), pulled by gradio
 pydantic>=2.14.3  # GHSA-3r8g-cqwr-jr29, GHSA-gj4f-r7mf-jjxh, GHSA-qpmf-fgh3-ff25, GHSA-955g-x97g-8mcp, pulled by gradio and fastapi
 urllib3>=2.8.1  # GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j, GHSA-rhw4-jf8v-p749 (high: chunked responses, multi-member gzip streams, proxy headers through tunnels), GHSA-c576-wqhc-7pm8, found by the dependency watch on 2026-12-19; pulled by requests
-starlette>=1.11.1  # GHSA-g2cf-gvmv-xqv6 (high, multipart decoding in a client-chosen charset), GHSA-r9ph-x68w-rx5r (trailing newline in a request path), pulled by fastapi (gradio)
+starlette>=1.11.2  # GHSA-c375-xmjr-3hg8 (polynomial regex backtracking), GHSA-x93w-7jmp-whwp (StaticFiles and NTFS alternate data streams); 1.11.1: GHSA-g2cf-gvmv-xqv6 (high, multipart decoding in a client-chosen charset), GHSA-r9ph-x68w-rx5r (trailing newline in a request path), pulled by fastapi (gradio)
 python-multipart>=0.0.36  # GHSA-qj86-fwff-p8c8 (boundary scanning), GHSA-2mhv-3mch-9wvq (Content-Disposition smuggling), GHSA-v2qr-c7qm-5hwr (Windows drive-prefixed names), pulled by gradio

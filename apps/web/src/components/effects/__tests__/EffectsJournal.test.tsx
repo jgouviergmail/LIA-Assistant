@@ -54,6 +54,8 @@ vi.mock('react-i18next', () => ({
         'effects.journal.approval.message_waiver': 'Without asking, as you said: “{{words}}”',
         'effects.journal.approval.external_key_authorization':
           'Without asking: one of your Complete keys',
+        'effects.journal.approval.resident_confirmation':
+          "Confirmed by this autonomous account's model",
       };
       const template = dictionary[key];
       if (template === undefined) return (options?.defaultValue as string) ?? '';
@@ -293,6 +295,24 @@ describe('EffectsJournal', () => {
     expect(within(carded).queryByText(/Without asking/)).not.toBeInTheDocument();
     // A Complete external-access key answered in the person's place (ADR-420).
     expect(within(keyed).getByText('Without asking: one of your Complete keys')).toBeVisible();
+  });
+
+  it("never lets a card a model answered read as a person's confirmation", () => {
+    hookResult.current = state({
+      entries: [
+        entry({ id: 'by-the-model', approval_kind: 'resident_confirmation' }),
+        entry({ id: 'by-a-person', approval_kind: 'draft_critique' }),
+      ],
+      total: 2,
+    });
+    render(<EffectsJournal lng="en" />);
+
+    const [byTheModel, byAPerson] = screen.getAllByRole('listitem');
+    expect(
+      within(byTheModel).getByText("Confirmed by this autonomous account's model")
+    ).toBeVisible();
+    // A person's own answer to a card needs no note.
+    expect(within(byAPerson).queryByText(/Confirmed by/)).not.toBeInTheDocument();
   });
 });
 

@@ -31,7 +31,7 @@ from src.domains.shared.discussion_sources import (
     closed_source,
     source_snapshot,
 )
-from src.domains.shared.sms_command_mail import is_sms_command_message
+from src.domains.shared.lia_own_mail import is_lia_traffic, lia_addresses_of
 from src.infrastructure.owner_identity import OwnerIdentity
 from src.infrastructure.owner_identity_reader import require_owner_identity
 
@@ -207,9 +207,10 @@ async def _mail_page(
     )
 
 
-def _is_sms_command(row: object) -> bool:
-    """Whether a read row is one of LIA's own SMS command e-mails."""
-    return isinstance(row, Mapping) and is_sms_command_message(row)
+def _is_lia_traffic(row: object, lia_addresses: frozenset[str]) -> bool:
+    """Whether a read row is LIA's own traffic: an SMS command e-mail, or an e-mail it
+    exchanged with the person from its own mailbox."""
+    return isinstance(row, Mapping) and is_lia_traffic(row, lia_addresses)
 
 
 def _authored(rows: tuple[object, ...], identity: OwnerIdentity) -> tuple[object, ...]:
@@ -276,9 +277,12 @@ class EmailDiscussionSource:
                 rows = (raw,)
             else:
                 rows, cursor = await _mail_page(opened.client, request)
-            # LIA's own SMS command e-mails are never evidence (spec 2026-11-18): their
-            # subject is the sending code, and a discussion's model reads its evidence.
-            rows = tuple(row for row in rows if not _is_sms_command(row))
+            # LIA's own traffic is never evidence, and a discussion's model reads its
+            # evidence: its SMS command e-mails (spec 2026-11-18: their subject is the
+            # sending code) and what it exchanged with the person from its own mailbox
+            # (spec 2026-12-23: a conversation it already had, never news to open on).
+            lia_addresses = await lia_addresses_of(request.owner_id)
+            rows = tuple(row for row in rows if not _is_lia_traffic(row, lia_addresses))
             # Kept under the identity's fingerprint (ADR-412): a read that failed stops
             # this source, said by the gateway, never marks the person's mail as nobody's.
             rows = _authored(rows, await require_owner_identity(request.owner_id))

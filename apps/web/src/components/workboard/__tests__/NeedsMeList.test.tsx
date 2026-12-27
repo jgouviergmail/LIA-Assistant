@@ -84,6 +84,17 @@ describe('the category of a ticket', () => {
     );
   });
 
+  it('shows the built-in lane of a ticket filed in one, named by the locale', () => {
+    renderWithProviders(
+      <NeedsMeList
+        tickets={[ticket({ id: 'a', feedback_lane: 'bugs', assignee_kind: 'admin' })]}
+        lng="fr"
+      />
+    );
+
+    expect(screen.getByTestId('category-badge')).toHaveTextContent('workboard.lanes.bugs');
+  });
+
   it('shows no badge for a ticket filed under nothing', () => {
     renderWithProviders(
       <NeedsMeList tickets={[ticket({ id: 'loose' })]} categories={{ home: 'Maison' }} lng="fr" />

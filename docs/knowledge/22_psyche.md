@@ -46,7 +46,7 @@ Your system's reduced-motion preference keeps all of this still.
 
 ## How does an animated companion differ from a personality?
 
-The companion is the visual style you choose: BIP and the other native designs are original. Expressions follow activity and the answer's tone. Personality controls the way LIA converses; it is not an avatar. Native companions move from prepared drawings, so their hidden sides are approximations. Bip 3D is the exception: a real 3D model, with every side of it there. Animation needs no image-generation call, and reduced or static display remains available.
+The companion is the visual style you choose: BIP and the other native designs are original. Expressions follow activity and the answer's tone. Personality controls the way LIA converses; it is not an avatar. The companions in three dimensions are real 3D models, with every side of them there; the drawn ones move from prepared drawings, so their hidden sides are approximations. Animation needs no image-generation call, and reduced or static display remains available.
 
 ## Which psyche settings can I change?
 
@@ -78,7 +78,7 @@ When the psyche is on, below the settings:
 • **LIA's perspective** — a few sentences in which LIA describes its current state, written by an AI model when you open the page or press Refresh
 • **Mood and emotions** — the active emotions as rings and their intensity, and the mood as a point on its three axes
 • the five **personality traits** inherited from your chosen personality
-• **Your relationship** — stage, depth, warmth, trust and the number of interactions — and **What drives her**: curiosity and engagement, LIA's tendencies, not a measure of you
+• **Your relationship** — stage, depth, warmth, trust and the number of interactions — and **What drives LIA**: curiosity and engagement, LIA's tendencies, not a measure of you
 • **Self-efficacy** — what LIA has learned from its own work
 • **LIA's evolution** — four charts over 24 hours, 7, 30 or 90 days: mood, emotions, relationship and drives. Resets are marked, and a missing value is never drawn as zero. Your administrator decides how long this history is kept.
 

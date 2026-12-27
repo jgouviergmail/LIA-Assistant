@@ -29,12 +29,6 @@ class _CapturingLLM:
         chunk.text = "Confirmer ?"
         yield chunk
 
-    async def ainvoke(self, prompt: str, config: dict[str, Any] | None = None) -> Any:
-        self.captured_config = config
-        response = MagicMock()
-        response.text = "Confirmer ?"
-        return response
-
 
 async def _generator_with(fake_llm: _CapturingLLM):
     with patch("src.domains.agents.services.hitl.question_generator.get_llm") as mock_get_llm:
@@ -76,18 +70,3 @@ class TestStreamedQuestionCarriesTracker:
 
         metadata = (fake_llm.captured_config or {}).get("metadata", {})
         assert metadata.get("langgraph_node") == "hitl_question_generator"
-
-    async def test_blocking_variant_carries_the_tracker_too(self) -> None:
-        fake_llm = _CapturingLLM()
-        generator = await _generator_with(fake_llm)
-        tracker = MagicMock(name="TokenTrackingCallback")
-
-        await generator.generate_confirmation_question(
-            tool_name="send_email_tool",
-            tool_args={},
-            user_language="fr",
-            tracker=tracker,
-        )
-
-        assert fake_llm.captured_config is not None
-        assert tracker in fake_llm.captured_config.get("callbacks", [])

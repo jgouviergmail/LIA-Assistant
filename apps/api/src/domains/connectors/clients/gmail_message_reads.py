@@ -18,7 +18,7 @@ from typing import Any, Final, Protocol
 from uuid import UUID
 
 from src.core.constants import GMAIL_FORMAT_FULL, REDIS_KEY_GMAIL_MESSAGE_PREFIX
-from src.domains.connectors.clients.message_flight import read_kept, read_once
+from src.domains.connectors.clients.message_flight import read_kept, read_once, refusals_expected
 from src.domains.connectors.clients.path_segments import path_segment
 from src.domains.connectors.models import ConnectorType
 
@@ -36,7 +36,12 @@ class _ReadsHost(Protocol):
     async def _mail_cache_scope(self, use_cache: bool = True) -> str | None: ...
 
     async def _make_request(
-        self, method: str, endpoint: str, params: dict[str, Any] | None = None
+        self,
+        method: str,
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+        *,
+        expected_refusals: frozenset[int] = ...,
     ) -> dict[str, Any]: ...
 
     @staticmethod
@@ -57,6 +62,7 @@ class GmailMessageReadsMixin:
         *,
         mailbox_mark: bool = False,
         shared: bool = False,
+        may_be_gone: bool = False,
     ) -> dict[str, Any]:
         """One Gmail message, by its id.
 
@@ -71,20 +77,28 @@ class GmailMessageReadsMixin:
                 mark on a message, so this read is the ordinary one.
             shared: One of the routes a screen asks at once (the message, its HTML, its ways
                 out): the readers that meet share one read, across workers (ADR-414).
+            may_be_gone: The caller named this message from a list written earlier (a
+                history), so « deleted since » is an answer it handles: Gmail's 404 is
+                raised, and is no error in the logs nor in the metrics.
 
         Returns:
             The message (``id``, ``threadId``, ``labelIds``, ``snippet``, ``payload``,
             ``internalDate``, the headers at the top level), with ``from_cache`` — True
             for a copy Gmail answered before this read began — and ``cached_at``.
+
+        Raises:
+            ConnectorAPIError: Gmail refused the read; 404 for a message deleted for good.
         """
         # A shared reader asks the cache even fresh: the readers of one screen meet there.
         scope = await self._mail_cache_scope(use_cache or shared)
+        expected = refusals_expected(may_be_gone=may_be_gone)
         if scope is None:
-            return {**await _from_gmail(self, message_id, format), "from_cache": False}
+            message = await _from_gmail(self, message_id, format, expected)
+            return {**message, "from_cache": False}
         item = f"{scope}:{message_id}:{format}"
 
         async def read() -> dict[str, Any]:
-            return await _from_gmail(self, message_id, format)
+            return await _from_gmail(self, message_id, format, expected)
 
         if not shared:
             return await read_kept(
@@ -100,12 +114,15 @@ class GmailMessageReadsMixin:
         )
 
 
-async def _from_gmail(host: _ReadsHost, message_id: str, format: str) -> dict[str, Any]:
+async def _from_gmail(
+    host: _ReadsHost, message_id: str, format: str, expected_refusals: frozenset[int]
+) -> dict[str, Any]:
     """The message as Gmail answers it now, its headers raised to the top level."""
     response = await host._make_request(
         "GET",
         f"/users/me/messages/{path_segment(message_id, connector_type=ConnectorType.GOOGLE_GMAIL)}",
         params={"format": format},
+        expected_refusals=expected_refusals,
     )
     # Off the event loop: reading a layout parses it (about 0.1 ms per KB).
     await asyncio.to_thread(host._normalize_message_fields, response, format)

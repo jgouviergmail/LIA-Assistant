@@ -69,6 +69,7 @@ async def test_current_sql_snapshot_preserves_reflexes_and_fences_changed_saved_
             "gemini",
             desired,
             locate=AsyncMock(return_value=connector),
+            authorize=AsyncMock(),
             validate=validate,
             expected=expected,
             receipt=receipt,
@@ -90,7 +91,7 @@ async def test_current_sql_snapshot_preserves_reflexes_and_fences_changed_saved_
     assert test_user.live_preferences["interruptions"] is False
 
 
-async def test_a_concurrent_reflex_writer_waits_and_preserves_the_live_provider_choice(
+async def test_a_reflex_saved_during_the_probe_never_waits_and_both_choices_are_kept(
     async_engine: AsyncEngine,
 ) -> None:
     from src.domains.live.preference_commands import update_live_preferences
@@ -117,7 +118,6 @@ async def test_a_concurrent_reflex_writer_waits_and_preserves_the_live_provider_
     actor_id, connector_id = actor.id, connector.id
     probing = asyncio.Event()
     release = asyncio.Event()
-    contender_started = asyncio.Event()
 
     async def validate(
         _actor: User, _connector: Connector, _settings: LiveConnectorSettings
@@ -144,12 +144,12 @@ async def test_a_concurrent_reflex_writer_waits_and_preserves_the_live_provider_
                     session_max_minutes=10,
                 ),
                 locate=locate,
+                authorize=AsyncMock(),
                 validate=validate,
             )
 
     async def change_reflex() -> None:
         async with maker() as db:
-            contender_started.set()
             await update_live_preferences(db, actor_id, LivePreferences(end_of_speech="calm"))
 
     configuring = asyncio.create_task(configure())
@@ -157,16 +157,18 @@ async def test_a_concurrent_reflex_writer_waits_and_preserves_the_live_provider_
     try:
         await asyncio.wait_for(probing.wait(), timeout=5)
         changing = asyncio.create_task(change_reflex())
-        await asyncio.wait_for(contender_started.wait(), timeout=5)
-        await asyncio.sleep(0.05)
-        assert not changing.done()
+        # The provider is still being asked: nothing holds the account (ADR-304).
+        await asyncio.wait_for(changing, timeout=5)
+        assert not configuring.done()
         release.set()
-        await asyncio.wait_for(asyncio.gather(configuring, changing), timeout=5)
+        await asyncio.wait_for(configuring, timeout=5)
         async with maker() as verify:
             current = await verify.get(User, actor_id)
             assert current is not None
             assert current.live_preferences["provider"] == "gemini"
             assert current.live_preferences["end_of_speech"] == "calm"
+            row = await verify.get(Connector, connector_id)
+            assert row is not None and row.connector_metadata["model"] == "chosen"
     finally:
         release.set()
         await asyncio.gather(

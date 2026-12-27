@@ -18,6 +18,7 @@ import apiClient from '@/lib/api-client';
 import { LIA_VOICES_ENDPOINT } from '@/hooks/useLiaVoices';
 import type { LiaVoices } from '@/types/lia-voices';
 import { ThemeModeProvider } from '@/lib/theme-preferences';
+import { useLiaMailboxStore } from '@/stores/liaMailboxStore';
 
 const LIA_VOICES: LiaVoices = {
   available: true,
@@ -94,6 +95,9 @@ vi.mock('@/hooks/useDebugPanelEnabled', () => ({
   useDebugPanelEnabled: () => ({ userAccessAvailable: false }),
 }));
 
+/** The band of the rail's first group: every group is folded until its band is pressed. */
+const PERSONALIZATION = 'settings.groups.personalization';
+
 /** What this deployment mounts: no journals, unless a case says so. */
 const MOUNTED = { open_loops_enabled: true, habits_enabled: true, peers_enabled: true };
 const configState = vi.hoisted(() => ({ features: {} as Record<string, boolean> }));
@@ -136,6 +140,7 @@ describe('Settings page — master-detail shell', () => {
     authState.user = { id: 'u1', email: 'u@example.test', is_superuser: false };
     configState.features = { ...MOUNTED };
     portrait.asked = [];
+    useLiaMailboxStore.setState({ awaitingExistingMailConfirmation: false });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -174,17 +179,44 @@ describe('Settings page — master-detail shell', () => {
   it('returns mobile focus and scroll to the rail entry after viewing a section', async () => {
     const { user } = renderPage();
     const nav = await screen.findByRole('navigation', { name: 'settings.shell.nav_label' });
+    await user.click(within(nav).getByText(PERSONALIZATION));
     const pick = within(nav).getByRole('button', { name: /settings\.chat_shortcuts\.title/ });
     vi.spyOn(window, 'scrollY', 'get').mockReturnValue(430);
     await user.click(pick);
     await user.click(screen.getByRole('button', { name: 'settings.shell.back' }));
     await waitFor(() => expect(pick).toHaveFocus());
+    // The group the reader opened is still open: the row the focus came back to shows.
+    expect(pick).toBeVisible();
     expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 430 });
+  });
+
+  it('hands the focus to the rail when the section left was reached by a link', async () => {
+    // No row was pressed to come here (a deep link, a shortcut, a card of the feed), so there
+    // is no row to go back to. The focus must still land on something a keyboard can use: the
+    // rail's first band — never a row of a folded group, which no browser can focus.
+    navState.params = new URLSearchParams('section=voice-mode');
+    const { user } = renderPage();
+    await waitFor(() => {
+      expect(document.querySelector('#settings-section-voice-mode')).not.toBeNull();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'settings.shell.back' }));
+
+    const nav = screen.getByRole('navigation', { name: 'settings.shell.nav_label' });
+    await waitFor(() =>
+      expect(within(nav).getByText(PERSONALIZATION).closest('summary')).toHaveFocus()
+    );
+    // The group of the section just left stays unfolded: the reader sees where they were.
+    expect(within(nav).getByRole('button', { name: /settings\.voice_mode\.title/ })).toBeVisible();
+    expect(
+      within(nav).getByRole('button', { name: /settings\.theme\.title/, hidden: true })
+    ).not.toBeVisible();
   });
 
   it('opens the picked section and records it in the URL', async () => {
     const { user } = renderPage();
     const nav = await screen.findByRole('navigation', { name: 'settings.shell.nav_label' });
+    await user.click(within(nav).getByText(PERSONALIZATION));
     await user.click(within(nav).getByRole('button', { name: /settings\.chat_shortcuts\.title/ }));
 
     await waitFor(() => {
@@ -246,6 +278,7 @@ describe('Settings page — master-detail shell', () => {
   it('returns to the overview with a clean URL', async () => {
     const { user } = renderPage();
     const nav = await screen.findByRole('navigation', { name: 'settings.shell.nav_label' });
+    await user.click(within(nav).getByText(PERSONALIZATION));
     await user.click(within(nav).getByRole('button', { name: /settings\.chat_shortcuts\.title/ }));
     await waitFor(() => {
       expect(document.querySelector('#settings-section-chat-shortcuts')).not.toBeNull();
@@ -275,11 +308,12 @@ describe('Settings page — master-detail shell', () => {
 
   it('shows the administration rail entries to a superuser', async () => {
     authState.user = { id: 'u1', email: 'u@example.test', is_superuser: true };
-    renderPage();
+    const { user } = renderPage();
     const nav = await screen.findByRole('navigation', { name: 'settings.shell.nav_label' });
+    await user.click(within(nav).getByText('settings.groups.users_access'));
     expect(
       within(nav).getByRole('button', { name: /settings\.admin\.users\.title/ })
-    ).toBeInTheDocument();
+    ).toBeVisible();
   });
 
   it('reports partial grouped consent and opens connectors without replaying the toast', async () => {
@@ -369,6 +403,33 @@ describe('Settings page — master-detail shell', () => {
       )
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why a Google account may not be LIA’s mailbox, by its own sentence', async () => {
+    toast.error.mockClear();
+    navState.params = new URLSearchParams('connector_error=owner_sending_identity');
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'settings.connectors.oauth_errors.owner_sending_identity'
+      )
+    );
+    expect(window.location.search).toBe('?section=connectors');
+    expect(useLiaMailboxStore.getState().awaitingExistingMailConfirmation).toBe(false);
+  });
+
+  it('asks, rather than says, when the mailbox authorised already holds e-mails', async () => {
+    toast.error.mockClear();
+    navState.params = new URLSearchParams('connector_error=existing_mail_unacknowledged');
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    // The mailbox's card asks the question: the page hands it over and opens its pane.
+    await waitFor(() =>
+      expect(useLiaMailboxStore.getState().awaitingExistingMailConfirmation).toBe(true)
+    );
+    expect(window.location.search).toBe('?section=connectors');
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('explains a known-account mismatch and keeps the connector pane selected', async () => {

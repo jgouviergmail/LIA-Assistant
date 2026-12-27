@@ -172,6 +172,7 @@ from src.domains.agents.utils.registry_filtering import (
 )
 from src.domains.agents.utils.registry_filtering import (
     filter_registry_by_relevant_ids,
+    log_answer_selection,
     parse_relevant_ids_from_response,
     readings_of_undeclared_answer,
 )
@@ -1563,7 +1564,7 @@ def _apply_relevant_ids_filtering(
 
         if relevant_ids:
             # Filter the registry to only include relevant items
-            original_registry_count = len(current_turn_registry) if current_turn_registry else 0
+            before_selection = current_turn_registry
 
             current_turn_registry = filter_registry_by_relevant_ids(
                 current_turn_registry, relevant_ids
@@ -1584,13 +1585,14 @@ def _apply_relevant_ids_filtering(
                         restored_ids=list(protected_items.keys()),
                     )
 
-            logger.info(
-                "intelligent_filtering_completed",
-                run_id=run_id,
-                relevant_ids_count=len(relevant_ids),
-                original_count=original_registry_count,
-                filtered_count=(len(current_turn_registry) if current_turn_registry else 0),
-                user_query_length=len(last_user_message) if last_user_message else 0,
+            # What the answer kept, and each counted listing it narrowed (« 5 asked, 5 shown »).
+            log_answer_selection(
+                run_id,
+                state.get(STATE_KEY_EXECUTION_PLAN),
+                relevant_ids=relevant_ids,
+                before=before_selection,
+                after=current_turn_registry,
+                query=last_user_message,
             )
         elif require_selection or "<relevant_ids>" in original_content.lower():
             # No selected records: a weather/search domain must not exempt the
@@ -2834,7 +2836,8 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
         Exception: If response generation fails, returns error fallback message.
 
     Note:
-        - Streaming is handled by service layer via astream_events().
+        - Streaming is handled by the service layer, through the graph's ``messages``
+          stream mode (``orchestration/overflow_replay.GRAPH_STREAM_MODES``).
         - This node formats agent results for LLM context.
         - Basic metrics (duration, success/error counters) are tracked automatically
           by @track_metrics decorator. Only business logic error handling remains here.

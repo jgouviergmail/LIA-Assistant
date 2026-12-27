@@ -51,6 +51,14 @@ def test_source_fields_extend_request_but_require_semantic_review():
         # written. The card names them by TITLE (`comes_after`), read again at
         # execution, and the links are verified once the ticket is created.
         "after",
+        # Reviewed 2026-12-24: a built-in lane of the board (ideas | bugs), a
+        # closed list the schema refuses anything else for. The service then
+        # decides the holder (the administration, LIA or a peer refused), files
+        # it under no category and makes its author follow it — all normalised
+        # BEFORE the card, which says the lane, « held by the administration »
+        # and that administrators will read it; the stored row is verified
+        # against that normalised request.
+        "feedback_lane",
     }
     assert set(TicketCreate.model_fields) == fields == set(WorkboardCreateInput.model_fields)
     assert (

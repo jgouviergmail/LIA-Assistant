@@ -9,7 +9,8 @@ first call is classified by production's own rule (``authorship.is_dictated``):
 - ``dictated``: the loop passed the person's marked words — kept exactly;
 - ``agent_text``: the loop wrote the e-mail itself — the authorship door hands it to the
   writer, at the cost of one more call;
-- ``other_tool`` / ``no_call``: the loop did something else.
+- ``other_tool`` / ``no_call``: the loop did something else;
+- ``not_kept``: the provider declined or cut the reply, and the loop runs none of its calls.
 
 Measured 2026-11-15 on production's ReAct family with the schema of the time (``body`` =
 « Email body content », ``content_instruction`` = « creative content »): 14 of 18 requests
@@ -35,22 +36,22 @@ from src.infrastructure.database.registry import import_all_models
 
 import_all_models()
 
-from langchain_core.language_models import BaseChatModel  # noqa: E402
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage  # noqa: E402
 from langchain_core.tools import StructuredTool  # noqa: E402
 
-from scripts.llm_families import named_families, prepare_bench  # noqa: E402
-from src.core.llm_agent_config import LLMAgentConfig  # noqa: E402
-from src.core.reasoning_intent import Level, ReasoningIntent  # noqa: E402
+from scripts.llm_families import (  # noqa: E402
+    loop_model,
+    named_families,
+    not_kept,
+    prepare_bench,
+    price_response,
+)
 from src.domains.agents.emails.authorship import is_dictated  # noqa: E402
 from src.domains.agents.models import MessagesState  # noqa: E402
 from src.domains.agents.nodes import react_prompt  # noqa: E402
 from src.domains.agents.tools.email_self_tools import send_email_to_me_tool  # noqa: E402
 from src.domains.agents.tools.emails_tools import reply_email_tool, send_email_tool  # noqa: E402
 from src.domains.agents.tools.mailbox_drafts_tools import create_mailbox_draft_tool  # noqa: E402
-from src.infrastructure.cache.pricing_cache import get_cached_cost_usd_eur  # noqa: E402
-from src.infrastructure.llm.factory import get_llm  # noqa: E402
-from src.infrastructure.llm.usage_metadata import tokens_from_usage_metadata  # noqa: E402
 
 TIMEZONE: Final = "Europe/Paris"
 WRITING_TOOL: Final = "send_email_tool"
@@ -140,22 +141,6 @@ def _stub(tool: object) -> StructuredTool:
     )
 
 
-def _llm(provider: str, model: str, level: Level, temperature: float) -> BaseChatModel:
-    return get_llm(
-        "react_agent",
-        config_override=LLMAgentConfig(
-            provider=provider,
-            model=model,
-            temperature=temperature,
-            top_p=1.0,
-            frequency_penalty=0.0,
-            presence_penalty=0.0,
-            max_tokens=8000,
-            reasoning_effort=ReasoningIntent(level=level),
-        ),
-    )
-
-
 async def _amain(args: argparse.Namespace) -> int:
     await prepare_bench()
     tools = [
@@ -167,14 +152,17 @@ async def _amain(args: argparse.Namespace) -> int:
             send_email_to_me_tool,
         )
     ]
-    system = react_prompt.build_system_prompt(
-        cast(MessagesState, {"user_timezone": TIMEZONE, "user_language": "fr"}),
-        computation=False,
-    )
     runs: list[Run] = []
     spent = 0.0
-    for provider, model, level in named_families(args.models):
-        bound = _llm(provider, model, level, args.temperature).bind_tools(tools)
+    for family in named_families(args.models):
+        model = family[1]
+        llm, written = loop_model(family, temperature=args.temperature, max_tokens=8000)
+        bound = llm.bind_tools(tools)
+        system = react_prompt.build_system_prompt(
+            cast(MessagesState, {"user_timezone": TIMEZONE, "user_language": "fr"}),
+            computation=False,
+            written_reasoning=written,
+        )
         for kind, request in REQUESTS:
             for _ in range(args.reps):
                 if spent > args.budget:
@@ -187,11 +175,11 @@ async def _amain(args: argparse.Namespace) -> int:
                 except Exception as exc:  # noqa: BLE001 — a measurement reports, it never raises
                     runs.append(Run(model, kind, "error", [], 0.0, type(exc).__name__))
                     continue
-                usage = tokens_from_usage_metadata(response.usage_metadata)
-                cost = get_cached_cost_usd_eur(model, usage.prompt, usage.completion, usage.cached)[
-                    0
-                ]
+                cost = price_response(response, model).cost_usd
                 spent += cost
+                if (unread := not_kept(response)) is not None:
+                    runs.append(Run(model, kind, "not_kept", [], cost, unread))
+                    continue
                 calls: list[dict[str, Any]] = (
                     [dict(call) for call in response.tool_calls]
                     if isinstance(response, AIMessage)

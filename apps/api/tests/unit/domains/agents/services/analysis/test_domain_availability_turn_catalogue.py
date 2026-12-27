@@ -100,6 +100,23 @@ def test_a_connector_domain_stays_when_no_connector_serves_its_tools() -> None:
     assert "email" in _menu(_without_agents({"email_agent"}))
 
 
+@pytest.mark.parametrize(
+    ("withheld", "named"),
+    [
+        (set(), True),
+        ({"devops_agent"}, True),
+        ({"devops_diagnostics_agent"}, True),
+        ({"devops_agent", "devops_diagnostics_agent"}, False),
+    ],
+    ids=["an administrator", "the diagnosis alone", "the servers alone", "an ordinary account"],
+)
+def test_an_administrators_domain_is_named_only_where_a_tool_of_it_is_offered(
+    withheld: set[str], named: bool
+) -> None:
+    """The turn withholds the operations tools from an ordinary account; its menu named them."""
+    assert ("devops" in _menu(_without_agents(withheld))) is named
+
+
 def test_outside_a_turn_the_deployment_flags_alone_decide() -> None:
     assert request_tool_manifests_ctx.get() is None
     assert set(_capability_domains()) <= _menu(None)

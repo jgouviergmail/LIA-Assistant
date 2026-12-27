@@ -141,6 +141,8 @@ export interface NewsQuery {
   limit?: number;
   cursor?: string | null;
 }
+/** A part of an article a list shows (the API's `NewsListedPart`). */
+export type NewsListedPart = 'title' | 'preview';
 export interface NewsItem {
   has_image: boolean | null;
   has_source: boolean;
@@ -150,6 +152,12 @@ export interface NewsItem {
   source_label: string;
   title: string | null;
   preview: string | null;
+  /**
+   * The shown parts whose translation holds a figure its checks could not find in the
+   * publisher's words: said beside the words (`NewsFigureSign`); empty when nothing is in doubt,
+   * absent from an older API.
+   */
+  figures_to_check?: NewsListedPart[];
   translation: 'ready' | 'pending' | 'unavailable';
   published_at: string | null;
   first_seen_at: string;
@@ -189,6 +197,20 @@ export interface NewsBlock {
   kind: 'heading' | 'paragraph' | 'list_item' | 'quote' | 'caption';
   text: string;
 }
+/**
+ * What the checks of a translation could not vouch for in one shown block, said beside it and
+ * never in its place: a figure in doubt, with the publisher's own words, or words left in
+ * another language than the reader's. The API's `NewsFigureMark` and `NewsLanguageMark`
+ * (`test_news_marks_frontend_sync.py` holds the two to each other).
+ */
+export type NewsBlockMark =
+  | { kind: 'figures'; block_id: string; original: string }
+  | { kind: 'language'; block_id: string; language: string };
+/** The mark of a figure in doubt alone: the only one an article read by an answer carries. */
+export type NewsFigureMark = Extract<NewsBlockMark, { kind: 'figures' }>;
+/** The blocks a view shows outside its body, as a mark names them. */
+export const NEWS_TITLE_BLOCK = 'news_title';
+export const NEWS_PREVIEW_BLOCK = 'news_preview';
 export interface NewsLocaleView {
   language: string;
   title: string | null;
@@ -198,6 +220,8 @@ export interface NewsLocaleView {
   content_kind: NewsContentKind;
   translated_at: string;
   treatment?: 'original' | 'translated' | 'mixed';
+  /** Absent when nothing is in doubt. */
+  marks?: NewsBlockMark[];
 }
 export interface NewsPreparation {
   state: 'waiting' | 'ready' | 'stale' | 'refused' | null;
@@ -481,6 +505,8 @@ export interface NewsEvidenceArticle {
   has_image?: boolean;
   /** The publisher's host, when the article names its public address. */
   site?: string | null;
+  /** The figures in doubt of the words it was read in; absent when there is none. */
+  marks?: NewsFigureMark[];
 }
 /** A public page an explanation's search read: its words are quoted, its address is opened. */
 export interface NewsWebSource {

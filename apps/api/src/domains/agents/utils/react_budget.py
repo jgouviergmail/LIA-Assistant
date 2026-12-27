@@ -9,8 +9,9 @@ Two questions live here, and they are the same subject:
   only ever SAVES on provably simple ones.
 - **May it keep going?** :func:`react_exit_reason` (ADR-170, ADR-248, ADR-256) —
   the arithmetic over what the turn has actually spent, and whether the provider
-  cut the model's last output at its budget (ADR-275): a cut output never enters
-  the thread, so the loop has nothing to continue from.
+  cut the model's last output at its budget (ADR-275) or declined to give one
+  (ADR-310, amended): neither enters the thread, so the loop has nothing to
+  continue from.
 
 The rule this module exists to keep whole: **the stop condition has exactly one
 implementation** (ADR-248). The router applies :func:`react_exit_reason` to
@@ -51,18 +52,19 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from contextlib import suppress
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, Final, TypedDict
+
+from langchain_core.messages import BaseMessage, ToolMessage
 
 from src.core.llm_config_helper import run_bound_seconds
 from src.domains.agents.utils.react_execution_contracts import CachedRead, ReadObservation
 from src.infrastructure.llm.output_truncation import is_turn_paused
 
 if TYPE_CHECKING:
-    from langchain_core.messages import BaseMessage
-
     from src.domains.agents.models import MessagesState
 
 __all__ = [
+    "MODEL_OUTPUT_STOPS",
     "REACT_TURN_KEYS_OWNED_BY_SETUP",
     "ReactTurnReset",
     "TIMEOUT_ATTRIBUTION_MARGIN",
@@ -91,6 +93,10 @@ __all__ = [
 #: written by ``react_setup_node``; the guard test checks that it is.
 REACT_TURN_KEYS_OWNED_BY_SETUP: frozenset[str] = frozenset({"react_max_iterations_effective"})
 
+#: The stop conditions the model's own last output decided, not a budget. That output
+#: was never written to the thread and was logged, with its facts, where it was refused.
+MODEL_OUTPUT_STOPS: Final[frozenset[str]] = frozenset({"output_refused", "output_truncated"})
+
 
 class ReactTurnReset(TypedDict):
     """Turn accumulators, including semantic proof shared by both engines.
@@ -118,6 +124,7 @@ class ReactTurnReset(TypedDict):
     react_activated_skills: list[str]
     react_recovery_passes: list[dict[str, Any]]
     react_output_truncated: bool
+    react_output_refused: bool
     react_turn_notes: list[dict[str, Any]]
     react_asking_call: dict[str, Any] | None
     react_message_handoff: dict[str, Any] | None
@@ -173,6 +180,8 @@ def react_turn_reset() -> ReactTurnReset:
         # ADR-275 (amended): a cut output ends ITS turn; left set, it would end
         # every later turn of the thread at its first call.
         react_output_truncated=False,
+        # ADR-310 (amended): so would a declined one.
+        react_output_refused=False,
         # ADR-385: the notes of a turn were folded into ITS question at the loop's
         # exit; carried over, each later call would show them again in place.
         react_turn_notes=[],
@@ -268,17 +277,19 @@ def react_exit_reason(state: Mapping[str, Any]) -> str | None:
     thought too long when in fact a sub-agent did — the same invented diagnosis
     ADR-182 removed, pointing the other way.
 
-    A cut output is checked FIRST: when the call that exhausted a budget is also
-    the one the provider cut, the cut is what explains an answer with nothing in
-    it.
+    A declined or cut output is checked FIRST: when the call that exhausted a budget
+    is also the one the provider declined or cut, that is what explains an answer
+    with nothing in it.
 
     Args:
         state: Current graph state.
 
     Returns:
-        ``"output_truncated"``, ``"max_iterations"``, ``"compute_budget"``,
-        ``"tool_budget"``, or None to keep going.
+        ``"output_refused"``, ``"output_truncated"``, ``"max_iterations"``,
+        ``"compute_budget"``, ``"tool_budget"``, or None to keep going.
     """
+    if state.get("react_output_refused"):
+        return "output_refused"
     if state.get("react_output_truncated"):
         return "output_truncated"
     if int(state.get("react_iteration", 0)) >= react_iteration_budget(state):
@@ -299,14 +310,19 @@ def loop_cut_reason(state: MessagesState, last_message: BaseMessage | None) -> s
     """Why the loop's last message is NOT a finished answer, or None when it is.
 
     ``react_finalize_node``'s reading of :func:`react_exit_reason` — the same
-    predicate the router decided on, never a second one. Two ways to stop short:
+    predicate the router decided on, never a second one. Three ways to stop short:
 
     - the last message still carries tool calls nobody will run, or is a reply
       the provider paused mid-turn (ADR-404 amendment): the stop condition that
       ended the loop, or ``pending_tool_calls`` when none did (a draft hand-off,
       a graph interrupt);
-    - the provider cut the model's output at its budget: the cut message never
-      entered the thread, so the last message is whatever preceded it.
+    - the provider cut the model's output at its budget, or declined to give one:
+      that reply never entered the thread, so the last message is whatever
+      preceded it;
+    - the last message answers a call, and a budget ended the loop before the model
+      read it (ADR-248 amendment 2026-12-22: a tool that spent the whole tool budget ended
+      the turn there, and the answer was never told). With no budget reached, a
+      resumed message ends on its results by design (``message_concluded``).
 
     Any other stop condition met ON a final answer is not a cut: a model that
     answered on its last allowed iteration finished, and naming the budget
@@ -322,7 +338,9 @@ def loop_cut_reason(state: MessagesState, last_message: BaseMessage | None) -> s
     exit_reason = react_exit_reason(state)
     if getattr(last_message, "tool_calls", None) or is_turn_paused(last_message):
         return exit_reason or "pending_tool_calls"
-    return exit_reason if exit_reason == "output_truncated" else None
+    if exit_reason in MODEL_OUTPUT_STOPS or isinstance(last_message, ToolMessage):
+        return exit_reason
+    return None
 
 
 def loop_compute_seconds(state: MessagesState) -> float:

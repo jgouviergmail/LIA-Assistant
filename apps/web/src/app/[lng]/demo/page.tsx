@@ -1,28 +1,41 @@
 import { type Metadata } from 'next';
 import { initI18next, validateLanguage } from '@/i18n';
-import { InteractiveChatMockup } from '@/components/landing/InteractiveChatMockup';
-import { LiveDemoInvitation } from '@/components/showroom/LiveDemoInvitation';
-import { GuidedShowroom } from '@/components/showroom/GuidedShowroom';
-import { TrackView } from '@/components/telemetry/TelemetryBootstrap';
+import type { Language } from '@/i18n/settings';
+import { BreadcrumbJsonLd } from '@/components/seo/JsonLd';
+import { Button } from '@/components/ui/button';
+import { LandingHeader } from '@/components/landing/LandingHeader';
+import { LandingFooter } from '@/components/landing/LandingFooter';
 import { CosmicBackdrop } from '@/components/landing/cosmic/CosmicBackdrop';
 import { CosmosDarkFirst } from '@/components/landing/cosmic/CosmosDarkFirst';
 import { CosmosThemeDefault } from '@/components/landing/cosmic/CosmosThemeDefault';
-import { MotionToggle } from '@/components/landing/cosmic/MotionToggle';
-import { Planetarium } from '@/components/landing/cosmic/Planetarium';
-import { LANDING_PLANETARIUM_ENABLED } from '@/components/landing/constants';
-import { getPublicShowroomVariant } from '@/lib/showroom-config';
+import { DemoAccessHero } from '@/components/landing/demo-access/DemoAccessHero';
+import { DemoAccessViewed } from '@/components/landing/demo-access/DemoAccessViewed';
+import {
+  DemoCaptureMosaic,
+  type MosaicCapture,
+} from '@/components/landing/demo-access/DemoCaptureMosaic';
+import { DemoOpenButton } from '@/components/landing/demo-access/DemoOpenButton';
+import { DEMO_CAPTURES } from '@/components/landing/demo-access/demo-captures';
+import { InstallButton } from '@/components/landing/home/InstallButton';
+import { DemoAvailabilityProvider } from '@/hooks/useDemoAvailability';
+import { ArrowRight } from '@/lib/icons';
+import { APPLICATION_VIEWS } from '@/lib/landing/captures';
+import { captureImage } from '@/lib/landing/capture-images';
 import { publicPageMetadata } from '@/lib/public-page-metadata';
+import { getSiteOrigin, localizedUrl } from '@/lib/site-origin';
+import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 
 /**
- * Shareable product demonstration: the same six contextual scenes as the
- * landing, with selection, pause/replay and a closing CTA. A selected scene
- * reveals its request, useful context and concrete result, then stays available
- * to read. Engineering explanations remain opt-in; reduced motion shows the
- * complete scene immediately. The configured guided showroom stays independent.
+ * The demonstrator's access page (owner's direction of 2026-12-20): what the demo is and what to
+ * know before going in, the screens a visitor can try there (only those the demonstrator offers),
+ * and what comes after it. The guided missions this page used to carry are gone (decision 3 of
+ * the home page redesign); the page reads the demonstrator ONCE for its four consumers.
  */
 interface DemoPageProps {
   params: Promise<{ lng: string }>;
 }
+
+const ACCESS = 'showroom.access';
 
 export async function generateMetadata({ params }: DemoPageProps): Promise<Metadata> {
   const { lng: lngParam } = await params;
@@ -32,70 +45,108 @@ export async function generateMetadata({ params }: DemoPageProps): Promise<Metad
   return publicPageMetadata(
     lng,
     '/demo',
-    t('landing.product_demo.meta_title'),
-    t('landing.product_demo.meta_description')
+    t(`${ACCESS}.meta_title`),
+    t(`${ACCESS}.meta_description`)
   );
 }
 
 export default async function DemoPage({ params }: DemoPageProps) {
   const { lng: lngParam } = await params;
   const lng = validateLanguage(lngParam);
-  const variant = getPublicShowroomVariant();
+  const { t } = await initI18next(lng);
+  const lang = lng as Language;
+
+  // Every screen with its caption and its files, prepared here: the island only filters.
+  const captures: MosaicCapture[] = DEMO_CAPTURES.flatMap(({ view, requires }) => {
+    const capture = APPLICATION_VIEWS.find(candidate => candidate.key === view);
+    if (!capture) return [];
+    const label = t(`landing.screenshots.proof.${view}`);
+    return [
+      {
+        key: view,
+        requires,
+        label,
+        name: t(`${ACCESS}.mosaic.enlarge`, { label }),
+        ...captureImage(capture),
+      },
+    ];
+  });
 
   return (
-    <div className="landing-page cosmos">
-      <CosmosDarkFirst />
-      <CosmicBackdrop />
-      <CosmosThemeDefault />
-      {/* The page has no header: the background's pause control (WCAG 2.2.2)
-          stands alone in the corner, above the content. */}
-      <div className="fixed right-3 top-3 z-50">
-        <MotionToggle />
-      </div>
-      <main className="relative flex min-h-screen items-center justify-center overflow-clip px-4 py-10">
-        {variant === 'guided' ? (
-          /* Guided missions (public-web-showroom program). No TrackView on
-             purpose: they post through the ordinary credentialed route and
-             emit their own credential-less showroom funnel. The planetarium
-             stays legacy-only — decorative orbits around an interactive HITL
-             flow would be noise, not identity.
+    <>
+      <BreadcrumbJsonLd
+        items={[
+          { name: 'LIA', url: localizedUrl(getSiteOrigin(), '/', lng) },
+          { name: t(`${ACCESS}.title`), url: localizedUrl(getSiteOrigin(), '/demo', lng) },
+        ]}
+      />
+      <DemoAvailabilityProvider>
+        <div className="landing-page cosmos">
+          <CosmosDarkFirst />
+          <CosmicBackdrop />
+          <CosmosThemeDefault />
+          {/* Product funnel: the page's view, credential-less, once. */}
+          <DemoAccessViewed />
 
-             Stacked, never side by side: the page's <main> is a centered flex
-             row, so two children sit next to each other and the invitation
-             ends up competing with the missions instead of introducing them.
-             The column also keeps the guided showroom centered on its own
-             when the invitation renders nothing. */
-          <div className="flex w-full flex-col items-center gap-12 sm:gap-16">
-            {/* The live demonstrator, when an operator switched its link on.
-                Above the guided missions on purpose: a visitor chooses
-                between the two here, and the block states every limitation
-                before offering the link. Renders nothing when off. */}
-            <LiveDemoInvitation lng={lng} />
-            <GuidedShowroom lng={lng} />
-          </div>
-        ) : (
-          <>
-            {/* Product funnel (ADR-178 Phase 4, anonymous allowed) — inert unless enabled */}
-            <TrackView event="demo_started" />
-            {/* The same illustrative product scenes used by the landing and
-                its chapters, with visitor-controlled playback. */}
-            <div
-              className={
-                LANDING_PLANETARIUM_ENABLED
-                  ? 'cosmos-orbit-zone w-full'
-                  : 'grid w-full place-items-center'
-              }
+          <LandingHeader lng={lng} />
+
+          <main>
+            <DemoAccessHero lng={lng} />
+
+            <section
+              id="demo-screens"
+              aria-labelledby="demo-screens-title"
+              className="landing-section relative z-10 mx-auto w-full max-w-6xl gutter-page py-16"
             >
-              {LANDING_PLANETARIUM_ENABLED && <Planetarium />}
-              {/* min-w-0/max-w-full: a long translated line must never widen
-                  the centered grid track past a phone viewport. */}
-              <div className="relative z-10 w-full min-w-0 max-w-md">
-                <InteractiveChatMockup lng={lng} />
+              <h2
+                id="demo-screens-title"
+                className="text-3xl mobile:text-4xl font-extrabold tracking-tight"
+              >
+                {t(`${ACCESS}.mosaic.title`)}
+              </h2>
+              <p className="mt-4 leading-7 whitespace-pre-line text-pretty text-muted-foreground">
+                {t(`${ACCESS}.mosaic.lede`)}
+              </p>
+              <div className="mt-10">
+                <DemoCaptureMosaic captures={captures} />
               </div>
-            </div>
-          </>
-        )}
-      </main>
-    </div>
+            </section>
+
+            <section
+              aria-labelledby="demo-after-title"
+              className="landing-section relative z-10 mx-auto w-full max-w-6xl gutter-page pt-8 pb-24"
+            >
+              <div className="flex flex-col gap-6 rounded-surface border bg-card/60 p-6 sm:p-10">
+                <h2
+                  id="demo-after-title"
+                  className="text-3xl mobile:text-4xl font-extrabold tracking-tight"
+                >
+                  {t(`${ACCESS}.after.title`)}
+                </h2>
+                <p className="leading-7 whitespace-pre-line text-pretty text-muted-foreground">
+                  {t(`${ACCESS}.after.lede`)}
+                </p>
+                <div className="flex flex-wrap items-start gap-3">
+                  <DemoOpenButton
+                    label={t(`${ACCESS}.open`)}
+                    pausedLabel={t(`${ACCESS}.paused`)}
+                    newTabLabel={t(`${ACCESS}.new_tab`)}
+                  />
+                  <InstallButton label={t('landing.nav.install')} />
+                  <Button asChild size="lg" variant="ghost" className="gap-2">
+                    <a href={buildLocalizedPath('/presentation', lang)}>
+                      {t(`${ACCESS}.after.presentation`)}
+                      <ArrowRight className="size-5" aria-hidden="true" />
+                    </a>
+                  </Button>
+                </div>
+              </div>
+            </section>
+          </main>
+
+          <LandingFooter lng={lng} />
+        </div>
+      </DemoAvailabilityProvider>
+    </>
   );
 }

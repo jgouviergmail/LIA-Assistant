@@ -65,7 +65,7 @@ async def test_withdrawal_before_successful_delivery_cannot_write_a_mention(sms_
 
 
 async def test_a_notification_sent_with_sms_in_view_is_remembered_and_read_back_next_time(
-    sms_actor_session, monkeypatch
+    sms_actor_session,
 ):
     """ADR-357 amendment 2026-10-23: an SMS in view is personal data like a mail.
 
@@ -73,8 +73,6 @@ async def test_a_notification_sent_with_sms_in_view_is_remembered_and_read_back_
     context was hidden from the next decision's anti-repetition window, so the
     same birthday was announced again at every tick.
     """
-    from unittest.mock import AsyncMock
-
     from src.domains.heartbeat.context_aggregator import ContextAggregator
     from src.domains.heartbeat.proactive_task import HeartbeatProactiveTask
     from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatDecision, HeartbeatTarget
@@ -104,10 +102,7 @@ async def test_a_notification_sent_with_sms_in_view_is_remembered_and_read_back_
         target_id=str(uuid4()),
         metadata={"sources_used": ["UPCOMING_BIRTHDAYS"]},
     )
-    sink = AsyncMock()
-    monkeypatch.setattr("src.infrastructure.proactive.context_sink.write_heartbeat_context", sink)
     await HeartbeatProactiveTask().on_notification_sent(user.id, target, result)
-    sink.assert_awaited_once()
     window = await ContextAggregator(db)._fetch_recent_heartbeats(db, user.id, user)
     assert window is not None
     assert [item["content"] for item in window] == [result.content]

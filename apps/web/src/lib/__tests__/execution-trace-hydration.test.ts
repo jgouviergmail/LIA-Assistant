@@ -34,7 +34,7 @@ describe('executionTraceFromMetadata', () => {
     expect(executionTraceFromMetadata({ run_id: 'r1' }, t)).toBeUndefined();
   });
 
-  it('hydrates steps with resolved labels, duration and empty reasoning', () => {
+  it('hydrates steps with resolved labels and the duration', () => {
     const metadata = tracePayload(
       [
         { emoji: '🧭', i18n_key: 'router_decision', category: 'system' },
@@ -48,7 +48,6 @@ describe('executionTraceFromMetadata', () => {
         { emoji: '🧭', label: 'Analyzing request', category: 'system' },
         { emoji: '🔍', label: 'Fetching contacts', category: 'tool' },
       ],
-      reasoning: '',
       durationMs: 2300,
     });
   });

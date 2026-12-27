@@ -215,3 +215,23 @@ A resource glued to an action keeps the action, a call keeps its name (`search({
 addressing becomes `:/{path}:`, and the segment after `values` is always a name. No dashboard
 or rule read the leaked values. Evidence: `test_operation_label.py` (each prod case and each
 glued form; route words unchanged).
+
+## Amendment — 2026-12-26: the web server withholds the query string itself
+
+The mask of 2026-09-25 sits in the collector: Loki is clean, the container's own log is not.
+Measured read-only in production on 2026-12-26: 45 lines of `docker logs lia-web-prod` carried
+the Pub/Sub webhook's token in clear, all within 41 seconds of the container's first minute,
+when the web answered and the API did not yet; over the seven days Loki keeps, 85 lines carried `token=`
+and all 85 read `[REDACTED]`. Docker keeps the container's log until it is recreated, and
+whoever reads it (an operator, the operations CLI) reads the secret.
+
+The web server now withholds it where it is written: `src/instrumentation.ts`, which Next runs
+before it accepts a request, wraps the process's two output streams with
+`lib/server-log-redaction.ts`. The WHOLE query string of a URL becomes `?[REDACTED]`, with no
+list of names: the filter and the collector already hold one each, a third would drift, and the
+path is what a proxy failure is diagnosed with. The seam is the stream because Next, React and
+Node all end there. What it does not cover: a crash report Node writes to the descriptor itself.
+The collector's mask stays, for every other container.
+
+Proof: `lib/__tests__/server-log-redaction.test.ts`, and the pinned Next in a standalone build
+with the API down: one leaked line without the module, none with it.

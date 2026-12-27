@@ -5,6 +5,7 @@ import { MotionToggle } from '@/components/landing/cosmic/MotionToggle';
 import { initI18next } from '@/i18n';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import type { Language } from '@/i18n/settings';
+import { LIA_MARK_SRC } from '@/lib/brand';
 import { APP_VERSION } from '@/lib/version';
 
 const GITHUB_REPO_URL = 'https://github.com/jgouviergmail/LIA-Assistant';
@@ -44,15 +45,9 @@ export async function PublicFooter({ lng }: PublicFooterProps) {
       <div className="max-w-7xl mx-auto gutter-page">
         {/* Logo */}
         <div className="flex justify-center mb-6">
-          <Link href={buildLocalizedPath('/', lang)} className="flex items-center gap-2">
-            <Image
-              src="/v4-lia-brain.svg"
-              alt="LIA"
-              width={24}
-              height={24}
-              className="rounded-md"
-            />
-            <span className="font-bold text-foreground">LIA</span>
+          {/* The mark alone: « LIA » is written on it (owner, 2026-12-20). */}
+          <Link href={buildLocalizedPath('/', lang)} className="flex items-center">
+            <Image src={LIA_MARK_SRC} alt="LIA" width={32} height={32} />
           </Link>
         </div>
 

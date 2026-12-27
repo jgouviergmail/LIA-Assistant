@@ -10,14 +10,17 @@ Updated for UnifiedToolOutput format with Data Registry support
 (registry_enabled=True on both tools).
 """
 
+import inspect
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from langgraph.prebuilt.tool_node import ToolRuntime
 
+from src.core.config import settings
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.connectors.clients.perplexity_client import PerplexityClient
 from src.domains.connectors.schemas import APIKeyCredentials
 from tests.helpers.runtime_context import make_tool_runtime
 
@@ -93,6 +96,21 @@ class TestPerplexitySearchTool:
         return str(uuid4())
 
     @pytest.mark.asyncio
+    async def test_the_tool_s_client_runs_at_the_configured_depth(
+        self, mock_credentials, user_id, monkeypatch
+    ):
+        """The depth of a search is the instance's setting, handed to the client as built."""
+        from src.domains.agents.tools.perplexity_tools import _perplexity_search_tool_impl
+
+        monkeypatch.setattr(settings, "perplexity_search_effort", "low")
+
+        client = _perplexity_search_tool_impl.create_client(mock_credentials, UUID(user_id))
+        try:
+            assert client.effort == "low"
+        finally:
+            await client.close()
+
+    @pytest.mark.asyncio
     async def test_search_success(self, mock_credentials, user_id):
         """Test successful web search with user's API key."""
         from src.domains.agents.tools.perplexity_tools import _perplexity_search_tool_impl
@@ -103,7 +121,6 @@ class TestPerplexitySearchTool:
             return_value={
                 "answer": "AI developments include LLMs and multimodal models.",
                 "citations": ["https://example.com/ai-news"],
-                "related_questions": ["What are LLMs?"],
                 "query": "Latest AI developments",
                 "model": "sonar",
             }
@@ -147,6 +164,16 @@ class TestPerplexitySearchTool:
                 )
                 assert registry_item.payload["citations"] == ["https://example.com/ai-news"]
                 assert registry_item.payload["model"] == "sonar"
+                # The vendor's Agent API hands back an answer and its sources, nothing else:
+                # the item carries what was received, under no key nothing fills.
+                assert set(registry_item.payload) == {
+                    "query",
+                    "answer",
+                    "citations",
+                    "model",
+                    "source",
+                    "type",
+                }
             finally:
                 _perplexity_search_tool_impl.create_client = original_create_client
 
@@ -160,7 +187,6 @@ class TestPerplexitySearchTool:
             return_value={
                 "answer": "Stock news from today",
                 "citations": [],
-                "related_questions": [],
                 "query": "Stock market news",
                 "model": "sonar",
             }
@@ -191,6 +217,10 @@ class TestPerplexitySearchTool:
                 mock_client.search.assert_called_once()
                 call_args = mock_client.search.call_args
                 assert call_args.kwargs["search_recency_filter"] == "day"
+                # A mock takes anything: what the tool passes is held to what the
+                # client takes (the vendor's Agent API has no related questions).
+                taken = set(inspect.signature(PerplexityClient.search).parameters)
+                assert set(call_args.kwargs) <= taken
             finally:
                 _perplexity_search_tool_impl.create_client = original_create_client
 
@@ -402,7 +432,6 @@ class TestThePersonsClock:
             return_value={
                 "answer": "ok",
                 "citations": [],
-                "related_questions": [],
                 "query": "q",
                 "model": "sonar",
             }

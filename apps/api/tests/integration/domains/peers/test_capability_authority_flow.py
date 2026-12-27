@@ -20,6 +20,7 @@ from src.core.exceptions import BaseAPIException
 from src.core.security.utils import encrypt_data
 from src.domains.account_export import builder as account_export
 from src.domains.conversations.models import ConversationMessage
+from src.domains.notifications.preferences import ChannelChoice
 from src.domains.peers import capability_flow, capability_notifications
 from src.domains.peers.capability_authority import capability_authority
 from src.domains.peers.capability_contracts import (
@@ -32,10 +33,13 @@ from src.domains.peers.capability_contracts import (
 from src.domains.peers.capability_install import TransferInstallation
 from src.domains.peers.capability_models import PeerCapabilityComponent, PeerCapabilityTransfer
 from src.domains.peers.models import PeerBlock, PeerConnection, canonical_pair
+from src.domains.shared.notification_events import NotificationEvent
 from src.domains.skills.models import Skill, UserSkillState
 from src.domains.user_mcp.installation import ValidatedMCPEndpoint
 from src.domains.user_mcp.models import UserMCPServer
 from src.domains.users.models import User
+from src.infrastructure.proactive import notification_email
+from src.infrastructure.proactive.channel_decisions import NotificationChannels
 from src.infrastructure.proactive.notification import NotificationDispatcher
 from tests.fixtures.factories import UserFactory
 
@@ -483,6 +487,39 @@ async def test_a_sender_who_left_is_announced_without_a_name(
             "Un utilisateur t’a partagé la compétence « authority-example »."
         )
         assert "sender_name" not in (message.message_metadata or {})
+
+
+@pytest.mark.parametrize("by_email", [True, False])
+async def test_a_shared_capability_is_emailed_once_to_whoever_switched_it_on(
+    world: World, monkeypatch: pytest.MonkeyPatch, by_email: bool
+) -> None:
+    monkeypatch.setattr(capability_notifications, "get_db_context", world.sessions)
+    monkeypatch.setattr(NotificationDispatcher, "_publish_sse", AsyncMock())
+    mailbox = AsyncMock(return_value=True)
+    monkeypatch.setattr(notification_email, "deliver_notification_email", mailbox)
+
+    async def decided(_db: object, _user: object, event: NotificationEvent) -> NotificationChannels:
+        return NotificationChannels(
+            event, ChannelChoice(push=True, toast=True, banner=True, email=by_email)
+        )
+
+    monkeypatch.setattr(capability_notifications, "decide_channels", decided)
+    preview = await capability_flow.preview_capability(world.sender, world.request)
+    await capability_flow.send_capability(world.sender, preview.id, preview.digest)
+
+    await capability_notifications.deliver_capability_receipt(preview.id)
+    # A second pass finds the receipt told: nothing leaves again.
+    await capability_notifications.deliver_capability_receipt(preview.id)
+
+    if not by_email:
+        mailbox.assert_not_awaited()
+        return
+    (sent,) = mailbox.await_args_list
+    assert sent.args == (world.recipient,)
+    # What the chat shows, named by its first words; no run wrote it, so it states no cost.
+    said = "Test User t’a partagé la compétence « authority-example »."
+    assert sent.kwargs["body"].startswith(said) and sent.kwargs["title"].startswith(said[:40])
+    assert (sent.kwargs["run_id"], sent.kwargs["language"]) == (None, "fr")
 
 
 async def test_cancel_before_skill_commit_rolls_back_disk_and_can_resume(

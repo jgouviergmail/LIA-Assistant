@@ -23,19 +23,17 @@ it('suspends offscreen faces and combines viewport and document visibility', () 
   const changes: boolean[] = [];
   const stop = observeRigVisibility(element, value => changes.push(value));
   const bounds = new DOMRectReadOnly(0, 0, 20, 20);
-  const intersect = (visible: boolean) =>
+  const intersect = (...crossings: boolean[]) =>
     callbacks[0](
-      [
-        {
-          target: element,
-          boundingClientRect: bounds,
-          intersectionRect: bounds,
-          rootBounds: bounds,
-          time: 0,
-          intersectionRatio: visible ? 1 : 0,
-          isIntersecting: visible,
-        },
-      ],
+      crossings.map(visible => ({
+        target: element,
+        boundingClientRect: bounds,
+        intersectionRect: bounds,
+        rootBounds: bounds,
+        time: 0,
+        intersectionRatio: visible ? 1 : 0,
+        isIntersecting: visible,
+      })),
       instances[0]
     );
   try {
@@ -47,6 +45,9 @@ it('suspends offscreen faces and combines viewport and document visibility', () 
     hidden.mockReturnValue(false);
     document.dispatchEvent(new Event('visibilitychange'));
     expect(changes.at(-1)).toBe(true);
+    // it came and went between two frames: it is not on screen
+    intersect(true, false);
+    expect(changes.at(-1)).toBe(false);
     stop();
     expect(disconnect).toHaveBeenCalledOnce();
     const count = changes.length;

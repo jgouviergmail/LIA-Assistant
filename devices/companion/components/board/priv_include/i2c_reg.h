@@ -25,3 +25,9 @@ esp_err_t i2c_reg_read(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t *data, 
 
 /** @brief Read one register. */
 esp_err_t i2c_reg_read_u8(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t *value);
+
+/** @brief Read `len` bytes from a sixteen-bit register (high byte first), in one transaction. */
+esp_err_t i2c_reg_read16(i2c_master_dev_handle_t dev, uint16_t reg, uint8_t *data, size_t len);
+
+/** @brief Write bytes as they are: a command rather than a register. */
+esp_err_t i2c_reg_send(i2c_master_dev_handle_t dev, const uint8_t *data, size_t len);

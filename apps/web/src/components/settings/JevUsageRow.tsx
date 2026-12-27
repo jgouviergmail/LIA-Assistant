@@ -1,7 +1,14 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Activity, Gauge, SlidersHorizontal, type LucideIcon } from '@/lib/icons';
+import {
+  Activity,
+  CircleCheck,
+  Gauge,
+  Hourglass,
+  SlidersHorizontal,
+  type LucideIcon,
+} from '@/lib/icons';
 import { JevGateThresholds } from '@/components/settings/JevGateThresholds';
 import { JevUsageStatisticsPanel } from '@/components/settings/JevUsageStatisticsPanel';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +21,12 @@ import type { Language } from '@/i18n/settings';
 import { formatEuro, formatNumber, formatPercent } from '@/lib/format';
 import { usageState, type JevUsageState } from '@/lib/jev-families';
 import { lifecycleTone } from '@/lib/status-tone';
-import type { JevUsage, JevUsageStatistics, JevUsageStatus } from '@/types/jev';
+import type {
+  JevObservationWindow,
+  JevUsage,
+  JevUsageStatistics,
+  JevUsageStatus,
+} from '@/types/jev';
 
 const PREFIX = 'settings.admin.jev';
 /** The lifecycle word each state takes its tone from (`lib/status-tone.ts`). */
@@ -76,6 +88,36 @@ function UsageSummary({
       </span>
       <span aria-hidden="true">·</span>
       <span>{formatEuro(statistics.cost_eur, 4, lng)}</span>
+    </p>
+  );
+}
+
+/**
+ * A provisional observation's counter (owner decision 2026-12-18): nothing observed yet,
+ * the days and the searches so far, or « OK » once enough was observed to decide. Said in
+ * words, the success tone only adding to them.
+ */
+function ObservationCounter({ lng, standing }: { lng: Language; standing: JevObservationWindow }) {
+  const { t } = useTranslation(lng, 'translation');
+  if (standing.ready) {
+    return (
+      <Badge variant={lifecycleTone('ready')} className="gap-1">
+        <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {t(`${PREFIX}.observation.ready`)}
+      </Badge>
+    );
+  }
+  return (
+    <p className="flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+      <Hourglass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {standing.first_day === null
+        ? t(`${PREFIX}.observation.none`)
+        : t(`${PREFIX}.observation.progress`, {
+            day: formatNumber(standing.days, lng),
+            days: formatNumber(standing.required_days, lng),
+            observed: formatNumber(standing.operations, lng),
+            needed: formatNumber(standing.required_operations, lng),
+          })}
     </p>
   );
 }
@@ -158,6 +200,9 @@ export function JevUsageRow({
               statistics={statistics}
               pending={statisticsPending}
             />
+            {item.observation_window && (
+              <ObservationCounter lng={lng} standing={item.observation_window} />
+            )}
             {item.readiness !== 'ready' && (
               <p className="text-sm text-muted-foreground">
                 {t(`${PREFIX}.readiness.${item.readiness}`)}

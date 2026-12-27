@@ -51,6 +51,8 @@ Span = tuple[str, str]
 
 #: The alias a client resolves to the account's main calendar.
 _MAIN_ALIAS = "primary"
+#: The roles that let the account write in a calendar, as the clients normalise them.
+_WRITABLE_ROLES = frozenset({"owner", "writer"})
 
 
 def is_owned(calendar: Mapping[str, Any]) -> bool:
@@ -64,6 +66,31 @@ def is_owned(calendar: Mapping[str, Any]) -> bool:
     """
     role = calendar.get("accessRole")
     return role is None or role == "owner"
+
+
+def is_writable(calendar: Mapping[str, Any]) -> bool:
+    """Whether the account may write events in this calendar, as its provider says it.
+
+    Args:
+        calendar: A calendar as a client's listing normalises it.
+
+    Returns:
+        True for an owner's or a writer's role, and for a calendar with none (CalDAV).
+    """
+    role = calendar.get("accessRole")
+    return role is None or role in _WRITABLE_ROLES
+
+
+def calendar_label(calendar: Mapping[str, Any]) -> str:
+    """The name the person reads a calendar under: their own for it, else its owner's.
+
+    Args:
+        calendar: A calendar as a client's listing normalises it.
+
+    Returns:
+        The name, empty when the listing gives none.
+    """
+    return str(calendar.get("summaryOverride") or calendar.get("summary") or "")
 
 
 @dataclass(frozen=True)

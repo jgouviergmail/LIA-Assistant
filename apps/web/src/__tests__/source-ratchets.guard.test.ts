@@ -108,11 +108,13 @@ const ALLOWED: Record<string, string> = {
   'lib/product-telemetry.ts':
     'fire-and-forget telemetry (ADR-178): keepalive/sendBeacon on pagehide, anonymous allowed, ' +
     'failures swallowed — apiClient auth-eject and error surfaces must never trigger',
-  'components/showroom/LiveDemoInvitation.tsx':
+  // Moved from `components/showroom/LiveDemoInvitation.tsx` (2026-12-20): the read became the
+  // one door every public page asks about the demonstrator, the same call for the same reason.
+  'lib/public-demo-link.ts':
     'credentials: omit — apiClient forces include by BFF contract and refuses an override, but ' +
-    'this renders on /demo, whose honesty strip states "no connected account": sending the ' +
-    "visitor's session cookie to read a PUBLIC switch would make that displayed claim false. " +
-    'Same contract and same reason as the showroom telemetry emitter next to it.',
+    "this reads a PUBLIC switch for anonymous pages (the home page's ways in, the demo page): " +
+    "sending the visitor's session cookie would tie a public read to an account for nothing. " +
+    'Bounded by a timeout; any failure reads as « demo paused », never an error surface.',
 };
 
 describe('ratchet — data calls go through apiClient', () => {

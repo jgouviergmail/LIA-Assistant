@@ -18,6 +18,8 @@ probe_success{job="blackbox-backup"} == 0
 
 blackbox-exporter probes the healthcheck webhook baked into the `prodrigestivill/postgres-backup-local` image (`HEALTHCHECK_PORT`, default 8080). The webhook returns non-200 when the last backup run failed, and the probe fails entirely when the sidecar is down — both must page.
 
+**What it does not say.** The page holds the result of the last run in memory: a restart forgets a failure, a schedule that no longer runs never fails, and an empty dump is a success. [BackupStale](BackupStale.md) reads the dumps themselves: when the last one succeeded, and what it weighs.
+
 **Firing Duration**: `for: 15m` (tolerates probe blips; a failed nightly dump keeps failing until fixed)
 
 **Labels**: `severity: critical`, `component: backup`, `tier: core`

@@ -150,13 +150,26 @@ def react_slot_provider() -> str | None:
     Returns:
         The provider name of the slot's effective configuration.
     """
+    return slot_provider(REACT_SLOT)
+
+
+def slot_provider(slot: str) -> str | None:
+    """The provider a slot runs on, or None when it cannot be read.
+
+    Args:
+        slot: The LLM slot (``LLM_TYPES_REGISTRY`` key).
+
+    Returns:
+        The provider name of the slot's effective configuration.
+    """
     # Best-effort read: an unreadable slot falls back to the shape every client
-    # accepts (the context appended to the question), never breaks the loop.
+    # accepts (the context appended to the question, tools bound eagerly), never
+    # breaks the loop.
     with contextlib.suppress(Exception):
         from src.core.llm_config_helper import get_llm_config_for_agent
 
-        return get_llm_config_for_agent(settings, "react_agent").provider
-    logger.debug("react_turn_layout_provider_unreadable")
+        return get_llm_config_for_agent(settings, slot).provider
+    logger.debug("react_turn_layout_provider_unreadable", slot=slot)
     return None
 
 

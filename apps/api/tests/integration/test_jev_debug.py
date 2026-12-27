@@ -297,16 +297,16 @@ async def test_native_writer_checks_presence_and_retains_finality_encryption_and
                 action="observed",
                 outcome="success",
                 observed_result=(
-                    "extraction_proposal",
-                    context_preview({"actions": ["private extractor proposal"]}),
+                    "classification",
+                    context_preview({"labels": ["private classification label"]}),
                 ),
             )
         assert await native.write_observed_trace(presence, lease, probe.bodies[-1])
         page = await native.read_traces(owner, shown)
         assert page.calls[0].action == "observed"
         assert page.calls[0].observed_result is not None
-        assert page.calls[0].observed_result_origin == "extraction_proposal"
-        assert "private extractor proposal" in page.calls[0].observed_result.text
+        assert page.calls[0].observed_result_origin == "classification"
+        assert "private classification label" in page.calls[0].observed_result.text
         assert await write(entry.model_copy(update={"action": "selected"}))
         await write(entry)  # Pending cannot overwrite a final consumer action.
         assert (await native.read_traces(owner, shown)).calls[0].action == "selected"

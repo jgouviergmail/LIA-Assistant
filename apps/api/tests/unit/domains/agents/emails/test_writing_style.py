@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from src.core.constants import (
+    MAIL_PASSED_OVER_MAX,
     SMS_SEND_CODE_LENGTH,
     WRITING_STYLE_LEARN_WAIT_SECONDS,
     WRITING_STYLE_MAIL_HEAD_CHARS,
@@ -24,7 +25,6 @@ from src.core.constants import (
     WRITING_STYLE_MIN_SENT_MAILS,
     WRITING_STYLE_PROFILE_MAX_CHARS,
     WRITING_STYLE_READ_CONCURRENCY,
-    WRITING_STYLE_SENT_PAGES_MAX,
 )
 from src.core.exceptions import UsageLimitExceededError
 from src.core.llm_config_helper import run_bound_seconds
@@ -46,6 +46,7 @@ from src.domains.connectors.models import ConnectorType
 from src.domains.writing_style.repository import StoredStyle
 from src.infrastructure.owner_identity import owner_identity_block
 from src.infrastructure.utils.shared_flight import CLAIM_PREFIX, SharedFlightResult
+from tests.helpers.lia_own_mail import LIA_MAILBOX, install_lia_addresses, to_lia_alone
 from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
@@ -91,7 +92,13 @@ class _SentFolder:
         self.searches = 0
 
     async def search_emails(
-        self, query: str, *, max_results: int, use_cache: bool, page_token: str | None = None
+        self,
+        query: str,
+        *,
+        max_results: int,
+        use_cache: bool,
+        page_token: str | None = None,
+        headers_only: bool = False,
     ) -> dict[str, Any]:
         self.searches += 1
         if isinstance(self.sent, BaseException):
@@ -544,16 +551,24 @@ class _Mailbox:
         listed: int,
         unreadable: str | None = None,
         commands: frozenset[int] = frozenset(),
+        to_lia: frozenset[int] = frozenset(),
     ) -> None:
         self.SEARCH_HITS_ARE_WHOLE = whole
         self._listed, self._unreadable, self._commands = listed, unreadable, commands
+        self._to_lia = to_lia
         self.asked: list[tuple[str, int, bool]] = []
         self.started: list[str] = []
         self.reading = 0
         self.widest = 0
 
     async def search_emails(
-        self, query: str, *, max_results: int, use_cache: bool, page_token: str | None = None
+        self,
+        query: str,
+        *,
+        max_results: int,
+        use_cache: bool,
+        page_token: str | None = None,
+        headers_only: bool = False,
     ) -> dict[str, Any]:
         """One page, as a provider answers: never more than the agents' ceiling."""
         self.asked.append((query, max_results, use_cache))
@@ -566,10 +581,13 @@ class _Mailbox:
         }
 
     def _hit(self, index: int) -> dict[str, Any]:
-        """A listed sent e-mail; LIA's own SMS command e-mails at ``commands``."""
+        """A listed sent e-mail; LIA's own SMS command e-mails at ``commands``, what the
+        person wrote to LIA's mailbox alone at ``to_lia``."""
         hit: dict[str, Any] = {"id": f"m{index}", "body": f"listed {index}"}
         if index in self._commands:
             hit |= {"subject": _CODE, "from": "Me <me@example.org>", "to": "me@example.org"}
+        if index in self._to_lia:
+            hit = to_lia_alone(hit, sender="Me <me@example.org>")
         return hit
 
     async def get_message(self, message_id: str, *, use_cache: bool) -> dict[str, Any]:
@@ -757,7 +775,7 @@ async def test_a_preview_listing_never_reads_a_command_email_whole(
     assert isinstance(sent, list) and "m1" not in mailbox.started and len(sent) == 5
 
 
-async def test_a_sent_folder_of_command_emails_is_read_a_bounded_number_of_pages(
+async def test_a_sent_folder_of_command_emails_is_read_up_to_a_bound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     every = frozenset(range(10_000))
@@ -766,4 +784,48 @@ async def test_a_sent_folder_of_command_emails_is_read_a_bounded_number_of_pages
 
     sent = await door._read_sent(USER, 12, None)
 
-    assert sent == [] and len(mailbox.asked) == WRITING_STYLE_SENT_PAGES_MAX
+    # Each of them is a whole read: what a mailbox bears in a minute is the bound.
+    read = sum(min(size, _CEILING) for _query, size, _cached in mailbox.asked)
+    assert sent == [] and read < MAIL_PASSED_OVER_MAX + _CEILING
+
+
+async def test_what_the_person_wrote_to_lia_teaches_no_style_and_the_read_fills_past_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-12-23, § 10: a note to one's assistant is not how the person writes to
+    people; learned from, their e-mails would sound like instructions."""
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    mailbox = _Mailbox(whole=True, listed=30, to_lia=frozenset({0, 2, 3}))
+    _open(monkeypatch, _outlook(mailbox))
+
+    sent = await door._read_sent(USER, 12, None)
+
+    assert isinstance(sent, list)
+    assert [mail["body"] for mail in sent] == [
+        f"listed {index}" for index in range(15) if index not in {0, 2, 3}
+    ]
+    # Two pages were read, and whose mailbox LIA's is was asked once.
+    assert len(mailbox.asked) == 2 and asked == [USER]
+
+
+async def test_an_account_with_no_mailbox_for_lia_learns_from_every_sent_mail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_lia_addresses(monkeypatch)
+    mailbox = _Mailbox(whole=True, listed=30, to_lia=frozenset({0, 2, 3}))
+    _open(monkeypatch, _outlook(mailbox))
+
+    sent = await door._read_sent(USER, 12, None)
+
+    assert isinstance(sent, list)
+    assert [mail["body"] for mail in sent] == [f"listed {index}" for index in range(12)]
+
+
+async def test_an_account_with_no_mailbox_to_read_asks_nobody_s_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    _open(monkeypatch, ClientUnavailable.NO_CONNECTOR)
+
+    assert await door._read_sent(USER, 12, None) is ClientUnavailable.NO_CONNECTOR
+    assert asked == []

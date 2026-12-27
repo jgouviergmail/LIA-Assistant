@@ -1,13 +1,11 @@
 'use client';
 /**
- * What the two shapes of the board share (ADR-276).
+ * The gestures of the board (ADR-276).
  *
- * The board is drawn flat (seven columns) or in lanes (one row of columns per
- * category), and both obey the same gestures: the same sensors decide what a
- * press means, and below `lg` both show ONE column at a time, walked with two
- * arrows, a list or a horizontal swipe. Written once here so the two shapes
- * cannot drift apart — a swipe threshold tuned on one and forgotten on the
- * other is exactly the kind of difference nobody notices until a phone.
+ * The sensors decide what a press means — a pointer, a finger, the keyboard —
+ * and below `lg` the board shows ONE column at a time, walked with two arrows,
+ * a list or a horizontal swipe. Apart from the board's own drawing, so each
+ * rule here is read, and tested, without a lane around it.
  */
 import { useRef, useState } from 'react';
 import {

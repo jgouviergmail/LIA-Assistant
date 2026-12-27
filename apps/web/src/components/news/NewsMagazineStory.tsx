@@ -96,7 +96,16 @@ function Kicker({ item }: { item: NewsItem }) {
 }
 
 /** Who published it and when, then its marks, then its acts at the line's end. */
-function Byline({ item, lng, saveAllowed }: Omit<Shared, 'onOpen'> & { item: NewsItem }) {
+function Byline({
+  item,
+  lng,
+  saveAllowed,
+  withLead,
+}: Omit<Shared, 'onOpen'> & {
+  item: NewsItem;
+  /** Whether the story shows its standfirst: its marks speak of the words shown alone. */
+  withLead: boolean;
+}) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <ArticleMeta
@@ -105,7 +114,7 @@ function Byline({ item, lng, saveAllowed }: Omit<Shared, 'onOpen'> & { item: New
         lng={lng}
         className="min-w-0 flex-1"
       />
-      <ArticleMarks item={item} />
+      <ArticleMarks item={item} withLead={withLead} />
       <ArticleActions item={item} saveAllowed={saveAllowed} className="-mr-2 ml-auto" />
     </div>
   );
@@ -154,7 +163,7 @@ function Words({
     <div className={cn('flex min-w-0 flex-col', role === 'lead' ? 'gap-3' : 'gap-2', className)}>
       {headed ? <Head story={story} lng={lng} onOpen={onOpen} plated={false} /> : null}
       {standfirst ? <ArticlePreview item={item} className={standfirst} /> : null}
-      <Byline item={item} lng={lng} saveAllowed={saveAllowed} />
+      <Byline item={item} lng={lng} saveAllowed={saveAllowed} withLead={standfirst !== null} />
     </div>
   );
 }

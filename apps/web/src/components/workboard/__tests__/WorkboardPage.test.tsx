@@ -29,6 +29,7 @@ import type {
 } from '@/types/workboard';
 import { makeTicket } from '@/__tests__/factories';
 import { hasFilters } from '@/lib/workboard/active-filters';
+import { workboardApi } from '@/lib/workboard/api';
 
 const board = vi.hoisted(() => ({
   tickets: [] as TicketRow[],
@@ -545,7 +546,9 @@ describe('a board with categories', () => {
     expect(screen.getByTestId(`lane-${HOME}`)).not.toHaveTextContent('À trier');
   });
 
-  it('keeps the flat board, and offers no lane filter, without a category', () => {
+  it('draws a page that carries no lane as one lane, and offers no lane filter', () => {
+    // What an API that predates the lanes answers: the board keeps its one
+    // shape, and a list of lanes with nothing to choose is not drawn.
     Object.assign(board, {
       tickets: [loose],
       total: 1,
@@ -554,15 +557,15 @@ describe('a board with categories', () => {
     });
     render();
 
-    expect(screen.queryByTestId('lane-unfiled')).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'workboard.filters.category' })).toBeNull();
+    expect(screen.getByTestId('lane-unfiled')).toHaveTextContent('À trier');
+    expect(screen.queryByRole('combobox', { name: 'workboard.filters.lane' })).toBeNull();
   });
 
   it('narrows the board to a lane through the filter', async () => {
     withLanes();
     const { user } = render();
 
-    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.category' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.filters.lane' }));
     await user.click(await screen.findByRole('option', { name: 'Maison' }));
 
     expect(readBoard).toHaveBeenLastCalledWith(expect.objectContaining({ category: [HOME] }));
@@ -579,9 +582,9 @@ describe('a board with categories', () => {
       })
     );
     const form = await screen.findByRole('dialog');
-    expect(
-      within(form).getByRole('combobox', { name: 'workboard.form.category' })
-    ).toHaveTextContent('Maison');
+    expect(within(form).getByRole('combobox', { name: 'workboard.form.lane' })).toHaveTextContent(
+      'Maison'
+    );
     await user.type(within(form).getByLabelText('workboard.form.title'), 'Poncer');
     await user.click(within(form).getByRole('button', { name: 'workboard.actions.create' }));
 
@@ -597,9 +600,123 @@ describe('a board with categories', () => {
     await user.click(screen.getAllByRole('button', { name: 'workboard.actions.create' })[0]);
 
     const form = await screen.findByRole('dialog');
+    expect(within(form).getByRole('combobox', { name: 'workboard.form.lane' })).toHaveTextContent(
+      'workboard.lanes.unfiled'
+    );
+  });
+});
+
+describe('a gesture that hands a ticket to the administrators', () => {
+  // The creation form and the chat's card say who will read the ticket BEFORE
+  // they write it; a list or a drop writes at once. Whoever files their own
+  // ticket in « ideas » or « bugs » is therefore asked first, and a refusal
+  // writes nothing. The drop itself is measured in a browser
+  // (`e2e/smoke/workboard-feedback-lanes.spec.ts`).
+  const HOME = '11111111-1111-4111-8111-111111111111';
+  const mine = (id: string, title: string, over: Partial<TicketRow> = {}) =>
+    makeTicket({ id, owner_user_id: 'me', title, effective_assignee_id: 'me', ...over });
+  const errand = mine('u1', 'Courses');
+  const reported = mine('b1', 'Le rappel ne sonne pas', {
+    position: 1,
+    feedback_lane: 'bugs',
+    assignee_kind: 'admin',
+  });
+  const none = { category_id: null, name: null, owner_user_id: null };
+
+  beforeEach(() => {
+    // The lane is a list on the card where nothing drags.
+    viewport.wide = false;
+    board.patch.mockResolvedValue({ ok: true, errorCode: null });
+    Object.assign(board, {
+      tickets: [errand, reported],
+      total: 2,
+      countsByStatus: { todo: 2 },
+      column: (status: string) => (status === 'todo' ? [errand, reported] : []),
+      lanes: [
+        { ...none, counts_by_status: { todo: 1 } },
+        { category_id: HOME, name: 'Maison', owner_user_id: 'me', counts_by_status: { todo: 0 } },
+        { ...none, feedback_lane: 'ideas', counts_by_status: { todo: 0 } },
+        { ...none, feedback_lane: 'bugs', counts_by_status: { todo: 1 } },
+      ],
+    });
+  });
+
+  /** Choose a lane in the list a card carries. */
+  async function file(user: ReturnType<typeof userEvent.setup>, laneTestId: string, lane: string) {
+    const card = within(screen.getByTestId(laneTestId));
+    await user.click(card.getByRole('combobox', { name: 'workboard.card.lane_of' }));
+    await user.click(await screen.findByRole('option', { name: lane }));
+  }
+
+  it('asks before anything is written, and writes once it is accepted', async () => {
+    const { user } = render();
+    await file(user, 'lane-unfiled', 'workboard.lanes.bugs');
+
+    const question = within(await screen.findByRole('alertdialog'));
+    expect(question.getByText('workboard.hand_to_admins.title')).toBeInTheDocument();
+    expect(question.getByText('workboard.hand_to_admins.body')).toBeInTheDocument();
+    expect(board.patch).not.toHaveBeenCalled();
+
+    await user.click(question.getByRole('button', { name: 'workboard.hand_to_admins.action' }));
+    expect(board.patch).toHaveBeenCalledExactlyOnceWith('u1', { feedback_lane: 'bugs' });
+  });
+
+  it('writes nothing when it is refused, and says nothing went wrong', async () => {
+    const { user } = render();
+    await file(user, 'lane-unfiled', 'workboard.lanes.ideas');
+    await user.click(await screen.findByRole('button', { name: 'common.cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(board.patch).not.toHaveBeenCalled();
+    expect(notices.error).not.toHaveBeenCalled();
+    // The ticket is where it was: its list still says so.
     expect(
-      within(form).getByRole('combobox', { name: 'workboard.form.category' })
-    ).toHaveTextContent('workboard.categories.none');
+      within(screen.getByTestId('lane-unfiled')).getByRole('combobox', {
+        name: 'workboard.card.lane_of',
+      })
+    ).toHaveTextContent('workboard.lanes.unfiled');
+  });
+
+  it.each([
+    ['another built-in lane', 'workboard.lanes.ideas', { feedback_lane: 'ideas' }],
+    ['a category', 'Maison', { category_id: HOME }],
+    ['no lane at all', 'workboard.lanes.unfiled', { clear_category: true }],
+  ])('asks nothing to move a report to %s', async (_where, option, patch) => {
+    const { user } = render();
+    await file(user, 'lane-bugs', option);
+
+    await waitFor(() => expect(board.patch).toHaveBeenCalledExactlyOnceWith('b1', patch));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks nothing to file a ticket under one of the reader’s categories', async () => {
+    const { user } = render();
+    await file(user, 'lane-unfiled', 'Maison');
+
+    await waitFor(() =>
+      expect(board.patch).toHaveBeenCalledExactlyOnceWith('u1', { category_id: HOME })
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks from the ticket’s own panel too, even for a ticket the page does not carry', async () => {
+    const elsewhere = mine('z9', 'Hors de la page');
+    vi.spyOn(workboardApi, 'detail').mockResolvedValue({
+      ticket: elsewhere,
+      children: [],
+      comments: [],
+      events: [],
+    });
+    const { user } = render('z9');
+    const panel = within(await screen.findByRole('dialog', { name: 'Hors de la page' }));
+
+    await user.click(panel.getByRole('combobox', { name: 'workboard.form.lane' }));
+    await user.click(await screen.findByRole('option', { name: 'workboard.lanes.bugs' }));
+
+    const question = within(await screen.findByRole('alertdialog'));
+    expect(board.patch).not.toHaveBeenCalled();
+    await user.click(question.getByRole('button', { name: 'workboard.hand_to_admins.action' }));
+    expect(board.patch).toHaveBeenCalledExactlyOnceWith('z9', { feedback_lane: 'bugs' });
   });
 });
 

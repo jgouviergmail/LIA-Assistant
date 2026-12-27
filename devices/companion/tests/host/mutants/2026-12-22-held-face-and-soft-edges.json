@@ -1,0 +1,93 @@
+[
+  {
+    "file": "components/eyes_core/src/stage.c",
+    "test": "test_round_screen",
+    "original": "    return pair_in_disc(pose, 0.0f, 0.0f, &disc);",
+    "mutant": "    (void)disc;\n    (void)pose;\n    return true;",
+    "proves": "a room ends where the disc itself stops holding the pair"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    if (kept->follow_dt_ms != dt_ms) {",
+    "mutant": "    if (kept->follow_count > EYES_KEPT_FOLLOWS) {",
+    "proves": "another time between frames works the followers' shares out again"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "        if (kept->follow[i].time_ms == time_ms) {",
+    "mutant": "        if (kept->follow[i].time_ms != 0.0f) {",
+    "proves": "a follower's share is its own time's, not another's"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    kept->follows_worked_out++;\n",
+    "mutant": "",
+    "proves": "working a follower's share out is counted"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "                                  eyes_state_converses(e->state) ? 0.0f : 1.0f, dt_ms,",
+    "mutant": "                                  1.0f, dt_ms,",
+    "proves": "a conversation holds its breath"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_budget",
+    "original": "                         e->breath_depth * e->breath_share;",
+    "mutant": "                         e->breath_depth;",
+    "proves": "a conversation's films cost what a held face costs, no more"
+  },
+  {
+    "file": "components/eyes_core/src/raster.c",
+    "test": "test_raster",
+    "original": "        const bool above_alike = above_run > 2 * reach;",
+    "mutant": "        const bool above_alike = above_run >= 2 * reach;",
+    "proves": "a column is its neighbour only when every cell under its blur is"
+  },
+  {
+    "file": "components/eyes_core/src/raster.c",
+    "test": "test_raster",
+    "original": "        const bool below_alike = below_run > 2 * reach;",
+    "mutant": "        const bool below_alike = below_run >= 2 * reach;",
+    "proves": "... below its flat rows as above them"
+  },
+  {
+    "file": "components/eyes_core/src/raster.c",
+    "test": "test_raster",
+    "original": "                alike |= EYES_ALIKE_BELOW;",
+    "mutant": "                alike |= EYES_ALIKE_ABOVE;",
+    "proves": "rows alike below do not make the rows above alike"
+  },
+  {
+    "file": "components/eyes_core/src/raster.c",
+    "test": "test_raster",
+    "original": "            above_same = weighs && now->first == was->first &&\n                         now->whole_from == was->whole_from && now->top_at == was->top_at;",
+    "mutant": "            above_same = weighs && now->first == was->first &&\n                         now->whole_from == was->whole_from;",
+    "proves": "two cells whose edge is a fraction of a row apart are not the same cell"
+  },
+  {
+    "file": "components/eyes_core/src/shape.c",
+    "test": "test_shape",
+    "original": "        shape->bend != 0.0f || shape->lid_top_arch != 0.0f || (rise > 0.0f && curve != 0.0f);",
+    "mutant": "        shape->bend != 0.0f || (rise > 0.0f && curve != 0.0f);",
+    "proves": "an arched lid is measured across the eye: the division is not spared it"
+  },
+  {
+    "file": "components/eyes_core/src/shape.c",
+    "test": "test_shape",
+    "original": "        shape->bend != 0.0f || shape->lid_top_arch != 0.0f || (rise > 0.0f && curve != 0.0f);",
+    "mutant": "        shape->lid_top_arch != 0.0f || (rise > 0.0f && curve != 0.0f);",
+    "proves": "... nor a bent eye"
+  },
+  {
+    "file": "components/eyes_core/src/shape.c",
+    "test": "test_shape",
+    "original": "        shape->bend != 0.0f || shape->lid_top_arch != 0.0f || (rise > 0.0f && curve != 0.0f);",
+    "mutant": "        shape->bend != 0.0f || shape->lid_top_arch != 0.0f;",
+    "proves": "... nor a curved cheek"
+  }
+]

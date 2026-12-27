@@ -25,6 +25,7 @@ A worker died outright — killed after the stop grace period, by the out-of-mem
 | `focus_coaching` | the account's coaching slot, and an instance producer slot | the account's next coaching request, or one refused for lack of slots |
 | `training` | the account's training slot | the account's next training request |
 | `file_writes` | the account's directory, which its erasure waits for | the account's erasure |
+| `lia_mailbox_turn` | the turn of an e-mail the person sent to LIA's own mailbox | the next sweep of the mailboxes: the e-mail is closed `failed` / `interrupted`, never answered again, and the person is told by e-mail |
 
 The work ended as interrupted; nothing was replayed. Nothing is to be done for the resource; the question is why the worker died.
 

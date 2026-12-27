@@ -58,10 +58,13 @@ def test_every_summary_colon_is_the_language_s(language: Language) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The French entries of the tables a person reads in a dialog or a register
+# The French entries of the tables a person reads in a dialog, a register or an e-mail
 # ---------------------------------------------------------------------------
 
 _CORE = Path(__file__).resolve().parents[3] / "src" / "core"
+
+#: The table modules held to the rule.
+_READ_BY_A_PERSON = ("i18n_hitl.py", "i18n_effects.py", "i18n_drafts.py", "i18n_lia_mailbox.py")
 
 #: Tables whose French is read by a MODEL, never by a person (ADR-323 lists
 #: them): their typography is not the reader's business.
@@ -108,7 +111,7 @@ def _french_values_of(source: str) -> list[tuple[int, str]]:
     return found
 
 
-@pytest.mark.parametrize("module", ["i18n_hitl.py", "i18n_effects.py", "i18n_drafts.py"])
+@pytest.mark.parametrize("module", _READ_BY_A_PERSON)
 def test_french_takes_a_no_break_space_before_its_high_punctuation(module: str) -> None:
     """A dialog mixing no-break rows with plain-space headers reads broken."""
     wrong = [
@@ -119,7 +122,7 @@ def test_french_takes_a_no_break_space_before_its_high_punctuation(module: str) 
     assert not wrong, f"{module}: {wrong}"
 
 
-@pytest.mark.parametrize("module", ["i18n_hitl.py", "i18n_effects.py", "i18n_drafts.py"])
+@pytest.mark.parametrize("module", _READ_BY_A_PERSON)
 def test_the_scan_reads_each_table_module(module: str) -> None:
     """Alive, module by module: a scan that read nothing would pass for none."""
     assert _french_values(module)

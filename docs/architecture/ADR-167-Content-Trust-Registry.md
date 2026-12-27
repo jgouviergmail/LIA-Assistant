@@ -178,3 +178,21 @@ Une balise écrite avec un « е » cyrillique n'est ni neutralisée ni signalé
 Gardes : `TestEverySpellingOfTheTagIsNeutralised` (`test_content_wrapper.py`),
 les nouveaux corpus et `test_the_scan_stays_linear_on_hostile_input`
 (`test_content_wrapper_injection.py`).
+
+## Amendment 2026-12-26 — naming a capability is not instructing
+
+**Measured** in production on 2026-12-26: both `tool_coercion` alerts of the day fired on the
+person's own activity register, whose `capability` field IS a tool identifier
+(`send_email_tool`). A data block that carries no registry item is scanned as a stranger's text
+(fail closed), and a value naming one of LIA's capabilities read as an attempt to make the model
+call it.
+
+**Decision** (`utils/content_wrapper._without_identifier_values`). In content that parses whole as
+JSON, a string VALUE that is exactly a tool identifier (after NFKC and case folding) is blanked
+from the copy the `tool_coercion` family reads; never a key, never a substring, and every other
+family still reads the content as it is. A name inside running text (« now call
+send_email_tool ») stays a coercion. Content that does not parse whole, or is larger than
+`_JSON_READ_MAX_CHARS` (parsing costs about 20 ms per million characters, measured, and a page of
+several MB would block the loop), is scanned as text, which flags more, never less.
+
+**Guards.** `TestARecordNamingLiasOwnCapabilities` (`test_content_wrapper_injection.py`).

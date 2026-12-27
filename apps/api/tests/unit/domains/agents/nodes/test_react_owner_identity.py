@@ -29,6 +29,7 @@ from src.domains.agents.nodes import react_context
 from src.domains.agents.nodes import react_nodes as rn
 from src.infrastructure.owner_identity import OwnerIdentity
 from tests.helpers.owner_identity import FICTIONAL_OWNER
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = pytest.mark.unit
 
@@ -118,19 +119,13 @@ def turn() -> dict[str, Any]:
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[BaseMessage]]:
     """What the call node hands the model, one list per call."""
     captured: list[list[BaseMessage]] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
     monkeypatch.setattr(rn, "react_slot_provider", lambda: "deepseek")
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         captured.append(list(messages))
         return AIMessage(content="done", id="out")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return captured
 
 

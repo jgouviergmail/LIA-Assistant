@@ -177,10 +177,14 @@ class ResourceNotFoundError(BaseAPIException):
         if resource_id:
             log_context["resource_id"] = str(resource_id)
 
+        # What a client asks for and is not there is the client's state — a view older
+        # than a deletion, a double click — never an operator's warning (2026-12-26:
+        # a DELETE of a document deleted a moment earlier). The scan guard still counts
+        # a stranger's 404s on its own (``rate_limiting/http_scan``).
         super().__init__(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=final_detail,
-            log_level="warning",
+            log_level="info",
             log_event=f"{resource_type}_not_found",
             resource_type=resource_type,
             **log_context,
@@ -388,6 +392,7 @@ class ExternalServiceError(BaseAPIException):
         service_name: str,
         detail: str | None = None,
         headers: dict[str, str] | None = None,
+        log_level: str = "error",
         **log_context: Any,
     ) -> None:
         detail = detail or f"{service_name} service unavailable"
@@ -395,7 +400,7 @@ class ExternalServiceError(BaseAPIException):
         super().__init__(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=detail,
-            log_level="error",
+            log_level=log_level,
             log_event=f"{service_name}_service_error",
             headers=headers,
             service_name=service_name,

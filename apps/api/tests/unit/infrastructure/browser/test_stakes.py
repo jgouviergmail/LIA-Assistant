@@ -272,6 +272,7 @@ def test_a_persons_regions_come_from_their_clock_and_their_number() -> None:
     assert region_of_timezone("Europe/Paris") == "FR"
     assert region_of_timezone("Europe/Amsterdam") == "NL"  # a zone the merged table dropped
     assert region_of_timezone("America/New_York") == "US"
+    assert region_of_timezone("Asia/Calcutta") == "IN"  # the name browsers still report
     assert region_of_timezone("UTC") is None
     assert region_of_timezone("Nowhere/Unknown") is None
     assert region_of_number("+33612345678") == "FR"

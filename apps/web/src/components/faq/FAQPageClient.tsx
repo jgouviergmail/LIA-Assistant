@@ -1,20 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { type Language } from '@/i18n/settings';
 import { FAQContent } from './FAQContent';
-import { OnboardingTutorial } from '@/components/onboarding';
+import { OnboardingTour } from '@/components/onboarding';
 
 interface FAQPageClientProps {
   lng: Language;
+  /** The door to the user guide, drawn by the server. */
+  guide: ReactNode;
 }
 
 /**
  * Client wrapper for FAQ page that handles onboarding tutorial display.
  * Shows "Show welcome" button if user has completed onboarding.
  */
-export function FAQPageClient({ lng }: FAQPageClientProps) {
+export function FAQPageClient({ lng, guide }: FAQPageClientProps) {
   const { user } = useAuth();
   const [showOnboarding, setShowOnboarding] = useState(false);
 
@@ -35,11 +37,12 @@ export function FAQPageClient({ lng }: FAQPageClientProps) {
         lng={lng}
         onShowWelcome={handleShowWelcome}
         showWelcomeButton={showWelcomeButton}
+        guide={guide}
       />
 
-      {/* Onboarding Tutorial Modal */}
+      {/* The guided tour, replayed on demand. */}
       {showOnboarding && (
-        <OnboardingTutorial lng={lng} open={showOnboarding} onComplete={handleOnboardingComplete} />
+        <OnboardingTour lng={lng} open={showOnboarding} onComplete={handleOnboardingComplete} />
       )}
     </>
   );

@@ -32,6 +32,30 @@ def error_chain(error: BaseException) -> Iterator[BaseException]:
         current = current.__cause__ or current.__context__
 
 
+def answered_status(error: BaseException) -> tuple[int | None, str | None]:
+    """The HTTP status ONE failure carries, and its server's retry hint, if any.
+
+    Not a walk: the caller says how far a failure's chain is read. An ``httpx``
+    response first — its ``x-should-retry`` header is the hint the vendor SDKs
+    honour —, then the integer an SDK error exposes as ``status_code`` or ``code``
+    (google-genai's ``ClientError`` says its status in ``code``).
+
+    Args:
+        error: One exception of a failure's chain.
+
+    Returns:
+        The status and the hint; ``(None, None)`` when this exception carries none.
+    """
+    response = getattr(error, "response", None)
+    if isinstance(response, httpx.Response):
+        return response.status_code, response.headers.get("x-should-retry")
+    for attribute in ("status_code", "code"):
+        status = getattr(error, attribute, None)
+        if isinstance(status, int) and not isinstance(status, bool):
+            return status, None
+    return None, None
+
+
 def never_reached_the_server(error: BaseException) -> bool:
     """Whether a failed attempt is known never to have reached the server.
 

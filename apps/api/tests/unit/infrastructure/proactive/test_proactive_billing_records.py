@@ -346,7 +346,9 @@ async def test_runner_dispatch_failure_settles_known_result_once(error_type) -> 
                 AsyncMock(return_value=True),
             ),
         ):
-            await service._serve_user(owner, SimpleNamespace(), RunnerStats(), "sweep-run")
+            await service._serve_user(
+                owner, SimpleNamespace(commit=AsyncMock()), RunnerStats(), "sweep-run"
+            )
     assert caught.value is failure
     assert tracked.await_count == 1
     assert tracked.await_args.kwargs["billing_records"] == records

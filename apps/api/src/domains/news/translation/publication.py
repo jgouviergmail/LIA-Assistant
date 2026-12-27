@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+import structlog
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +17,8 @@ from src.domains.news.ownership import lock_news_owner
 from src.domains.news.search import translated_search_text
 from src.domains.news.translation.coverage import validate_plan_coverage
 from src.domains.news.translation.eligibility import require_translation_evidence
-from src.domains.news.translation.evidence import assemble_view
+from src.domains.news.translation.evidence import assemble_view, listed_words
+from src.domains.news.translation.judgement import judge_translation
 from src.domains.news.translation.models import NewsTranslation
 from src.domains.news.translation.retry_policy import refusal_verdict
 from src.domains.news.translation.schemas import (
@@ -27,8 +29,10 @@ from src.domains.news.translation.schemas import (
     TranslationUnitSpec,
 )
 from src.domains.news.translation.storage import reserve_saved_view
-from src.domains.news.translation.validation import validate_unit
+from src.domains.news.translation.validation import NewsTranslationRefused, validate_unit
 from src.infrastructure.database.session import get_db_context
+
+logger = structlog.get_logger(__name__)
 
 
 async def _refuse(
@@ -95,12 +99,31 @@ async def _store_view(
     ):
         return TranslationState.REFUSED
     row.view_encrypted = encrypt_data(serialized)
-    row.title_text, row.preview_text = view.title, view.preview
+    # Lists read these columns; what they are not given still finds the article.
+    listed = listed_words(view)
+    row.title_text, row.preview_text = listed.title, listed.preview
+    row.figures_to_check = list(listed.figures_to_check)
     row.search_text = translated_search_text(view.title, view.preview)
     return TranslationState.READY
 
 
-async def _assemble(plan: NewsCallPlan, values: tuple[str | None, ...]) -> NewsLocaleView:
+async def _assemble(
+    plan: NewsCallPlan, values: tuple[str | None, ...], *, job_id: UUID
+) -> NewsLocaleView:
+    """Lay the whole answer over its source, then judge it as what was asked requires.
+
+    Args:
+        plan: The frozen plan, with its publication authority.
+        values: Each unit's stored answer, in order.
+        job_id: The job, for the judgement's log line.
+
+    Returns:
+        The view to publish, carrying what its checks could not vouch for.
+
+    Raises:
+        ValueError: The answer does not cover its plan, or the judgement refuses it
+            (a `NewsTranslationRefused`, which names its rule).
+    """
     validate_plan_coverage(plan)
     publication = plan.publication
     if publication is None or len(values) != len(plan.units):
@@ -112,7 +135,35 @@ async def _assemble(plan: NewsCallPlan, values: tuple[str | None, ...]) -> NewsL
         parsed = TranslatedUnit.model_validate_json(raw)
         await validate_unit(unit.translation, parsed)
         pairs.append((unit.translation, parsed))
-    return assemble_view(publication, pairs, now=datetime.now(UTC))
+    if not pairs:
+        # Every word was already in the reader's language: no answer to judge.
+        return assemble_view(publication, pairs, marks=(), now=datetime.now(UTC))
+    judgement = await judge_translation(publication, pairs)
+    # The facts the verdict was rendered on, never a word of the article (ADR-317).
+    logger.info(
+        "news_translation_judged",
+        job_id=str(job_id),
+        part=publication.part.value,
+        spans=judgement.spans,
+        figure_doubts=judgement.figure_doubts,
+        foreign=judgement.foreign,
+        quoted=judgement.quoted,
+        untranslated_share=round(judgement.untranslated_share, 4),
+        refusal=judgement.refusal,
+    )
+    if judgement.refusal is not None:
+        raise NewsTranslationRefused(judgement.refusal)
+    return assemble_view(publication, pairs, marks=judgement.marks, now=datetime.now(UTC))
+
+
+def _say_unpublished(job_id: UUID, error: ValueError) -> None:
+    """Say which rule refused an answer, by its code alone: an error's text may quote the answer."""
+    logger.info(
+        "news_translation_unpublished",
+        job_id=str(job_id),
+        error_type=type(error).__name__,
+        refusal=error.code if isinstance(error, NewsTranslationRefused) else None,
+    )
 
 
 async def publish_translation(owner: UUID, job_id: UUID) -> bool:
@@ -151,9 +202,10 @@ async def publish_translation(owner: UUID, job_id: UUID) -> bool:
         work_class = job.work_class
     view: NewsLocaleView | None = None
     try:
-        view = await _assemble(plan, values)
-    except ValueError:
+        view = await _assemble(plan, values, job_id=job_id)
+    except ValueError as error:
         verdict = TranslationState.REFUSED
+        _say_unpublished(job_id, error)
     else:
         verdict = TranslationState.READY
     rejected = verdict == TranslationState.REFUSED

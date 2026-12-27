@@ -220,6 +220,7 @@ class DomainConfig:
 |-------|-------------|
 | `name` doit correspondre au préfixe de `agent_names` | `name="email"` → `agent_names=["email_agent"]` |
 | `keywords` doit être exhaustif | Inclure FR + EN + variations courantes |
+| `description` dit ce que font les outils | L'analyseur du pipeline ne lit rien d'autre du domaine : un outil que la phrase tait est un outil que LIA passe pour ne pas avoir. Écrire ce qu'une personne demande, jamais un nom d'outil, et dire qui répond quand deux domaines partagent un mot (« NOT for … (use setting) »). `test_domain_says_its_tools_guard.py` refuse un outil que la phrase de son domaine ne dit pas (ADR-404, amendements du 25/12/2026) |
 | `is_routable=False` pour domaines techniques | Ex: `context`, `query` |
 
 ---
@@ -1489,7 +1490,7 @@ from src.domains.agents.tools.decorators import connector_tool
     name="search_contacts",
     agent_name="contact_agent",
     context_domain="contacts",
-    category="read",  # Rate limit: 20 calls/min
+    category="read",  # Rate limit: the read window of the settings
 )
 async def search_contacts_tool(
     query: str,
@@ -1501,11 +1502,16 @@ async def search_contacts_tool(
 
 ### Catégories de Rate Limit
 
-| Catégorie | Rate Limit | Usage |
-|-----------|------------|-------|
-| `read` | 20 calls/min | search, list, get |
-| `write` | 5 calls/min | create, update, delete, send |
-| `expensive` | 2 calls/5min | export, bulk operations |
+| Catégorie | Appels par fenêtre | Fenêtre (secondes) | Usage |
+|-----------|--------------------|--------------------|-------|
+| `read` | `RATE_LIMIT_DEFAULT_READ_CALLS` | `RATE_LIMIT_DEFAULT_READ_WINDOW` | search, list, get |
+| `write` | `RATE_LIMIT_DEFAULT_WRITE_CALLS` | `RATE_LIMIT_DEFAULT_WRITE_WINDOW` | create, update, delete, send |
+| `expensive` | `RATE_LIMIT_DEFAULT_EXPENSIVE_CALLS` | `RATE_LIMIT_DEFAULT_EXPENSIVE_WINDOW` | export, bulk operations |
+
+Chaque outil a sa propre fenêtre, par compte. Au-delà, une lecture attend sa place et une
+écriture est refusée avant d'agir (ADR-017, amendement du 13/12/2026) : la valeur des
+écritures doit donc laisser passer une boucle « pour tous » entière
+(`FOR_EACH_MAX_HARD_LIMIT`), ce que font les gabarits `.env.example` et `.env.prod.example`.
 
 ### Presets Disponibles
 
@@ -1517,7 +1523,7 @@ from src.domains.agents.tools.decorators import (
     expensive_tool,  # Preset for expensive operations
 )
 
-# Preset read (20 calls/min)
+# Preset read
 @read_tool(
     name="search_contacts",
     agent_name="contact_agent",
@@ -1525,7 +1531,7 @@ from src.domains.agents.tools.decorators import (
 )
 async def search_contacts_tool(...): ...
 
-# Preset write (5 calls/min, no context save)
+# Preset write (no context save)
 @write_tool(
     name="send_email",
     agent_name="email_agent",

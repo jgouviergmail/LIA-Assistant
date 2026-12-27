@@ -66,13 +66,13 @@ async def test_an_ambiguous_answer_comes_back_ambiguous_and_is_counted_by_reason
 ) -> None:
     classifier = _classifier()
     with (
-        patch(f"{MODULE}.get_structured_output", AsyncMock(return_value=answer)),
+        patch(f"{MODULE}.get_structured_output_with_retry", AsyncMock(return_value=answer)),
         patch("src.infrastructure.llm.instrumentation.create_instrumented_config", return_value={}),
         patch(
             "src.infrastructure.observability.metrics_agents.hitl_clarification_fallback_total"
         ) as counter,
     ):
-        result = await classifier.classify("euh", [{"tool": "send_email"}])
+        result = await classifier.classify("euh", [{"tool": "send_email"}], "Europe/Paris")
     assert result.decision == "AMBIGUOUS"
     counter.labels.assert_called_once_with(reason=expected_reason)
     counter.labels.return_value.inc.assert_called_once()
@@ -87,13 +87,13 @@ async def test_an_edit_with_parameters_stays_an_edit_whatever_its_confidence() -
         decision="EDIT", confidence=0.2, reasoning="ok", edited_params={"max_results": 2}
     )
     with (
-        patch(f"{MODULE}.get_structured_output", AsyncMock(return_value=kept)),
+        patch(f"{MODULE}.get_structured_output_with_retry", AsyncMock(return_value=kept)),
         patch("src.infrastructure.llm.instrumentation.create_instrumented_config", return_value={}),
         patch(
             "src.infrastructure.observability.metrics_agents.hitl_clarification_fallback_total"
         ) as counter,
     ):
-        result = await classifier.classify("juste 2", [{"tool": "search"}])
+        result = await classifier.classify("juste 2", [{"tool": "search"}], "Europe/Paris")
     assert result.decision == "EDIT"
     assert result.edited_params == {"max_results": 2}
     counter.labels.assert_not_called()

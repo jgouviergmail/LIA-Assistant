@@ -171,12 +171,19 @@ def _own_reply(later: list[_Row], asked_from: set[str]) -> _Row | None:
     )
 
 
-def _own_copy(message: _Row, conversation: Conversation) -> _Row | None:
+def own_copy(message: _Row, conversation: Conversation) -> _Row | None:
     """The conversation's own copy of ``message``: what its mailbox read of it there.
 
     A listing may carry less than the conversation read — no Message-ID, no mark, no
     word that the owner sent it (Graph, measured 2026-11-11) or never sent it (IMAP
-    labels nothing): that copy is the one read, the unsent ones included.
+    labels nothing), or its id alone: that copy is the one read, the unsent ones included.
+
+    Args:
+        message: The message, as its reader listed it.
+        conversation: What its conversation holds.
+
+    Returns:
+        The copy, or None when the conversation was read without it.
     """
     own_id = _text(message, "id")
     held = (*conversation.messages, *conversation.drafts)
@@ -285,7 +292,7 @@ def reply_state_of(
         pydantic.ValidationError: ``observed_at`` is not timezone-aware, or
             ``validity`` is not positive — a caller's error, never a mailbox's.
     """
-    subject = _own_copy(message, conversation) or message
+    subject = own_copy(message, conversation) or message
     arrived = _when(subject)
     labels = labels_of(subject)
     if arrived is None or DRAFT_LABEL in labels or _to_its_sender_alone(subject):
@@ -308,4 +315,4 @@ def reply_state_of(
     )
 
 
-__all__ = ["mailbox_mark", "reply_state_of"]
+__all__ = ["mailbox_mark", "own_copy", "reply_state_of"]

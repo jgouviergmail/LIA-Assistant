@@ -60,7 +60,7 @@ The person chooses in the chat header's menu — Pipeline, ReAct or Automatic �
 « auto » is a MODE, never an engine: the router settles the turn's engine once (`TurnEngine.settle`, first writer wins; a resumed turn keeps the engine it started in) through the pure rule `services/engine_resolution.resolve_engine`:
 
 1. the loop switched off on the instance → the pipeline (`loop_disabled`);
-2. a shape the router's analysis reads that one plan cannot finish → the loop: an act (`act`), something to do for each item (`item_wise`), a skill (`skill`), a reference to what an earlier turn showed (`reference`), a calculation over another domain (`calculation`);
+2. a shape the router's analysis reads that one plan cannot finish → the loop: an act (`act`), something to do for each item (`item_wise`), a skill (`skill`), a reference to what an earlier turn showed (`reference`), a calculation over another domain (`calculation`), a needed source whose answer no declaration describes (`undescribed_answer`), something built on the person's documents, which are chosen once they are listed (`built_on_documents`, ADR-428);
 3. otherwise the request's shape is judged by the native JEV usage `execution_mode` — a figure to work out (`computed`), results to cross-check (`cross_check`), open-ended work (`open_ended`), someone or something only an item's written text names (`named_in_text`: a plan's `$steps` reference passes a field, never a name read in a description) — and the pipeline plans the turn only when all four are JUDGED ABSENT (`direct`); a property present or no judgement at all (`no_decision`) → the loop. A number that only limits what a lookup returns is no figure to work out, and all the details or a summary of ONE named item, like what LIA knows of one named person, is a lookup, not open-ended work (amendment 2026-12-15).
 
 The judgement starts beside the analysis and is cancelled when the analysis already decided; it never raises. What « auto » does on an instance is published (`auto_resolution`: `decided`, `always_react` without a decision provider, `always_pipeline` without the loop), the turn's choice is recorded (`agent_decisions.requested_mode`, `resolution_reason`) and counted (`execution_mode_resolutions_total`), and an automatic answer names its engine under the bubble (`execution_engine`). Completion reads the retained turn record explicitly after its recording scope closes, keeping the live badge equal to the archived one. A confirmed resumption reads the original choice and reason from that turn's register row on a short session, checked against its account and discussion; the checkpoint still owns the engine. Missing evidence leaves the original choice unknown rather than borrowing the person's current preference. A purely conversational answer names no engine. The graph's recursion bound is the loop's whenever « auto » may run it (`recursion_limit_for`). Qualification and its open gap: [ADR-390](../architecture/ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md).
@@ -212,7 +212,9 @@ observation. Its keyed signature includes normalized arguments, public and seman
 schema, MCP owner identity, account/thread and the runtime timezone, language and
 browser context. A reused result retains its original registry provenance and gets
 a ToolMessage paired with the new call. Expiry, schema/context changes and explicit
-refresh prevent reuse; failed, empty and incomplete results are not negative caches.
+refresh prevent reuse; failed, empty and incomplete results are not negative caches
+(« incomplete » is read by `core/tool_outcome.declared_completeness`, the one reading
+shared with the judge of a requested result).
 
 `react_read_results`, `react_read_observations` and `requested_outcome_evidence` are
 JSON-compatible checkpoint state declared in
@@ -297,8 +299,11 @@ the block threshold.
 
 ### A model output cut at its budget (ADR-275, amended)
 
-A reply the provider stopped at its output budget (`is_output_truncated`, the one reading of the
-provider's verdict) is neither an answer nor a plan, and it **never reaches `messages`**:
+A reply the provider cut — at its output budget, with the context window full, by interrupting it,
+or by ending it on a word LIA does not know (ADR-275 amendment 2026-12-23 (b): a stop word nobody
+sorted ends no answer) (`is_output_truncated`, the one reading of the provider's verdict) — is
+neither an answer nor a plan,
+and it **never reaches `messages`**:
 `nodes/react_output_guard.py::model_call_update` writes the flag `react_output_truncated` instead
 (reset by `react_turn_reset()`), `react_exit_reason` returns `output_truncated` — first, ahead of the
 budgets — and `react_finalize_node` publishes an empty final message with
@@ -307,6 +312,15 @@ back (a recovery pass's draft is handed back). The call stays charged; nothing r
 counted by `react_output_truncated_total` (dashboard 20, expected 0) and recorded as the turn's
 `stop_reason`. Measured 2026-09-25: one cut reply kept in the thread was copied verbatim by the model
 into later turns of the account — seven routines out of seven the next morning.
+
+A reply the provider **declined** takes the same road (ADR-310 amendment 2026-12-22): flag
+`react_output_refused`, exit `output_refused`, count `react_output_refused_total{reason}`. None of its
+calls runs, even a whole one, and the person is told the search was interrupted. The reason
+`reasoning_extraction` points at a prompt of the loop; any other is about what was asked.
+
+A complete reply may hold a call whose arguments did not read (`invalid_tool_calls`).
+`utils/unreadable_calls.py` answers it where it is written: the call never ran, the answer says so,
+and the model writes it again within its budget.
 
 ### Progress-earned iterations (ADR-248)
 
@@ -322,7 +336,7 @@ iterations, never beyond the hard ceiling `REACT_AGENT_MAX_ITERATIONS`.
 The rule exists because the two failure modes are opposite and both were live: a fixed low
 ceiling cut multi-step work that was going *well*, and a fixed high ceiling let a loop that
 was going nowhere burn fifteen calls before saying so. Every stop is named by ONE predicate,
-`react_exit_reason()` (`utils/react_budget.py`): `output_truncated`, `max_iterations`,
+`react_exit_reason()` (`utils/react_budget.py`): `output_refused`, `output_truncated`, `max_iterations`,
 `compute_budget` (the model's own reasoning time, `REACT_AGENT_TIMEOUT_SECONDS`) or
 `tool_budget` (the time spent inside tools, `REACT_TOOL_BUDGET_SECONDS`, ADR-256) — and the
 reason travels to the response node, so the answer can state what happened instead of
@@ -350,8 +364,9 @@ allowed, a web search never tried). A turn is now judged on its result
   sentence about the other sources: the one tried was measured to change nothing and was
   withdrawn. `declared_unresolved` reads every block — from
   the LAST opening before each closing, because a model that names the tag in its reasoning
-  opens nothing — case-insensitively, and ignores an empty one, the `...` placeholder or a lone
-  « none » in six languages.
+  opens nothing — case-insensitively, and ignores an empty one, the `...` placeholder, a lone
+  « none » or a sentence saying that nothing is missing, in six languages (ADR-310 amendment
+  2026-12-25); in doubt, a line stays a gap.
 - **One predicate.** `should_recover` (`nodes/react_recovery.py`) is true when the last message
   is a final answer with a declared or canonically observed gap — a requested goal left missing, failed, or partial when the request demanded completeness, or a started read that FAILED on a code that leaves the turn a chance and that no read of the same tool from a later model message answered (`FAILED_READ_LEAVES_A_CHANCE`, ADR-336 amendment 2026-12-12: a limiter window, a refused access or a switched-off capability forces no pass — the model can still declare the gap); never a page the tool cut at its cap (`truncated`, a next page), which answered what it was asked and whose cut ADR-286 states to the model (ADR-336 amendment 2026-10-12: counted as a gap, it forced a fruitless pass on every agenda or mail question whose list outgrew the cap) —, fewer passes were taken than `REACT_RECOVERY_PASSES_MAX`
   (`0` switches the pass off), and `react_exit_reason` — which it CALLS — lets the loop go on.
@@ -368,7 +383,8 @@ allowed, a web search never tried). A turn is now judged on its result
   something the person said, the roles alternate on every provider, and the prefix before the
   anchor stays the same for the provider's cache. Passes sharing an anchor are shown together,
   in the order they were taken. The final message after a pass REPLACES the draft, so the
-  directive asks for it complete — every finding restated, updated.
+  directive asks for it complete — every finding restated, updated — and says that the person
+  never sees the draft: the answer speaks of neither (amendment 2026-12-25).
 - **The outcome.** `react_finalize` merges `react_agent_result["recovery"]` (`passes`,
   `outcome`: `resolved`, `partial`, `still_unresolved`, `cut`) and counts it once per turn that
   took a pass (`react_recovery_turns_total{outcome}`, dashboard 20); the debug panel's ReAct
@@ -377,7 +393,9 @@ allowed, a web search never tried). A turn is now judged on its result
   since the draft left the thread at the pass. A fact still unresolved reaches the response node
   inside the final message, which says it is missing, with what was tried — never an estimate.
 - **The reasoning stays in the loop** (ADR-310 amendment 2026-11-24). The final message wraps
-  its reasoning in `<thought>` blocks, as the prompt asks; `react_finalize` hands the synthesis
+  its reasoning in `<thought>` blocks where the prompt asks for it: a model that may decline such
+  a request is not asked, unless its slot turned its thinking off (`prompts/scratchpad.py`,
+  amendment 2026-12-22). `react_finalize` hands the synthesis
   the answer without them and repairs the turn's messages by id, a draft hand-off does the same,
   and the router's turn start mends what an older checkpoint holds (`nodes/react_final_message.py`).
   Read back as earlier assistant turns, those blocks made Claude refuse the whole conversation
@@ -453,8 +471,9 @@ Collects iteration count and prepares metadata for the response node:
 - After a recovery pass, merges `react_agent_result["recovery"]` (`passes`, `outcome`) and
   counts it once (ADR-310, see [react_recovery](#react_recovery-adr-310)).
 - Reads WHY the last message is not an answer through `loop_cut_reason` — the stop predicate's
-  finalize reader: pending tool calls, or a model output the provider cut (see
-  [the section above](#a-model-output-cut-at-its-budget-adr-275-amended)).
+  finalize reader: pending tool calls, a model output the provider cut or declined (see
+  [the section above](#a-model-output-cut-at-its-budget-adr-275-amended)), or results a budget
+  kept the model from reading (ADR-248 amendment 2026-12-22).
 
 ## Tool System
 
@@ -473,7 +492,7 @@ Tools are NOT stored in state (non-serializable). Tool names and HITL map are st
 « Frequent exchanges » make a turn's prompt prefix the previous turn's, so the provider's prompt cache is read across turns ([ADR-308](../architecture/ADR-308-ReAct-Cross-Turn-Prompt-Cache.md)). It is the PERSON's choice, in Settings › Usage preferences ([ADR-311](../architecture/ADR-311-Exchange-Rhythm-Is-The-Persons-Choice.md)); `REACT_CROSS_TURN_CACHE_ENABLED` (off by default) is only the rhythm of an account that never chose. For « occasional exchanges », nothing above changes, save tool loading where the model defers it (below). For frequent ones, three things change together:
 
 - **Every available tool is bound, in registration order** — `ReactToolSelector.select` ignores the ranking and `REACT_TOOL_SEMANTIC_TOP_K`, so the tools are the same bytes on every turn. When they cannot all be bound the turn keeps the relevance selection and the fallback is counted by reason (`react_cross_turn_cache_fallback_total`, dashboard 20): `cap` when the account holds more tools than `REACT_AGENT_MAX_TOOLS` (bound 500 since 2026-10-12 — set it to the account's whole catalogue; 400 tools weigh about 140K tokens of schemas, a load for a model with a 1M window), `window` when the schemas exceed `REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION` of the `react_agent` slot's window.
-- **Where the model defers tool loading, every tool is DECLARED, not bound** ([ADR-404](../architecture/ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md)) — on every turn, whatever its rhythm (amendment 2026-12-12: occasional turns bound about a hundred tools by relevance, the rest out of reach for the whole turn): `llm_models.supports_deferred_tools`, read through `core/tool_capacity.slot_tool_capacity`, and a mechanism for the slot's provider (`infrastructure/llm/tool_deferral.py`). OpenAI gets one namespace per group (`lia_<group>`, a bare name may be reserved) and the hosted `tool_search`; Anthropic the BM25 search tool, every tool deferred with its group's label, and the groups listed in a `ToolGroups` section at the end of the prompt's STATIC part. A group is a LIA domain (`DOMAIN_REGISTRY`), one per binding unit of a domain that declares several (`nodes/react_tool_binding.tool_groups`). The model loads what it searches; the vendors append the loaded tools at the end of the context, so the prefix still repeats. Neither the cap nor the window bounds a deferred turn. Elsewhere the model's declared ceiling (`llm_models.max_tools`) lowers `REACT_AGENT_MAX_TOOLS` for every eager binding, and a third fallback reason says it: `model`. How each turn offered its tools is counted (`react_tool_binding_total{shape}`). The search is execution traffic: an earlier turn reaches the model as what it SAID (`filter_conversational_messages` keeps the words and the reasoning that led to them, never a tool's use or result), because a vendor may return a search's result at the head of the next reply and the half left in a dropped message wedged every later turn (ADR-404 amendment (b)); and a reply the vendor paused (`pause_turn`) is sent back to the model, bounded by the budgets.
+- **Where the model defers tool loading, every tool is DECLARED, not bound** ([ADR-404](../architecture/ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md)) — on every turn, whatever its rhythm (amendment 2026-12-12: occasional turns bound about a hundred tools by relevance, the rest out of reach for the whole turn): `llm_models.supports_deferred_tools`, read through `core/tool_capacity.slot_tool_capacity`, and a mechanism for the slot's provider (`infrastructure/llm/tool_deferral.py`). OpenAI gets one namespace per group (`lia_<group>`, a bare name may be reserved) and the hosted `tool_search`; Anthropic the BM25 search tool, every tool deferred with its group's label, and the groups listed in a `ToolGroups` section at the end of the prompt's STATIC part. A group is a LIA domain (`DOMAIN_REGISTRY`), one per binding unit of a domain that declares several (`nodes/react_tool_binding.tool_groups`). What the model reads of a group before it searches is ONE text for both providers (`tool_deferral.group_announcement`): its words, then the names of its tools unless those words are made of each tool's purpose and stand whole, because a tool left out is never searched (ADR-404 amendment 2026-12-25); in a namespace, whose text is bounded, the words are cut before a name is (`DEFERRED_TOOLS_GROUP_DESCRIPTION_MIN_CHARS`), and a domain's words say each of its tools (`test_domain_says_its_tools_guard.py`, amendment (b)). The model loads what it searches; the vendors append the loaded tools at the end of the context, so the prefix still repeats. Neither the cap nor the window bounds a deferred turn. Elsewhere the model's declared ceiling (`llm_models.max_tools`) lowers `REACT_AGENT_MAX_TOOLS` for every eager binding, and a third fallback reason says it: `model`. How each turn offered its tools is counted (`react_tool_binding_total{shape}`). The search is execution traffic: an earlier turn reaches the model as what it SAID (`filter_conversational_messages` keeps the words and the reasoning that led to them, never a tool's use or result), because a vendor may return a search's result at the head of the next reply and the half left in a dropped message wedged every later turn (ADR-404 amendment (b)); and a reply the vendor paused (`pause_turn`) is sent back to the model, bounded by the budgets.
 - **The turn's context follows the question** (`nodes/react_turn_layout.py`, called by `react_call_model_node`). The leading system message is the static prompt ending on its `DYNAMIC CONTEXT` line — where the payload shapers cut their breakpoint and the OpenAI cache key stops (ADR-306) — and the context (that line, the prompt's dynamic part, then every context block) comes right after the question, before the loop's own messages. Its shape is declared per provider in `CONTEXT_PLACEMENT`, checked at boot: a system message after the question for OpenAI, DeepSeek and Qwen; the context appended to the question's own message, as text, for Anthropic (a system message that is not first is refused), Gemini (its client folds a later system message back into the system instruction), Ollama and Perplexity. Nothing of it reaches the checkpoint.
 - **The history drops by blocks**, anchored on the turn counter (below, ADR-309).
 
@@ -736,7 +755,7 @@ During ReAct execution, the frontend displays accumulated execution steps in rea
 
 2. **Per-tool steps**: When `react_call_model` produces an AIMessage with `tool_calls`, the streaming service inspects the state delta and emits individual `execution_step` events for each tool (e.g., "Retrieving contacts...", "Retrieving events..."), using the tool catalogue's `DisplayMetadata` for emoji and i18n_key.
 
-3. **Reasoning**: `react_call_model` streams its live chain of thought through the dedicated "reasoning" custom channel (`infrastructure/llm/reasoning_stream.py`); the node step carries its emoji and label only. The post-hoc `detail` snippet it used to carry was deleted with its extractor (ADR-323): shown twice, the reasoning repeated itself.
+3. **No reasoning is shown**: the node step carries its emoji and label only. `react_call_model` asks its model one request, in one piece, whose failure is the turn's. The live reasoning channel was retired on 2026-12-23 (ADR-087 amendment of that day), the post-hoc `detail` snippet with its extractor before it (ADR-323).
 
 4. **Frontend accumulation**: Steps are accumulated in a multi-line progress message (not replaced). All steps remain visible until the first response token arrives. Deduplication by `i18n_key` prevents duplicates.
 
@@ -745,7 +764,9 @@ During ReAct execution, the frontend displays accumulated execution steps in rea
 | File | Purpose |
 |------|---------|
 | `src/domains/agents/nodes/react_nodes.py` | 4 node functions, iteration budget, exit reasons |
-| `src/domains/agents/nodes/react_output_guard.py` | What a model call writes: a reply cut at its budget never reaches the thread (ADR-275, amended) |
+| `src/domains/agents/nodes/react_output_guard.py` | What a model call writes: a reply cut at its budget or declined never reaches the thread (ADR-275, ADR-310, amended) |
+| `src/domains/agents/utils/unreadable_calls.py` | A call whose arguments did not read is answered where it was written, in the loop and in the sub-loops |
+| `src/domains/agents/prompts/scratchpad.py` | The written reasoning, asked only of a model that may be asked (ADR-310, amended) |
 | `src/domains/agents/utils/react_budget.py` | The ONE stop predicate, its finalize reader, the turn-start reset |
 | `src/domains/agents/nodes/react_context.py` | Memory/context blocks, at pipeline parity (ADR-248) |
 | `src/domains/agents/nodes/react_recovery.py` | The recovery protocol: the declaration's reader, the predicate, the node, the transient directive, the outcome (ADR-310) |

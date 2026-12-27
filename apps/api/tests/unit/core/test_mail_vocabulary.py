@@ -6,7 +6,14 @@ from datetime import UTC, datetime
 
 import pytest
 
-from src.core.mail_vocabulary import UNREAD_LABEL, instant_of, is_unread, labels_of
+from src.core.mail_vocabulary import (
+    INBOX_LABEL,
+    UNREAD_LABEL,
+    instant_of,
+    is_in_inbox,
+    is_unread,
+    labels_of,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -28,6 +35,28 @@ def test_a_message_is_unread_only_when_its_labels_say_so(
     message: dict[str, object], unread: bool
 ) -> None:
     assert is_unread(message) is unread
+
+
+@pytest.mark.parametrize(
+    ("labels", "in_inbox"),
+    [
+        ([INBOX_LABEL, UNREAD_LABEL], True),
+        # A tab of Gmail's inbox, and a note the person sent themself, are in the inbox.
+        ([UNREAD_LABEL, INBOX_LABEL, "CATEGORY_UPDATES"], True),
+        (["SENT", INBOX_LABEL], True),
+        # Archived, filed, trashed, reported as spam: still unread, no longer there.
+        ([UNREAD_LABEL], False),
+        ([UNREAD_LABEL, "Label_7"], False),
+        ([UNREAD_LABEL, "TRASH"], False),
+        ([UNREAD_LABEL, "SPAM"], False),
+        # Gmail names no label at all of a message that has none left.
+        (None, False),
+    ],
+)
+def test_a_message_is_in_the_inbox_only_while_its_labels_say_so(
+    labels: list[str] | None, in_inbox: bool
+) -> None:
+    assert is_in_inbox({"labelIds": labels}) is in_inbox
 
 
 def test_only_the_words_of_a_label_list_are_labels() -> None:

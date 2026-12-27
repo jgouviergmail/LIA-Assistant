@@ -37,6 +37,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.field_names import FIELD_COST_EUR, FIELD_TOKENS_IN, FIELD_TOKENS_OUT
 from src.core.i18n import language_scope, normalize_language
 from src.core.llm_usage import LLMBillingRecord
 from src.infrastructure.cache.pricing_cache import get_cached_cost_usd_eur
@@ -513,13 +514,15 @@ class ProactiveTaskRunner:
                     task_type=self.task.task_type,
                     user_id=user_id,
                 )
+        # The three figures are also read by the notification's e-mail, which leaves
+        # before the run's cost row is written (``notification_email.usage_stamped_on``).
         result.metadata.update(
             {
                 "run_id": run_id,
-                "tokens_in": result.tokens_in,
-                "tokens_out": result.tokens_out,
+                FIELD_TOKENS_IN: result.tokens_in,
+                FIELD_TOKENS_OUT: result.tokens_out,
                 "tokens_cache": result.tokens_cache,
-                "cost_eur": cost_eur,
+                FIELD_COST_EUR: cost_eur,
                 "model_name": result.model_name,
             }
         )
@@ -551,7 +554,11 @@ class ProactiveTaskRunner:
                 stats.record_skip("settings_unavailable")
                 return False
 
-        # 3. Select target
+        # 3. Select target. The sweep's reads end their transaction first: a selection
+        # waits on models (a heartbeat's work, for minutes), and a session idle in a
+        # transaction meanwhile is ended by the server under the dispatch (ADR-304).
+        # The accounts were read without a lock, so nothing is released but the wait.
+        await db.commit()
         target = await self._select_target(user, stats)
         if target is None:
             return False
@@ -610,7 +617,7 @@ class ProactiveTaskRunner:
         # CLAIMED before it leaves, SETTLED from what the dispatch reports.
         # Sending a notification is the one act of LIA's own initiative a
         # person actually experiences — and it left NO action row at all, so
-        # « Actions menées d'elle-même » was empty by construction whatever
+        # « Actions menées de sa propre initiative » was empty by construction whatever
         # LIA did (reported from production, 2026-09-07).
         notification_result = await self._dispatch_and_settle_on_failure(
             user=user, result=result, target=target, db=db, run_id=run_id

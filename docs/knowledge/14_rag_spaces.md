@@ -8,7 +8,7 @@ Knowledge Spaces (RAG — Retrieval-Augmented Generation) allow you to upload yo
 - Upload 20+ formats: PDF, TXT, MD, DOCX, PPTX, XLSX, CSV, RTF, HTML, ODT, ODS, ODP, EPUB, JSON, XML and pictures read by OCR
 - Scanned PDFs and photos of pages (JPG, PNG, WEBP, GIF, HEIC, TIFF, BMP) are read by OCR
 - Automatic chunking and indexing via Gemini embeddings
-- Hybrid search (semantic + BM25 keyword) for optimal relevance
+- Hybrid search (semantic + the question's rare words) for optimal relevance; an administrator may also turn on a reranking of the passages found by a decision model
 - Source citations in responses
 - From Tools, **Keep in a space** drops a file or an attachment there
 
@@ -16,7 +16,7 @@ In the spaces list, search by space name or filename, including files still proc
 
 ## What file formats are supported?
 Knowledge Spaces accept **20+ formats**:
-- **PDF** — text extraction via PyMuPDF; its scanned pages are read by OCR
+- **PDF** — text extraction via PyMuPDF, its tables drawn as a grid read row by row; its scanned pages are read by OCR
 - **TXT** — plain text files
 - **Markdown (.md)** — documentation and notes
 - **DOCX** — Microsoft Word documents
@@ -36,7 +36,7 @@ Knowledge Spaces accept **20+ formats**:
 ## How does document processing work?
 When you upload a document, LIA processes it in the background:
 
-- **Text extraction** — content is extracted based on file type
+- **Text extraction** — content is extracted based on file type; a PDF's tables drawn as a grid are read as tables, row by row, each value in its column
 - **Chunking** — text is split into overlapping segments (1000 characters with 200 overlap)
 - **Embedding** — each chunk is converted to a vector using Google Gemini's embedding model
 - **Indexing** — vectors are stored in PostgreSQL (pgvector) for fast similarity search
@@ -52,7 +52,8 @@ Each space has an **activation toggle**. When a space is active, its documents a
 ## How does hybrid search work?
 LIA combines two signals, but they do not carry the same weight.
 - **Semantic search decides** — multilingual vector embeddings compare the *meaning* of your question with each passage (cosine similarity). That score alone determines whether an excerpt is relevant.
-- **BM25 breaks ties** — exact word matching adds a bounded bonus that can lift a literal occurrence above a near-tie. It can neither admit nor evict an excerpt.
+- **Rare words break ties** — words of your question that few of your passages contain add a bounded bonus that can lift a literal occurrence above a near-tie. On their own, they can neither admit nor evict an excerpt.
+- **Reranking, when the administrator turns it on** — a decision model rereads each passage found and judges whether it holds the answer and whether it serves it. The passages are then served in that order. Two other kinds of passages may enter if they pass the same judgement: the best ones found by their rare words, and the ones closest to your question in the first documents found, which helps when you name a document. What a search found is kept; only the excerpts added to a message on their own are set aside when they do not serve the answer. Should it fail, the usual order is served.
 
 This separation came out of a fix: blending both signals in comparable shares discarded one correct answer in three as soon as the question's language drifted from the documents'.The relevance threshold was recalibrated across the **six languages** on real corpora. Space-less scripts (Chinese, Japanese, Korean) are split into character bigrams, without which a whole sentence would count as a single word.**Quality controls:** semantic relevance threshold, token budget limit (2000 tokens max), and configurable number of excerpts per query.
 
@@ -111,7 +112,7 @@ Yes, when the administrator has switched the capability on. A space can follow o
 - label a thread in Gmail → it joins the space
 - remove the label → the document leaves at the next pass
 
-**What is copied:** the subject as the title, the messages in order, and the **names** of attachments — never their content. Your whole mailbox is never indexed: only labelled threads are, and that is the point — a second copy of an entire personal archive would cost more to protect than it returns in answers.
+**What is copied:** the subject as the title, the messages in order, and the **names** of attachments — never their content. Your whole mailbox is never indexed: only labelled threads are, and that is the point — a second copy of an entire personal archive would cost more to protect than it returns in answers. LIA knows which message each passage of a thread comes from: who sent it, and when.
 
 In the space you see the label, its state, how many threads are indexed, and two actions: sync now, or stop following it — keeping the documents or deleting them with it.
 
@@ -122,6 +123,18 @@ Under the document's row, LIA now tells you why it could not be indexed, in your
 **Scanned PDFs and photos of pages are read.** An AI model that reads pictures transcribes their pages one at a time (OCR): a PDF is judged page by page and only its scanned pages are sent; a photo of a page, or a Word file made of pasted scans, is read the same way. Under the document you see how many pages were read like this, the tokens and what it cost, beside the indexing cost; it counts in your usage like any model call and appears in your register of what LIA did. A page that could not be read is named, and the text says where.
 
 **Limits:** a document with more pages of pictures than your instance reads at once is refused rather than indexed in part — split it into smaller files. A scan added before LIA could read scanned pages says so: add it again to have it read. When LIA reads a file during a conversation (a file of your drive, a mail's attachment, a document joined to a message), it reads its first pages of pictures and names the others; add the document to a space to have it read whole.
+
+## Can I ask for something built on everything my documents contain, not just excerpts?
+Yes. A precise question only needs a few passages. A request about **everything several documents contain** is handled differently:
+- LIA finds the documents concerned in your active spaces, from their content or from the name of a space
+- Each one is read **whole**, and what is drawn from it is checked line by line against the document
+- The page, the table or the file takes that data as it is, with nothing retyped
+
+For example: "Make a page with every line invoiced this year, filterable by supplier", "Make an Excel workbook of all the statements in my Accounting space", "List every decision taken in the 2025 meeting minutes".
+
+LIA tells you which documents the result rests on, and whether some lines could not be placed. If a document should not have been part of it, say so and ask again. A page is also tried out before it is shown to you, and you are told what does not work in it.
+
+It takes a few minutes and costs more than a question, depending on the number of documents; the cost is shown as usual. ReAct mode suits it best; in Automatic mode, LIA picks it for these requests.
 
 ## A document says « Original lost » — what does it mean?
 

@@ -1,0 +1,57 @@
+# What the holder of a lived-in account reads first at each wake (spec 2026-12-22, « The wake »).
+# One `key|template` per line, read by domains/resident/charter.py and rendered by
+# domains/resident/wake_packet.py. Technical English: only the model reads it. Every
+# figure is one the code holds; a line is written only when its fact exists.
+#
+# --- when, who, why ---
+now|It is {now}, the account's time zone.
+account|The account is in the name of {name}. Its addresses: {addresses}. LIA answers it in language `{language}`.
+account_unnamed|The account states no name. Its addresses: {addresses}. LIA answers it in language `{language}`.
+woke_birth|This is your first session on this account.
+woke_clock|You woke at the time you asked for.
+woke_arrival|You woke sooner than you asked: something arrived for the account.
+woke_mail|You woke sooner than you asked: a mail arrived in the account's mailbox.
+woke_manual|An administrator woke you.
+#
+# --- the previous session ---
+previous|Your previous session ended {ago} ago: {ending}.
+ago_minutes|{minutes} min
+ago_hours|{hours} h {minutes} min
+ago_days|{days} d {hours} h
+ending_rested|you rested
+ending_step_cap|it reached its bound of steps, or what one session can hold, before you rested
+ending_no_gesture|you made no gesture
+ending_quota_blocked|a spend ceiling of the account was reached
+ending_refused|your model's provider declined a reply
+ending_truncated|a reply of yours was cut at its output limit
+ending_failed|a model call failed
+ending_stopped|it was stopped (the account was paused or switched off, or the instance closed the capability)
+ending_abandoned|the server stopped while it ran
+line|What you left yourself for this wake: {line}
+#
+# --- what arrived ---
+arrivals_none|Nothing arrived since your last reading.
+arrivals_all|Arrived since your last reading ({total}), oldest first:
+arrivals_cut|{total} arrived since your last reading. The first {shown} are below, oldest first; read the rest with read_discussion.
+arrival|{stamp}in discussion {discussion}: {text}
+#
+# --- what waits ---
+waiting_none|No card or question waits in your discussions.
+waiting_head|What waits for your answer:
+waiting_card|- in discussion {discussion}, a card to answer with answer_card (card id {question_id}; it takes: {answers}): {question}
+waiting_in_words|- in discussion {discussion}, a question you answer by saying your answer there: {question}
+waiting_unread|What waits in your discussions could not be read just now.
+#
+# --- where, and the notebook ---
+discussions_none|The account has no discussion yet: `main` opens with your first message.
+discussions_head|Your discussions:
+discussion_main|- main
+discussion_annex|- {id}: {title}
+discussion_untitled|- {id}: (no title yet)
+notebook_empty|Your notebook is empty (it holds {limit} characters at most).
+notebook_head|Your notebook ({size} of {limit} characters):
+note|{number}. {text}
+#
+# --- the bounds of this session ---
+bounds|This session: at most {max_steps} steps; a rest between {min_rest_seconds} and {max_rest_seconds} seconds.
+ceiling_close|A spend ceiling of the account is close: this session may be ended by it.

@@ -91,9 +91,10 @@ class TestTheInitiativeNeverOffersWhatWasDone:
         )
         label = reply_state_text(state, now=observed).partition(":")[0]
 
-        prompt = load_prompt("initiative_prompt")
-
-        assert label and prompt.count(f'"{label}"') >= 2  # the suggestion and the chips
+        # The suggestion is written by the evaluation, the chips beside the answer
+        # (ADR-062 amendment 2026-12-26): each prompt names the line it must respect.
+        assert label and f'"{label}"' in load_prompt("initiative_prompt")
+        assert f'"{label}"' in load_prompt("initiative_followups_prompt")
 
 
 class TestTheAnswerIsToldWhichMailsWereAnswered:

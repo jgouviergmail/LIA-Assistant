@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "character": "props3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_companion.py and export_props.py, run in Blender); a still picture is the same model, painted once by the application",
+  "total_bytes": 446244,
+  "assets": {
+    "theatre.bin": {
+      "bytes": 257280,
+      "sha256": "e495d0a32d27457e0544dc33dabd94b487d65c0570baccf8b20d573464af4dcb"
+    },
+    "weather.bin": {
+      "bytes": 188964,
+      "sha256": "52147c396cbcfd951e7f0b1952270308f9346a747f1f4c757bd8489c13dab68b"
+    }
+  }
+}

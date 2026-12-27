@@ -32,6 +32,7 @@ import {
   type ScrollUiState,
 } from '@/lib/chat-scroll';
 import { logger } from '@/lib/logger';
+import { isInView } from '@/lib/in-view';
 import { composeStarterRail } from '@/lib/chat-starters';
 import type { ChatSuggestion } from '@/hooks/useChatSuggestions';
 import { cn } from '@/lib/utils';
@@ -803,8 +804,7 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
 
     const observer = new IntersectionObserver(
       entries => {
-        const entry = entries[0];
-        if (!entry?.isIntersecting || isLoadingOlder) return;
+        if (!isInView(entries) || isLoadingOlder) return;
         // "The sentinel is visible" is not the same as "the reader asked for
         // older history". While a conversation loads, the list sits at
         // scrollTop 0 with the sentinel on screen, so this fires unprompted —

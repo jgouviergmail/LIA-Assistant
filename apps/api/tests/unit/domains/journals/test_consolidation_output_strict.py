@@ -24,11 +24,52 @@ pytestmark = pytest.mark.unit
         '{"actions":[],"unknown":"ignored before"}',
         '{"actions":[],"portrait_claims":[{"facet":"interaction","text":"A natural sentence.","supports":[{"source":"habits","source":"memories","quote":"- item"}]}]}',
         '{"actions":[]} trailing commentary',
-        '```json\n{"actions":[]}\n```',
+        'Here is the batch:\n```json\n{"actions":[]}\n```',
+        '```json\n{"actions":[]}\n```\nDone.',
+        '```json\n{"actions":[]}\nDone.',
+        '```json\n{"actions":[]}',
+        '{"actions":[]}\n```',
+        '```json\n{"actions":[]}\n```\n```json\n{"actions":[]}\n```',
+        '```json\n{"actions":[],"actions":[]}\n```',
+        '```python\n{"actions":[]}\n```',
     ],
 )
 def test_ambiguous_or_noncontract_complete_payload_is_invalid(raw):
     assert not parse_maintenance_output(raw).valid
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '```json\n{"actions":[]}\n```',
+        '```\n{"actions":[]}\n```',
+        '```JSON\r\n{"actions":[]}\r\n```',
+        '\n```json\n{\n  "actions": []\n}\n```\n',
+    ],
+)
+def test_an_answer_wrapped_in_one_markdown_fence_is_read_as_the_object_it_holds(raw):
+    """Measured 2026-12-22: one model of three wrapped its answer that way in four
+    passes of twenty-two, and the whole paid pass was refused each time. The fence is
+    taken off and what it holds is decoded as strictly as before (ADR-184)."""
+    output = parse_maintenance_output(raw)
+
+    assert output.valid and output.actions == [] and output.error is None
+
+
+def test_what_a_fence_holds_is_read_action_by_action_like_any_answer():
+    entry_id = str(uuid4())
+    payload = {
+        "actions": [
+            {"action": "update", "entry_id": entry_id, "title": "A clearer title"},
+            {"action": "update", "entry_id": str(uuid4()), "content": "rule", "ignored": "field"},
+        ]
+    }
+
+    output = parse_maintenance_output(f"```json\n{json.dumps(payload, indent=2)}\n```")
+
+    assert output.valid
+    assert [action.entry_id for action in output.actions] == [entry_id]
+    assert [item["action_index"] for item in output.rejected_actions] == [1]
 
 
 @pytest.mark.parametrize(

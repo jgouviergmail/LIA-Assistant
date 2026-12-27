@@ -9,11 +9,13 @@ reading, and a rate limit or an outage is never mistaken for it.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
 import httpx
 import pytest
+from structlog.testing import capture_logs
 from tenacity import wait_none
 
 from src.core.config import settings
@@ -28,6 +30,7 @@ from src.domains.connectors.oauth_refresh_exchange import (
 pytestmark = pytest.mark.unit
 
 _ENDPOINT = TokenEndpoint(
+    provider="google",
     url="https://tokens.example.test/token",
     client_id="client-id",
     client_secret="client-secret",
@@ -149,6 +152,7 @@ class TestWhatTheRequestCarries:
     ) -> None:
         scripted = provider(httpx.Response(200, json={"access_token": "fresh"}))
         endpoint = TokenEndpoint(
+            provider="microsoft",
             url=_ENDPOINT.url,
             client_id="id",
             client_secret="secret",
@@ -167,6 +171,7 @@ class TestWhatTheRequestCarries:
     ) -> None:
         scripted = provider(httpx.Response(200, json={"access_token": "fresh"}))
         endpoint = TokenEndpoint(
+            provider="philips_hue",
             url=_ENDPOINT.url,
             client_id="id",
             client_secret="secret",
@@ -181,6 +186,52 @@ class TestWhatTheRequestCarries:
         request = scripted.requests[0]
         assert _form(request) == {"grant_type": "refresh_token", "refresh_token": "sent-refresh"}
         assert request.headers["authorization"].startswith("Basic ")
+
+
+class TestAFailureNamesItsProvider:
+    """Two providers failed in one week, and the lines told neither from the other."""
+
+    @pytest.mark.parametrize(
+        ("endpoint", "provider_name"),
+        [
+            (exchange.oauth_endpoint("google"), "google"),
+            (exchange.oauth_endpoint("microsoft"), "microsoft"),
+            (exchange.hue_remote_endpoint(), "philips_hue"),
+        ],
+        ids=["google", "microsoft", "hue"],
+    )
+    @pytest.mark.parametrize(
+        ("answers", "event"),
+        [
+            (
+                [httpx.Response(400, json={"error": "invalid_grant"})],
+                "oauth_token_refresh_rejected",
+            ),
+            (
+                [httpx.ConnectError("unreachable")] * exchange.OAUTH_REFRESH_ATTEMPTS,
+                "oauth_token_refresh_network_failure",
+            ),
+        ],
+        ids=["rejected", "network"],
+    )
+    async def test_and_nothing_of_its_client_or_address(
+        self,
+        provider: Callable[..., _Provider],
+        endpoint: TokenEndpoint,
+        provider_name: str,
+        answers: list[httpx.Response | Exception],
+        event: str,
+    ) -> None:
+        provider(*answers)
+        endpoint = replace(endpoint, client_id="our-client", client_secret="our-secret")
+
+        with capture_logs() as logs, pytest.raises(RefreshRefused):
+            await _exchange(endpoint)
+
+        [line] = [line for line in logs if line["event"] == event]
+        assert line["provider"] == provider_name
+        for unsaid in ("our-client", "our-secret", "sent-refresh", "https://"):
+            assert unsaid not in str(line)
 
 
 class TestARefusalHasOneReading:

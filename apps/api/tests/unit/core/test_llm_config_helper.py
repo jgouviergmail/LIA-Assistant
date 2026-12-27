@@ -12,6 +12,7 @@ from src.core.llm_agent_config import LLMAgentConfig
 from src.core.llm_config_helper import (
     get_all_llm_configs,
     get_llm_config_for_agent,
+    may_write_its_reasoning,
     short_answer_config,
 )
 from src.core.reasoning_intent import ReasoningIntent
@@ -43,7 +44,7 @@ class TestGetLLMConfigForAgent:
             "hitl_classifier",
             "response",
             "planner",
-            "query_agent",
+            "emails_agent",
             "hitl_classifier",
             "hitl_question_generator",
         ],
@@ -370,3 +371,67 @@ class TestShortAnswerConfig:
             config = short_answer_config("email_digest", max_tokens=150)
         assert config.max_tokens == 1_000
         assert config.reasoning_effort is None
+
+
+class TestMayWriteItsReasoning:
+    """Whether a prompt may ask the slot's model to write its reasoning in its answer.
+
+    Two facts decide: what the generation declines (``ClaudeSurface.refuses_written_reasoning``)
+    and whether the slot already thinks on its own, where the instruction asks twice."""
+
+    @staticmethod
+    def _slot(provider: str, model: str, level: str | None) -> LLMAgentConfig:
+        return LLMAgentConfig.model_validate(
+            {
+                "provider": provider,
+                "model": model,
+                "temperature": 0.2,
+                "max_tokens": 1_000,
+                "top_p": 1.0,
+                "frequency_penalty": 0.0,
+                "presence_penalty": 0.0,
+                "reasoning_effort": None if level is None else {"level": level},
+            }
+        )
+
+    @pytest.mark.parametrize("level", [None, "none", "low", "high"])
+    @pytest.mark.parametrize(
+        ("provider", "model"),
+        [
+            ("openai", "gpt-5.6"),
+            ("gemini", "gemini-3-flash"),
+            ("deepseek", "deepseek-flash"),
+            ("qwen", "qwen3.8-max"),
+            ("ollama", "a-tag-nobody-described"),
+            ("anthropic", "claude-sonnet-4-6"),
+            ("anthropic", "claude-sonnet-5"),
+        ],
+    )
+    def test_a_model_that_declines_nothing_may_whatever_its_depth(
+        self, provider: str, model: str, level: str | None
+    ) -> None:
+        assert may_write_its_reasoning(self._slot(provider, model, level)) is True
+
+    @pytest.mark.parametrize("level", [None, "provider_default", "low", "medium", "max"])
+    @pytest.mark.parametrize("model", ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5"])
+    def test_a_model_that_may_decline_is_not_asked_while_it_thinks(
+        self, model: str, level: str | None
+    ) -> None:
+        """Nothing asked is thinking too: these generations think unless told otherwise."""
+        assert may_write_its_reasoning(self._slot("anthropic", model, level)) is False
+
+    @pytest.mark.parametrize("model", ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5"])
+    def test_with_its_thinking_off_the_written_block_is_its_only_deliberation(
+        self, model: str
+    ) -> None:
+        assert may_write_its_reasoning(self._slot("anthropic", model, "none")) is True
+
+    @pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"])
+    def test_an_off_switch_the_model_does_not_have_changes_nothing(self, model: str) -> None:
+        """``none`` is coerced to its lowest depth: it thinks all the same."""
+        assert may_write_its_reasoning(self._slot("anthropic", model, "none")) is False
+
+    @pytest.mark.parametrize("level", [None, "none", "low"])
+    def test_a_claude_model_nobody_declared_is_not_asked(self, level: str | None) -> None:
+        """Its off switch translates to no kwarg, so it may think — and it may decline."""
+        assert may_write_its_reasoning(self._slot("anthropic", "claude-opus-6", level)) is False

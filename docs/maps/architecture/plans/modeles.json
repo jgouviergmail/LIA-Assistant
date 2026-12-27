@@ -1,0 +1,103 @@
+{
+  "id": "modeles",
+  "nav": "Modèles et dépense",
+  "icon": "cpu",
+  "title": "Modèles et dépense",
+  "lede": "Un appel de modèle est borné avant de partir, traduit pour son fournisseur, tarifé à son instant et tracé après. La ligne du haut dit ce qui est déclaré ; celle du milieu, l'appel ; celle du bas, ce qui en reste.",
+  "facts": [
+    ["llm_slots", "créneaux de modèles"],
+    ["providers", "familles de fournisseurs"],
+    ["prompts", "fichiers de prompts"]
+  ],
+  "bricks": ["t.llmfactory", "t.reasoning", "t.catalogue", "t.structured", "t.embeddings", "t.pricing", "t.promptsys", "f.costs", "f.llmconfig", "f.images"],
+  "tables": [
+    {"key": "llm_slots", "title": "Créneaux de modèles", "note": "Chaque rôle où un modèle est appelé, lu dans LLM_TYPES_REGISTRY et tenu égal aux libellés de l'écran d'administration. Le modèle de chaque créneau se règle en base, jamais ici."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Chaque appel payé par la plateforme traverse la garde de dépense avant de partir, et laisse une trace d'usage qu'il réussisse ou non.",
+      "nw": 168,
+      "gx": 70,
+      "nodes": [
+        {"id": "roads", "c": 1, "r": 0, "t": "Routes de dépense", "s": "Qui paie, qui enregistre", "icon": "waypoints", "kind": "store", "path": ["apps/api/src/infrastructure/llm/spend_roads.py", "apps/api/src/domains/usage_limits/cost_bearers.py"], "d": "Quatre routes déclarées : le tour, un comptable propre, un appelant nommé, l'instance."},
+        {"id": "catalogue", "c": 2, "r": 0, "t": "Catalogue de modèles", "s": "Capacités et leur provenance", "icon": "book-open", "kind": "store", "brick": "t.catalogue", "path": ["apps/api/src/infrastructure/llm/catalogue", "apps/api/src/domains/llm_config"]},
+        {"id": "config", "c": 3, "r": 0, "t": "Configuration par créneau", "s": "Un modèle par rôle, en base", "icon": "sliders-horizontal", "kind": "store", "bricks": ["f.llmconfig"], "path": ["apps/api/src/domains/llm_config", "apps/api/src/core/llm_config_helper.py"]},
+        {"id": "prompt", "c": 0, "r": 1, "t": "Prompt versionné", "s": "Le stable avant le variable", "icon": "scroll-text", "brick": "t.promptsys", "path": ["apps/api/src/domains/agents/prompts/v1", "apps/api/src/core/prompt_layout.py"]},
+        {"id": "guard", "c": 1, "r": 1, "t": "Garde de dépense", "s": "Plafonds du compte et de l'instance", "icon": "shield-check", "brick": "t.pricing", "bricks": ["f.costs"], "path": ["apps/api/src/infrastructure/llm/usage_guard.py", "apps/api/src/domains/usage_limits/enforcement.py"]},
+        {"id": "reason", "c": 2, "r": 1, "t": "Raisonnement", "s": "Une intention, un paramètre d'API", "icon": "brain", "brick": "t.reasoning", "bricks": ["f.llmconfig"], "path": ["apps/api/src/infrastructure/llm/reasoning", "apps/api/src/core/reasoning_intent.py"]},
+        {"id": "factory", "c": 3, "r": 1, "t": "Fabrique de modèles", "s": "Un client natif par fournisseur", "icon": "cpu", "brick": "t.llmfactory", "path": ["apps/api/src/infrastructure/llm/factory.py", "apps/api/src/infrastructure/llm/providers"]},
+        {"id": "provider", "c": 4, "r": 1, "t": "Fournisseur", "s": "La requête part une fois", "icon": "globe", "kind": "ext"},
+        {"id": "out", "c": 4, "r": 2, "t": "Lecture de la sortie", "s": "Réponse finie, ou refus explicite", "icon": "braces", "brick": "t.structured", "path": ["apps/api/src/infrastructure/llm/answer_text.py", "apps/api/src/infrastructure/llm/structured_output.py", "apps/api/src/infrastructure/llm/output_truncation.py"]},
+        {"id": "usage", "c": 3, "r": 2, "t": "Usage et tarif", "s": "Lu une fois, tarifé à son instant", "icon": "coins", "brick": "t.pricing", "bricks": ["f.costs"], "path": ["apps/api/src/infrastructure/llm/usage_metadata.py", "apps/api/src/infrastructure/cache/pricing_cache.py"]},
+        {"id": "ledger", "c": 2, "r": 2, "t": "Registres", "s": "Dépense attribuée à sa personne", "icon": "scroll", "kind": "store", "brick": "t.registers", "path": ["apps/api/src/domains/agents/effects"]},
+        {"id": "metrics", "c": 1, "r": 2, "t": "Métriques", "s": "Jetons, latence, coût", "icon": "chart-line", "brick": "t.metrics"},
+        {"id": "emb", "c": 2, "r": 3, "t": "Embeddings suivis", "s": "Client asynchrone, vecteurs compacts", "icon": "scan-search", "brick": "t.embeddings", "path": ["apps/api/src/infrastructure/llm/tracked_embeddings.py", "apps/api/src/infrastructure/llm/embedding_errors.py"]},
+        {"id": "img", "c": 4, "r": 3, "t": "Génération d'images", "s": "Une famille par modèle, un client par fournisseur", "icon": "image", "bricks": ["f.images"], "path": ["apps/api/src/domains/image_generation"], "adr": [305]},
+        {"id": "jevn", "c": 3, "r": 3, "t": "Décisions natives", "s": "Un fournisseur de décision à part", "icon": "scale", "path": ["apps/api/src/infrastructure/llm/jev_runtime.py", "apps/api/src/domains/llm_config/jev_registry.py"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "roads", "b": "guard", "l": "qui paie"},
+        {"a": "catalogue", "b": "reason", "l": "profil dérivé"},
+        {"a": "config", "b": "factory", "l": "modèle, délais"},
+        {"a": "prompt", "b": "guard", "l": "messages"},
+        {"a": "guard", "b": "reason", "l": "autorisé"},
+        {"a": "reason", "b": "factory", "l": "kwargs"},
+        {"a": "factory", "b": "provider", "l": "requête"},
+        {"a": "provider", "b": "out", "l": "réponse"},
+        {"a": "out", "b": "usage", "l": "usage"},
+        {"a": "usage", "b": "ledger", "l": "coût"},
+        {"a": "ledger", "b": "metrics"},
+        {"a": "emb", "b": "ledger", "l": "usage"},
+        {"a": "jevn", "b": "usage", "l": "usage"},
+        {"a": "img", "b": "usage", "l": "usage"}
+      ],
+      "scenarios": [
+        {"id": "ok", "t": "Appel accepté", "nodes": ["prompt", "guard", "reason", "factory", "provider", "out", "usage", "ledger", "metrics"], "note": "Borné avant, traduit pour le fournisseur, tarifé à son instant, tracé après."},
+        {"id": "cap", "t": "Plafond atteint", "nodes": ["roads", "prompt", "guard"], "note": "Sur un chemin de requête, la garde lève. Sur un chemin de fond, elle dégrade et journalise « ignoré », jamais « échoué »."},
+        {"id": "cut", "t": "Sortie coupée ou déclinée", "nodes": ["provider", "out", "usage", "ledger"], "note": "Une sortie coupée par la limite de jetons est un refus, jamais un document plus court. L'usage connu est tout de même enregistré."}
+      ]
+    },
+    {
+      "title": "Le système de prompts",
+      "caption": "Un prompt a un seul texte, son fichier versionné. Le stable passe avant le variable pour que le cache du fournisseur serve.",
+      "nw": 168,
+      "gx": 66,
+      "gy": 92,
+      "nodes": [
+        {"id": "files", "c": 0, "r": 0.5, "t": "Fichiers versionnés", "s": "Un prompt, un fichier", "icon": "scroll-text", "kind": "store", "brick": "t.promptsys", "path": ["apps/api/src/domains/agents/prompts/v1"]},
+        {"id": "loader", "c": 1, "r": 0, "t": "Chargeur", "s": "Aucun texte de repli", "icon": "package", "path": ["apps/api/src/domains/agents/prompts/prompt_loader.py"]},
+        {"id": "lines", "c": 1, "r": 1, "t": "Gabarits en lignes", "s": "Un seul analyseur", "icon": "rows-3", "path": ["apps/api/src/core/prompt_store.py"]},
+        {"id": "produce", "c": 2, "r": 0, "t": "Producteurs de variables", "s": "Chaque variable a le sien", "icon": "braces", "path": ["apps/api/src/domains/agents/nodes/response_node.py", "apps/api/src/domains/agents/nodes/react_prompt.py"]},
+        {"id": "guards", "c": 2, "r": 1, "t": "Gardes", "s": "Variable produite, borne égale au code", "icon": "badge-check", "path": ["apps/api/tests/unit/domains/agents/prompts/test_prompt_placeholders_are_produced.py"]},
+        {"id": "layout", "c": 3, "r": 0, "t": "Mise en page", "s": "Une frontière de cache", "icon": "rows-3", "path": ["apps/api/src/core/prompt_layout.py"]},
+        {"id": "single", "c": 3, "r": 1, "t": "Appel unique", "s": "Part statique en message système", "icon": "message-square", "path": ["apps/api/src/core/prompt_layout.py"]},
+        {"id": "cache", "c": 4, "r": 0.5, "t": "Cache du fournisseur", "s": "Traduit dans le mécanisme de chacun", "icon": "cpu", "kind": "ext"}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "files", "b": "loader"},
+        {"a": "files", "b": "lines"},
+        {"a": "loader", "b": "produce"},
+        {"a": "produce", "b": "layout"},
+        {"a": "guards", "b": "produce", "k": "dash"},
+        {"a": "layout", "b": "cache"},
+        {"a": "layout", "b": "single"},
+        {"a": "single", "b": "cache"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Tout jeton payé par la plateforme répond à deux plafonds", "d": "Celui du compte et celui de l'instance. La garde est la porte la plus intérieure, jamais son emballage. Seul ce qu'une personne paie avec sa propre clé reste dehors.", "door": "usage_guard.py, LLM_CHOKEPOINTS", "file": "apps/api/src/infrastructure/llm/usage_guard.py", "adr": [272], "sym": ["LLM_CHOKEPOINTS"]},
+    {"t": "Où la dépense s'enregistre est déclaré, jamais déduit", "d": "Quatre routes : le tour, un comptable propre, un appelant nommé, l'instance. Une garde refuse une omission ou une route que le module ne prend pas.", "door": "LLM_SPEND_ROADS", "file": "apps/api/src/infrastructure/llm/spend_roads.py", "adr": [272], "sym": ["LLM_SPEND_ROADS"]},
+    {"t": "Une seule couture entre une intention et un paramètre", "d": "Une forme stockée pour « réfléchis plus ou moins », un profil dérivé par modèle. L'exécution corrige et compte ; l'écriture refuse.", "door": "kwargs_for", "file": "apps/api/src/infrastructure/llm/reasoning/translate.py", "adr": [245], "sym": ["kwargs_for"]},
+    {"t": "Un fournisseur est servi par son client natif", "d": "Jamais par une cale compatible : elle ne sait pas dire ce que le pont ne traduit pas, et son silence se lit comme un défaut du modèle.", "door": "infrastructure/llm/providers/", "file": "apps/api/src/infrastructure/llm/providers", "adr": [267]},
+    {"t": "Une génération dont l'issue est inconnue n'est jamais relancée", "d": "Une seule politique pour toutes les familles : jamais après un délai dépassé une fois la requête partie, jamais un flux après son premier octet.", "door": "providers/retry_policy.py", "file": "apps/api/src/infrastructure/llm/providers/retry_policy.py", "adr": [221]},
+    {"t": "Les mots d'un modèle passent par une porte", "d": "Une réponse finie, ou rien : jamais une réponse coupée, déclinée ou vide. Une sortie structurée coupée est un refus, jamais retentée.", "door": "llm/answer_text", "file": "apps/api/src/infrastructure/llm/answer_text.py", "adr": [285, 275]},
+    {"t": "Le catalogue dit qui a renseigné chaque capacité", "d": "Déclarée, importée ou vérifiée. Une valeur seulement déclarée n'est pas crue pour la fenêtre de contexte, et aucun point d'accès n'écrit le catalogue.", "door": "capability_provenance", "file": "apps/api/src/infrastructure/llm/catalogue", "adr": [244], "sym": ["capability_provenance"]},
+    {"t": "JEV est un fournisseur de décision natif", "d": "Chaque usage lit son routage en base et garde cet instantané. Une décision incertaine se replie : elle ne retire, n'approuve ni ne supprime rien.", "door": "jev_runtime.py, jev_registry.py", "file": "apps/api/src/infrastructure/llm/jev_runtime.py", "adr": [325]},
+    {"t": "Chaque variable d'un prompt a un producteur", "d": "Dans le module qui charge le fichier. Un prompt ne porte jamais une valeur réglable en prose : il lit le réglage par une variable.", "door": "test_prompt_placeholders_are_produced.py", "file": "apps/api/tests/unit/domains/agents/prompts/test_prompt_placeholders_are_produced.py", "adr": [284, 184]},
+    {"t": "Chaque appel de modèle déclare ce qu'il dit de la personne", "d": "Énoncé, projeté, tourné vers l'extérieur ou inutile : la route est déclarée, et l'identité a une seule porte.", "door": "llm/identity_roads.py", "file": "apps/api/src/infrastructure/llm/identity_roads.py", "adr": [412]}
+  ]
+}

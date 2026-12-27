@@ -222,8 +222,8 @@ async def _search_perplexity(
     Execute Perplexity search with the person's own key.
 
     Returns:
-        A dict with answer, citations and related_questions, or None when the
-        person has no Perplexity key (nobody was asked).
+        A dict with answer and citations, or None when the person has no
+        Perplexity key (nobody was asked).
 
     Raises:
         Exception: The search failed. The caller says so (ADR-303): a None here
@@ -237,7 +237,7 @@ async def _search_perplexity(
     client = PerplexityClient(
         api_key=credentials.api_key,
         user_id=user_uuid,
-        model=settings.perplexity_search_model,
+        effort=settings.perplexity_search_effort,
     )
     try:
         # Build system prompt with datetime context
@@ -249,7 +249,6 @@ async def _search_perplexity(
             query=query,
             search_recency_filter=recency if recency in _VALID_RECENCY else None,
             return_citations=True,
-            return_related_questions=True,
             system_prompt=f"Current date and time: {current_datetime}",
         )
     finally:
@@ -266,7 +265,6 @@ async def _search_perplexity(
     return {
         "answer": result.get("answer", ""),
         "citations": result.get("citations", []),
-        "related_questions": result.get("related_questions", []),
     }
 
 
@@ -749,7 +747,6 @@ async def unified_web_search_tool(
         wikipedia=wikipedia_result,
         sources=all_sources,
         sources_used=sources_used,
-        related_questions=answer.get("related_questions", []),
         citations=answer.get("citations", []),
     )
 

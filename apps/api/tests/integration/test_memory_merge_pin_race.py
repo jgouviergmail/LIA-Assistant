@@ -1,4 +1,7 @@
-"""Consolidation must retain a pair member protected or corrected after candidate selection."""
+"""Consolidation must retain a pair member protected or corrected after candidate selection,
+and the memory that stays must hold whatever the other one held."""
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -164,3 +167,55 @@ async def test_the_survivor_keeps_a_pin_either_memory_had(
         select(Memory).where(Memory.id == survivor.id).execution_options(populate_existing=True)
     )
     assert kept is not None and kept.pinned is (survivor_pinned or loser_pinned)
+
+
+@pytest.mark.parametrize(
+    ("loser_importance", "loser_recalled", "carried"),
+    [
+        # The older wording weighed more and was recalled since: both are kept.
+        (0.9, timedelta(days=1), True),
+        # It weighed less and was last recalled before the newer one was even said.
+        (0.3, timedelta(days=80), False),
+        # Nothing ever recalled it.
+        (0.3, None, False),
+    ],
+)
+async def test_the_survivor_keeps_the_weight_and_the_last_recall_of_the_one_it_replaces(
+    async_session: AsyncSession,
+    test_user: User,
+    loser_importance: float,
+    loser_recalled: timedelta | None,
+    carried: bool,
+) -> None:
+    """A passing fact fades by its last recall: a merge must not bring that day nearer."""
+    now = datetime.now(UTC)
+    recalled = now - loser_recalled if loser_recalled else None
+    loser = Memory(
+        user_id=test_user.id,
+        content="I am training for a marathon",
+        category="event",
+        importance=loser_importance,
+        pinned=False,
+        created_at=now - timedelta(days=100),
+        last_accessed_at=recalled,
+    )
+    survivor = Memory(
+        user_id=test_user.id,
+        content="I am training for a marathon in April",
+        category="event",
+        importance=0.5,
+        pinned=False,
+        created_at=now - timedelta(days=50),
+    )
+    async_session.add_all([survivor, loser])
+    await async_session.commit()
+
+    assert await _apply_merge(MemoryRepository(async_session), survivor, loser) is True
+    await async_session.commit()
+
+    kept = await async_session.scalar(
+        select(Memory).where(Memory.id == survivor.id).execution_options(populate_existing=True)
+    )
+    assert kept is not None
+    assert kept.importance == (loser_importance if carried else 0.5)
+    assert kept.last_accessed_at == (recalled if carried else None)

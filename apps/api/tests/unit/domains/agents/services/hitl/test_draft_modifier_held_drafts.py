@@ -3,7 +3,7 @@
 Eight card types became editable. This file holds the modifier's side of it: which cards
 are edited and which stay without the button, what the model is told and shown, and what
 becomes of its answer — merged when the draft's rule accepts it, refused (and never guessed)
-when the rule does not, when the provider cut the answer at its budget, or when a draft that
+when the rule does not, when the provider did not finish the answer, or when a draft that
 is no e-mail was answered with something that is no JSON.
 """
 
@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from src.core.config import settings
 from src.core.recurrence import describe, recurrence_from_parameters
@@ -33,6 +34,7 @@ from src.domains.agents.services.hitl.draft_modifier import (
 from src.domains.agents.services.hitl.interactions.draft_critique import (
     DraftCritiqueInteraction,
 )
+from tests.helpers.model_answers import NO_ANSWER, cut, in_blocks
 
 pytestmark = pytest.mark.unit
 
@@ -121,13 +123,10 @@ def service() -> DraftModificationService:
 async def _modified(
     draft_type: str,
     original: dict[str, Any],
-    answer: str,
-    *,
-    cut: bool = False,
+    answer: str | AIMessage,
 ) -> dict[str, Any]:
-    """Run ``modify`` with a model that answers ``answer`` (cut at its budget when asked)."""
-    message = MagicMock(content=answer, text=answer)
-    message.response_metadata = {"finish_reason": "length" if cut else "stop"}
+    """Run ``modify`` with a model that answers ``answer``."""
+    message = answer if isinstance(answer, AIMessage) else AIMessage(answer)
     with (
         patch(f"{_MODIFIER}.get_llm") as get_llm,
         patch(f"{_MODIFIER}.create_instrumented_config", return_value={}),
@@ -271,9 +270,33 @@ class TestWhatBecomesOfTheAnswer:
     ) -> None:
         """A half-written JSON used to be parsed, or taken whole as an e-mail's body."""
         with pytest.raises(DraftEditRefused) as refusal:
-            await _modified(draft_type, original, answer, cut=True)
+            await _modified(draft_type, original, cut(answer))
 
         assert refusal.value.reason is EditRefusal.NOT_APPLIED
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    @pytest.mark.parametrize(
+        ("draft_type", "original"),
+        [("sms", _sms()), ("email", {"to": "a@example.com", "subject": "s", "body": "b"})],
+        ids=["held_draft", "e_mail"],
+    )
+    async def test_an_answer_that_was_not_finished_leaves_the_card_and_says_so(
+        self, draft_type: str, original: dict[str, Any], reply: AIMessage
+    ) -> None:
+        """The e-mail's rescue takes an answer that is no JSON as the new body: here, the
+        first half of what the provider then declined to write."""
+        with pytest.raises(DraftEditRefused) as refusal:
+            await _modified(draft_type, original, reply)
+
+        assert refusal.value.reason is EditRefusal.NOT_APPLIED
+
+    async def test_the_words_of_a_model_that_thinks_first_are_the_edit(self) -> None:
+        reply = in_blocks('{"body": "Je serai là à 18 h 30."}')
+
+        assert await _modified("sms", _sms(), reply) == {
+            **_sms(),
+            "body": "Je serai là à 18 h 30.",
+        }
 
     async def test_words_that_are_no_json_change_nothing_of_a_held_draft(self) -> None:
         """The « the answer is the body » rescue is an e-mail's: an SMS never leaves as prose."""

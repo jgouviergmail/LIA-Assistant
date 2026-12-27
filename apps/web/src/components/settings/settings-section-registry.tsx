@@ -325,6 +325,12 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <JournalsSettings lng={lng} />;
     },
   },
+  'resident-notebook': {
+    render: async lng => {
+      const { default: ResidentNotebookSettings } = await import('./ResidentNotebookSettings');
+      return <ResidentNotebookSettings lng={lng} />;
+    },
+  },
   memories: {
     feature: 'memory-settings',
     render: async lng => {
@@ -458,6 +464,12 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
     render: async lng => {
       const { default: AdminUsersSection } = await import('./AdminUsersSection');
       return <AdminUsersSection lng={lng} />;
+    },
+  },
+  'admin-residents': {
+    render: async lng => {
+      const { default: AdminResidentsSection } = await import('./AdminResidentsSection');
+      return <AdminResidentsSection lng={lng} />;
     },
   },
   'admin-usage-limits': {

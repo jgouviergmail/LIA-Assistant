@@ -181,3 +181,23 @@ The SMS preference `push_enabled` is withdrawn: a received SMS is the grid's `sm
 toast and banner switched with every other event. An account that had switched the push off was
 migrated to no push and no toast. The wire stays content-free: the banner reads the SMS through
 the SMS route.
+
+## Amendment 2026-12-22 — the continuity summary is no longer written
+
+The 2026-10-23 amendment lists « the continuity memory stores it » among what a notification
+written with an SMS in view does. That write is gone. Since the first public version a
+delivered heartbeat notification wrote its first 200 characters, its sources and its hour
+under `(account, "heartbeat_context")` in the tool context store, and no code ever read them
+back: the architecture overview itself called it « write-only v1 ». It was the store's only
+indexed value, so every notification also paid an embedding call and left a vector of words
+that may quote a mail or an SMS.
+
+What it was written for is served elsewhere, unchanged: the notification is archived in the
+conversation, where the next turn reads it, and the next decision reads the recent
+notifications from `heartbeat_notifications`, the window the 2026-10-23 incident was about.
+
+Removed with the write: the heartbeat's continuity module, the injected writer port it reached
+the store through, and that port's wiring in the registry start and in the shutdown. The rows
+already written are left as they are, one per account, removed with the account by the store's
+own purge. The store keeps its indexed path: nothing writes through it any more, and whether it
+stays is a separate decision.

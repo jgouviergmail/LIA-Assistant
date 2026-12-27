@@ -86,7 +86,10 @@ catalogue (force-included via `NormalFilteringStrategy`).
      2026-10-13 b). The budget's end is never LangGraph's own sentence.
      Model middleware adds no graph step. A reply that still proposes a call
      without tools is refused before dispatch and reported EMPTY, retaining
-     the billed token usage and the provider's truncation verdict. The same
+     the billed token usage and the provider's truncation verdict. A reply its
+     provider cut or declined runs none of its calls: a cut one takes the
+     closing pass, a declined one ends the run, reported `refused` (ADR-083
+     amendment 2026-12-22). The same
      closing pass comes earlier when the next call (system prompt, tool
      schemas, history and one more round as large as the largest) would pass
      `REACT_RUNNER_CONTEXT_CLOSING_FRACTION` of the slot's window, and a tool's
@@ -244,14 +247,12 @@ intent of `<ResponseGuidelines>`), behavior is unchanged.
 
 ### Semantic Validator Exception
 
-The `for_each` cardinality check (Check 1 in `validate_for_each_patterns`)
-exempts plans with 2+ explicit `delegate_to_sub_agent_tool` steps — each step
-delegates to a different expert, satisfying the "each" cardinality without
-`for_each` iteration.
-
-Check 5 (repeated tool consolidation) also exempts `delegate_to_sub_agent_tool`
-since explicit delegation to different experts cannot be consolidated into a
-`for_each` pattern.
+Two rules of `for_each_rules.validate_for_each_patterns` exempt explicit
+delegations. The one that asks for a `for_each` when the person said « each »
+accepts a plan with 2+ `delegate_to_sub_agent_tool` steps: each delegates to a
+different expert, satisfying the "each" cardinality without iterating. The one
+that recognises an iteration written out call by call skips that tool, since
+delegations to different experts are no copies of one call.
 
 ## 2026-05-13 Redesign (ADR-083)
 

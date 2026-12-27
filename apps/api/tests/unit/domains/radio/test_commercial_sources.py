@@ -356,7 +356,9 @@ async def test_mail_reader_filters_raw_provider_signals_before_display_cap(
     calls = []
 
     class Client:
-        async def search_emails(self, **kwargs):
+        SEARCH_HITS_ARE_WHOLE = True
+
+        async def search_emails(self, query, **kwargs):
             calls.append(kwargs)
             return {"messages": mails[: kwargs["max_results"]]}
 

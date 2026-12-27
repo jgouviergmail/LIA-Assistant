@@ -1,8 +1,9 @@
 """A search continues where it stopped, on every provider, behind ONE opaque token (ADR-287).
 
 ``get_emails_tool`` publishes ``page_token`` / ``next_page_token``; what the
-token IS belongs to the client — a Gmail ``pageToken``, a Graph
-``@odata.nextLink`` url, an IMAP offset. Two traps pinned here:
+token IS belongs to the client — a Gmail ``pageToken``, an instant or Graph's
+own ``@odata.nextLink`` url on Outlook (``test_outlook_listing``), the last
+message an IMAP page listed (``test_apple_listing``). Two traps pinned here:
 
 - a Graph continuation is a full URL the model hands back: it is followed
   ONLY when it points at the Graph host, because the request carries the
@@ -233,12 +234,13 @@ class _FakeMailBox:
     def __exit__(self, *_args: object) -> None:
         return None
 
-    def fetch(self, criteria: object = None, **kwargs: object) -> list[MagicMock]:
-        self.fetch_calls.append({"criteria": criteria, **kwargs})
-        limit = kwargs.get("limit")
-        if isinstance(limit, slice):
-            return list(self.messages[limit])
-        return list(self.messages[: int(limit)] if limit else self.messages)
+    def uids(self, _criteria: object = "ALL") -> list[str]:
+        return [message.uid for message in self.messages]
+
+    def fetch(self, *, uid_list: list[str], reverse: bool, **kwargs: object) -> list[MagicMock]:
+        self.fetch_calls.append(kwargs)
+        named = [message for message in self.messages if message.uid in uid_list]
+        return named[::-1] if reverse else named
 
 
 def _mail(uid: str) -> MagicMock:
@@ -265,7 +267,7 @@ def apple() -> AppleEmailClient:
 
 
 class TestImapPagination:
-    async def test_page_token_is_an_offset_and_the_next_one_follows(
+    async def test_a_page_goes_on_below_the_last_message_of_the_one_before(
         self, apple: AppleEmailClient
     ) -> None:
         mailbox = _FakeMailBox([_mail(str(i)) for i in range(1, 6)])
@@ -274,11 +276,15 @@ class TestImapPagination:
             patch(f"{APPLE_MODULE}.MailBox", mailbox),
             patch(f"{APPLE_MODULE}.get_redis_session", AsyncMock(return_value=redis)),
         ):
-            result = await apple._search_emails_impl("in:inbox", 2, None, True, page_token="2")
+            first = await apple._search_emails_impl("in:inbox", 2, None, True)
+            then = await apple._search_emails_impl(
+                "in:inbox", 2, None, True, page_token=first["next_page_token"]
+            )
 
-        assert mailbox.fetch_calls[0]["limit"] == slice(2, 4)
-        assert [m["id"].split(".", 1)[0] for m in result["messages"]] == ["3", "4"]
-        assert result["next_page_token"] == "4"
+        assert [m["id"].split(".", 1)[0] for m in first["messages"]] == ["5", "4"]
+        assert first["next_page_token"] == first["messages"][-1]["id"]
+        assert [m["id"].split(".", 1)[0] for m in then["messages"]] == ["3", "2"]
+        assert then["next_page_token"] == then["messages"][-1]["id"]
 
     async def test_a_short_last_page_has_no_next_token(self, apple: AppleEmailClient) -> None:
         mailbox = _FakeMailBox([_mail(str(i)) for i in range(1, 4)])

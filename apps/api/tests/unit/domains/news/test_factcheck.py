@@ -61,7 +61,7 @@ from src.domains.news.factcheck.schemas import (
 )
 from src.domains.news.factcheck.settlement import admit_claims, settle_fact_check
 from src.domains.news.job_state import NewsCallPermit
-from src.domains.news.translation.schemas import NewsContentRef
+from src.domains.news.translation.schemas import NewsContentRef, NewsFigureMark
 from src.infrastructure.scheduler import news_model
 from src.infrastructure.web_content.html import NewsBlock
 
@@ -624,7 +624,12 @@ async def test_pages_none_of_which_could_be_read_are_filed_as_unreadable(
 # --- The two acts ------------------------------------------------------------------------
 
 
-def _snapshot(action: NewsAssistKind, fact: NewsFactInputs | None = None) -> NewsAssistSnapshot:
+def _snapshot(
+    action: NewsAssistKind,
+    fact: NewsFactInputs | None = None,
+    *,
+    marks: tuple[NewsFigureMark, ...] = (),
+) -> NewsAssistSnapshot:
     return NewsAssistSnapshot(
         action=action,
         evidence=NewsEvidence(
@@ -638,6 +643,7 @@ def _snapshot(action: NewsAssistKind, fact: NewsFactInputs | None = None) -> New
                     published_at=None,
                     scope="full",
                     blocks=ARTICLE,
+                    marks=marks,
                 ),
             ),
             total=1,
@@ -673,6 +679,35 @@ def test_the_second_act_reads_the_claims_and_their_passages_never_an_address_nor
     payload = json.loads(words[words.index("{") : words.rindex("}") + 1])
     assert [shown["nature"] for shown in payload["documents"]] == ["primary", "comparison"]
     assert payload["claims"][0]["id"] == 1 and payload["documents"][0]["read"] == "page"
+
+
+def test_a_figure_the_translation_could_not_vouch_for_is_checked_from_the_publisher_s_words() -> (
+    None
+):
+    """Checked from the translation, a wrong figure would be blamed on the publisher."""
+    config = get_llm_config_for_agent(settings, NEWS_ARTICLE_SLOT)
+    original = "十一月の物価は前年比で二・一パーセント上昇した。"
+    given = inputs(document(2, "insee"))
+
+    def payload(action: NewsAssistKind, *marks: NewsFigureMark) -> dict[str, Any]:
+        fact = given if action == NewsAssistKind.FACT_CHECK else None
+        unit = plan_assist(
+            _snapshot(action, fact, marks=marks), config=config, context_tokens=1_000_000
+        ).units[0]
+        assert "publisher's own words" in unit.system
+        return json.loads(unit.user[unit.user.index("{") : unit.user.rindex("}") + 1])
+
+    doubt = NewsFigureMark(block_id="b1", original=original)
+    listed = payload(NewsAssistKind.CLAIMS, doubt)
+    checked = payload(NewsAssistKind.FACT_CHECK, doubt)
+    elsewhere = payload(NewsAssistKind.FACT_CHECK, NewsFigureMark(block_id="b2", original="大臣"))
+
+    assert listed["article"]["marks"] == [{"block": "b1", "original": original}]
+    assert checked["claims"][0]["publisher_words"] == original
+    assert "publisher_words" not in elsewhere["claims"][0]
+    # Without a doubt, both acts read exactly what they always did.
+    assert "marks" not in payload(NewsAssistKind.CLAIMS)["article"]
+    assert "publisher_words" not in payload(NewsAssistKind.FACT_CHECK)["claims"][0]
 
 
 async def test_each_act_asks_its_own_schema_and_stores_what_the_code_admitted(

@@ -75,7 +75,7 @@ from src.domains.agents.emails.writing_style import (  # noqa: E402
     sent_samples,
 )
 from src.domains.agents.prompts import load_prompt  # noqa: E402
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 from src.infrastructure.owner_identity import OwnerIdentity
 
 Arm = Literal["plain", "profile", "examples"]
@@ -463,9 +463,13 @@ class Draft:
     cost_eur: float = 0.0
 
 
-def answer_text(content: object) -> str:
-    """A model's answer as words, whatever shape its content takes (pure)."""
-    return coerce_content_to_text(content).strip()
+def answer_text(reply: object) -> str:
+    """A model's finished answer as words, whatever shape its content takes.
+
+    Through the door every reader of a reply uses (ADR-285): a draft its provider
+    declined or cut is no draft, and reads as an unparsed one.
+    """
+    return answered_text(reply).strip()
 
 
 def _lines(text: str) -> list[str]:
@@ -729,7 +733,7 @@ async def _ask(llm: BaseChatModel, messages: list[BaseMessage], model: str) -> t
     response = await llm.ainvoke(messages)
     priced = price_response(response, model)
     # A Responses-API family answers with a list of blocks: read its words, never its repr.
-    return answer_text(response.content), priced.cost_eur
+    return answer_text(response), priced.cost_eur
 
 
 async def run(

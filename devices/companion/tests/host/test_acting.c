@@ -17,7 +17,7 @@
 #define SCREEN_W 368
 #define SCREEN_H 448
 #define FRAME_US 16667u
-#define EYES_Y EYES_CENTER_Y_PX
+#define EYES_Y (0.5f * (float)SCREEN_H - EYES_CENTER_ABOVE_MIDDLE_PX)
 
 static eyes_sprites_t s_sprites;
 static eyes_t s_eyes;
@@ -653,6 +653,44 @@ static void tilted_a_little_an_eye_still_opens_around_its_middle(void)
         }
     }
     CHECK(popped > 0.02f);
+    CHECK(up_or_down < 0.4f);
+}
+
+static void lying_a_little_head_down_an_eye_still_opens_around_its_middle(void)
+{
+    /* Lying on a desk that leans towards its top edge, short of upside down, the device has let
+     * no eye fall against the top: nothing holds an eye by it, and the pop of a blink does not
+     * push it up or down. */
+    eyes_t *faces[2] = {&s_eyes, &s_other};
+    for (int i = 0; i < 2; i++) {
+        start(faces[i], 19, true);
+        const float short_of_it = -0.9f * eyes_tunables(faces[i])->upside_down_from_g;
+        const eyes_inputs_t lying = {.finger_down = true, .finger_x = 184.0f, .finger_y = EYES_Y,
+                                     .gravity_y = short_of_it};
+        eyes_feed(faces[i], &lying);
+        advance(faces[i], 3.0f);
+        wait_for_open_eyes(faces[i]);
+        advance(faces[i], 0.5f);
+    }
+    eyes_tunables(&s_other)->jelly_blink_pop = 0.0f;
+    const eyes_shape_t *eye = &eyes_pose(&s_eyes)->eye[EYES_LEFT];
+    const eyes_shape_t *plain = &eyes_pose(&s_other)->eye[EYES_LEFT];
+    float popped = 0.0f;
+    float up_or_down = 0.0f;
+    bool blinked = false;
+    int after = 0; /* frames since the blink ended */
+    for (int i = 0; i < 12 * 60 && after < 20; i++) {
+        frame(&s_eyes);
+        frame(&s_other);
+        const bool blinking = blinks(&s_eyes);
+        blinked = blinked || blinking;
+        if (blinked) {
+            popped = fmaxf(popped, eye->hh / plain->hh - 1.0f);
+            up_or_down = fmaxf(up_or_down, fabsf(eye->cy - plain->cy));
+            after += blinking ? 0 : 1;
+        }
+    }
+    CHECK(popped > 0.02f); /* it blinked, and popped */
     CHECK(up_or_down < 0.4f);
 }
 
@@ -1672,10 +1710,25 @@ static void a_band_that_comes_shuts_a_way_out_in_a_moment_not_at_once(void)
     CHECK(biggest_step > 1.0f && biggest_step < 0.25f * way);
 }
 
+/* The scenes in which an eye leaves the screen, whole or in part. */
+static const int k_leavers[] = {EYES_SCENE_HIDE_AND_SEEK, EYES_SCENE_WALK_AROUND,
+                                EYES_SCENE_PERISCOPE, EYES_SCENE_GHOST};
+#define LEAVERS ((int)(sizeof(k_leavers) / sizeof(k_leavers[0])))
+
+static int leaver_of(int scene)
+{
+    for (int i = 0; i < LEAVERS; i++) {
+        if (k_leavers[i] == scene) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 static void the_scenes_that_leave_the_screen_are_scenes_of_rest_and_nothing_else_leaves(void)
 {
     /* An hour of rest with every scene, pokes and tilts: an eye is off the screen only while
-     * one of the two scenes that leave it plays, or just after; and both are played. */
+     * one of the scenes that leave it plays, or just after; and each of them is played. */
     eyes_config_t cfg;
     eyes_config_default(&cfg, SCREEN_W, SCREEN_H);
     cfg.sprites = &s_sprites;
@@ -1686,10 +1739,10 @@ static void the_scenes_that_leave_the_screen_are_scenes_of_rest_and_nothing_else
     eyes_mood_t at_peace;
     eyes_get_mood(&s_eyes, &at_peace);
     stage_watch_t watch = new_watch();
-    int played[2] = {0, 0};
+    int played[LEAVERS] = {0};
     int hid = 0;       /* performances of hide and seek in which the eyes were gone a while */
     int gone_for = 0;  /* frames with no eye on the screen, in the one that plays */
-    int elsewhere = 0; /* off the screen with neither scene playing nor just played */
+    int elsewhere = 0; /* off the screen with none of them playing nor just played */
     int since_leaver = 1000;
     int before = EYES_SCENE_NONE;
     const eyes_pose_t *resting = eyes_pose(&s_eyes);
@@ -1705,9 +1758,10 @@ static void the_scenes_that_leave_the_screen_are_scenes_of_rest_and_nothing_else
         }
         watch_stage(&s_eyes, &watch);
         const int scene = status(&s_eyes).rest_scene;
-        const bool leaver = scene == EYES_SCENE_HIDE_AND_SEEK || scene == EYES_SCENE_WALK_AROUND;
-        played[0] += scene == EYES_SCENE_HIDE_AND_SEEK && scene != before ? 1 : 0;
-        played[1] += scene == EYES_SCENE_WALK_AROUND && scene != before ? 1 : 0;
+        const int leaver = leaver_of(scene);
+        if (leaver >= 0 && scene != before) {
+            played[leaver]++;
+        }
         if (scene == EYES_SCENE_HIDE_AND_SEEK) {
             gone_for += wholly_out(&resting->eye[EYES_LEFT]) && wholly_out(&resting->eye[EYES_RIGHT])
                             ? 1
@@ -1717,13 +1771,15 @@ static void the_scenes_that_leave_the_screen_are_scenes_of_rest_and_nothing_else
             gone_for = 0;
         }
         before = scene;
-        since_leaver = leaver ? 0 : since_leaver + 1;
+        since_leaver = leaver >= 0 ? 0 : since_leaver + 1;
         elsewhere += status(&s_eyes).offstage && since_leaver > 90 ? 1 : 0;
     }
-    printf("     in an hour of rest: hide and seek %d times, a walk round %d times\n", played[0],
-           played[1]);
+    printf("     in an hour of rest: hide and seek %d times, a walk round %d, a periscope %d, "
+           "a ghost %d\n", played[0], played[1], played[2], played[3]);
     CHECK(watch.unsound == 0 && watch.unannounced == 0);
-    CHECK(played[0] > 5 && played[1] > 5);
+    for (int i = 0; i < LEAVERS; i++) {
+        CHECK(played[i] > 5);
+    }
     CHECK(elsewhere == 0);
     /* However a performance is drawn (shorter looks, a quicker pace), hiding hides: but for one
      * a poke cut short, perhaps, and the one the hour ends in. */
@@ -1767,6 +1823,7 @@ int main(void)
     RUN(an_eye_opens_a_little_too_far_after_a_blink);
     RUN(a_slow_blink_or_a_half_one_pops_less);
     RUN(tilted_a_little_an_eye_still_opens_around_its_middle);
+    RUN(lying_a_little_head_down_an_eye_still_opens_around_its_middle);
     RUN(however_it_is_handled_an_eye_keeps_a_shape);
     RUN(a_setting_out_of_all_measure_leaves_no_eye_flat_for_long);
     RUN(the_tremor_of_a_hand_wobbles_nothing);

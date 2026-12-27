@@ -561,7 +561,7 @@ static void a_flick_knocks_the_eyes_the_way_it_goes(void)
 
 static void flick_after_flick_annoys_then_angers(void)
 {
-    /* The ladder of the pokes: a game at first, then enough is enough. */
+    /* The ladder of the pokes: a game at first, stars at the second, then enough is enough. */
     start(407);
     advance(1.0f);
     set_pleasure(0.5f);
@@ -572,7 +572,7 @@ static void flick_after_flick_annoys_then_angers(void)
     for (int times = 1; times <= anger; times++) {
         const int scene = flick(times % 2 == 0 ? 1.0f : -1.0f, 0.0f);
         if (times < annoy) {
-            CHECK(scene == EYES_SCENE_FLICKED || scene == EYES_SCENE_ANNOYED);
+            CHECK(scene == (times == 1 ? EYES_SCENE_FLICKED : EYES_SCENE_STARS));
         } else if (times < anger) {
             CHECK(scene == EYES_SCENE_ANNOYED);
         } else {
@@ -653,8 +653,8 @@ static void what_the_device_goes_through_is_answered(void)
     advance(1.0f);
     set_pleasure(0.0f);
     CHECK(happen(EYES_EV_UPSIDE_DOWN, ELSEWHERE) == EYES_SCENE_EYE_ROLL);
-    /* At rest again after a fall: the fright goes, a long breath, glad of it. (Or it plays dead,
-     * which has its own tests: the breath is then the answer to the next landing.) */
+    /* At rest again after a fall: the fright goes, a long breath, glad of it. (Or a gag, which
+     * has its own tests: the breath is then the answer to one of the next landings.) */
     start(414);
     advance(1.0f);
     CHECK(happen(EYES_EV_FREEFALL, ELSEWHERE) == EYES_SCENE_PANIC);
@@ -662,8 +662,8 @@ static void what_the_device_goes_through_is_answered(void)
     const eyes_mood_t frightened = mood();
     int landed = happen(EYES_EV_LANDED, ELSEWHERE);
     CHECK(mood().pleasure > frightened.pleasure && mood().arousal < frightened.arousal);
-    if (landed == EYES_SCENE_PLAY_DEAD) {
-        advance(6.0f);
+    for (int again = 0; again < 20 && landed != EYES_SCENE_PHEW; again++) {
+        advance(12.0f);
         landed = happen(EYES_EV_LANDED, ELSEWHERE);
     }
     CHECK(landed == EYES_SCENE_PHEW);
@@ -709,12 +709,13 @@ static void who_comes_is_greeted_as_the_mood_has_it(void)
     advance(1.0f);
     set_pleasure(-0.5f);
     CHECK(greet(EYES_EV_HELLO) == EYES_SCENE_SIDE_EYE);
-    /* Back after days away: joy. To a face that missed them: a huff first. Either way it is far
-     * gladder for it. */
+    /* Back after days away: joy, or the wolf's (test_gags.c). To a face that missed them: a huff
+     * first. Either way it is far gladder for it. */
     start(422);
     advance(1.0f);
     set_pleasure(0.2f);
-    CHECK(greet(EYES_EV_REUNION) == EYES_SCENE_REUNION);
+    const int joy = greet(EYES_EV_REUNION);
+    CHECK(joy == EYES_SCENE_REUNION || joy == EYES_SCENE_WOLF);
     start(423);
     advance(1.0f);
     set_pleasure(EYES_MOOD_REST_PLEASURE - EYES_MOOD_BOND_SWING); /* where a week alone leaves it */
@@ -725,12 +726,15 @@ static void who_comes_is_greeted_as_the_mood_has_it(void)
     start(424);
     advance(1.0f);
     set_pleasure(EYES_MOOD_REST_PLEASURE + 0.2f * EYES_MOOD_BOND_SWING);
-    CHECK(greet(EYES_EV_REUNION) == EYES_SCENE_REUNION);
-    /* The day's surprise: hearts out of nowhere from a glad face, a trick from any other. */
+    const int weekend = greet(EYES_EV_REUNION);
+    CHECK(weekend == EYES_SCENE_REUNION || weekend == EYES_SCENE_WOLF);
+    /* The day's surprise: hearts out of nowhere from a glad face, or the wolf; a trick from any
+     * other. */
     start(425);
     advance(1.0f);
     set_pleasure(0.4f);
-    CHECK(greet(EYES_EV_SURPRISE) == EYES_SCENE_LOVE);
+    const int surprise = greet(EYES_EV_SURPRISE);
+    CHECK(surprise == EYES_SCENE_LOVE || surprise == EYES_SCENE_WOLF);
     start(426);
     advance(1.0f);
     set_pleasure(0.0f);
@@ -741,7 +745,8 @@ static void a_greeting_is_of_rest_never_of_a_conversation(void)
 {
     /* Said during a conversation (a caller gone wrong): nothing is played over the face of the
      * state, nothing is felt, and nothing is owed for later. */
-    const eyes_event_kind_t kinds[] = {EYES_EV_HELLO, EYES_EV_REUNION, EYES_EV_SURPRISE};
+    const eyes_event_kind_t kinds[] = {EYES_EV_HELLO, EYES_EV_REUNION, EYES_EV_SURPRISE,
+                                       EYES_EV_BATTERY_LOW};
     for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++) {
         start(430u + k);
         advance(0.5f);
@@ -1093,8 +1098,13 @@ static void an_eye_on_its_light_looks_up_to_the_corner_where_it_is(void)
 
 /* --- Playing dead --------------------------------------------------------------------------- */
 
-/* One shake dizzies, as ever. Shaken again before that is forgotten, the face plays dead, and
- * does so for as long as the shaking goes on; a twirl never comes to that. */
+static bool plays_dead(int scene)
+{
+    return scene == EYES_SCENE_PLAY_DEAD || scene == EYES_SCENE_GHOST;
+}
+
+/* One shake dizzies, as ever. Shaken again before that is forgotten, the face plays dead (one way,
+ * then the other), and does so for as long as the shaking goes on; a twirl never comes to that. */
 static void shaken_on_and_on_it_plays_dead(void)
 {
     start(580);
@@ -1102,11 +1112,12 @@ static void shaken_on_and_on_it_plays_dead(void)
     const float remembered_s = 0.001f * s_eyes.cfg.tap_memory_ms;
     CHECK(happen(EYES_EV_SHAKE, BETWEEN) == EYES_SCENE_DIZZY);
     advance(0.75f * remembered_s);
-    CHECK(happen(EYES_EV_SHAKE, BETWEEN) == EYES_SCENE_PLAY_DEAD);
+    const int once = happen(EYES_EV_SHAKE, BETWEEN);
     advance(0.75f * remembered_s);
-    CHECK(happen(EYES_EV_SHAKE, BETWEEN) == EYES_SCENE_PLAY_DEAD);
+    const int again = happen(EYES_EV_SHAKE, BETWEEN);
+    CHECK(plays_dead(once) && plays_dead(again) && once != again);
     /* Left alone until it is forgotten, a shake is a first shake again. */
-    advance(remembered_s + 6.0f);
+    advance(remembered_s + 12.0f);
     CHECK(happen(EYES_EV_SHAKE, BETWEEN) == EYES_SCENE_DIZZY);
     const eyes_event_kind_t twirls[] = {EYES_EV_SPIN, EYES_EV_CIRCLE};
     for (unsigned k = 0; k < sizeof(twirls) / sizeof(twirls[0]); k++) {
@@ -1119,31 +1130,28 @@ static void shaken_on_and_on_it_plays_dead(void)
     }
 }
 
-/* At rest again after a fall: a long breath of relief, or it plays dead; drawn, and never the
- * same twice running. The relief is felt either way. */
-static void after_a_fall_it_sighs_or_plays_dead(void)
+/* At rest again after a fall: a long breath of relief, or the damage (test_gags.c has them each
+ * play); drawn, and never the same twice running. The relief is felt either way. */
+static void after_a_fall_it_sighs_or_counts_the_damage(void)
 {
     int sighed = 0;
-    int played_dead = 0;
-    for (uint32_t seed = 590; seed < 614; seed++) {
+    for (uint32_t seed = 590; seed < 638; seed++) {
         start(seed);
         advance(1.0f);
         CHECK(happen(EYES_EV_FREEFALL, ELSEWHERE) == EYES_SCENE_PANIC);
         advance(1.5f);
         const eyes_mood_t frightened = mood();
         const int first = happen(EYES_EV_LANDED, ELSEWHERE);
-        CHECK(first == EYES_SCENE_PHEW || first == EYES_SCENE_PLAY_DEAD);
+        CHECK(first != EYES_SCENE_NONE);
         CHECK(mood().pleasure > frightened.pleasure && mood().arousal < frightened.arousal);
         sighed += first == EYES_SCENE_PHEW ? 1 : 0;
-        played_dead += first == EYES_SCENE_PLAY_DEAD ? 1 : 0;
-        advance(8.0f);
+        advance(12.0f);
         (void)happen(EYES_EV_FREEFALL, ELSEWHERE);
         advance(1.5f);
         const int second = happen(EYES_EV_LANDED, ELSEWHERE);
-        CHECK(second == EYES_SCENE_PHEW || second == EYES_SCENE_PLAY_DEAD);
-        CHECK(second != first);
+        CHECK(second != EYES_SCENE_NONE && second != first);
     }
-    CHECK(sighed > 4 && played_dead > 4);
+    CHECK(sighed > 4 && sighed < 24);
 }
 
 /* A gag is of rest: in a conversation a face shaken on and on is dizzy and no more, and one
@@ -1295,18 +1303,46 @@ static void good_night_is_played_over_the_sleep_that_begins(void)
 
 /* --- The little scenes of rest -------------------------------------------------------------- */
 
-/* A face at rest that plays its little scenes every half second or so, for a while, its mood
- * held where it is given. What it played is counted by scene. */
+/* How many little scenes one visit shows: a touch, then the minutes until the face dozes off (one
+ * scene every 12 to 30 s, some of them in twos; measured on 1,200 visits, 2026-12-25: 13.6). */
+enum { A_VISIT = 14 };
+
+/* The scenes of a face at rest one after the other, counted by scene. */
 typedef struct {
     int played[EYES_SCENE_IDLE_COUNT];
     int total;
     int strangers;  /* scenes that are not scenes of rest */
     int too_recent; /* one of the three played before it */
+    int again;      /* one seen already in the same visit: A_VISIT scenes in a row are a visit */
+    int last[3];    /* the three before, the latest first */
+    bool seen[EYES_SCENE_IDLE_COUNT]; /* in the visit under way */
 } cast_t;
 
-static cast_t cast_with(const eyes_mood_t *held, float bond, uint32_t seed, int frames)
+static const cast_t k_no_cast = {.last = {EYES_SCENE_NONE, EYES_SCENE_NONE, EYES_SCENE_NONE}};
+
+static void count_scene(cast_t *cast, int scene)
 {
-    cast_t cast = {0};
+    if (cast->total % A_VISIT == 0) {
+        memset(cast->seen, 0, sizeof(cast->seen)); /* another visit: nothing is seen of it yet */
+    }
+    cast->total++;
+    if (scene < 0 || scene >= EYES_SCENE_IDLE_COUNT) {
+        cast->strangers++;
+        return;
+    }
+    cast->played[scene]++;
+    cast->again += cast->seen[scene] ? 1 : 0;
+    cast->seen[scene] = true;
+    cast->too_recent +=
+        scene == cast->last[0] || scene == cast->last[1] || scene == cast->last[2] ? 1 : 0;
+    cast->last[2] = cast->last[1];
+    cast->last[1] = cast->last[0];
+    cast->last[0] = scene;
+}
+
+/* A face at rest that plays its little scenes every half second or so. */
+static void start_at_rest(const eyes_mood_t *held, float bond, uint32_t seed)
+{
     eyes_config_t cfg;
     eyes_config_default(&cfg, SCREEN_W, SCREEN_H);
     cfg.sprites = &s_sprites;
@@ -1315,7 +1351,35 @@ static cast_t cast_with(const eyes_mood_t *held, float bond, uint32_t seed, int 
     cfg.sleep_after_ms = -1.0f;
     eyes_init(&s_eyes, &cfg, seed);
     eyes_set_bond(&s_eyes, bond);
-    int recent[3] = {EYES_SCENE_NONE, EYES_SCENE_NONE, EYES_SCENE_NONE};
+    eyes_set_mood(&s_eyes, held);
+}
+
+/* What the draw gives in a mood, a great many times over, nothing played: a share is exact to a
+ * few hundredths of itself, whatever the scenes last. */
+static cast_t drawn_with(const eyes_mood_t *held, float bond, uint32_t seed)
+{
+    enum { DRAWS = 100000 };
+    cast_t cast = k_no_cast;
+    start_at_rest(held, bond, seed);
+    for (int i = 0; i < DRAWS; i++) {
+        const int scene = eyes_cast_scene(&s_eyes);
+        eyes_cast_played(&s_eyes, scene);
+        count_scene(&cast, scene);
+    }
+    return cast;
+}
+
+/* The same for a face that knows nobody. */
+static cast_t drawn_under(const eyes_mood_t *held, uint32_t seed)
+{
+    return drawn_with(held, 0.0f, seed);
+}
+
+/* What the face plays, its mood held where it is given. */
+static cast_t played_with(const eyes_mood_t *held, float bond, uint32_t seed, int frames)
+{
+    cast_t cast = k_no_cast;
+    start_at_rest(held, bond, seed);
     int before = EYES_SCENE_NONE;
     for (int i = 0; i < frames; i++) {
         if (i % 15 == 0) {
@@ -1325,27 +1389,11 @@ static cast_t cast_with(const eyes_mood_t *held, float bond, uint32_t seed, int 
         eyes_presented(&s_eyes);
         const int scene = status().rest_scene;
         if (scene != EYES_SCENE_NONE && scene != before) {
-            if (scene < 0 || scene >= EYES_SCENE_IDLE_COUNT) {
-                cast.strangers++;
-            } else {
-                cast.played[scene]++;
-            }
-            cast.too_recent +=
-                scene == recent[0] || scene == recent[1] || scene == recent[2] ? 1 : 0;
-            recent[2] = recent[1];
-            recent[1] = recent[0];
-            recent[0] = scene;
-            cast.total++;
+            count_scene(&cast, scene);
         }
         before = scene;
     }
     return cast;
-}
-
-/* The same for a face that knows nobody. */
-static cast_t cast_under(const eyes_mood_t *held, uint32_t seed, int frames)
-{
-    return cast_with(held, 0.0f, seed, frames);
 }
 
 static float share_of(const cast_t *cast, int scene)
@@ -1361,10 +1409,9 @@ static eyes_mood_t at_rest(void)
 
 static void a_mood_draws_its_scenes(void)
 {
-    /* Some four thousand scenes in each mood: a glad and lively face hops and hums, a sour one
-     * rolls its eyes and sulks, a tired one yawns, nods off and daydreams, a curious one peeks
-     * and follows flies. A face at peace plays none of the scenes that take a mood. */
-    enum { FRAMES = 4000 * 90 };
+    /* A glad and lively face hops and hums, a sour one rolls its eyes and sulks, a tired one
+     * yawns, nods off and daydreams, a curious one peeks and follows flies. A face at peace plays
+     * none of the scenes that take a mood. */
     eyes_mood_t glad = at_rest();
     glad.pleasure = 0.8f;
     glad.arousal = 0.4f;
@@ -1375,14 +1422,13 @@ static void a_mood_draws_its_scenes(void)
     eyes_mood_t curious = at_rest();
     curious.curiosity = 1.0f;
     const eyes_mood_t peace = at_rest();
-    const cast_t when_glad = cast_under(&glad, 50, FRAMES);
-    const cast_t when_sour = cast_under(&sour, 50, FRAMES);
-    const cast_t when_tired = cast_under(&tired, 50, FRAMES);
-    const cast_t when_curious = cast_under(&curious, 50, FRAMES);
-    const cast_t at_peace = cast_under(&peace, 50, FRAMES);
+    const cast_t when_glad = drawn_under(&glad, 50);
+    const cast_t when_sour = drawn_under(&sour, 50);
+    const cast_t when_tired = drawn_under(&tired, 50);
+    const cast_t when_curious = drawn_under(&curious, 50);
+    const cast_t at_peace = drawn_under(&peace, 50);
     const cast_t *all[] = {&when_glad, &when_sour, &when_tired, &when_curious, &at_peace};
     for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
-        CHECK(all[i]->total > 1000);
         CHECK(all[i]->strangers == 0);
         CHECK(all[i]->too_recent == 0); /* never one of the last three, in any mood */
     }
@@ -1434,24 +1480,53 @@ static void a_mood_draws_its_scenes(void)
     CHECK(when_sour.played[EYES_SCENE_HUM] == 0);
 }
 
+static void a_visit_seldom_shows_the_same_scene_twice(void)
+{
+    /* The owner, 2026-12-25: « toujours les mêmes qui reviennent ». A week with the device, at
+     * peace: of the scenes of one visit less than one is a scene already seen in it (it was three
+     * and a half: only the last three played were held back) ... */
+    eyes_mood_t peace = at_rest();
+    peace.pleasure += 0.33f * EYES_MOOD_BOND_SWING;
+    const cast_t cast = drawn_with(&peace, 0.33f, 53);
+    const int visits = cast.total / A_VISIT;
+    /* The face plays what is drawn, and the draw remembers what the face played. */
+    const cast_t shown = played_with(&peace, 0.33f, 53, 4000 * 90);
+    const int visits_shown = shown.total / A_VISIT;
+    printf("     scenes seen again in a visit: %.2f as drawn, %.2f as played (%d visits)\n",
+           (double)cast.again / (double)visits, (double)shown.again / (double)visits_shown,
+           visits_shown);
+    CHECK(cast.again < visits);
+    CHECK(visits_shown > 100 && shown.again < visits_shown);
+    CHECK(shown.strangers == 0 && shown.too_recent == 0);
+    /* ... and every scene a face at peace plays is met every three visits at the least, but for
+     * the two that are seldom by nature: a sneeze, a ghost. */
+    for (int scene = 0; scene < EYES_SCENE_MOOD_FIRST; scene++) {
+        if (scene == EYES_SCENE_SNEEZE || scene == EYES_SCENE_GHOST) {
+            CHECK(cast.played[scene] > 0 && 2 * cast.played[scene] < visits);
+        } else {
+            CHECK(3 * cast.played[scene] >= visits);
+        }
+    }
+    CHECK(3 * cast.played[EYES_SCENE_SHOW_OFF] >= visits);
+}
+
 static void the_scenes_kept_for_someone_wait_for_the_days_it_takes(void)
 {
     /* A face that knows nobody plays none of them, whatever its mood ... */
-    enum { FRAMES = 3000 * 90 };
     eyes_mood_t glad = at_rest();
     glad.pleasure = 0.6f;
     glad.arousal = 0.2f;
-    const cast_t alone = cast_with(&glad, 0.0f, 51, FRAMES);
+    const cast_t alone = drawn_with(&glad, 0.0f, 51);
     for (int scene = EYES_SCENE_BOND_FIRST; scene < EYES_SCENE_IDLE_COUNT; scene++) {
         CHECK(alone.played[scene] == 0);
     }
     /* ... one that knows them a little shows off, and no more ... */
-    const cast_t a_little = cast_with(&glad, 0.3f, 51, FRAMES);
+    const cast_t a_little = drawn_with(&glad, 0.3f, 51);
     CHECK(a_little.played[EYES_SCENE_SHOW_OFF] > 0);
     CHECK(a_little.played[EYES_SCENE_FOND] == 0);
     /* ... one that knows them well has its fond looks too. Now and then: the face still does
      * everything else it did. */
-    const cast_t well = cast_with(&glad, 1.0f, 51, FRAMES);
+    const cast_t well = drawn_with(&glad, 1.0f, 51);
     CHECK(well.played[EYES_SCENE_SHOW_OFF] > 0 && well.played[EYES_SCENE_FOND] > 0);
     CHECK(share_of(&well, EYES_SCENE_SHOW_OFF) < 0.08f);
     CHECK(share_of(&well, EYES_SCENE_FOND) < 0.10f);
@@ -1462,19 +1537,19 @@ static void the_scenes_kept_for_someone_wait_for_the_days_it_takes(void)
      * someone). */
     eyes_mood_t peace = at_rest();
     peace.pleasure = EYES_MOOD_REST_PLEASURE + EYES_MOOD_BOND_SWING; /* where the bond rests it */
-    const cast_t peaceful = cast_with(&peace, 1.0f, 52, FRAMES);
+    const cast_t peaceful = drawn_with(&peace, 1.0f, 52);
     CHECK(peaceful.played[EYES_SCENE_SHOW_OFF] > 0 && peaceful.played[EYES_SCENE_FOND] > 0);
     /* One it knows and misses does neither, and a sour one that knows them well is not in the
      * mood for a fond look. */
     eyes_mood_t sour = at_rest();
     sour.pleasure = -0.7f;
-    const cast_t missed = cast_with(&sour, -1.0f, 51, FRAMES);
+    const cast_t missed = drawn_with(&sour, -1.0f, 51);
     CHECK(missed.played[EYES_SCENE_SHOW_OFF] == 0 && missed.played[EYES_SCENE_FOND] == 0);
-    const cast_t cross = cast_with(&sour, 1.0f, 51, FRAMES);
+    const cast_t cross = drawn_with(&sour, 1.0f, 51);
     CHECK(cross.played[EYES_SCENE_FOND] == 0 && cross.played[EYES_SCENE_SHOW_OFF] == 0);
     const cast_t *all[] = {&alone, &a_little, &well, &peaceful, &missed, &cross};
     for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
-        CHECK(all[i]->total > 1000 && all[i]->strangers == 0 && all[i]->too_recent == 0);
+        CHECK(all[i]->strangers == 0 && all[i]->too_recent == 0);
     }
 }
 
@@ -1607,6 +1682,7 @@ int main(void)
 {
     eyes_sprites_bake(&s_sprites, 1.0f);
     RUN(a_mood_draws_its_scenes);
+    RUN(a_visit_seldom_shows_the_same_scene_twice);
     RUN(no_two_performances_of_a_scene_are_alike);
     RUN(a_reaction_is_played_as_written);
     RUN(a_second_beat_follows_one_scene_in_three);
@@ -1643,7 +1719,7 @@ int main(void)
     RUN(the_look_far_away_is_long_and_held);
     RUN(an_eye_on_its_light_looks_up_to_the_corner_where_it_is);
     RUN(shaken_on_and_on_it_plays_dead);
-    RUN(after_a_fall_it_sighs_or_plays_dead);
+    RUN(after_a_fall_it_sighs_or_counts_the_damage);
     RUN(a_conversation_is_no_time_to_play_dead);
     RUN(playing_dead_is_crosses_then_one_eye_that_looks);
     RUN(the_scenes_of_the_bond_show_what_they_say);

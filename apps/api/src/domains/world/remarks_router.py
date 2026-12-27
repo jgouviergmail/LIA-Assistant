@@ -9,7 +9,7 @@ from src.core.config import settings
 from src.core.constants import WORLD_REMARKS_DAY_SECONDS
 from src.core.exceptions import (
     BaseAPIException,
-    raise_external_service_connection_error,
+    ExternalServiceError,
     raise_feature_disabled,
     raise_invalid_input,
 )
@@ -21,6 +21,7 @@ from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.users.models import User
 from src.domains.world.configuration import configured_remarks_enabled
 from src.domains.world.remarks import RemarkLot, RemarkRequest, lot_refusal, write_remarks
+from src.domains.world.translation import failure_reason
 
 logger = structlog.get_logger(__name__)
 
@@ -71,5 +72,12 @@ async def post_remarks(
         raise
     except Exception as exc:
         # The lot is a courtesy: whatever stopped it, the authored lines speak instead.
-        logger.warning("world_remarks_unavailable", error_type=type(exc).__name__)
-        raise_external_service_connection_error("world_remarks")
+        # The answer names what happened (a model's unusable answer is no « connection »
+        # error, 2026-12-26), once: the call's own failure line already said it at
+        # WARNING, and the page's fallback makes the refusal itself nobody's defect.
+        raise ExternalServiceError(
+            service_name="world_remarks",
+            detail="The remarks could not be written",
+            error_type=failure_reason(exc),
+            log_level="info",
+        ) from exc

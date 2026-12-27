@@ -30,9 +30,14 @@ import pytest
 
 from src.core.context import request_tool_manifests_ctx
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence, UserGoal
+from src.domains.agents.nodes.router_tool_scoring import _domain_manifests
+from src.domains.agents.registry import reset_global_registry, set_global_registry
 from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.registry.catalogue_loader import initialize_catalogue
+from src.domains.agents.registry.domain_taxonomy import domain_of_agent
+from src.domains.agents.registry.tool_domain_resolution import tool_serves_domain
 from src.domains.agents.services.smart_catalogue_service import SmartCatalogueService
+from tests.unit.domains.agents.registry.catalogue_flags import enable_every_catalogue_flag
 
 pytestmark = pytest.mark.unit
 
@@ -98,6 +103,37 @@ def _names(catalogue: SmartCatalogueService, domains: list[str]) -> list[str]:
         _intelligence(domains), tool_selection_result={"all_scores": PROD_SCORES}
     )
     return [tool["name"] for tool in result.tools]
+
+
+def test_every_tool_is_open_to_a_plan_that_names_its_domain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tool nobody can place is never offered, and nothing says so.
+
+    The four self-diagnosis tools lived in ``devops_diagnostics``, a name read off their
+    agent and that no request can give: no plan was ever offered them (measured 2026-12-25).
+    """
+    enable_every_catalogue_flag(monkeypatch)
+    registry = AgentRegistry()
+    initialize_catalogue(registry)
+    service = SmartCatalogueService(registry)
+    set_global_registry(registry)
+    try:
+        lost = [
+            (manifest.name, domain, reader)
+            for manifest in registry.list_tool_manifests()
+            if (domain := domain_of_agent(manifest.agent)) is not None
+            for reader, opened in (
+                ("offered", service.placement_domain(manifest, {domain}) == domain),
+                ("scored", _domain_manifests([manifest], [domain]) == [manifest]),
+                ("counted", tool_serves_domain(manifest.name, domain)),
+            )
+            if not opened
+        ]
+    finally:
+        reset_global_registry()
+
+    assert lost == []
 
 
 class TestTheProductionDefect:

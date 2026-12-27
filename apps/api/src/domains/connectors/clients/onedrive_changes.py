@@ -95,6 +95,7 @@ class OneDriveChangesMixin:
             idempotent: bool | None = None,
             timeout: httpx.Timeout | None = None,
             answer: Callable[[httpx.Response], dict[str, Any]] = ...,
+            expected_refusals: frozenset[int] = ...,
         ) -> dict[str, Any]: ...
 
     async def get_changes_start_page_token(self) -> str:

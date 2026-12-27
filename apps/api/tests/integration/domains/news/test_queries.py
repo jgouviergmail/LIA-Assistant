@@ -24,8 +24,14 @@ from src.domains.news.search import news_search_text, translated_search_text
 from src.domains.news.sources_service import NewsSourcesService
 from src.domains.news.topic_terms import term_matches, term_pattern
 from src.domains.news.topics import NewsTopicsService
+from src.domains.news.translation.evidence import listed_words
 from src.domains.news.translation.models import NewsTranslation
-from src.domains.news.translation.schemas import NewsLocaleView, TranslationPart, TranslationState
+from src.domains.news.translation.schemas import (
+    NewsBlockMark,
+    NewsLocaleView,
+    TranslationPart,
+    TranslationState,
+)
 from tests.integration.domains.news.test_storage import NOW, candidate, person
 
 pytestmark = pytest.mark.integration
@@ -59,6 +65,7 @@ async def projected(
     *,
     language: str = "fr",
     observed_at: datetime = NOW,
+    marks: tuple[NewsBlockMark, ...] = (),
 ) -> tuple[NewsArticleRef, NewsSubscription]:
     """Independent publisher evidence and a paid-result projection; no model is exercised here."""
     discovered = candidate(title="Original must never leak", path=f"/query-{index}")
@@ -92,7 +99,10 @@ async def projected(
             blocks=(),
             content_kind=NewsContentKind.EXCERPT,
             translated_at=NOW,
+            marks=marks,
         )
+        # What the lists are given is the publication's own rule, never retold here.
+        listed = listed_words(view)
         translation = NewsTranslation(
             user_id=owner,
             revision_id=ref.revision_id,
@@ -101,8 +111,9 @@ async def projected(
             part=TranslationPart.METADATA,
             policy=NEWS_TRANSLATION_POLICY,
             state=TranslationState.READY,
-            title_text=title,
-            preview_text=view.preview,
+            title_text=listed.title,
+            preview_text=listed.preview,
+            figures_to_check=list(listed.figures_to_check),
             view_encrypted=encrypt_data(view.model_dump_json()),
         )
         # Exercise the same search-index writer as publication and retained-copy creation.

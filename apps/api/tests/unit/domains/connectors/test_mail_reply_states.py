@@ -26,12 +26,15 @@ from src.domains.connectors.mail_reply_states import (
     reply_states_of,
 )
 from src.domains.connectors.models import ConnectorType
+from tests.helpers.lia_own_mail import LIA_MAILBOX
 
 pytestmark = pytest.mark.unit
 
 ME = "Me <me@example.org>"
 MARC = "Marc Dupont <marc@example.org>"
 PARIS = "Europe/Paris"
+#: An account with no mailbox for LIA: the rule every test but LIA's own is read under.
+NOBODY: frozenset[str] = frozenset()
 #: A November morning: Paris is one hour ahead of UTC.
 START = datetime(2026, 11, 10, 8, 0, tzinfo=UTC)
 
@@ -111,7 +114,7 @@ class TestAPageIsSituated:
     async def test_each_listed_message_gets_its_state_by_its_id(self) -> None:
         listed, mailbox = _answered_and_not()
 
-        states = await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        states = await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert {key: state.status for key, state in states.items()} == {
             "m1": "answered",
@@ -122,14 +125,14 @@ class TestAPageIsSituated:
     async def test_the_conversations_are_read_to_the_configured_depth(self) -> None:
         listed, mailbox = _answered_and_not()
 
-        await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert mailbox.kept == [settings.mail_reply_state_conversation_max_messages]
 
     async def test_instants_are_told_in_the_accounts_zone(self) -> None:
         listed, mailbox = _answered_and_not()
 
-        states = await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        states = await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         reply = states["m1"].message
         assert reply is not None
@@ -138,7 +141,9 @@ class TestAPageIsSituated:
     async def test_a_reading_of_the_moment_is_valid_for_the_configured_time(self) -> None:
         listed, mailbox = _answered_and_not()
 
-        state = (await reply_states_of(mailbox, listed, user_timezone=PARIS))["n1"]
+        state = (await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS))[
+            "n1"
+        ]
 
         assert state.valid_until - state.observed_at == timedelta(
             seconds=settings.mail_reply_state_validity_seconds
@@ -147,7 +152,7 @@ class TestAPageIsSituated:
     async def test_the_state_travels_on_the_message_as_plain_data(self) -> None:
         listed, mailbox = _answered_and_not()
 
-        await attach_reply_states(mailbox, listed, user_timezone=PARIS)
+        await attach_reply_states(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         carried = listed[0][REPLY_STATE_KEY]
         assert isinstance(carried, dict)
@@ -158,7 +163,7 @@ class TestAPageIsSituated:
         listed, mailbox = _answered_and_not()
         mailbox.conversations = {"t1": mailbox.conversations["t1"]}
 
-        await attach_reply_states(mailbox, listed, user_timezone=PARIS)
+        await attach_reply_states(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert REPLY_STATE_KEY in listed[0]
         assert REPLY_STATE_KEY not in listed[1]
@@ -168,7 +173,7 @@ class TestWhatIsNotAsked:
     async def test_an_empty_page_reads_nothing(self) -> None:
         mailbox = _Mailbox({})
 
-        assert await reply_states_of(mailbox, [], user_timezone=PARIS) == {}
+        assert await reply_states_of(mailbox, [], lia_addresses=NOBODY, user_timezone=PARIS) == {}
         assert mailbox.asked == []
 
     @pytest.mark.parametrize("label", ["SPAM", "TRASH", "DRAFT"])
@@ -176,7 +181,7 @@ class TestWhatIsNotAsked:
         listed, mailbox = _answered_and_not()
         listed[1]["labelIds"] = [label]
 
-        states = await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        states = await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert mailbox.asked == [["m1"]]
         assert "n1" not in states
@@ -187,7 +192,7 @@ class TestWhatIsNotAsked:
         listed, mailbox = _answered_and_not()
         monkeypatch.setattr(settings, "mail_reply_state_max_messages", 1)
 
-        states = await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        states = await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert mailbox.asked == [["m1"]]
         assert list(states) == ["m1"]
@@ -196,7 +201,7 @@ class TestWhatIsNotAsked:
         listed, mailbox = _answered_and_not()
         monkeypatch.setattr(settings, "mail_reply_state_enabled", False)
 
-        await attach_reply_states(mailbox, listed, user_timezone=PARIS)
+        await attach_reply_states(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert mailbox.asked == []
         assert all(REPLY_STATE_KEY not in message for message in listed)
@@ -208,7 +213,7 @@ class TestAFailureLeavesThePageWithoutStates:
         mailbox.error = RuntimeError("the mailbox is away")
         before = _count("failed")
 
-        states = await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        states = await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert states == {}
         assert _count("failed") == before + 1
@@ -221,7 +226,7 @@ class TestAFailureLeavesThePageWithoutStates:
         monkeypatch.setattr(settings, "mail_reply_state_timeout_seconds", 0.01)
         before = _count("timeout")
 
-        states = await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        states = await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert states == {}
         assert _count("timeout") == before + 1
@@ -230,7 +235,7 @@ class TestAFailureLeavesThePageWithoutStates:
         listed, mailbox = _answered_and_not()
         before = _count("read")
 
-        await reply_states_of(mailbox, listed, user_timezone=PARIS)
+        await reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert _count("read") == before + 1
 
@@ -240,13 +245,64 @@ class TestAFailureLeavesThePageWithoutStates:
         mailbox.delay = 5
         before = _count("failed") + _count("timeout")
 
-        task = asyncio.create_task(reply_states_of(mailbox, listed, user_timezone=PARIS))
+        task = asyncio.create_task(
+            reply_states_of(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
+        )
         await asyncio.sleep(0.01)
         task.cancel()
 
         with pytest.raises(asyncio.CancelledError):
             await task
         assert _count("failed") + _count("timeout") == before
+
+
+class TestLiasOwnWordsAreNobodysReply:
+    """LIA, copied on a mail to somebody, answers the person in the same conversation (ADR-427).
+
+    Told « a reply was received », the person stops waiting for the one that never came.
+    """
+
+    LIA = frozenset({LIA_MAILBOX})
+
+    async def test_lias_answer_is_not_the_friends(self) -> None:
+        asked = sent("m1", "t1", 0, cc=LIA_MAILBOX)
+        lias = received("l1", "t1", 10, **{"from": LIA_MAILBOX})
+        mailbox = _Mailbox({"t1": Conversation(messages=(asked, lias))})
+
+        states = await reply_states_of(
+            mailbox, [asked], lia_addresses=self.LIA, user_timezone=PARIS
+        )
+
+        state = states["m1"]
+        assert (state.status, state.message, state.conversation_size) == ("awaiting_reply", None, 1)
+
+    async def test_the_friends_reply_is_the_one_told(self) -> None:
+        asked = sent("m1", "t1", 0, cc=LIA_MAILBOX)
+        friends = received("m2", "t1", 10)
+        lias = received("l1", "t1", 20, **{"from": LIA_MAILBOX})
+        mailbox = _Mailbox({"t1": Conversation(messages=(asked, friends, lias))})
+
+        states = await reply_states_of(
+            mailbox, [asked], lia_addresses=self.LIA, user_timezone=PARIS
+        )
+
+        state = states["m1"]
+        assert state.status == "reply_received"
+        assert state.message is not None and state.message.message_id == "m2"
+
+    @pytest.mark.parametrize("listed", ["whole", "by its id alone"])
+    async def test_an_e_mail_of_lias_is_situated_among_its_own_words(self, listed: str) -> None:
+        """The person's own view shows it, and asks by ids: what they wrote back answers it."""
+        lias = received("l1", "t1", 0, **{"from": LIA_MAILBOX})
+        back = sent("m1", "t1", 10, to=LIA_MAILBOX)
+        mailbox = _Mailbox({"t1": Conversation(messages=(lias, back))})
+        asked = lias if listed == "whole" else {"id": "l1", "threadId": "t1"}
+
+        states = await reply_states_of(
+            mailbox, [asked], lia_addresses=self.LIA, user_timezone=PARIS
+        )
+
+        assert states["l1"].status == "answered"
 
 
 class TestTheMailboxsOwnMark:
@@ -280,7 +336,7 @@ class TestTheMailboxsOwnMark:
         listed[0] |= {FIELD_MAIL_ANSWERED: True, FIELD_MAIL_ANSWERED_AT: _millis(40)}
         monkeypatch.setattr(settings, "mail_reply_state_enabled", enabled)
 
-        await attach_reply_states(mailbox, listed, user_timezone=PARIS)
+        await attach_reply_states(mailbox, listed, lia_addresses=NOBODY, user_timezone=PARIS)
 
         assert (REPLY_STATE_KEY in listed[0]) is enabled
         assert FIELD_MAIL_ANSWERED not in listed[0]

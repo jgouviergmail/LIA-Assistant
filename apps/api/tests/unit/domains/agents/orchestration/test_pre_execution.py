@@ -75,6 +75,7 @@ async def test_the_sub_plan_runs_the_needed_steps_alone_marked_as_a_pre_executio
         "user_goal": "g",
     }
     assert kwargs["initial_registry"] == {"r": 1} and kwargs["turn_id"] == 7
+    assert kwargs["another_pass_follows"] is True  # what it has no time to start is not lost
 
 
 async def test_nothing_to_run_runs_nothing() -> None:

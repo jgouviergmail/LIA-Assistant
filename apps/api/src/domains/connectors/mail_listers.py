@@ -8,10 +8,11 @@ person had already answered. Found one surface at a time, the next one forgets a
 
 So the family is a DECLARATION over a COMPLETE list (the ``direct_client_callers``
 doctrine). The guard (``tests/unit/domains/connectors/test_mail_listers_guard.py``)
-walks every module outside the client layer that calls a mailbox's listing
-(``search_emails``) and refuses one that declares nothing here, one declared that no
-longer lists, and one whose declaration is not what it does: each standing names the
-part of the door (``mail_reply_states``) the module goes through, and no other.
+walks every module outside the client layer that lists a mailbox (``search_emails``, or a
+search of ``readable_mail``, which lists for its caller) and refuses one that
+declares nothing here, one declared that no longer lists, and one whose declaration is not
+what it does: each standing names the part of the door (``mail_reply_states``) the module
+goes through, and no other.
 
 - ``SITUATED`` — what the module lists is judged by a model or shown to the person as
   mail to deal with: each message carries its reply state, read from its conversation.
@@ -31,9 +32,29 @@ which; ``SENT_ONLY`` / ``BY_QUERY`` — its query decides the side and says it;
 
 Every lister also says what it does with LIA's own SMS command e-mails (spec 2026-11-18,
 § 5.5): ``DROPPED`` — they never reach what it tells (their subject is the sending code; a
-model, a writing style or a journal must not read them), through
-``shared/sms_command_mail.without_sms_commands``; ``SHOWN`` — the person's own mail client
-shows the mailbox as it is, and no model reads it (the reason written beside).
+model, a writing style or a journal must not read them), by the one predicate of
+``shared/sms_command_mail`` or the rule below, which asks it too; ``SHOWN`` — the person's
+own mail client shows the mailbox as it is, and no model reads it (the reason written
+beside).
+
+Every lister also says what it does with what LIA exchanged with the person by e-mail
+(spec 2026-12-23, § 10): the e-mails LIA sends from its own mailbox land in the mailbox it
+reads for them, and what the person wrote to that mailbox sits in their Sent folder.
+``DROPPED`` — none reaches what the module tells, by the one rule of
+``shared/lia_own_mail`` (which sets the SMS command e-mails aside too): LIA never notifies
+its own notification, nor judges its own answer as mail to deal with; ``SHOWN`` — a view of
+the person's own, which no model reads, shows the mailbox as it is (the reason written
+beside). Nothing names a message « from LIA »: its sender is a header nothing there proves.
+
+``BY_QUERY``, for both — the query leaves them out and the module reads ids alone, never a
+message (the reason written beside): nothing of one could reach what it tells.
+
+A lister that sets mail aside asks ``connectors/readable_mail`` for the number it wants, and
+never filters a page it listed itself: LIA's e-mails, the latest to arrive, took the place of
+the person's own (2026-12-25: « my last 3 e-mails » answered one). Nor does a view that turns
+the pages, over minutes, hand a client the token of an earlier one: it may count places, and
+what left the list since hides as many messages (``search_shown_mail``). A module that pages
+the mailbox itself all the same says why (``own_pages``), and how nothing is lost there.
 """
 
 from __future__ import annotations
@@ -66,6 +87,15 @@ class CommandMail(str, Enum):
 
     DROPPED = "dropped"
     SHOWN = "shown"
+    BY_QUERY = "by_query"
+
+
+class OwnMail(str, Enum):
+    """What a lister does with what LIA exchanged with the person by e-mail."""
+
+    DROPPED = "dropped"
+    SHOWN = "shown"
+    BY_QUERY = "by_query"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +108,11 @@ class MailLister:
     command_mail_reason: str = ""
     authorship: Authorship = Authorship.ANNOTATED
     authorship_reason: str = ""
+    own_mail: OwnMail = OwnMail.DROPPED
+    own_mail_reason: str = ""
+    #: Why a lister that sets mail aside pages the mailbox itself, rather than through
+    #: ``readable_mail``; empty for every lister that goes through it, or sets nothing aside.
+    own_pages: str = ""
 
 
 #: Module path under ``src/`` → its declaration. Every lister outside the client
@@ -91,8 +126,15 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
     "domains/briefing/fetchers.py": MailLister(
         Standing.SITUATED,
         "the unread mail of the Today briefing: the card marks a mail already answered, the "
-        "greeting, the synthesis and the radio's journal read the same state; a routine's "
-        "condition, which only matches the listing, opts out (situate_items=False)",
+        "greeting, the synthesis and the radio's journal read the same state",
+    ),
+    "domains/briefing/awaited_mail.py": MailLister(
+        Standing.NOT_SITUATED,
+        "a routine's mail condition, which matches subjects and senders: a watch is told "
+        "that a mail ARRIVED, and whether it was answered since changes nothing to that",
+        authorship=Authorship.BY_QUERY,
+        authorship_reason="it searches the inbox, then what the person received wherever it "
+        "is filed (received_by), and tells the subjects alone, as mail that arrived",
     ),
     "domains/connectors/discussion_sources.py": MailLister(
         Standing.MARKED,
@@ -104,6 +146,9 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         "and read fail-open it would move a version between two reads and stop the run as a "
         "changed fact. Gmail keeps no mark: its search covers sent mail, so the person's "
         "reply is itself evidence in the window",
+        own_pages="a read may make DISCUSSION_READ_CALL_LIMIT physical calls, which hold one "
+        "listing and one read per hit, never a second page: a page LIA's e-mails emptied is "
+        "said cut (truncated) and hands its cursor, which the research may follow",
     ),
     "domains/mail_analysis/inbox.py": MailLister(
         Standing.SITUATED,
@@ -114,6 +159,9 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         authorship_reason="the analysis names the reader's role in each mail it sends a model "
         "(mail_analysis/sender.identify: a sender of the mailbox's own address is the reader; "
         "rules.addressing: recipient, copy, how many others), never an address",
+        own_pages="it lists every id of the inbox to keep one row per message, LIA's own among "
+        "them, wordless: what one read leaves (more_to_read) the next one takes up, so nothing "
+        "set aside takes the place of a mail",
     ),
     "domains/heartbeat/mail_context.py": MailLister(
         Standing.SITUATED,
@@ -164,18 +212,54 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         authorship=Authorship.BY_QUERY,
         authorship_reason="it runs the relations' directional searches and shows received and "
         "sent apart, each row under the direction its search found",
+        own_mail=OwnMail.SHOWN,
+        own_mail_reason="the person looks at what their mailbox holds with one address, and no "
+        "model reads it: a contact filed for LIA's mailbox shows what was exchanged with it",
     ),
     "domains/workbench/mail_reading.py": MailLister(
         Standing.SITUATED,
-        "the mailbox as the person lists it in the Tools: the listing is one search, and the "
-        "marks of the rows shown are read apart (read_reply_marks), so the page never waits",
+        "the mailbox as the person lists it in the Tools: a page of the listing is one search, "
+        "and the marks of the rows shown are read apart (read_reply_marks), so it never waits",
         CommandMail.SHOWN,
         "the person's own mail client shows the mailbox as it is (ADR-369) and no model reads "
         "the listing; the Tools' assists refuse a command e-mail when asked about one",
         authorship=Authorship.SHOWN,
         authorship_reason="the person's own mail client shows the mailbox as it is and no model "
         "reads the listing; an assist reading one mail annotates it itself (tool_assists/mail.py)",
+        own_mail=OwnMail.SHOWN,
+        own_mail_reason="the person's own mail client shows the mailbox as it is, LIA's e-mails "
+        "under the sender each one states, and no model reads the listing",
+    ),
+    # LIA's OWN mailbox (spec 2026-12-23), never the person's: the sweep's fallback when
+    # the mailbox no longer keeps its history position.
+    "domains/lia_mailbox/mailbox.py": MailLister(
+        Standing.NOT_SITUATED,
+        "lists the ids that arrived in LIA's own mailbox since its sweep last read it: each "
+        "is then judged by who wrote it, and an e-mail of the person's is answered by its own "
+        "turn — a reply state says nothing there",
+        CommandMail.SHOWN,
+        "LIA's own mailbox is not the person's: their SMS command e-mails never reach it, and "
+        "the listing reads ids alone, which no model reads",
+        authorship=Authorship.OWN_PROJECTION,
+        authorship_reason="who wrote each arrival is what its sweep decides, from the verdict "
+        "Google wrote in the message's leading block (lia_mailbox.authorship.judge_author)",
+        own_mail=OwnMail.SHOWN,
+        own_mail_reason="this IS LIA's own mailbox: what arrives there is what its sweep exists "
+        "to read, and each arrival is judged by who wrote it before any turn",
+    ),
+    "infrastructure/scheduler/heartbeat_wake_sweep.py": MailLister(
+        Standing.NOT_SITUATED,
+        "asks the inbox of an account a model lives in whether one mail arrived since it last "
+        "woke: one id comes back, and no message is read, shown or told as mail to deal with",
+        CommandMail.BY_QUERY,
+        "the query leaves out whatever the account's own address sent, a command e-mail included",
+        authorship=Authorship.BY_QUERY,
+        authorship_reason="the query leaves out the account's own address and LIA's: whatever it "
+        "finds, somebody else wrote it to the account",
+        own_mail=OwnMail.BY_QUERY,
+        own_mail_reason="the query leaves out every address LIA writes to the account from, so "
+        "an answer or a notice of LIA's wakes nobody",
     ),
 }
 
-__all__ = ["MAIL_LISTERS", "Authorship", "CommandMail", "MailLister", "Standing"]
+__all__ = ["MAIL_LISTERS", "Authorship", "CommandMail", "MailLister", "OwnMail", "Standing"]

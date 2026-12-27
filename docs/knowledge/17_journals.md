@@ -17,7 +17,7 @@ Personal journals are **thematic notebooks** where the AI assistant records its 
 • 💡 **Inspired** — Energized, creative tone
 
 **🪜 4 abstraction levels** — every entry now carries a `level` showing how distilled it is:
-• **L0** — Raw observation (rare, private — a weak signal kept as feedstock for consolidation; **never injected** into the assistant's working prompts)
+• **L0** — Raw observation (private — something the assistant saw, kept as feedstock for consolidation; **never injected** into the assistant's working prompts)
 • **L1** — Operational directive (default — the WHEN→DO BECAUSE format)
 • **L2** — Transversal pattern, synthesis of several convergent L1 directives (consolidation only)
 • **L3** — Portrait facet feeding the user model (consolidation only)
@@ -41,6 +41,7 @@ The assistant writes through **two mechanisms**:
 • When there is new matter, the assistant reviews all its notes: within a few hours of a change in its journal (an entry written, edited or removed, a setting changed, something removed from a source it reads), and more rarely — once per background period, an operator setting — when only your exchanges, or what the other sources gained, moved
 • Merges similar entries (mandatory first step), audits classifications, promotes patterns that emerge across many entries from L1 to L2, and feeds the user model with L3 facets
 • **What you said again is evidence**: when your exchanges of the last days show you saying or doing again what one of its rules says — or the opposite — the assistant records it against that rule, one exchange at a time, never twice the same exchange, and never the exchange the rule came from. Two separate exchanges are enough for a rule to reach high confidence, which is what lets convergent rules become patterns
+• **What no single message shows becomes an observation**: reading those exchanges as a whole, the assistant also notes what a turn alone cannot see — a need that comes back from one conversation to the next, an answer you had to ask for again. Each note is an observation (L0) resting on your own words, a few per review at most. It is never applied as such in a conversation. It can become a rule only once you have been seen doing it again: one review records that recurrence, and a later one may then draw the rule — a correction you flag yourself needs no recurrence. In that review a rule never comes from nowhere — it starts from an observation, or from rules the journal already holds
 • In the same call, it compiles a **user-model portrait** in two formats: a full version — an analytical reading across everything LIA keeps about you — used in conversation and planner prompts, and a brief version of two or three sentences, written as a summary of its own, injected into proactive notifications, voice, reminders, and the ReAct loop
 • Reads what was said over the last days in your **exchange history** — on at first; switch it off in the journal's settings. It reads those exchanges as what was said, by you and by LIA, never as established facts, leaves out the turns a routine replayed, and keeps them within a bounded share of the call: when they do not all fit, the most recent ones are read and the cut is stated. It reads nothing when the exchange history is off.
 

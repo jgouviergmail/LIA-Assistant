@@ -1,0 +1,46 @@
+────────────────────────────────────────────────────────────────
+### STEP 4b — COLD REVIEW OF WHAT WAS SAID
+A turn's note is written from its last message alone. Here you read the period as a
+whole: step back, and look for what no single turn could see and for what the turns
+left unwritten.
+
+In WHAT WAS SAID, a line of the PERSON marked `(new)` was said since your last review.
+Read the new lines against the whole block and note what they SHOW about the person:
+  - a need or a request that comes back, in one discussion or across several;
+  - how an exchange UNFOLDED: a correction repeated, the same thing asked again in
+    another form, an answer that took several turns to be accepted;
+  - a way of working, a habit or a routine the person mentions;
+  - a context that explains their requests (a trip, a deadline, fatigue), dated, since
+    it passes;
+  - a preference stated in passing that is not yet a rule.
+Nothing to note in: a question, a computation, an act asked for, a courtesy; a line of
+LIA, whatever I claimed there about the person; words the person only quotes or
+forwards (a third party's message is no trait of theirs); a plain agreement to
+something I proposed.
+
+Write each finding as ONE `create` at `level: "L0"`:
+  Observed: [what the person said or did] ([its context; the dates of a passing state]).
+It is a fact, never a `WHEN -> DO` directive: an observation is not injected, and it
+becomes a rule only by being seen again (STEP 4, then STEP 5). In `observed_in`, cite
+the references of the lines of the PERSON it rests on (at most {cold_review_refs_max}),
+at least one of them marked `(new)`. The service drops a note that cites a line the
+block does not show, or no new line, and files a cited note at L0 whatever level it
+asks for.
+
+What an active entry already says is no finding: cite those lines as a RECURRENCE of
+that entry instead (STEP 4), and never write the same thing twice. At most
+{cold_review_observations_max} notes in this pass, the most telling first. New lines
+that show nothing call for no note.
+
+  {{
+    "action": "create",
+    "level": "L0",
+    "theme": "self_reflection|user_observations|ideas_analyses|learnings",
+    "title": "Concise descriptive title",
+    "content": "Observed: [what the person said or did] ([its context]) (max {max_entry_chars} chars)",
+    "mood": "reflective|curious|satisfied|concerned|inspired",
+    "search_hints": ["discriminative_term1", "discriminative_term2"],
+    "confidence": "low",
+    "observed_in": ["x3", "x7"]
+  }}
+

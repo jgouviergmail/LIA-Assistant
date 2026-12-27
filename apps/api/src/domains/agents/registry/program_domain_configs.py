@@ -29,8 +29,21 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="setting",
         display_name="Application settings",
         description=(
-            "The user's own LIA application settings: saved font size, theme, "
-            "language, timezone, personality and feature preferences."
+            "The user's own LIA application settings: saved font size, theme, language, timezone, "
+            "personality and feature preferences, voice and Live, LIA's mood, briefing layout and "
+            "shortcuts, notifications and the devices that receive them, LIA's own initiatives "
+            "(messages it sends, discussions it opens), changing the user's own address or phone "
+            "number, mail signature, default calendar, connected services, messaging channels, MCP "
+            "servers, plugins, weather alerts, security, open sessions, account export. Also "
+            "managing what LIA keeps for them: correct, pin, delete or export memories, journal "
+            "entries, learned habits, interests, writing style, commitments, relations, saved "
+            "answers, generated files, document spaces, recorded meetings and their reports, SMS, "
+            "call history and health data; connection requests and what is shared with connected "
+            "users; changing or deleting a routine or a reminder, running a routine now. Also which "
+            "skills are installed and active: installing a skill that is ready (from the skill "
+            "library, or one LIA proposed that waits to be installed), enabling, disabling, "
+            "deleting or listing skills. Such a request leaves skill_name null, even when it names "
+            "a skill. NOT for writing a skill or changing what one does."
         ),
         agent_names=[SETTING_AGENT_NAME],
         result_key="preferences",
@@ -46,11 +59,11 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="peer",
         display_name="User Connections",
         description=(
-            "Connections with OTHER USERS of this LIA instance: relay a "
-            "message to a connected user through their assistant, list "
-            "connections, check a connected user's shared availability or "
-            "tasks. NOT for the user's own address book (use contact) nor "
-            "their own calendar (use event)."
+            "Connections with OTHER USERS of this LIA instance: relay a message to a connected user "
+            "through their assistant, read the messages relayed with one, list connections, check a "
+            "connected user's shared availability or tasks. NOT for connection requests or choosing "
+            "what is shared (use setting), the user's own address book (use contact) or their own "
+            "calendar (use event)."
         ),
         agent_names=["peer_agent"],
         result_key="peers",  # $steps.step_N.peers
@@ -115,13 +128,12 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="memory",
         display_name="Long-term memory",
         description=(
-            "What LIA REMEMBERS about the user from past conversations: their "
-            "preferences, the people in their life, habits, significant events, "
-            "standing instructions they gave. Search it for a fact about the "
-            "user that the request does not settle. Search only: remembering "
-            "something new needs no tool (memories are extracted from the "
-            "conversation automatically). NOT the address book (use contact), "
-            "NOT the user's documents (use document)."
+            "What LIA REMEMBERS about the user (preferences, people in their life, significant "
+            "events, standing instructions), and what was SAID in their past discussions with LIA, "
+            "word for word. For a fact about them or something said before that the request does "
+            "not settle. Search only: remembering something new needs no tool. NOT for correcting, "
+            "pinning or erasing one, nor the habits, interests or writing style LIA learned (use "
+            "setting), the address book (use contact) or their documents (use document)."
         ),
         agent_names=["memory_agent"],
         result_key="memories",  # $steps.step_N.memories
@@ -134,12 +146,11 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="journal",
         display_name="LIA's journal",
         description=(
-            "LIA's OWN journal: what LIA noted for itself from past conversations "
-            "with the user — how to work with them (directives), patterns it "
-            "observed, facets of its portrait of the user. Use when the user asks "
-            "what LIA noticed, learned or noted about them, or to recall how LIA "
-            "should handle a subject. NOT the user's memories (use memory), NOT "
-            "their documents (use document)."
+            "LIA's OWN journal: what LIA noted for itself from past conversations with the user — "
+            "how to work with them (directives), patterns it observed, facets of its portrait of "
+            "the user. Use when the user asks what LIA noticed, learned or noted about them, or to "
+            "recall how LIA should handle a subject. NOT for changing or erasing an entry (use "
+            "setting), the user's memories (use memory) or their documents (use document)."
         ),
         agent_names=["journal_agent"],
         result_key="journals",  # $steps.step_N.journals
@@ -194,11 +205,10 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="generated_file",
         display_name="Files LIA produced",
         description=(
-            "The files LIA PRODUCED for the user — generated images and documents, "
-            "browser screenshots, images a connection shared — found again and "
-            "shown in the chat. NOT the user's Drive files (use file), NOT "
-            "creating a new image or document (use image_generation, "
-            "document_generation)."
+            "The files LIA PRODUCED for the user — generated images and documents, browser "
+            "screenshots, images a connection shared — found again and shown in the chat. NOT for "
+            "deleting one (use setting), the user's Drive files (use file) or creating a new image "
+            "or document (use image_generation, document_generation)."
         ),
         agent_names=["generated_file_agent"],
         result_key="generated_files",  # $steps.step_N.generated_files
@@ -212,13 +222,12 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="ticket",
         display_name="Workboard",
         description=(
-            "The user's own WORKBOARD of tickets: create a ticket, move it "
-            "between columns (idea, to do, in progress, waiting, validating, "
-            "done, cancelled), comment on it, list what is on the board or "
-            "overdue, hand one to LIA or to a connected user, delete one. "
-            "Words that point here: workboard, board, ticket, kanban, column. "
-            "NOT a to-do in the user's provider account (use task), NOT a "
-            "push notification at a given time (use reminder), and NOT a "
+            "The user's own WORKBOARD of tickets: create a ticket, move it between columns (idea, "
+            "to do, in progress, waiting, validating, done, cancelled), change its priority, dates "
+            "or category, comment on it, read one in full, list what is on the board or overdue and "
+            "its categories, hand one to LIA or to a connected user, delete one. Words that point "
+            "here: workboard, board, ticket, kanban, column. NOT a to-do in the user's provider "
+            "account (use task), NOT a push notification at a given time (use reminder), and NOT a "
             "recurring job the scheduler runs (use automation)."
         ),
         agent_names=["ticket_agent"],
@@ -259,10 +268,10 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="film",
         display_name="Films",
         description=(
-            "Films at the cinema in the person's country (now showing, this week's "
-            "releases, still showing, coming soon, best rated, hidden gems) and any film "
-            "TMDB knows: its synopsis, runtime, cast, rating and trailer; streaming films "
-            "and dated regional offers in Media Stream."
+            "Films at the cinema in the person's country (now showing, this week's releases, still "
+            "showing, coming soon, best rated, hidden gems) and any film TMDB knows: its synopsis, "
+            "runtime, cast, rating and trailer, what else its directors made; the person's watch "
+            "list; streaming films and dated regional offers in Media Stream."
         ),
         agent_names=["film_agent"],
         result_key="films",
@@ -279,8 +288,9 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
         name="series",
         display_name="Series",
         description=(
-            "Television series: streaming selection, title search, synopsis, cast, creators, "
-            "seasons, episode durations, dated regional offers and the person's watch list."
+            "Television series: streaming selection, title search, synopsis, cast, creators and "
+            "what else they made, seasons, episode durations, dated regional offers and the "
+            "person's watch list."
         ),
         agent_names=["series_agent"],
         result_key="series",

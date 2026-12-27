@@ -22,7 +22,14 @@ from unittest.mock import patch
 import pytest
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    InvalidToolCall,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool, tool
@@ -71,6 +78,13 @@ class ScriptedModel(BaseChatModel):
     closing_tool_call: bool = False
     closing_call_block: str | None = None
     closing_usage: dict[str, int] = Field(default_factory=dict)
+    #: The call (from 1) whose reply asks for a tool AND carries the provider's verdict.
+    verdict_on_call: int | None = None
+    verdict: dict[str, Any] = Field(default_factory=dict)
+    #: The calls (from 1) whose reply asks for a tool in arguments that are no JSON, alone or
+    #: beside a call that reads.
+    unreadable_on_calls: tuple[int, ...] = ()
+    readable_beside: bool = False
     calls: list[tuple[list[BaseMessage], bool]] = Field(default_factory=list)
 
     @property
@@ -114,9 +128,28 @@ class ScriptedModel(BaseChatModel):
         rounds = sum(1 for _messages, bound in self.calls if bound)
         if self.answer_after is not None and rounds > self.answer_after:
             return AIMessage(content="Answered by itself.")
+        if len(self.calls) in self.unreadable_on_calls:
+            unread = InvalidToolCall(
+                type="invalid_tool_call",
+                name=tools[0],
+                args="{query: q}",
+                id=f"c{rounds}",
+                error="Received JSONDecodeError",
+            )
+            whole = [{"name": tools[0], "args": {"query": "whole"}, "id": f"w{rounds}"}]
+            return AIMessage(
+                content="I am going to look it up.",
+                tool_calls=whole if self.readable_beside else [],
+                invalid_tool_calls=[unread],
+            )
+        judged = len(self.calls) == self.verdict_on_call
         return AIMessage(
-            content="",
+            content="I am going to look it up." if judged else "",
             tool_calls=[{"name": tools[0], "args": {"query": f"q{rounds}"}, "id": f"c{rounds}"}],
+            response_metadata=self.verdict if judged else {},
+            usage_metadata=(
+                {"input_tokens": 5, "output_tokens": 2, "total_tokens": 7} if judged else None
+            ),
         )
 
     def _generate(
@@ -348,6 +381,147 @@ class TestTheClosingCall:
         assert result.outcome is SubAgentOutcome.ERROR
         assert result.failure_kind == "timeout"
         assert _sample("error") == pytest.approx(error_before + 1)
+
+
+def _declined(category: str | None = "reasoning_extraction") -> dict[str, Any]:
+    return {"stop_reason": "refusal", "stop_details": {"type": "refusal", "category": category}}
+
+
+def _results_of(messages: Sequence[BaseMessage]) -> list[str]:
+    return [str(m.content) for m in messages if isinstance(m, ToolMessage)]
+
+
+@pytest.mark.unit
+class TestAReplyTheProviderDeclined:
+    """ADR-083 amendment 2026-12-22: « a refusal can come after a complete ``tool_use``
+    block »; the native agent reads only that the reply carries a call, and runs it."""
+
+    async def test_the_call_it_carries_never_runs_and_the_run_says_why(self) -> None:
+        refused_before = _sample("refused")
+        model = ScriptedModel(verdict_on_call=2, verdict=_declined())
+
+        result = await _run(model, recursion_limit=20)
+
+        assert _results_of(result.messages) == ["facts about q1"]
+        assert len(model.calls) == 2, "the same request would be declined again"
+        assert result.outcome is SubAgentOutcome.EMPTY
+        assert (result.refusal, result.final_message) == ("reasoning_extraction", "")
+        assert result.iteration_count == 1, "the declined reply ran nothing"
+        assert "declined" in failure_sentence(result)
+        assert "reasoning_extraction" in failure_sentence(result)
+        assert _sample("refused") == pytest.approx(refused_before + 1)
+
+    async def test_the_text_before_it_is_no_answer(self) -> None:
+        """« Discard them. They're incomplete »: half a sentence is not the deliverable."""
+        model = ScriptedModel(closing_text="The first two", closing_metadata=_declined(None))
+
+        result = await _run(model, recursion_limit=6)
+
+        assert result.outcome is SubAgentOutcome.EMPTY
+        assert (result.refusal, result.final_message) == ("refusal", "")
+
+    async def test_the_line_in_the_logs_names_it(self) -> None:
+        with patch("src.domains.agents.tools.react_runner.logger") as logger:
+            await _run(ScriptedModel(verdict_on_call=1, verdict=_declined()), recursion_limit=20)
+
+        (event,), facts = logger.info.call_args
+        assert event == "react_sub_agent_complete"
+        assert (facts["outcome"], facts["refusal"]) == ("empty", "reasoning_extraction")
+
+    async def test_an_answered_run_carries_no_refusal(self) -> None:
+        assert (await _run(ScriptedModel(), recursion_limit=6)).refusal is None
+
+
+@pytest.mark.unit
+class TestAReplyCutWhileItWasCallingTools:
+    """The rule of the ReAct loop (ADR-275, amended), in a sub-loop: the arguments may be
+    half written, so the plan runs nothing — and the budget's end is a closing pass."""
+
+    @pytest.mark.parametrize(
+        "verdict",
+        [
+            {"stop_reason": "max_tokens"},
+            {"finish_reason": "length"},
+            {"stop_reason": "model_context_window_exceeded"},
+        ],
+        ids=["output-budget", "openai-length", "context-window"],
+    )
+    async def test_its_calls_never_run_and_the_loop_answers_from_what_it_has(
+        self, verdict: dict[str, Any]
+    ) -> None:
+        model = ScriptedModel(verdict_on_call=2, verdict=verdict)
+
+        result = await _run(model, recursion_limit=20)
+
+        assert _results_of(result.messages) == ["facts about q1"]
+        assert result.outcome is SubAgentOutcome.ANSWERED
+        assert result.final_message == model.closing_text
+        assert result.closed_on_budget is True and result.truncated is False
+        assert [bound for _messages, bound in model.calls] == [True, True, False]
+
+    async def test_the_cut_call_is_still_counted_in_what_the_run_spent(self) -> None:
+        model = ScriptedModel(verdict_on_call=2, verdict={"stop_reason": "max_tokens"})
+
+        result = await _run(model, recursion_limit=20)
+
+        assert ReactSubAgentRunner._sum_tokens(result.messages) == (5, 2)
+
+    async def test_the_closing_pass_reads_no_half_written_call(self) -> None:
+        model = ScriptedModel(verdict_on_call=2, verdict={"stop_reason": "max_tokens"})
+
+        await _run(model, recursion_limit=20)
+
+        closing = str(model.calls[-1][0][-1].content)
+        assert "facts about q1" in closing
+        assert "q2" not in closing and "I am going to look it up." not in closing
+
+
+@pytest.mark.unit
+class TestACallThatDidNotRead:
+    """The native loop reads ``tool_calls`` alone: a reply whose only call did not read ended the
+    run, its preamble the answer (production, 2026-07-28: a sub-loop's last message)."""
+
+    async def test_the_model_is_told_and_goes_on(self) -> None:
+        model = ScriptedModel(unreadable_on_calls=(1,), answer_after=2)
+
+        result = await _run(model, recursion_limit=20)
+
+        refused, found = _results_of(result.messages)
+        assert refused.startswith("This tool was NOT executed") and found == "facts about q2"
+        assert (result.outcome, result.final_message) == (
+            SubAgentOutcome.ANSWERED,
+            "Answered by itself.",
+        )
+
+    async def test_the_call_that_read_runs_beside_it(self) -> None:
+        model = ScriptedModel(unreadable_on_calls=(1,), readable_beside=True, answer_after=1)
+
+        result = await _run(model, recursion_limit=20)
+
+        assert [
+            (message.tool_call_id, message.status, str(message.content)[:26])
+            for message in result.messages
+            if isinstance(message, ToolMessage)
+        ] == [
+            ("w1", "success", "facts about whole"),
+            ("c1", "error", "This tool was NOT executed"),
+        ]
+        assert result.final_message == "Answered by itself."
+
+    @pytest.mark.parametrize("limit", range(2, 12))
+    async def test_one_that_never_writes_it_right_ends_on_its_budget(self, limit: int) -> None:
+        """Each try is a round of the published arithmetic: a call, then its answer."""
+        model = ScriptedModel(unreadable_on_calls=tuple(range(1, 40)))
+
+        result = await _run(model, recursion_limit=limit)
+
+        assert (result.outcome, result.final_message) == (
+            SubAgentOutcome.ANSWERED,
+            model.closing_text,
+        )
+        assert result.closed_on_budget is True
+        assert len(model.calls) == model_calls_for(limit)
+        assert len(_results_of(result.messages)) == tool_rounds_for(limit)
 
 
 @pytest.mark.unit

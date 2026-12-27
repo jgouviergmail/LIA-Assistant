@@ -223,7 +223,7 @@ The review checklists below are the **process** (what to verify on every plan/PR
   6. **Startup initialization** — Required services, caches, or registrations added to `main.py` lifespan context manager in correct order, with error handling and structured logging (step bodies live in `src/infrastructure/startup/` — ADR-123; the lifespan stays the single ordering point)
   7. **Scheduler registration** — Background jobs registered in `startup/schedulers.py::init_scheduler` (before `leader_elector.start()`) with correct trigger (cron/interval), job ID from constants, `replace_existing=True`, feature-flag guard, and its label on the admin agenda in six languages (`test_scheduler_agenda_labels_guard.py`, ADR-046 amendment 2026-12-04)
   8. **Prompt files** — New prompts placed in `src/domains/agents/prompts/v1/`, loaded via `load_prompt()`, prompt name added to `PromptName` Literal; every `{placeholder}` produced by the loader (guarded), one-line scaffolds in a `key|template` lines file read by `parse_prompt_sections`
-  9. **LangGraph wiring** — New compiled agents registered via `registry.register_agent()` in `startup/agents.py::init_agent_registry`, a domain being its manifests (ADR-371), tools using `@tool` + `ToolResponse`/`ToolErrorModel`, catalogue entries present
+  9. **LangGraph wiring** — A domain is its manifests (ADR-371): no compiled agent is registered or built, a task needing its own loop goes through `ReactSubAgentRunner` (ADR-107 amendment 2026-12-22 (b)); tools using `@tool` + `ToolResponse`/`ToolErrorModel`, catalogue entries present
   10. **Frontend API integration** — Hook created in `src/hooks/use{Feature}.ts` using `useApiQuery`/`useApiMutation`, component/page wired in App Router under `app/[lng]/`
   11. **Internationalization (6 languages)** — Translation keys added to all 6 locale files (en, fr, de, es, it, zh) in `apps/web/locales/`, backend i18n strings handled
   12. **Observability** — Structured logging via `structlog.get_logger(__name__)` (no `print()`), Prometheus metrics defined if domain-critical, error paths logged with context
@@ -325,7 +325,7 @@ Nine principles run through them; where no rule fits a new case, apply these:
 - **Periodic jobs that share a divisor align forever**: an `IntervalTrigger` counts from scheduler start. Every interval job carries `jitter=jitter_seconds_for(...)` or an entry in `JITTER_EXEMPT` with the reason it must stay exact (guard `apps/api/tests/unit/infrastructure/startup/test_scheduler_jitter.py`).
 - **An external call needs a shock absorber sized for the burst, not for the volume** (ADR-254): the shaper's window is short, it composes the existing `RedisRateLimiter`, and it **expires open** on timeout and Redis failure: our own throttle is never why a request fails.
 - **A provider call is spent on what changed** (ADR-414): after an act a screen reads again what the act may have changed, everything when it cannot say, never an estimate (`figuresMoved`); one trigger reads a thing once; a change is learnt from the provider's own feed, never assumed from an age the person would see. `connector_api_requests_total{operation}` names a route, never a resource (`test_operation_label.py`).
-- **A provider's 429 is backpressure on ONE key, never the service's health** (ADR-108 amendment 2026-10-13): the API-key client records it as an answer, retries it jittered and hands a spent one back typed (`ConnectorAPIError` 429 with `Retry-After`).
+- **A provider's 429 is backpressure on ONE key, never the service's health** (ADR-108 amendment 2026-10-13): the API-key client records it as an answer, retries it jittered and hands a spent one back typed (`ConnectorAPIError` 429 with `Retry-After`); it paces its calls in the window the provider counts in, learned from its `RateLimit-Policy` (`rate_limiting/client_shaping`, amendment 2026-12-26).
 - **A generation whose outcome is unknown is never relaunched** (ADR-221 amendment 2026-10-28): ONE policy for every LLM family (`providers/retry_policy.py`, applied by `create_llm`): never after a timeout or a loss once sent, at most `LLM_TRANSIENT_RETRY_MAX` after a 429, a 5xx or a connection that never left, never a stream after its first byte, nor answered by another form of the call (`client_retries.may_send_in_another_form`).
 - **A connector request too** (ADR-221 amendment 2026-10-29): a transport failure is resent only when it cannot repeat an act (`connectors/clients/retry_policy.may_resend`); an event create carries the provider's idempotency derived from the effect key; a create with none to carry (contacts, tasks, mail) is sent once, its lost answer a failure.
 - **Two endpoints serving one screen make ONE act** (ADR-271): `infrastructure/utils/single_flight.py`: whoever asks first runs it, whoever asks meanwhile gets the SAME object. It takes a FACTORY, its key is the WHOLE identity (a forced refresh never joins an unforced build), waiters are `shield`ed, and it is deliberately not a cache. A joiner collects nothing and files no decision.
@@ -401,7 +401,7 @@ Nine principles run through them; where no rule fits a new case, apply these:
 - **A tool that acts declares what it owes the user**: `mutation_policy` on the manifest (`read`, `draft`, `confirm`, `direct`, `reversible`, `artefact`, `sandboxed`, the last four with a written reason), checked at boot by `assert_mutation_policy_completeness`. `direct` needs execution identity and a durable claim, never fabricated approval. Only `search` (`get_`/`search_`/`list_` names) is exempt; `readonly` is an inference fallback, no exemption. MCP tools use `confirm`: annotations bound effects, existing owner choices grant authority separately (ADR-255/ADR-368).
 - **A boot-time completeness assert must actually stop the boot**: completeness failures raise `StartupCompletenessError` and are re-raised by the step; unrelated failures keep their resilience (ADR-263).
 - **Error payloads returned to the LLM embed no raw traceback or user params.** Classify with the `ToolErrorCode` taxonomy, never by string-matching an exception message: shrink-only ratchet `test_no_message_substring_classification_guard.py`, over the whole of `src/`, following the alias a message is read through.
-- **A tool fails by RETURNING, and what it returns is READ by one predicate** (`core/tool_outcome.explicit_success`, ADR-303): `ToolErrorModel.to_response()` and `UnifiedToolOutput.failure()` never raise, so a reader watching for exceptions counts every failure as a success. The register, the metrics decorator and the ReAct loop share it; a failure log carries the error CODE, never the message.
+- **A tool fails by RETURNING, and what it returns is READ by one predicate** (`core/tool_outcome.explicit_success`, ADR-303): `ToolErrorModel.to_response()` and `UnifiedToolOutput.failure()` never raise, so a reader watching for exceptions counts every failure as a success. The register, the metrics decorator and the ReAct loop share it; a failure log carries the error CODE, never the message, at the level the code declares (`FAILURE_LOG_LEVELS`, boot-checked).
 - **What a failure means reaches the model** (ADR-303): pipeline step failures through the runtime failures directive (the exact total, the tool named), ReAct failures through a STRUCTURAL marker (`ToolMessage.status="error"`), because told nothing a model invents a diagnosis. A declared failure buys NO iteration (ADR-256; `bool(pydantic_model)` defeats it).
 - **What reaches a provider SDK is an EXACT `str`**: `HumanMessage.text` is a `TextAccessor`, a `str` subclass google-genai validates into an EMPTY request. Normalise at the funnel (`GeminiRetrievalEmbeddings._exact_str`) and at the chokepoint naming the user's message, never caller by caller (ADR-266).
 - **A provider branch never hands a STORED value to an SDK**: `kwargs_for` is the only seam on EVERY branch of `_prepare_provider_config` (`test_reasoning_seam_guard.py`: every `ProviderType` × every level, nothing non-JSON in the constructor kwargs). A value an operator types is normalised ONCE for every reader (`providers/ollama_urls.py`); a kwarg several sources write (`extra_body`) is merged, never assigned.
@@ -506,7 +506,7 @@ Both modes converge on the same Response Node and stream via SSE. The `react_age
 
 **Six ReAct invariants (ADR-248, ADR-286, ADR-310), each paid for by a defect measured on a real turn:**
 
-1. **A message that still carries `tool_calls` is never an answer**, nor is a reply the provider cut at its output budget: it never reaches `messages` and stops the loop as `output_truncated` (`react_output_guard.py`, ADR-275 amendment). On a budget exit `react_finalize_node` publishes an EMPTY `final_message`, the response node synthesises from the tool results, and the stop reason travels to a versioned directive forbidding announced work, deliberately not gated on `DIAGNOSTICS_ENABLED`: a turn ends when its answer is sent.
+1. **A message that still carries `tool_calls` is never an answer**, nor is a reply the provider cut at its output budget or declined: it never reaches `messages` and stops the loop as `output_truncated` or `output_refused` (`react_output_guard.py`, ADR-275 and ADR-310 amendments). On a budget exit `react_finalize_node` publishes an EMPTY `final_message`, the response node synthesises from the tool results, and the stop reason travels to a versioned directive forbidding announced work, deliberately not gated on `DIAGNOSTICS_ENABLED`: a turn ends when its answer is sent.
 2. **The stop condition is ONE predicate** (`react_exit_reason`), read by the router to decide and by the finalize node to explain.
 3. **The loop knows what the pipeline knows.** `react_setup_node` injects the psychological profile through `build_psychological_profile` and the KNOWLEDGE SPACES through `build_knowledge_block` (the pipeline's own `<UserDocuments>`, from the bundle the router prefetched, read with `peek_response_context`, never consumed); the tool cap keeps every family reachable (ADR-293). A rule that only reaches the response node can reword a promise, never turn it into an action. Context blocks live in `nodes/react_context.py`, one best-effort builder each.
 4. **A turn that stops mid-flight closes its own books**: the persisted `AIMessage` keeps `tool_calls` nobody will answer, and every later turn on the thread would be rejected by the provider. `react_finalize_node` emits one `ToolMessage` (`status="error"`, saying it never ran and what to do next) per abandoned call; a call with no `id` is skipped, never paired by guesswork. The turn-start repair stays the net for a hard kill and purges BOTH shapes of a call: `tool_calls` and the typed block in list-shaped `content` (`function_call`, `tool_use`).
@@ -587,6 +587,7 @@ Dependencies are managed in `apps/api/requirements.txt` (runtime) and `requireme
 ```bash
 task llm:catalogue:fetch          # refresh the vendored snapshot (network; review the diff)
 task llm:catalogue:sync           # print the reviewable diff + the retirement report (read-only)
+task llm:catalogue:correct        # write the migration that applies a refreshed snapshot (one file, no database)
 task llm:catalogue:preflight      # before deploying a catalogue change, on the target instance (read-only)
 ```
 
@@ -612,12 +613,12 @@ Asking a model to think has one stored shape for every provider: `ReasoningInten
 
 JEV is a native `decision` provider, never a chat adapter. Every integration belongs to `domains/llm_config/jev_registry.py`: one configuration slot and one independently switchable usage, behind a general switch. Each operation reads its routing from PostgreSQL and retains that snapshot; switching off affects subsequent operations.
 
-`infrastructure/llm/jev_runtime.py` owns native execution, usage limits, spend attribution and bounded diagnostics; a paid failure and its fallback both count. Uncertain decisions fall back: relevance previews never remove canonical results, extraction observers never suppress writes, HITL exclusions never approve execution. Read [the integration guide](docs/technical/JEV_INTEGRATION.md) before adding a usage.
+`infrastructure/llm/jev_runtime.py` owns native execution, usage limits, spend attribution and bounded diagnostics; a paid failure and its fallback both count. Uncertain decisions fall back: a doubt never removes a canonical result, never suppresses a write, and a HITL exclusion never approves execution. Read [the integration guide](docs/technical/JEV_INTEGRATION.md) before adding a usage.
 
 ### Third-party skills and the skill library (ADR-327)
 
 - A skill name is unique per ACCOUNT: every lookup names its scope, deletes go by id. `skills.provenance` `url`/`plugin`/`library` is third-party, asked of `skills/trust.py` only (unbound request = third-party): isolated runner, `untrusted_markdown`, external content, no frame.
-- The library installs at the commit its preview read, through `import_directory`. The chat's import tool only PROPOSES: the card's click installs (`skills/proposal_service.py`), never a version it did not describe.
+- The library installs at the commit its preview read, through `import_directory`. The chat's import tool only PROPOSES: the card's click installs (`skills/proposal_service.py`), or a confirmed command where no card is drawn (`application/skill_proposal_install.py`), never a version it did not describe.
 - `run_skill_command` runs a skill's command in a COPY of its folder (tar in, tar out, the command as `$1` of a constant bootstrap); files under `out/` are filed by name AND first bytes, a page as text. Every sandbox run starts from `Dockerfile.sandbox` (no Docker client, no code), proven by `task sandbox:libraries:check`.
 - A command's `hosts` go through ADR-298's decision (`skills/command_network.py`): an unknown host is asked in the ReAct loop only, refused elsewhere naming the settings; a third-party skill never reaches a connector.
 - Peer sharing (2026-10-18) is decided by the same trust seam: server-owned `peer` provenance, or `plugin` with server-owned `peer_authored`, gets the recipient-authored execution policy after activation; a received copy commits disabled, without credentials, grants or an HITL override; client metadata confers nothing, origin metadata is informational. See [peer capability transfers](docs/technical/PEER_CAPABILITY_TRANSFERS.md).
@@ -637,7 +638,7 @@ Markdown rendered through `<GuideMarkdown>` (the HOW / WHY guides, `apps/web/src
 - **The confirmation card has ONE author, the renderer** (`render_confirmation_card`, streamed before the model's first token; the model only asks the question). The HITL preview speaks Markdown, a plain surface flattens through ONE door (`markdown_to_plain_text`, which only ever shortens), `drafts/summary_renderer.py` is a dispatch table with a boot assert, and the punctuation between a label and its value travels with the labels (ADR-276).
 - **Smart Services**: QueryAnalyzerService, SmartPlannerService, SmartCatalogueService use LRU caching and pattern learning to reduce LLM token usage.
 - **SSE Streaming**: Responses stream to the frontend via Server-Sent Events.
-- **Observability**: 715 Prometheus metrics defined in `src/infrastructure/observability/`. Langfuse for LLM tracing.
+- **Observability**: 730 Prometheus metrics defined in `src/infrastructure/observability/`. Langfuse for LLM tracing.
 - **LLM Factory**: `src/infrastructure/llm/factory.py` provides multi-provider LLM instantiation (OpenAI, Anthropic, Google, DeepSeek, Ollama). Provider adapters in `src/infrastructure/llm/providers/`.
 
 ## Dev Container Pitfalls
@@ -678,7 +679,7 @@ Invariants, each backed by a measurement in `scripts/mobile-probe/`:
 ### Index and process
 
 - Full documentation index: `docs/INDEX.md`
-- ADR index (422 ADR files, ADR-425 latest — ADR-008 has no separate file and ADR-349 remains reserved): `docs/architecture/ADR_INDEX.md`
+- ADR index (428 ADR files, ADR-431 latest — ADR-008 has no separate file and ADR-349 remains reserved): `docs/architecture/ADR_INDEX.md`
 - Living maps (site `/maps` in six languages, French `docs/maps/`), from ONE set of data in `apps/web/src/data/maps/`: every commit keeps them true. A new ADR gets its entry and its words in the SIX languages, a new backend domain or infrastructure module is claimed by its brick, then `task docs:maps`; a changed French sentence stays STALE until translated and `--restamp`ed. `lint:docs` and `test_doc_maps_guard.py` refuse otherwise. Procedure: `docs/maps/README.md`.
 - Agent creation guide: `docs/guides/GUIDE_AGENT_CREATION.md`
 - Tool creation guide: `docs/guides/GUIDE_TOOL_CREATION.md`
@@ -694,17 +695,18 @@ Invariants, each backed by a measurement in `scripts/mobile-probe/`:
 Code anywhere goes through these. Each door's detail, and every pointer that matters to one area alone, loads with that area's code (next section).
 
 - Exchange rhythm: read only through `core/exchange_rhythm` (ADR-311).
+- What must not outlive a worker's stop reads ONE door, opened at the stop signal: `infrastructure/startup/draining` (`on_draining`; `wait_until_draining` for a stream that never ends by itself) (ADR-117).
 - Memory lookup: ONE door, `domains/memories/search.py`; a failure is never « nothing remembered » (ADR-313).
-- Structured output: a truncated answer is a refusal, never retried; pass `user_id` to the structured door, LangGraph never sets it (ADR-275).
+- Structured output: a cut or declined answer is a refusal, never retried; pass `user_id` to the structured door, LangGraph never sets it (ADR-275).
 - A model reading the conversation gets each message's instant through `with_written_at` / `written_prefix` (ADR-381).
-- A short model answer: `short_answer_config` (the thinking counts inside the cap); an empty or truncated answer is a refusal (ADR-285).
+- A model's words: ONE door, `llm/answer_text` (a finished answer or nothing, never a cut, declined or empty one); a short answer: `short_answer_config` (the thinking counts inside the cap) (ADR-285).
 - A context window is the slot's: `get_effective_context_window_for_slot` alone (ADR-278).
 - A structured-output schema inherits `OutputSchema` (census guard) (ADR-306).
 - A single model call: static part as the system message through `single_call_messages` (AST guard), stable before volatile (ADR-309).
 - Image generation: a model is offered, priced and run only through its family (`image_generation/families.py`) and ONE preference resolver (ADR-305).
 - A spoken sentence (TTS) goes through ONE door, `domains/voice/spoken.py`, billed once (ADR-345).
 - Memory directives are read whole through ONE door (`memories/directives`); forgetting runs by ONE statement (`memories/forgetting`) (ADR-415).
-- Searching what was said: ONE statement (`conversations/discussion_search`); a switched-off history is read by nothing (ADR-417).
+- Searching what was said: ONE statement (`conversations/discussion_search`); a switched-off history is read by nothing (ADR-417). A search over the person's records reads EVERY word, in any order, through `core/sql_search` (`containing_every_word`; a name is one string, `containing`), never a hand-written `unaccent` + `ILIKE`.
 - HTML becomes text through `html_to_markdown` alone (ADR-291).
 - A record domain feeds the portrait by offering its reader through `domains/shared/portrait_sources.py` (boot-complete); `journals` imports no source domain (ADR-292).
 - A file LIA generates declares its `origin` (closed vocabulary); the reset removes uploads only (ADR-279).
@@ -748,3 +750,4 @@ A pointer that matters to one area lives in `.claude/rules/areas/`: Claude Code 
 - [Building and serving the web app](.claude/rules/areas/web-build.md): Tailwind's sources, the tsconfigs, the dev loop.
 - [Personal radio](.claude/rules/areas/radio.md): `radio`.
 - [Personal MCP servers](.claude/rules/areas/mcp.md): `infrastructure/mcp`, `user_mcp`.
+- [Accounts lived in by a model](.claude/rules/areas/resident.md): `resident`, `infrastructure/resident`, what says a model wrote it.

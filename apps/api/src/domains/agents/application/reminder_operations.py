@@ -82,10 +82,8 @@ async def commit_reminder_change(
     await require_application_tools(db)
     await load_actor(db, actor_id)
     now = datetime.now(UTC)
-    if now >= draft.expires_at:
+    if now >= draft.expires_at or (future_trigger_at is not None and future_trigger_at <= now):
         raise CommandRejected("EXPIRED")
-    if future_trigger_at is not None and future_trigger_at <= now:
-        raise ResourceConflictError("reminder", detail={"error_code": "STALE_STATE"})
     try:
         await db.commit()
     except SQLAlchemyError as exc:

@@ -1,8 +1,9 @@
 """Apply automatic consolidation only while both selected facts remain unchanged.
 
 A pinned memory or a directive is merged like any other: the pin protects from
-forgetting only. A merge never unpins: the fact that survives keeps the pin either
-copy had (ADR-405).
+forgetting only. The memory that stays holds the best of both: the pin either had, the
+greater importance, and the later recall, which is what a passing fact fades by
+(ADR-405, ADR-415).
 """
 
 from datetime import UTC, datetime
@@ -48,6 +49,19 @@ class _Candidate(BaseModel):
         )
 
 
+def _gained(kept: _Candidate, replaced: _Candidate) -> dict[str, object]:
+    """What the memory that stays takes from the one it replaces, nothing when it has it all."""
+    gained: dict[str, object] = {}
+    if replaced.pinned and not kept.pinned:
+        gained["pinned"] = True
+    if replaced.importance > kept.importance:
+        gained["importance"] = replaced.importance
+    recalled = replaced.last_accessed_at
+    if recalled is not None and recalled > (kept.last_accessed_at or kept.created_at):
+        gained["last_accessed_at"] = recalled
+    return gained
+
+
 def _still_eligible(row: _Candidate, expected: _Candidate) -> bool:
     """The row is still active and exactly what the job selected."""
     return row.invalidated_at is None and row == expected
@@ -87,11 +101,11 @@ async def merge_unchanged_candidates(db: AsyncSession, survivor: Memory, loser: 
         .values(invalidated_at=datetime.now(UTC), superseded_by_id=survivor.id)
         .execution_options(synchronize_session=False, autoflush=False)
     )
-    if expected[loser.id].pinned and not expected[survivor.id].pinned:
+    if gained := _gained(expected[survivor.id], expected[loser.id]):
         await db.execute(
             update(Memory)
             .where(Memory.id == survivor.id, Memory.user_id == survivor.user_id)
-            .values(pinned=True)
+            .values(gained)
             .execution_options(synchronize_session=False, autoflush=False)
         )
     return True

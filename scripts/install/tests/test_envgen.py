@@ -250,8 +250,14 @@ def test_writing_growth_and_media_follow_their_answers_and_default_to_disabled()
         "MEDIA_AI_ENABLED",
         "NEWS_ENABLED",
         "NEWS_AI_ENABLED",
+        "LIA_MAILBOX_ENABLED",
     )
     assert {key: off[key] for key in switches} == dict.fromkeys(switches, "false")
+    mailbox = derive_environment(
+        replace(_public(Exposure.LAN), lia_mailbox=True), generate_secrets()
+    )
+    assert mailbox["LIA_MAILBOX_ENABLED"] == "true"
+    assert mailbox["NEWS_ENABLED"] == mailbox["WRITING_ENABLED"] == "false"
     writing = derive_environment(replace(_public(Exposure.LAN), writing=True), generate_secrets())
     assert writing["WRITING_ENABLED"] == writing["WRITING_DOCX_ENABLED"] == "true"
     assert writing["FOCUS_ENABLED"] == writing["MEDIA_ENABLED"] == "false"
@@ -351,6 +357,7 @@ def _answer_variants() -> list[PublicAnswers]:
         replace(lan, personal_growth=True),
         replace(lan, media=True),
         replace(lan, news=True),
+        replace(lan, lia_mailbox=True),
         replace(lan, composio=True),
         replace(lan, external_access=True),
         replace(lan, external_access=True, live_mode=True, external_audio_direct=True),

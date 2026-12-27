@@ -1,0 +1,261 @@
+[
+  {
+    "file": "components/sys/src/sleep_rule.c",
+    "original": "    return reading->normal_mode && reading->on_battery && reading->eyes_asleep &&",
+    "mutant": "    return reading->on_battery && reading->eyes_asleep &&",
+    "test": "test_sleep_rule",
+    "proves": "never in the safe mode"
+  },
+  {
+    "file": "components/sys/src/sleep_rule.c",
+    "original": "    return reading->normal_mode && reading->on_battery && reading->eyes_asleep &&",
+    "mutant": "    return reading->normal_mode && reading->eyes_asleep &&",
+    "test": "test_sleep_rule",
+    "proves": "never plugged in: the console's link would not survive a sleep"
+  },
+  {
+    "file": "components/sys/src/sleep_rule.c",
+    "original": "    return reading->normal_mode && reading->on_battery && reading->eyes_asleep &&",
+    "mutant": "    return reading->normal_mode && reading->on_battery &&",
+    "test": "test_sleep_rule",
+    "proves": "never while the eyes are awake"
+  },
+  {
+    "file": "components/sys/src/sleep_rule.c",
+    "original": "           !reading->in_conversation && !reading->joining;",
+    "mutant": "           !reading->joining;",
+    "test": "test_sleep_rule",
+    "proves": "never in a conversation: a voice cannot wait for a waking"
+  },
+  {
+    "file": "components/sys/src/sleep_rule.c",
+    "original": "           !reading->in_conversation && !reading->joining;",
+    "mutant": "           !reading->in_conversation;",
+    "test": "test_sleep_rule",
+    "proves": "never while the network is being joined"
+  },
+  {
+    "file": "components/sys/src/sleep_rule.c",
+    "original": "           !reading->in_conversation && !reading->joining;",
+    "mutant": "           !reading->in_conversation && !reading->joining && false;",
+    "test": "test_sleep_rule",
+    "proves": "on its cell, its eyes asleep, the device does sleep"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    *since = (battery_journal_slept_t){0};",
+    "mutant": "    (void)since;",
+    "test": "test_battery_journal",
+    "proves": "a start knows nothing of what the one before slept"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const int64_t span_ms = now_ms - since->at_ms;",
+    "mutant": "    const int64_t span_ms = now_ms;",
+    "test": "test_battery_journal",
+    "proves": "the share is of the time since the line before, not since the start"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const bool grew = slept_us >= since->slept_us;",
+    "mutant": "    const bool grew = true;",
+    "test": "test_battery_journal",
+    "proves": "a count that went back tells nothing slept, not a whole span"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const uint64_t slept_ms = grew ? (slept_us - since->slept_us) / 1000u : 0u;",
+    "mutant": "    const uint64_t slept_ms = grew ? slept_us / 1000u : 0u;",
+    "test": "test_battery_journal",
+    "proves": "only what was slept since the line before counts"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const uint64_t slept_ms = grew ? (slept_us - since->slept_us) / 1000u : 0u;",
+    "mutant": "    const uint64_t slept_ms = grew ? (slept_us - since->slept_us) / 100u : 0u;",
+    "test": "test_battery_journal",
+    "proves": "what was slept is counted in the time's own unit"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    since->slept_us = slept_us;",
+    "mutant": "    (void)slept_us;",
+    "test": "test_battery_journal",
+    "proves": "the next line counts what was slept from this one"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    since->at_ms = now_ms;",
+    "mutant": "    (void)now_ms;",
+    "test": "test_battery_journal",
+    "proves": "the next line counts its time from this one"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    if (span_ms <= 0) {",
+    "mutant": "    if (span_ms < 0) {",
+    "test": "test_battery_journal",
+    "proves": "no time since the line before: nothing to tell, and nothing divided by it"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    const uint64_t share = slept_ms * 100u / (uint64_t)span_ms;",
+    "mutant": "    const uint64_t share = slept_ms * 10u / (uint64_t)span_ms;",
+    "test": "test_battery_journal",
+    "proves": "the share is in percent"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    return share > 100u ? 100 : (int)share;",
+    "mutant": "    return (int)share;",
+    "test": "test_battery_journal",
+    "proves": "never more slept than the time gone by"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "    return share > 100u ? 100 : (int)share;",
+    "mutant": "    return share >= 100u ? 99 : (int)share;",
+    "test": "test_battery_journal",
+    "proves": "a whole span asleep reads 100"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "                 within(reading->slept_percent, 0, 100));",
+    "mutant": "                 reading->slept_percent);",
+    "test": "test_battery_journal",
+    "proves": "the sleep is written within its scale: the line keeps its length"
+  },
+  {
+    "file": "components/sys/src/battery_journal.c",
+    "original": "                 within(reading->slept_percent, 0, 100));",
+    "mutant": "                 within(reading->light_percent, 0, 100));",
+    "test": "test_battery_journal",
+    "proves": "the ninth field is the sleep, not the light again"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "    uint64_t unused = pads_from(0, BOARD_PADS - 1) &",
+    "mutant": "    uint64_t unused = pads_from(0, BOARD_PADS) &",
+    "test": "test_board_pads",
+    "proves": "a pad the chip does not have is never switched off"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "    uint64_t unused = pads_from(0, BOARD_PADS - 1) &",
+    "mutant": "    uint64_t unused = pads_from(1, BOARD_PADS - 1) &",
+    "test": "test_board_pads",
+    "proves": "the first pad is one of them"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "    uint64_t unused = pads_from(0, BOARD_PADS - 1) &",
+    "mutant": "    uint64_t unused = pads_from(0, BOARD_PADS - 2) &",
+    "test": "test_board_pads",
+    "proves": "the last pad is one of them"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "                      ~pads_from(PADS_NOT_THERE_FIRST, PADS_NOT_THERE_LAST) &",
+    "mutant": "                      ~0ULL &",
+    "test": "test_board_pads",
+    "proves": "the numbers between the chip's pads are no pads"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "                      ~pads_from(PAD_USB_FIRST, PAD_USB_LAST) &",
+    "mutant": "                      ~0ULL &",
+    "test": "test_board_pads",
+    "proves": "the USB link's pads are never switched off"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "                      ~pads_from(PADS_MEMORY_FIRST, PADS_MEMORY_LAST);",
+    "mutant": "                      ~0ULL;",
+    "test": "test_board_pads",
+    "proves": "the flash's and the extra memory's pads are never switched off"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PAD_USB_FIRST 19",
+    "mutant": "#define PAD_USB_FIRST 20",
+    "test": "test_board_pads",
+    "proves": "the USB link's first pad is kept"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PAD_USB_LAST 20",
+    "mutant": "#define PAD_USB_LAST 19",
+    "test": "test_board_pads",
+    "proves": "the USB link's second pad is kept"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PADS_MEMORY_FIRST 26",
+    "mutant": "#define PADS_MEMORY_FIRST 27",
+    "test": "test_board_pads",
+    "proves": "the memory's first pad is kept"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PADS_MEMORY_LAST 37",
+    "mutant": "#define PADS_MEMORY_LAST 36",
+    "test": "test_board_pads",
+    "proves": "the memory's last pad is kept"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PADS_MEMORY_LAST 37",
+    "mutant": "#define PADS_MEMORY_LAST 38",
+    "test": "test_board_pads",
+    "proves": "the pad after the memory's is a board's to use or to leave"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PADS_NOT_THERE_FIRST 22",
+    "mutant": "#define PADS_NOT_THERE_FIRST 23",
+    "test": "test_board_pads",
+    "proves": "the first number that is no pad is left out"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PADS_NOT_THERE_LAST 25",
+    "mutant": "#define PADS_NOT_THERE_LAST 24",
+    "test": "test_board_pads",
+    "proves": "the last number that is no pad is left out"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "#define PADS_NOT_THERE_FIRST 22",
+    "mutant": "#define PADS_NOT_THERE_FIRST 21",
+    "test": "test_board_pads",
+    "proves": "the pad before the gap is a pad"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "    for (int pad = first; pad <= last; pad++) {",
+    "mutant": "    for (int pad = first; pad < last; pad++) {",
+    "test": "test_board_pads",
+    "proves": "a range of pads holds its last"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "        if (used[i] >= 0 && used[i] < BOARD_PADS) {",
+    "mutant": "        if (used[i] < BOARD_PADS) {",
+    "test": "test_board_pads",
+    "proves": "a line a board does not have is passed over"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "        if (used[i] >= 0 && used[i] < BOARD_PADS) {",
+    "mutant": "        if (used[i] >= 0) {",
+    "test": "test_board_pads",
+    "proves": "a number past the chip's pads is passed over"
+  },
+  {
+    "file": "components/board/src/board_pads.c",
+    "original": "            unused &= ~(1ULL << used[i]);",
+    "mutant": "            (void)0;",
+    "test": "test_board_pads",
+    "proves": "what a board uses is never switched off"
+  }
+]

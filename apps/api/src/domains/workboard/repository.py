@@ -4,8 +4,10 @@ Three rules are enforced by SHAPE rather than by discipline:
 
 - **Visibility is ONE predicate**
   (:func:`src.domains.workboard.board_queries.visible_predicate`), reused by
-  every read. Two copies would eventually disagree about whose board
-  a ticket is on, and the one that drifted would be the one nobody looks at.
+  every read of the board. Two copies would eventually disagree about whose
+  board a ticket is on, and the one that drifted would be the one nobody looks
+  at. What speaks to the person unasked — a nudge — reads their OWN tickets
+  (:func:`~src.domains.workboard.board_queries.personal_predicate`).
 - **A page and its counts come from the SAME filtered statement** (ADR-185). A
   column header saying 7 above a column showing 3 is worse than no count at
   all, so the count is an aggregate over the very statement the body reads —
@@ -58,6 +60,7 @@ from src.domains.workboard.board_queries import (
     is_late,
     mentions_word,
     needs_me_stmt,
+    personal_predicate,
     priority_rank,
     visible_predicate,
 )
@@ -118,7 +121,9 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
 
     # ------------------------------------------------------------------ reads
 
-    def filtered_stmt(self, user_id: UUID, filters: BoardFilters) -> Select[tuple[WorkboardTicket]]:
+    def filtered_stmt(
+        self, user_id: UUID, filters: BoardFilters, *, personal: bool = False
+    ) -> Select[tuple[WorkboardTicket]]:
         """The visible set, narrowed by everything the reader asked for.
 
         Public: the board summary (``summary_queries``) counts over it, so
@@ -128,11 +133,14 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
         Args:
             user_id: Whose board.
             filters: What the reader asked for.
+            personal: Read the person's OWN tickets instead of their board
+                (``personal_predicate``) — for what speaks to them unasked.
 
         Returns:
             The unordered, unpaged statement both the page and its counts use.
         """
-        stmt = select(WorkboardTicket).where(visible_predicate(user_id))
+        sight = personal_predicate(user_id) if personal else visible_predicate(user_id)
+        stmt = select(WorkboardTicket).where(sight)
         if filters.statuses:
             stmt = stmt.where(WorkboardTicket.status.in_(filters.statuses))
         stmt = apply_category(apply_assignee(stmt, user_id, filters.assignee), filters)
@@ -515,7 +523,7 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
         cooldown_before: datetime,
         limit: int,
     ) -> list[WorkboardTicket]:
-        """Tickets on this board worth interrupting the person about (D14).
+        """Tickets of this person worth interrupting them about (D14).
 
         Everything narrows in SQL rather than in Python: a board may hold
         thousands of tickets and the heartbeat wants at most a handful, so
@@ -548,7 +556,8 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
         stmt = (
             select(WorkboardTicket)
             .where(
-                visible_predicate(user_id),
+                # The person's own tickets: a nudge speaks to them unasked.
+                personal_predicate(user_id),
                 WorkboardTicket.status.notin_([*CLOSED_STATUSES, TicketStatus.IDEA.value]),
                 or_(
                     WorkboardTicket.last_nudged_at.is_(None),
@@ -638,7 +647,7 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
 
         Args:
             ticket_ids: The tickets the notification surfaced.
-            user_id: Whose board they must be on.
+            user_id: Whose own tickets they must be.
 
         Returns:
             How many rows were stamped.
@@ -649,7 +658,7 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
             update(WorkboardTicket)
             .where(
                 WorkboardTicket.id.in_(ticket_ids),
-                visible_predicate(user_id),
+                personal_predicate(user_id),
             )
             .values(
                 last_nudged_at=now_utc(),

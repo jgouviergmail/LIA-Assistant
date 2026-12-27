@@ -278,3 +278,141 @@ the bound of rule 7, 10 000 messages by default (47 ms for the same 20 000).
   discussion after the delete; the second turn logged one exchange recalled at 0.769 and
   named in its answer what only the first had stated (its engine also called the lookup,
   which read the same kept exchange). Everything was put back. Cost: 0.027 EUR.
+
+## Amendment 2026-12-24 — a search reads every word, in any order
+
+Owner decision of 2026-12-24 (« OK pour lot 3 »), on a study of how another product
+recalls what was said: of its six proposals the owner kept two, this one being « search
+by every word » (plan
+[2026-12-24-veille-hindsight-plan.md](../superpowers/plans/2026-12-24-veille-hindsight-plan.md)).
+
+Until then a search was read as ONE string: `devis toiture` found a message holding
+exactly « devis toiture ». A person recalls two words of something said, and so does a
+model; they are rarely side by side. Measured on the development base (read-only, counts):
+
+- 2026-12-23, one account's exchange history: two words drawn from ONE message found
+  nothing in 81 to 87 % of the cases.
+- 2026-12-24, the proof account (808 messages a search may read, 507 of them kept by the
+  history alone): 570 searches of two or three words drawn out of order from 300 of them.
+  Read as one string, 15 serve their message; read word by word, all 570 do.
+
+### Decision
+
+1. **A search over what was said or remembered finds a text holding EVERY word of it, in
+   any order** (`core/sql_search.containing_every_word`). One reading for the chat's field
+   and the assistant's lookup (`conversations/discussion_search.py`), the history's list
+   (`exchange_listing.py`), the memory screen across its parts and the journal
+   (`memories/repository.search_part`, `journals/repository.get_for_user`), and the
+   conversation source of the proactive discussions (`message_reads.matching_content`).
+   Case- and accent-insensitive as before, a word being found inside a longer one. It
+   never finds less than the one string it replaces: a text holding that string holds
+   each of its words — proven on PostgreSQL against the former reading.
+2. **A word is what stands between blanks, the punctuation around it set aside, and it
+   holds a letter or a digit** (`search_words`). `c++`, `50%`, `rendez-vous` and
+   `aujourd'hui` are read whole; a dash, « & » or a bullet standing alone between two
+   words is no word, or « devis - toiture » would ask every message for a dash; a search
+   holding no word at all (a sign, an emoji) is read as it stands.
+3. **The page cuts a search as the server does.** `lib/utils.ts::searchWords` is the
+   splitter's twin, the two held equal by ONE table of cases both test suites read
+   (`apps/web/src/lib/__tests__/search-words.cases.json`). So the page marks what the
+   server found: each word where it stands, in the results, in the opened message and on
+   the memory screen, and the instant filter over the loaded messages keeps what the
+   server would.
+4. **Several columns are read as one text.** A word in a journal entry's title and
+   another in its content are both in what the entry shows; likewise a memory's text, its
+   nuance and its topic. The columns are joined by a line break, so no word is made of the
+   end of one and the start of the next.
+5. **The text is folded once, the patterns computed once.** `unaccent(text) ILIKE ALL
+   (ARRAY[…])` folds a row's text once whatever the number of words, and each pattern is a
+   scalar subquery: written inline, PostgreSQL recomputed it for every row
+   (`unaccent()` is not immutable), a cost that grew with the words. Both measured on the
+   development base.
+6. **A wildcard is escaped AFTER the fold.** `unaccent()` folds the full-width `％`, `＿`
+   and `＼` an East Asian keyboard types to `%`, `_` and the escape character. Escaped
+   before the fold, as every search had been since ADR-276, they came out of it as
+   wildcards: `50％` found « 500 euros » (measured on PostgreSQL). The server now folds
+   what was typed, then escapes what the fold produced (`_folded_needle`); both widths of
+   a sign read alike.
+7. **A name stays one string** (`containing`). The relations' card and timeline look a
+   person up by their name (`memories/repository._mentions`): two other people sharing
+   its two words are not that person. The administration's two searches over accounts
+   read a name the same way and now go through that door (`users/service.py`,
+   `users/repository.py`): one escaped before the fold, the other escaped nothing.
+8. **An extract opens on the first word found**: the passage the lookup returns
+   (`agents/display/passage.py`), the piece the history lists (`first_position`), the
+   panel's excerpt (`lib/search-excerpt.ts`).
+9. **An empty search of several words says which of them no message holds**
+   (`discussion_search.words_never_said`; `words_not_found` in the lookup's answer). One
+   aggregate statement over what the search read, narrowed as it was, each message folded
+   once, asked only when a FIRST page is empty: one word alone was simply never said, and
+   a later page that is empty is the end of the results. None absent means each word is
+   held by one message, never together. A model told nothing drops the wrong word, or
+   gives up (ADR-292: a source says why it has nothing).
+10. **The reading is published where it is enforced** (ADR-184). The lookup's `query`
+    wording says every word must be there, from the one constant the manifest and the
+    schema read (ADR-310); the three routes publish one sentence
+    (`SEARCH_WORDS_DESCRIPTION`).
+
+### Consequences
+
+- **A search finds more.** Two words no longer need to stand side by side, and a sign
+  alone between them no longer counts. An exact phrase is still found, among the messages
+  that hold its words: nothing ranks it first.
+- **`search_conversations_tool`'s answer gains `words_not_found`** on an empty search of
+  several words; the manifest is at 1.2.0.
+- **No migration, no index, no model call.** What a search costs is one fold of each text
+  it reads, as before.
+- **The page's marks follow the browser's fold, the server's is wider.** `unaccent()`
+  also folds `œ`, `ß` and the full-width signs: such a result is found and shown, its
+  word left unmarked. This was already so.
+
+### Rejected
+
+- **Full-text search (`tsvector`, a language's stemmer).** A message declares no
+  language among the six, a stemmer does not find a figure, a code or a name cut short,
+  and it needs an index and a migration. The measured need was the words out of order,
+  not their inflection.
+- **Any word, ranked.** A list ordered newest first has no relevance to rank by: one
+  common word would flood it.
+- **Quotes for an exact phrase.** Not asked. Every message the former reading found is
+  still found.
+- **Reading a name word by word.** Rule 7.
+- **Naming the absent words on every empty answer.** For one word, and for a later page,
+  there is nothing to say that the empty page does not.
+
+### Proofs
+
+- `apps/api/tests/unit/core/test_sql_search.py` — the splitter against the shared table
+  of cases; a blank search refused by the door itself; the text folded once; what was
+  typed reaching the server as typed, escaped after the fold.
+- `apps/web/src/lib/__tests__/utils.test.ts` — the page's splitter against the same
+  table; the marks of several words, merged where they touch.
+- `apps/api/tests/integration/domains/conversations/test_discussion_search.py` — on
+  PostgreSQL: every word in any order, over what is shown and what is kept; every search
+  the former reading found still found (the former reading as the oracle); both
+  apostrophes; the full-width signs literal; the words no message holds, narrowed by the
+  run, the author and each bound of a period; a history switched off.
+- `apps/api/tests/integration/domains/conversations/test_exchange_listing_db.py` — the
+  list and its exact count on one filter; a long text listed around the first word found.
+- `apps/api/tests/integration/domains/memories/test_memory_screen_search_db.py` — a word
+  in a memory's text and another in its topic, a title and a content, and no word made of
+  two columns.
+- `apps/api/tests/integration/domains/relations/test_crm_queries_db.py` — a name is one
+  string.
+- `apps/api/tests/integration/domains/users/test_admin_account_search_db.py` — the two
+  searches over accounts read `_`, `%` and their full-width forms literally.
+- `apps/api/tests/unit/domains/agents/tools/test_conversation_search_tools.py` — the
+  lookup: the absent words named and asked as the search was narrowed, the three empty
+  answers, nothing asked for one word, a found search or a later page; the wording.
+- `apps/web/src/lib/__tests__/search-excerpt.test.ts`,
+  `rehype-search-highlight.test.ts`, `apps/web/src/hooks/__tests__/useChatHistorySearch.test.ts`,
+  `apps/web/src/components/chat/__tests__/AssistantMessageBody.test.tsx`,
+  `apps/web/e2e/smoke/chat-history-search-discussions.spec.ts` — every word marked in the
+  panel and in the opened message, the instant filter, a fold of cards opened by one
+  word.
+- On the running development instance, 2026-12-24, on the proof account alone, read-only
+  (the figures of the context): 570 of 570 searches serve their message; the passage of
+  each of the 249 long messages shows a searched word; a word no message holds is the one
+  named, 57 times of 57; the history's list and its count agree on 60 searches of 60, and
+  each of the 431 pieces listed shows a searched word. A first page takes 20 ms at the
+  median.

@@ -42,8 +42,10 @@ const AVAILABILITY: SettingsSearchAvailability = {
   ragSpacesEnabled: false,
   imageGenerationEnabled: false,
   telephonyEnabled: false,
+  residentEnabled: false,
   hapticsSupported: false,
   debugUserAccess: false,
+  livedIn: false,
 };
 const CEILINGS = { workbench_enabled: true, sms_enabled: true, workboard_enabled: true };
 /** The address a destination's link carries, as the application builds it. */

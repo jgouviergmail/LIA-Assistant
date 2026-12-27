@@ -14,6 +14,7 @@ This node is intentionally simple (~80 lines instead of legacy ~1430 lines).
 
 import asyncio
 from contextlib import suppress
+from functools import partial
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -24,7 +25,6 @@ from src.core.constants import (
     EXECUTION_MODE_CHOICES,
     EXECUTION_MODE_JUDGEMENT_CANCEL_GRACE_SECONDS,
     EXECUTION_MODE_PIPELINE,
-    STATE_KEY_INITIATIVE_FOLLOWUPS,
     STATE_KEY_INITIATIVE_ITERATION,
     STATE_KEY_INITIATIVE_RESULTS,
     STATE_KEY_INITIATIVE_SKIPPED_REASON,
@@ -67,6 +67,7 @@ from src.domains.agents.nodes.router_tool_scoring import score_tools_for_turn
 from src.domains.agents.registry.catalogue import undescribed_domains
 from src.domains.agents.services.analysis.jev_execution_mode import judge_request_shape
 from src.domains.agents.services.engine_resolution import EngineReason, resolve_engine
+from src.domains.agents.services.found_documents import document_builders, with_found_documents
 from src.domains.agents.sms.state_policy import guard_sms_state
 from src.domains.agents.utils.react_budget import react_turn_reset
 from src.domains.agents.utils.state_tracking import track_state_updates
@@ -160,29 +161,21 @@ async def _settle_turn_engine(
     context = runtime_context_if_running()
     if not intelligence.requires_planner():
         return executed_mode_of(context) if context is not None else requested
-    loop_enabled = settings.react_agent_enabled
-    # What the turn's catalogue cannot describe of an answer (ADR-390 amendment
-    # 2026-12-12): read only where « auto » leaves a choice to make.
-    undescribed = (
-        undescribed_domains(get_request_tool_manifests())
-        if requested == EXECUTION_MODE_AUTO
-        else frozenset()
-    )
-    resolution = resolve_engine(
+    # What the turn's catalogue cannot describe of an answer, and what it builds on
+    # documents (ADR-390 amendments 2026-12-12 and 2026-12-24): read only where « auto »
+    # leaves a choice to make.
+    offered = get_request_tool_manifests() if requested == EXECUTION_MODE_AUTO else []
+    resolve = partial(
+        resolve_engine,
         requested,
         intelligence,
-        EngineReason.NO_DECISION,
-        loop_enabled=loop_enabled,
-        undescribed_domains=undescribed,
+        loop_enabled=settings.react_agent_enabled,
+        undescribed_domains=undescribed_domains(offered),
+        document_builders=document_builders(offered),
     )
+    resolution = resolve(EngineReason.NO_DECISION)
     if resolution.reason is EngineReason.NO_DECISION and judgement is not None:
-        resolution = resolve_engine(
-            requested,
-            intelligence,
-            await judgement,
-            loop_enabled=loop_enabled,
-            undescribed_domains=undescribed,
-        )
+        resolution = resolve(await judgement)
     if context is not None:
         in_force = context.turn_engine.settle(resolution.engine)
         if in_force != resolution.engine:
@@ -335,6 +328,9 @@ async def router_node_v3(
             original_query=query,  # Preserve user's original query for debug panel
             english_query_task=english_query_task,
         )
+        # What the turn's retrieval found is part of what it knows, before its engine
+        # is chosen and its tools are scored (ADR-428).
+        intelligence = await with_found_documents(intelligence, run_id)
         execution_mode = await _settle_turn_engine(intelligence, shape_judgement)
     finally:
         await _abandon_shape_judgement(shape_judgement)
@@ -455,7 +451,6 @@ async def router_node_v3(
         STATE_KEY_INITIATIVE_RESULTS: [],
         STATE_KEY_INITIATIVE_SKIPPED_REASON: None,
         STATE_KEY_INITIATIVE_SUGGESTION: None,
-        STATE_KEY_INITIATIVE_FOLLOWUPS: None,
         # STREAMING FIX 2026-01: Clear persisted content_final_replacement from previous turn
         # Root cause: PostgreSQL checkpointer persists this value between turns.
         # If previous turn had HTML injection (truthy value), streaming service

@@ -208,16 +208,21 @@ def _plan(*steps: ExecutionStep) -> ExecutionPlan:
     )
 
 
-async def _first_pass(plan: ExecutionPlan) -> dict[str, Any]:
-    """The orchestrator's first pass, as the state carries it into the resume."""
+async def _first_pass(plan: ExecutionPlan, *, asked: int | None = None) -> dict[str, Any]:
+    """The orchestrator's first pass, as the state carries it into the resume.
+
+    ``asked`` is the number of items the request gave, when it gave one.
+    """
     from src.domains.agents.nodes.plan_resume import held_plan_of
     from src.domains.agents.orchestration.parallel_executor import execute_plan_parallel
 
     outcome = await execute_plan_parallel(plan, _CONFIG, "run-resume", turn_id=3)
+    request = {"cardinality_magnitude": asked}
     return {
         "execution_plan": plan,
         "completed_steps": without_tool_data(outcome.completed_steps),
-        "held_plan": held_plan_of(plan, outcome, previous=None),
+        "held_plan": held_plan_of(plan, outcome, previous=None, query_intelligence=request),
+        "query_intelligence": request,
         "pending_drafts": [draft.model_dump() for draft in outcome.pending_drafts],
         "current_turn_id": 3,
         "user_language": "en",
@@ -749,6 +754,83 @@ class TestWhatAStepReadsAfterTheAnswers:
         assert step_words(tidy) == f"Tidied the notes.\n{settled}", "the words learn the acts"
 
 
+def _lot(tool: str, **fields: Any) -> ExecutionPlan:
+    """One act per note of a list of two."""
+    _register("probe_list_notes_tool", _list, "text", "read")
+    lot = _step("lot", tool, **fields.pop("parameters"))
+    return _plan(
+        _step("list", "probe_list_notes_tool", text="all"),
+        lot.model_copy(update={"for_each": "$steps.list.notes", **fields}),
+    )
+
+
+class TestALotThatLeavesSomeSaysSoOnceAnswered:
+    """The card tells the acts that ran. What the lot left would be told by nobody."""
+
+    async def test_it_comes_back_to_the_plan_and_keeps_what_it_left(self) -> None:
+        plan = _lot("probe_create_task_tool", parameters={"title": "$item.id"}, for_each_max=1)
+        state = await _first_pass(plan)
+        assert _due(_decide(state, "confirm"))
+
+        update = await _resume(_decide(state, "confirm"))
+
+        said = held_not_run_block({**state, **update})
+        assert "- probe_create_task_tool (1 of the 2 items of its list): limit" in said
+
+    async def test_the_very_number_asked_for_is_answered_by_its_card(self) -> None:
+        plan = _lot("probe_create_task_tool", parameters={"title": "$item.id"}, for_each_max=1)
+
+        state = await _first_pass(plan, asked=1)
+
+        assert state["held_plan"] is None
+        assert not _due(_decide(state, "confirm"))
+
+    async def test_a_whole_lot_is_answered_by_its_card(self) -> None:
+        plan = _lot("probe_create_task_tool", parameters={"title": "$item.id"})
+
+        assert (await _first_pass(plan))["held_plan"] is None
+
+    async def test_a_lot_that_asked_nothing_brings_no_plan_back(self) -> None:
+        """No card was shown: this turn's own answer says what the lot left."""
+        plan = _lot("probe_notify_tool", parameters={"text": "$item.id"}, for_each_max=1)
+
+        state = await _first_pass(plan)
+
+        assert RECEIVED == ["n1"] and "(1 of the 2 items" in held_not_run_block(state)
+        assert state["held_plan"] is None
+
+
+class TestAStepThePlanHadNoTimeToStartRunsAfterTheAnswer:
+    @pytest.mark.parametrize("action", ["confirm", "cancel"])
+    async def test_whatever_the_answer_was(self, action: str) -> None:
+        """Every step that ran served the act: nothing but the missing one brings the plan back."""
+        from types import SimpleNamespace
+
+        from src.core.config import settings
+        from src.domains.agents.orchestration import parallel_executor as pe
+
+        clock = SimpleNamespace(now=0.0)
+
+        async def _create_slowly(title: str) -> Any:
+            clock.now += settings.task_orchestrator_execution_timeout_seconds * 2
+            return await _create_task(title)
+
+        _register("probe_create_slowly_tool", _create_slowly, "title", "draft")
+        plan = _plan(
+            _step("s1", "probe_create_slowly_tool", title="Call back"),
+            _step("s2", "probe_notify_tool", text="late"),
+        ).model_copy(update={"execution_mode": "sequential"})
+        with patch.object(pe, "time", SimpleNamespace(time=lambda: clock.now)):
+            state = await _first_pass(plan)
+        assert RECEIVED == [] and _due(_decide(state, action))
+
+        update = await _resume(_decide(state, action))
+
+        assert RECEIVED == ["late"]
+        assert update["held_plan"]["resumed"] == ["s2"]
+        assert update["held_plan"]["not_run"] == {}
+
+
 JOURNEY_PARTS: list[Any] = []
 JOURNEY_ASKS: list[int] = [1]
 #: What a part asks: an act LIA performs once confirmed (False), or the person's own hands
@@ -960,7 +1042,7 @@ class TestNoOtherJourneyStartsOnceOneAsked:
     """
 
     async def test_the_second_journey_does_not_run_beside_the_first_ones_act(self) -> None:
-        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+        from src.domains.agents.orchestration.held_steps import ONE_PER_TURN
 
         state = await _first_pass(_two_journeys())
 
@@ -971,7 +1053,7 @@ class TestNoOtherJourneyStartsOnceOneAsked:
         assert "s2" not in state["held_plan"]["ordered"]
 
     async def test_confirmed_the_first_goes_on_and_the_second_still_does_not_start(self) -> None:
-        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+        from src.domains.agents.orchestration.held_steps import ONE_PER_TURN
 
         state = await _first_pass(_two_journeys())
 
@@ -988,7 +1070,7 @@ class TestNoOtherJourneyStartsOnceOneAsked:
         assert "s2" not in update["completed_steps"]
 
     async def test_refused_the_second_does_not_start_either(self) -> None:
-        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+        from src.domains.agents.orchestration.held_steps import ONE_PER_TURN
 
         state = await _first_pass(_two_journeys())
 
@@ -1002,7 +1084,7 @@ class TestNoOtherJourneyStartsOnceOneAsked:
         }
 
     async def test_the_answer_is_told_what_was_not_started_and_why(self) -> None:
-        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+        from src.domains.agents.orchestration.held_steps import ONE_PER_TURN
 
         state = await _first_pass(_two_journeys())
         update = await _resume(_decide(state, "confirm"))
@@ -1013,6 +1095,19 @@ class TestNoOtherJourneyStartsOnceOneAsked:
         assert (
             f'"{ONE_PER_TURN}" means' in block
         ), "a reason the directive never explains is guessed"
+
+    @pytest.mark.parametrize("action", ["confirm", "cancel"])
+    async def test_nor_the_next_one_of_the_same_lot(self, action: str) -> None:
+        """« For each of these shops »: the first asked, and the others were lost in silence."""
+        state = await _first_pass(_lot("probe_journey_tool", parameters={"task": "$item.id"}))
+        assert len(JOURNEY_PARTS) == 1, "one journey ran, once"
+        assert state["held_plan"]["held"] == {}, "the others wait for nothing the answer brings"
+
+        update = await _resume(_decide(state, action))
+
+        assert len(JOURNEY_PARTS) == 1
+        said = held_not_run_block({**state, **update})
+        assert "- probe_journey_tool (1 of the 2 items of its list): one per turn" in said
 
     async def test_journeys_that_ask_nothing_all_run(self) -> None:
         """The rule bounds a task that ASKS: reading two sites in one turn stays possible."""

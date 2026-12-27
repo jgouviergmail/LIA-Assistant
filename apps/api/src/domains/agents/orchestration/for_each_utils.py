@@ -5,8 +5,10 @@ Shared utilities for FOR_EACH pattern support across orchestration modules.
 Centralizes regex patterns and helper functions to avoid DRY violations.
 
 Used by:
-    - dependency_graph.py: FOR_EACH expansion, $item substitution
+    - dependency_graph.py: who a step waits for, FOR_EACH expansion, $item substitution
+    - held_steps.py: which steps read a pending result
     - parallel_executor.py: FOR_EACH readiness detection, wave execution
+    - for_each_hitl_prep.py: how many items a loop will handle
 
 References:
     - plan_planner.md Section 6.2: FOR_EACH Expansion
@@ -15,10 +17,12 @@ References:
 Created: 2026-01-19
 """
 
+import json
 import re
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import FOR_EACH_ITEM_INDEX_REF, FOR_EACH_ITEM_REF
+from src.domains.agents.orchestration.condition_evaluator import ReferenceResolver
 
 if TYPE_CHECKING:
     from src.domains.agents.orchestration.plan_schemas import ExecutionStep
@@ -42,11 +46,11 @@ PATTERN_FOR_EACH_REF = re.compile(r"\$steps\.(\w+)\.(.+?)(?:\[\*\])?$")
 PATTERN_FOR_EACH_PROVIDER = re.compile(r"\$steps\.(\w+)\.")
 
 # Pattern for $steps.STEP_ID references in parameters/conditions
-# Used for dependency detection in _extract_step_references
+# Used for dependency detection in extract_step_references
 # Matches: $steps.search_contacts.contacts[0].email → captures "search_contacts"
 PATTERN_DOLLAR_STEPS = re.compile(r"\$steps\.(\w+)(?:\.|\[)")
 
-# Pattern for Jinja template references (used in _extract_step_references)
+# Pattern for Jinja template references (used in extract_step_references)
 # Matches: {% for g in steps.group.groups %} → captures "group"
 # Negative lookbehind ensures we don't match $steps (that's Pattern 1)
 PATTERN_JINJA_STEPS = re.compile(r"(?<!\$)(?:{{|{%)[^}]*steps\.(\w+)(?:\.|\[)")
@@ -167,39 +171,74 @@ def get_for_each_provider_step_id(for_each_ref: str) -> str | None:
     return match.group(1) if match else None
 
 
+def reads_an_item(value: object) -> bool:
+    """Whether a value IS a loop's item (``$item``, ``$item.id``, ``$item_index``), or holds one.
+
+    A text that merely contains such a word is a text: it may be the person's own.
+
+    Args:
+        value: A step's parameters, or any value in them (objects and lists are walked).
+    """
+    if isinstance(value, dict):
+        return any(map(reads_an_item, value.values()))
+    if isinstance(value, list):
+        return any(map(reads_an_item, value))
+    return isinstance(value, str) and (
+        value == FOR_EACH_ITEM_INDEX_REF or PATTERN_ITEM_REF.fullmatch(value) is not None
+    )
+
+
 # ============================================================================
-# FOR_EACH READINESS DETECTION
+# THE LIST A LOOP WALKS
 # ============================================================================
+
+
+def items_walked(for_each_ref: str, step_results: dict[str, dict[str, Any]]) -> list[Any] | None:
+    """The items a loop walks: what its reference reads, as any parameter of the plan would.
+
+    One reader for the loop that runs, for the count the person approves and for the cut the
+    answer states, and one grammar with the parameters (``ReferenceResolver``): a list a
+    parameter can read is a list a loop can walk (``$steps.step_1.contacts[0].emails``).
+
+    Args:
+        for_each_ref: The loop's reference (``$steps.step_1.places``, a final ``[*]`` allowed).
+        step_results: The results of the steps that ran, by step id.
+
+    Returns:
+        The items; empty when the source found none (an empty list, a null, a blank value);
+        a single value is one item. None when there is nothing to read, which is not « none
+        found »: no reference to a step, a step that has not run or that failed, a field its
+        result does not hold, or several lists at once (``days[*].events``).
+    """
+    step_id, path = parse_for_each_reference(for_each_ref)
+    if step_id is None or path is None or "[*]" in path:
+        return None
+    try:
+        value = ReferenceResolver().resolve(f"$steps.{step_id}.{path}", step_results)
+    except KeyError, ValueError:
+        return None
+    if isinstance(value, list):
+        return value
+    return [value] if value else []
 
 
 def is_for_each_ready_for_expansion(
     step: ExecutionStep,
     completed_steps: dict[str, dict[str, Any]],
 ) -> bool:
-    """
-    Check if a for_each step is ready to be expanded.
-
-    A for_each step is ready when its provider step has completed
-    and results are available for iteration.
+    """Whether a step is a loop whose list can be read, be it empty.
 
     Args:
-        step: The for_each step to check
-        completed_steps: Steps completed so far (step_id -> result dict)
+        step: The step to check.
+        completed_steps: Steps completed so far (step_id -> result dict).
 
     Returns:
-        True if provider step has completed, False otherwise
-
-    Example:
-        >>> step = ExecutionStep(for_each="$steps.get_contacts.contacts", ...)
-        >>> completed_steps = {"get_contacts": {"contacts": [...]}}
-        >>> is_for_each_ready_for_expansion(step, completed_steps)
-        True
+        True once its items are known; False for a step that is no loop, and for a loop whose
+        source has not run, failed, or does not hold the field it names.
     """
     if not step.for_each:
         return False
-
-    provider_id = get_for_each_provider_step_id(step.for_each)
-    return provider_id is not None and provider_id in completed_steps
+    return items_walked(step.for_each, completed_steps) is not None
 
 
 # ============================================================================
@@ -239,60 +278,22 @@ def extract_step_references(expression: str) -> set[str]:
     return matches
 
 
-# ============================================================================
-# ITEM COUNT EXTRACTION (FOR_EACH HITL Pre-Execution)
-# ============================================================================
+def steps_read_by(step: ExecutionStep) -> set[str]:
+    """The steps whose RESULT a step reads, wherever it names them.
 
-
-def count_items_at_path(data: dict[str, Any], field_path: str) -> int:
-    """
-    Count items at a nested path in a dictionary.
-
-    Used by FOR_EACH HITL pre-execution to count real items in API results.
-    Navigates to the field_path and returns the count of items.
+    Its parameters, its condition and the list it iterates over. One reader for the
+    dependency graph and for the steps held behind a pending act: a place one of them forgot
+    is a step that runs too early (a loop named its source in ``for_each`` alone, and the
+    graph did not read it).
 
     Args:
-        data: Dictionary containing the data (e.g., step result)
-        field_path: Dot-separated path (e.g., "events" or "data.items")
+        step: A step of the plan.
 
     Returns:
-        Number of items at the path:
-        - len(list) if the value is a list
-        - 1 if the value is a non-empty dict or scalar
-        - 0 if the path doesn't exist or value is empty/None
-
-    Examples:
-        >>> count_items_at_path({"events": [1, 2, 3]}, "events")
-        3
-
-        >>> count_items_at_path({"data": {"items": [1, 2]}}, "data.items")
-        2
-
-        >>> count_items_at_path({"other": []}, "events")
-        0
-
-    Reference:
-        - for_each_hitl_prep.pre_execute_for_each_providers()
-        - plan_planner.md Section 12 (FOR_EACH HITL)
+        The step ids it names, of the plan or not, possibly its own.
     """
-    try:
-        result = data
-        for part in field_path.split("."):
-            if isinstance(result, dict):
-                result = result.get(part)
-                if result is None:
-                    return 0
-            else:
-                return 0
-
-        if isinstance(result, list):
-            return len(result)
-        elif result:
-            return 1
-        return 0
-
-    except Exception:
-        return 0
+    written = (json.dumps(step.parameters or {}), step.condition, step.for_each)
+    return extract_step_references("\n".join(text for text in written if text))
 
 
 # ============================================================================
@@ -310,7 +311,9 @@ __all__ = [
     # Functions
     "parse_for_each_reference",
     "get_for_each_provider_step_id",
+    "reads_an_item",
+    "items_walked",
     "is_for_each_ready_for_expansion",
     "extract_step_references",
-    "count_items_at_path",
+    "steps_read_by",
 ]

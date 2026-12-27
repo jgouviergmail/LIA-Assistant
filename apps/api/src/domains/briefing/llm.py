@@ -42,8 +42,8 @@ from src.domains.briefing.schemas import CardsBundle, CardStatus, LLMUsage
 from src.domains.personalities.service import PersonalityService
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.llm.factory import get_llm
-from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.token_capture import TokenCaptureHandler, priced_call
 from src.infrastructure.llm.usage_metadata import (
     model_name_of_response,
@@ -94,8 +94,8 @@ async def generate_greeting(
     always renders. The LLM call is tracked via ``track_proactive_tokens``.
 
     Returns:
-        Tuple of (greeting_text, usage). ``usage`` is None when the fallback
-        path is taken (no LLM call was made).
+        Tuple of (greeting_text, usage). ``usage`` is None when no call was made,
+        or none completed; an answer nobody can show keeps what it cost.
     """
     try:
         prompt_text = load_prompt(
@@ -127,7 +127,7 @@ async def generate_greeting(
         if not await sms_signal_current(prompt_sms.signal):
             return fallback_greeting(user, user_tz, language), usage
         if not text:
-            return fallback_greeting(user, user_tz, language), None
+            return fallback_greeting(user, user_tz, language), usage
         return text, usage
     except Exception as exc:
         logger.warning(
@@ -149,14 +149,14 @@ async def generate_synthesis(
     prompt_sms: PromptSms,
     practice: str = "",
 ) -> tuple[str | None, LLMUsage | None]:
-    """Generate a 2-3 sentence synthesis. Returns (None, None) when too few cards have data.
+    """Generate a 2-3 sentence synthesis, or none when too few cards have data.
 
     The minimum threshold (``BRIEFING_SYNTHESIS_MIN_CARDS_WITH_DATA``) avoids
     forcing the LLM to write meaningful content from a near-empty dashboard.
 
     Returns:
         Tuple of (synthesis_text, usage). Both are None when synthesis is
-        skipped or on failure.
+        skipped or on failure; the text alone when the answer was no finished one.
     """
     try:
         sms_text = prompt_sms.detailed
@@ -196,7 +196,7 @@ async def generate_synthesis(
         if not await sms_signal_current(prompt_sms.signal):
             return None, usage
         if not text:
-            return None, None
+            return None, usage
         return text, usage
     except Exception as exc:
         logger.warning(
@@ -248,7 +248,8 @@ async def _invoke_and_track(
             metrics and structured logs.
 
     Returns:
-        Tuple of (trimmed_text, usage). ``usage`` carries the token counts and
+        Tuple of (trimmed_text, usage). The text is empty when the model gave no
+        finished answer (ADR-285). ``usage`` carries the token counts and
         EUR cost computed via the in-memory pricing cache; it is None only when
         no usage metadata was reported by the provider.
 
@@ -294,9 +295,7 @@ async def _invoke_and_track(
             snapshot=snapshot,
         )
         model_name = model_name_of_response(response) or model_name
-        # LangChain may return content as str or list[str | dict] (Gemini 3.x blocks);
-        # coerce to plain text for the greeting / synthesis.
-        text = coerce_content_to_text(response.content).strip()
+        text = answered_text(response).strip()
 
         # Token usage extraction. LangChain v1 surfaces .usage_metadata as a
         # standard dict on the AIMessage; defensive .get() to tolerate provider
@@ -363,7 +362,16 @@ async def _invoke_and_track(
                 error=str(exc),
             )
 
-        briefing_llm_invocations_total.labels(kind=kind, outcome="success").inc()
+        if not text:
+            logger.warning(
+                "briefing_text_unanswered",
+                user_id=str(user.id),
+                kind=kind,
+                reason=unanswered_reason(response),
+            )
+        briefing_llm_invocations_total.labels(
+            kind=kind, outcome="success" if text else "error"
+        ).inc()
 
         usage: LLMUsage | None = None
         if reported_usage:

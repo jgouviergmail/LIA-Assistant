@@ -82,7 +82,8 @@ The tool has four modes, a closed enum published to the planner:
 
 `show` and `code` cost nothing: they read the conversation (`page_sources.py`) and pay no writer.
 What exists is found in the MESSAGES, newest first, never in the registry channel of the graph
-state, which is capped and evicts in silence. A person's own words are not searched: pasted code
+state, which is capped and evicts in silence; the page the turn under way made comes before them
+(amendment 2026-12-25). A person's own words are not searched: pasted code
 reaches the tool through `source_data`, because a page must never be run out of a text nobody
 asked to run.
 
@@ -323,6 +324,56 @@ Rejected:
 
 Not measured: a page written by a model from the new prompt (the recipe was proved on a page
 written by hand), and the Android and iOS WebViews.
+
+## Amendment 2026-12-24 — a written page is run before it is shown
+
+**Measured** ([ADR-428](ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md)). Of nine
+pages written on real data, five displayed everything they carried; the others threw under a control or
+left data out, and each was announced as finished. Told what their run had found, all four came back
+right in one rewrite.
+
+**Decision.** A page that was just written runs once before anybody sees it, in the frame this
+record describes, inside a browser context that reaches no network
+(`infrastructure/browser/offline.py`, `framed_run.py`). Every control is pressed, the text of every view is
+read as displayed, and Python compares it with what the page declares it shows
+(`interactive_pages/run_check.py`). What a run can find is a closed vocabulary (`verdict.PageDefect`). A page at
+fault goes back to its writer ONCE, with the facts and never the content, and the better of the two
+versions is shown. The verdict is said in every case, « not run » included.
+
+- **The writer declares what its page shows**, because a page answers a request and not a dataset:
+  asked for one discipline, it is right not to show the others. Undeclared, it is held to everything.
+- **Nothing is claimed beyond the run, and nothing it established is left out.** A run that reaches its
+  budget says what it saw and that the rest is not known. A page whose own code chooses or computes what it
+  shows is said to show a part, with the documents its views show whole (2026-12-25): told that nothing
+  vouches for the part, an answer sent the person to compare a page of three complete statements with the
+  statements. Looking at such a page to its end costs 0 to 2 s more on the pages measured, 14 s on the
+  heaviest replayed (26 controls), under the run's budget.
+- **The browser presses and renders, nothing more.** The comparison has no twin in JavaScript and is
+  tested without a browser.
+- **No browser, no page lost.** The page is shown as before, and said unchecked.
+
+**Its data comes by reference.** A page built on a dataset holds one data element the host fills
+(`data_slot.py`); decision 7 stands, the writer being told the form of the data and the most it may weigh.
+
+**Cost.** No provider call for a run; one more call of the writer when it finds the page at fault. Rejected:
+asking a model whether the page looks right (it reads code, not a display), and holding a page back until a
+person approves it.
+
+## Amendment 2026-12-25 — a turn revises the page it has just made
+
+A page travels with its message, archived when the turn ends. A turn that made a page then corrected it
+(told what its run had found, or asked for both in one request) found no page and failed, or found the
+page of an earlier answer and revised that one without a word.
+
+**Decision.** The page's file is kept before the tool answers, so `find_page_source` first asks for the
+last page the RUN made: among the files LIA generated in the discussion
+(`AttachmentRepository.newest_generated_of`) since the run first took it
+(`ConversationExecutionRepository.run_began_at`; a question answered keeps its run). Otherwise the messages
+answer, as before. A file that cannot be read gives no older page in its place.
+
+Rejected: dating the turn from the person's last message, since a note added while the answer is written is
+one too, and a ticket LIA ran alone leaves rows the chat does not show; and reading the graph state, which
+neither engine hands to a tool.
 
 ## Key files
 

@@ -304,6 +304,10 @@ from src.domains.agents.application.skill_library_import_manifest import (
 from src.domains.agents.application.skill_library_read_spec import (
     SKILL_LIBRARY_READ_MANIFEST,
 )
+from src.domains.agents.application.skill_proposal_install_manifest import (
+    SKILL_PROPOSAL_INSTALL_MANIFEST,
+)
+from src.domains.agents.application.skill_proposal_read_spec import SKILL_PROPOSAL_READ_MANIFEST
 from src.domains.agents.application.skill_read_spec import SKILL_READ_MANIFEST
 from src.domains.agents.application.skill_restore_manifest import SKILL_RESTORE_MANIFEST
 from src.domains.agents.application.skill_update_manifest import SKILL_UPDATE_MANIFEST
@@ -380,6 +384,7 @@ SETTING_MANIFESTS = (
     EMAIL_SHARE_READ_MANIFEST,
     SKILL_READ_MANIFEST,
     SKILL_LIBRARY_READ_MANIFEST,
+    SKILL_PROPOSAL_READ_MANIFEST,
     PLUGIN_READ_MANIFEST,
     *PERSONAL_MCP_MANIFESTS,
     PLUGIN_DELETE_MANIFEST,
@@ -390,6 +395,7 @@ SETTING_MANIFESTS = (
     SKILL_UPDATE_MANIFEST,
     SKILL_DELETE_MANIFEST,
     SKILL_RESTORE_MANIFEST,
+    SKILL_PROPOSAL_INSTALL_MANIFEST,
     MEMORY_IMPORT_MANIFEST,
     SKILL_FILE_UPLOAD_MANIFEST,
     SKILL_URL_IMPORT_MANIFEST,

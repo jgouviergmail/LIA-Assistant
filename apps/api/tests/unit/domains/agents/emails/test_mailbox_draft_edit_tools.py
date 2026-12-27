@@ -25,6 +25,7 @@ from src.domains.connectors.clients.mailbox_drafts import (
     TRASH_REFUSED,
     MailboxDraftNotFoundError,
 )
+from tests.helpers.mail_providers import Mail, open_mailbox, subjects
 
 pytestmark = [pytest.mark.unit]
 
@@ -276,6 +277,40 @@ class TestDelete:
         assert mailbox.list_drafts.await_args.kwargs["max_results"] == bound
         assert result["more_remaining"] is True
         assert result["complete"] is False
+
+    @pytest.mark.parametrize(
+        ("drafts", "trashed", "more"),
+        [("xaxxbxcd", ["a", "b", "c"], False), ("a" + "x" * 200 + "b", ["a"], True)],
+        ids=["found further on", "stopped short"],
+    )
+    async def test_the_number_asked_is_the_number_trashed_or_the_rest_is_said(
+        self, drafts: str, trashed: list[str], more: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Graph searches a recipient or a date, never both: its page was checked, came back
+        thin, and « my last 3 drafts to Paul from before October » trashed one, telling of
+        nothing left."""
+        saved = [
+            Mail(
+                letter,
+                to="paul@example.com",
+                saved="2026-10-20T08:00:00Z" if letter == "x" else "2026-09-12T08:00:00Z",
+            )
+            for letter in drafts
+        ]
+        client, _server = open_mailbox("microsoft", saved, monkeypatch)
+        monkeypatch.setattr(
+            client,
+            "trash_drafts",
+            AsyncMock(side_effect=lambda ids: {"trashed": ids, "failed": []}),
+        )
+
+        result = await DeleteMailboxDraftsTool().execute_api_call(
+            client, uuid4(), query="to:paul before:2026/10/01", max_results=3
+        )
+
+        assert subjects(result["emails"]) == trashed
+        assert result["more_remaining"] is more
+        assert result["complete"] is not more
 
     async def test_a_partial_trash_is_a_success_stating_its_partial(
         self, mailbox: AsyncMock

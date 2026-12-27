@@ -80,14 +80,20 @@ def validate_llm_defaults_against_matrix(*, effective: bool = False) -> None:
     translator also uses; the catalogue's ``reasoning_widget`` column is not
     consulted by either.
 
+    The question is asked of a level somebody chose: a shipped default against
+    its own model, or a level an administrator stored. A slot moved to another
+    model with no level of its own keeps its default level, which the runtime
+    serves through that model's ladder on purpose (ADR-245, amendments
+    2026-09-05 and 2026-12-22): that inheritance is not audited as a choice.
+
     Args:
         effective: Audit the slots as configured (overrides applied) rather than
             the shipped defaults.
 
     Raises:
         RuntimeError: When an audited slot names a model absent from the catalogue,
-            declares a reasoning level its model does not offer, or a token budget
-            its family cannot express.
+            carries a chosen reasoning level its model does not offer, or a token
+            budget its family cannot express.
 
     Note:
         Must be called AFTER ``ModelCapabilitiesCache.load_from_db()`` so the
@@ -95,7 +101,7 @@ def validate_llm_defaults_against_matrix(*, effective: bool = False) -> None:
     """
     from fastapi import HTTPException
 
-    from src.core.llm_config_helper import get_llm_config_for_agent
+    from src.core.llm_config_helper import chosen_reasoning_level, get_llm_config_for_agent
     from src.domains.llm.models import LLMModelKindEnum
     from src.domains.llm_config.constants import LLM_DEFAULTS, LLM_TYPES_REGISTRY
     from src.domains.llm_config.reasoning_validation import (
@@ -127,7 +133,13 @@ def validate_llm_defaults_against_matrix(*, effective: bool = False) -> None:
             )
             continue
         try:
-            validate_reasoning_effort(caps, cfg.reasoning_effort, cfg.provider)
+            # Held to the ladder: a level somebody CHOSE for this model (a shipped
+            # default on its own model, a level an administrator stored). One a
+            # slot merely inherits on another model is the runtime's to serve
+            # (ADR-245): there is nothing for a person to correct.
+            validate_reasoning_effort(
+                caps, chosen_reasoning_level(llm_type, cfg, default), cfg.provider
+            )
             # Thinking × completion-budget coherence: a default that enables
             # substantial reasoning must also carry a max_tokens that survives
             # it (same rule as the admin write path — prod 2026-07-29).
@@ -300,27 +312,6 @@ def validate_provider_usage_capabilities() -> None:
         raise RuntimeError(f"PROVIDER_USAGE_CAPABILITIES holds out-of-vocabulary values: {invalid}")
 
 
-def validate_tool_call_run_limits() -> None:
-    """The paid-tool call ceilings must parse, or the app refuses to boot.
-
-    ``tool_call_run_limits`` is a settings-driven string ("tool:limit,…"). A
-    malformed value silently dropping a paid-tool ceiling would remove a cost
-    protection without anyone noticing — same doctrine as
-    :func:`validate_provider_usage_capabilities` (ADR-085: silent fallbacks on
-    configuration are how protections die invisibly).
-
-    Raises:
-        RuntimeError: If the setting cannot be parsed.
-    """
-    from src.core.config import settings
-    from src.infrastructure.llm.middleware_config import parse_tool_call_run_limits
-
-    try:
-        parse_tool_call_run_limits(settings.tool_call_run_limits)
-    except ValueError as exc:
-        raise RuntimeError(f"Invalid tool_call_run_limits setting: {exc}") from exc
-
-
 def validate_embedding_configuration() -> None:
     """The embedding settings must fit both the columns and the model.
 
@@ -458,6 +449,20 @@ def validate_tool_error_codes() -> None:
             f"Missing ToolErrorCode values: {missing_str}. "
             f"These codes are used in critical paths and must be defined in "
             f"src.domains.agents.tools.common.ToolErrorCode"
+        )
+
+    # Every code says who must act on its failure (core.tool_outcome.FAILURE_LOG_LEVELS):
+    # a member without a level would be logged as a third party's, a stale level hides
+    # nothing but lies about the vocabulary.
+    from src.core.tool_outcome import FAILURE_LOG_LEVELS
+
+    members = {code.value for code in ToolErrorCode}
+    undeclared = sorted(members - FAILURE_LOG_LEVELS.keys())
+    stale = sorted(FAILURE_LOG_LEVELS.keys() - members)
+    if undeclared or stale:
+        raise RuntimeError(
+            "core.tool_outcome.FAILURE_LOG_LEVELS must declare every ToolErrorCode and "
+            f"nothing else: undeclared={undeclared}, stale={stale}"
         )
 
     logger.info(

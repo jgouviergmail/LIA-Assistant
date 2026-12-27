@@ -121,10 +121,10 @@ _SPACE_DESCRIPTION: dict[str, str] = {
 _SELECTION_FALLBACK: dict[str, dict[str, str]] = {
     "low_confidence": {
         "en": "LIA was not sure enough of a better template (confidence {confidence}), so the default minutes apply.",
-        "fr": "LIA n'était pas assez sûre d'un meilleur modèle (confiance {confidence}) : le compte rendu par défaut s'applique.",
+        "fr": "LIA n'avait pas assez de certitude sur un meilleur modèle (confiance {confidence}) : le compte rendu par défaut s'applique.",
         "de": "LIA war sich eines besseren Modells nicht sicher genug (Konfidenz {confidence}), daher gilt das Standardprotokoll.",
-        "es": "LIA no estaba lo bastante segura de un modelo mejor (confianza {confidence}); se aplica el acta por defecto.",
-        "it": "LIA non era abbastanza sicura di un modello migliore (confidenza {confidence}): si applica il verbale predefinito.",
+        "es": "LIA no tenía suficiente certeza sobre un modelo mejor (confianza {confidence}); se aplica el acta por defecto.",
+        "it": "LIA non aveva abbastanza certezza su un modello migliore (confidenza {confidence}): si applica il verbale predefinito.",
         "zh-CN": "LIA 对更合适的模板把握不足（置信度 {confidence}），因此采用默认纪要。",
     },
     "unknown_choice": {

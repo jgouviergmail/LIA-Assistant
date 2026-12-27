@@ -47,6 +47,8 @@ def news_card(item: NewsItem) -> FeedCardDraft:
                 values={
                     "source": item.source_label,
                     "category": item.categories[0].value if item.categories else None,
+                    # Said as a badge beside the kind: the title and the excerpt are shown here.
+                    **({"figures_to_check": True} if item.figures_to_check else {}),
                 },
             ),
         ),

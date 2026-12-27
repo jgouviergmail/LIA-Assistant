@@ -43,7 +43,8 @@ static listen_actions_t link_ended(listen_link_end_t link, int64_t now_ms)
 static bool nothing(listen_actions_t actions)
 {
     return !actions.open && !actions.join && !actions.leave && !actions.extend && !actions.end &&
-           !actions.dot_changed && actions.notice == NOTICE_NONE && !actions.over;
+           !actions.dot_changed && actions.notice == NOTICE_NONE && !actions.over &&
+           !actions.ask_network;
 }
 
 /* Live at 2 s: opened at 1 s with a cap of `expires_in_s`. */
@@ -90,6 +91,21 @@ static void five_minutes_of_silence_end_the_session(void)
     CHECK(a.leave && l.phase == LISTEN_CLOSING);
     a = link_ended(LISTEN_LINK_LEFT, 2000 + LISTEN_IDLE_TIMEOUT_MS + 500);
     CHECK(a.end && a.outcome == LIA_OUTCOME_IDLE_TIMEOUT);
+}
+
+/* What the person says does not leave: the screen asks to wait, again and again while it lasts,
+ * and the session goes on as it was. */
+static void a_network_that_stalls_asks_to_wait(void)
+{
+    live(0, 0, 60);
+    a = step(LISTEN_EV_LINK_STALLED, 50000);
+    CHECK(a.notice == NOTICE_WAITING && l.phase == LISTEN_LIVE && !a.leave && !a.dot_changed);
+    CHECK(nothing(step(LISTEN_EV_LINK_STALLED, 50000 + LISTEN_WAITING_NOTICE_EVERY_MS - 1)));
+    a = step(LISTEN_EV_LINK_STALLED, 50000 + LISTEN_WAITING_NOTICE_EVERY_MS);
+    CHECK(a.notice == NOTICE_WAITING);
+    /* It is nobody's speech: the silence counts on. */
+    CHECK(step(LISTEN_EV_TICK, 2000 + LISTEN_IDLE_TIMEOUT_MS).leave);
+    CHECK(nothing(step(LISTEN_EV_LINK_STALLED, 2000 + LISTEN_IDLE_TIMEOUT_MS + 100)));
 }
 
 static void speech_and_lookups_keep_the_session_open(void)
@@ -258,8 +274,10 @@ static void a_press_while_joining_leaves(void)
 
 static void each_refusal_says_why(void)
 {
+    /* All but the two a wait may lift (busy, the last session closing): those are asked again
+     * first (a_busy_door_is_asked_again_before_the_device_says_so). */
     const notice_t notices[] = {NOTICE_UNREACHABLE, NOTICE_KEY_REFUSED, NOTICE_NOT_CONNECTED,
-                                NOTICE_BUSY, NOTICE_TOO_SOON, NOTICE_AGENT_UNSET,
+                                NOTICE_TOO_SOON, NOTICE_AGENT_UNSET,
                                 NOTICE_MODEL_UNSUPPORTED,
                                 NOTICE_REFUSED};
     for (size_t i = 0; i < sizeof(notices) / sizeof(notices[0]); i++) {
@@ -326,6 +344,26 @@ static void a_lost_or_refused_room_closes_as_an_error(void)
     CHECK(a.notice == NOTICE_REFUSED && l.phase == LISTEN_IDLE);
 }
 
+/* A session whose microphone could not start hears nobody: it is ended at once and says so, where
+ * it once showed a green dot to someone it could not hear (2026-12-22). */
+static void a_microphone_that_did_not_start_ends_the_session_and_says_so(void)
+{
+    live(1800, 30, 60);
+    a = link_ended(LISTEN_LINK_NO_MICROPHONE, 2400);
+    CHECK(a.end && a.outcome == LIA_OUTCOME_ERROR && a.dot_changed && !a.dot_green);
+    a = step(LISTEN_EV_ENDED, 2900);
+    CHECK(a.notice == NOTICE_VOICE_UNAVAILABLE && l.phase == LISTEN_IDLE && a.over);
+    CHECK(a.over_notice == NOTICE_VOICE_UNAVAILABLE && a.over_was_live);
+    /* Before the agent was there too: the room being joined. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    opened(1000, 1800, 30, 60);
+    a = link_ended(LISTEN_LINK_NO_MICROPHONE, 1300);
+    CHECK(a.end && a.outcome == LIA_OUTCOME_ERROR && !a.dot_changed);
+    a = step(LISTEN_EV_ENDED, 1700);
+    CHECK(a.notice == NOTICE_VOICE_UNAVAILABLE && l.phase == LISTEN_IDLE);
+}
+
 static void events_out_of_place_change_nothing(void)
 {
     listen_init(&l);
@@ -333,7 +371,7 @@ static void events_out_of_place_change_nothing(void)
     const listen_event_kind_t at_rest[] = {
         LISTEN_EV_REFUSED, LISTEN_EV_LOOKUP_ASKED,  LISTEN_EV_LOOKUP_DONE, LISTEN_EV_SPEECH,
         LISTEN_EV_EXTENDED, LISTEN_EV_ENDED,        LISTEN_EV_TICK,        LISTEN_EV_SESSION_GONE,
-        LISTEN_EV_NET_LOST, LISTEN_EV_EXTEND_FAILED};
+        LISTEN_EV_NET_LOST, LISTEN_EV_EXTEND_FAILED, LISTEN_EV_NET_TOLD};
     for (size_t i = 0; i < sizeof(at_rest) / sizeof(at_rest[0]); i++) {
         CHECK(nothing(step(at_rest[i], 100)) && l.phase == LISTEN_IDLE);
     }
@@ -428,10 +466,218 @@ static void a_wait_says_it_is_one(void)
     /* A refusal speaks instead, once. */
     listen_init(&l);
     step(LISTEN_EV_BUTTON, 0);
-    const listen_event_t refused = {.kind = LISTEN_EV_REFUSED, .notice = NOTICE_BUSY};
+    const listen_event_t refused = {.kind = LISTEN_EV_REFUSED, .notice = NOTICE_KEY_REFUSED};
     a = listen_step(&l, &refused, 300);
-    CHECK(a.notice == NOTICE_BUSY && l.phase == LISTEN_IDLE);
+    CHECK(a.notice == NOTICE_KEY_REFUSED && l.phase == LISTEN_IDLE);
     CHECK(nothing(step(LISTEN_EV_TICK, 2 * LISTEN_WAITING_NOTICE_EVERY_MS)));
+}
+
+static listen_actions_t door_refuses(notice_t notice, int64_t now_ms)
+{
+    const listen_event_t event = {.kind = LISTEN_EV_REFUSED, .notice = notice};
+    return listen_step(&l, &event, now_ms);
+}
+
+/* LIA keeps the account's slot while it closes the last session's books (its words relayed as a
+ * turn of the chat): the door says so, and the device asks again by itself instead of answering
+ * « already in a conversation » to someone who is in none (the owner, 2026-12-22). */
+static void a_door_still_closing_the_last_session_is_asked_again(void)
+{
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    a = door_refuses(NOTICE_FINISHING, 1000);
+    CHECK(l.phase == LISTEN_OPENING && !a.over && !a.open && !a.end);
+    CHECK(a.notice == NOTICE_FINISHING);
+    /* It waits, saying why as often as any wait says it is one. */
+    CHECK(nothing(step(LISTEN_EV_TICK, 1000 + LISTEN_WAITING_NOTICE_EVERY_MS - 1)));
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_WAITING_NOTICE_EVERY_MS);
+    CHECK(a.notice == NOTICE_FINISHING && !a.open);
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS - 1);
+    CHECK(!a.open && l.phase == LISTEN_OPENING);
+    /* Then asks the door again, once. */
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS);
+    CHECK(a.open && !a.over && l.phase == LISTEN_OPENING);
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS + 100);
+    CHECK(!a.open);
+    /* While the door's new answer is awaited, the line still says what is waited for. */
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS + LISTEN_WAITING_NOTICE_EVERY_MS);
+    CHECK(a.notice == NOTICE_FINISHING && !a.open);
+    /* The slot is free: the session opens as any other does. */
+    a = opened(1000 + LISTEN_REOPEN_FIRST_MS + 2000, 1800, 30, 60);
+    CHECK(a.join && l.phase == LISTEN_JOINING);
+    /* What is waited for now is the room: the line of any wait, no longer the last session's. */
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS + 2000 + LISTEN_WAITING_NOTICE_EVERY_MS);
+    CHECK(a.notice == NOTICE_WAITING);
+    a = step(LISTEN_EV_LINK_READY, 1000 + LISTEN_REOPEN_FIRST_MS + 5000);
+    CHECK(a.dot_changed && a.dot_green && a.notice == NOTICE_LISTENING_ON);
+}
+
+static void a_door_is_not_asked_again_for_ever(void)
+{
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    int64_t now = 1000;
+    int asked_again = 0;
+    for (;;) {
+        a = door_refuses(NOTICE_FINISHING, now);
+        if (a.over) {
+            break;
+        }
+        CHECK(l.phase == LISTEN_OPENING && a.notice == NOTICE_FINISHING);
+        /* Soon the first time (a session with nothing to relay closes in a second or two),
+         * then at the pace a relayed turn asks for. */
+        const int64_t wait = asked_again == 0 ? LISTEN_REOPEN_FIRST_MS : LISTEN_REOPEN_EVERY_MS;
+        a = step(LISTEN_EV_TICK, now + wait - 1);
+        CHECK(!a.open);
+        now += wait;
+        a = step(LISTEN_EV_TICK, now);
+        CHECK(a.open);
+        asked_again++;
+        now += 500; /* the door's answer */
+        CHECK(asked_again <= LISTEN_REOPEN_TRIES);
+        if (asked_again > LISTEN_REOPEN_TRIES) {
+            break;
+        }
+    }
+    CHECK(asked_again == LISTEN_REOPEN_TRIES);
+    /* At rest, with what LIA said: nothing else is under way, a later press may pass. */
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.over_notice == NOTICE_FINISHING && !a.over_was_live);
+    CHECK(a.notice == NOTICE_FINISHING && !a.open && !a.end);
+    CHECK(nothing(step(LISTEN_EV_TICK, now + LISTEN_REOPEN_EVERY_MS)));
+    /* A new press starts from nothing: the door may be asked again as many times. */
+    a = step(LISTEN_EV_BUTTON, now + 60000);
+    CHECK(a.open && l.phase == LISTEN_OPENING);
+    a = door_refuses(NOTICE_FINISHING, now + 61000);
+    CHECK(l.phase == LISTEN_OPENING && !a.over);
+    /* The device's openings, the press included, stay within what one key may ask the door in a
+     * minute, and all fall within that minute: the whole of them is what the window counts. */
+    CHECK(1 + LISTEN_REOPEN_TRIES < LIA_DOOR_OPENINGS_PER_MINUTE);
+    CHECK(LISTEN_REOPEN_FIRST_MS + (int64_t)(LISTEN_REOPEN_TRIES - 1) * LISTEN_REOPEN_EVERY_MS <
+          MINUTE_MS);
+    CHECK(LISTEN_REOPEN_FIRST_MS < LISTEN_REOPEN_EVERY_MS);
+}
+
+/* A phone call lasts minutes: LIA says so under a code of its own, and the device repeats it at
+ * once instead of asking again until its key has asked too much (2026-12-25: six refusals in
+ * forty seconds, then « too many tries », to someone who was never told why). */
+static void a_phone_call_is_said_at_once(void)
+{
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    a = door_refuses(NOTICE_ON_THE_PHONE, 1000);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_ON_THE_PHONE && !a.open);
+    CHECK(nothing(step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS)));
+    CHECK(nothing(step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_EVERY_MS)));
+}
+
+/* « Busy » does not say why: a session of the account awake elsewhere, or, on a LIA that does
+ * not tell the two apart yet, the last session still closing its books. The door is
+ * asked again the same way before the device says it (the owner pressed six times in a row on
+ * 2026-12-22, each press answered « already in a conversation »); the line is the one of any
+ * wait, since nothing says the wait has a reason of its own. */
+static void a_busy_door_is_asked_again_before_the_device_says_so(void)
+{
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    a = door_refuses(NOTICE_BUSY, 1000);
+    CHECK(l.phase == LISTEN_OPENING && !a.over && !a.open && a.notice == NOTICE_WAITING);
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_WAITING_NOTICE_EVERY_MS);
+    CHECK(a.notice == NOTICE_WAITING && !a.open);
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS);
+    CHECK(a.open && l.phase == LISTEN_OPENING);
+    /* The slot freed meanwhile: the session opens. */
+    a = opened(1000 + LISTEN_REOPEN_FIRST_MS + 900, 1800, 30, 60);
+    CHECK(a.join && l.phase == LISTEN_JOINING);
+    /* Still busy after every try: said then, once, as what the door answered last. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    int64_t now = 1000;
+    for (int again = 0; again < LISTEN_REOPEN_TRIES; again++) {
+        a = door_refuses(NOTICE_BUSY, now);
+        CHECK(l.phase == LISTEN_OPENING && !a.over && a.notice != NOTICE_BUSY);
+        now += again == 0 ? LISTEN_REOPEN_FIRST_MS : LISTEN_REOPEN_EVERY_MS;
+        a = step(LISTEN_EV_TICK, now);
+        CHECK(a.open);
+        now += 300;
+    }
+    a = door_refuses(NOTICE_BUSY, now);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_BUSY && a.over_notice == NOTICE_BUSY);
+    /* The line follows what the door said last: busy, then closing its books, then busy. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    a = door_refuses(NOTICE_BUSY, 1000);
+    CHECK(a.notice == NOTICE_WAITING);
+    step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS);
+    a = door_refuses(NOTICE_FINISHING, 1000 + LISTEN_REOPEN_FIRST_MS + 300);
+    CHECK(a.notice == NOTICE_FINISHING && l.phase == LISTEN_OPENING);
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS + 300 + LISTEN_WAITING_NOTICE_EVERY_MS);
+    CHECK(a.notice == NOTICE_FINISHING);
+    step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS + 300 + LISTEN_REOPEN_EVERY_MS);
+    a = door_refuses(NOTICE_BUSY, 1000 + LISTEN_REOPEN_FIRST_MS + 600 + LISTEN_REOPEN_EVERY_MS);
+    CHECK(a.notice == NOTICE_WAITING && l.phase == LISTEN_OPENING);
+}
+
+static void a_press_while_waiting_to_ask_again_gives_up(void)
+{
+    /* Between two calls nothing is in flight: the press ends the attempt at once. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    a = step(LISTEN_EV_BUTTON, 3000);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_LISTENING_OFF);
+    CHECK(!a.open && !a.end && !a.leave);
+    CHECK(nothing(step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS)));
+    /* A knock is a press there too. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    a = step(LISTEN_EV_KNOCK, 3000);
+    CHECK(l.phase == LISTEN_IDLE && a.notice == NOTICE_LISTENING_OFF);
+    /* While the door is being asked again, a press waits for its answer as any opening's does:
+     * a session it opens is ended at once, a refusal ends the attempt without another try. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS);
+    CHECK(nothing(step(LISTEN_EV_BUTTON, 1000 + LISTEN_REOPEN_FIRST_MS + 200)));
+    a = opened(1000 + LISTEN_REOPEN_FIRST_MS + 900, 1800, 30, 60);
+    CHECK(a.end && a.outcome == LIA_OUTCOME_ENDED && !a.join && l.phase == LISTEN_CLOSING);
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    step(LISTEN_EV_TICK, 1000 + LISTEN_REOPEN_FIRST_MS);
+    step(LISTEN_EV_BUTTON, 1000 + LISTEN_REOPEN_FIRST_MS + 200);
+    a = door_refuses(NOTICE_FINISHING, 1000 + LISTEN_REOPEN_FIRST_MS + 900);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_LISTENING_OFF && !a.open);
+}
+
+static void asking_again_keeps_every_other_rule_of_an_opening(void)
+{
+    /* The door asked again never answers: the wait of ONE call, counted from that call. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    const int64_t asked = 1000 + LISTEN_REOPEN_FIRST_MS;
+    step(LISTEN_EV_TICK, asked);
+    a = step(LISTEN_EV_TICK, asked + LISTEN_OPENING_MAX_MS - 1);
+    CHECK(l.phase == LISTEN_OPENING && !a.over);
+    a = step(LISTEN_EV_TICK, asked + LISTEN_OPENING_MAX_MS);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_UNREACHABLE);
+    /* Asked again, the door refuses for another reason: said as it is, at rest. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    step(LISTEN_EV_TICK, asked);
+    a = door_refuses(NOTICE_TOO_SOON, asked + 400);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_TOO_SOON);
+    /* Asked again, LIA cannot be reached (the network went meanwhile): said as it is too. */
+    listen_init(&l);
+    step(LISTEN_EV_BUTTON, 0);
+    door_refuses(NOTICE_FINISHING, 1000);
+    step(LISTEN_EV_TICK, asked);
+    a = door_refuses(NOTICE_UNREACHABLE, asked + 400);
+    CHECK(l.phase == LISTEN_IDLE && a.over && a.notice == NOTICE_UNREACHABLE && !a.open);
+    CHECK(nothing(step(LISTEN_EV_TICK, asked + LISTEN_REOPEN_EVERY_MS)));
 }
 
 /* A room that comes once nobody listens any more is left at once: no microphone open, no
@@ -470,26 +716,225 @@ static void a_knock_opens_as_a_press_does(void)
     CHECK(step(LISTEN_EV_BUTTON, 9000).leave && l.phase == LISTEN_CLOSING);
 }
 
-static void a_knock_never_ends_what_is_under_way(void)
+/* What a step did, the listening after it included. */
+static bool alike(const listen_actions_t *x, const listen_t *lx, const listen_actions_t *y,
+                  const listen_t *ly)
 {
-    /* While the door is asked: a press would end the session once it opens; a knock asks
-     * nothing, and the session opens. */
+    return x->open == y->open && x->join == y->join && x->leave == y->leave &&
+           x->end == y->end && x->outcome == y->outcome && x->notice == y->notice &&
+           x->dot_changed == y->dot_changed && x->dot_green == y->dot_green &&
+           x->over == y->over && lx->phase == ly->phase && lx->end_on_open == ly->end_on_open &&
+           lx->outcome == ly->outcome && lx->closing_notice == ly->closing_notice;
+}
+
+/* A knock on the screen is a press of BOOT in every phase (the owner, 2026-12-21: « une double
+ * tap en écoute active lance la désactivation de l'écoute »): it opens at rest, it ends what is
+ * under way, and it does nothing more than the press would. */
+static void a_knock_does_what_a_press_does_in_every_phase(void)
+{
+    const int64_t at[] = {300, 1200, 5000, 10100, 13000};
+    for (int phase = 0; phase < 5; phase++) {
+        /* The same story up to the phase: opening, joining, live, closing, back at rest. */
+        listen_init(&l);
+        if (phase >= 0 && phase < 4) {
+            step(LISTEN_EV_BUTTON, 0);
+        }
+        if (phase >= 1 && phase < 4) {
+            opened(1000, 1800, 30, 60);
+        }
+        if (phase >= 2 && phase < 4) {
+            step(LISTEN_EV_LINK_READY, 2000);
+        }
+        if (phase == 3) {
+            step(LISTEN_EV_BUTTON, 10000);
+        }
+        listen_t pressed = l;
+        const listen_event_t press = {.kind = LISTEN_EV_BUTTON};
+        const listen_actions_t by_press = listen_step(&pressed, &press, at[phase]);
+        const listen_actions_t by_knock = step(LISTEN_EV_KNOCK, at[phase]);
+        CHECK(alike(&by_knock, &l, &by_press, &pressed));
+    }
+    /* Under way, a knock ends it: live, then closing. */
+    live(1800, 30, 60);
+    a = step(LISTEN_EV_KNOCK, 9000);
+    CHECK(a.leave && l.phase == LISTEN_CLOSING && l.closing_notice == NOTICE_LISTENING_OFF);
+    /* While the door is asked, the session it opens ends at once. */
     listen_init(&l);
-    step(LISTEN_EV_BUTTON, 0);
-    CHECK(nothing(step(LISTEN_EV_KNOCK, 300)) && l.phase == LISTEN_OPENING && !l.end_on_open);
-    a = opened(1000, 1800, 30, 60);
-    CHECK(a.join && !a.end && l.phase == LISTEN_JOINING);
-    /* While the room is joined, then with the agent there, then while it closes. */
-    CHECK(nothing(step(LISTEN_EV_KNOCK, 1200)) && l.phase == LISTEN_JOINING);
-    step(LISTEN_EV_LINK_READY, 2000);
-    CHECK(nothing(step(LISTEN_EV_KNOCK, 5000)) && l.phase == LISTEN_LIVE);
-    step(LISTEN_EV_BUTTON, 10000);
-    CHECK(nothing(step(LISTEN_EV_KNOCK, 10100)) && l.phase == LISTEN_CLOSING);
-    /* The closing goes its way: the room gone, the end, at rest; a knock opens again. */
-    CHECK(link_ended(LISTEN_LINK_LEFT, 11000).end);
-    step(LISTEN_EV_ENDED, 12000);
+    step(LISTEN_EV_KNOCK, 0);
+    step(LISTEN_EV_KNOCK, 300);
+    CHECK(l.end_on_open);
+}
+
+/* An event told with what the network carries: less than the voice asks, or enough. */
+static listen_actions_t on_a_network(listen_event_kind_t kind, bool too_weak, int64_t now_ms)
+{
+    const listen_event_t event = {.kind = kind, .too_weak = too_weak, .expires_in_s = 1800};
+    return listen_step(&l, &event, now_ms);
+}
+
+/* The owner, 2026-12-26: on a network too weak to listen well, a listening asked for is not
+ * launched, and the screen says « Wifi faible ». */
+static void on_a_weak_network_nothing_is_launched_and_the_screen_says_so(void)
+{
+    const listen_event_kind_t how[] = {LISTEN_EV_BUTTON, LISTEN_EV_KNOCK};
+    for (size_t i = 0; i < sizeof(how) / sizeof(how[0]); i++) {
+        listen_init(&l);
+        a = on_a_network(how[i], true, 50000);
+        CHECK(a.notice == NOTICE_WIFI_WEAK && l.phase == LISTEN_IDLE);
+        CHECK(!a.open && !a.join && !a.leave && !a.end && !a.dot_changed);
+        CHECK(!a.over); /* no attempt was made: the card's last session stays the one before */
+        CHECK(a.ask_network); /* the person may have come closer: it is asked again now */
+        CHECK(nothing(step(LISTEN_EV_TICK, 50100)));
+        /* Strong enough again, a press opens as ever. */
+        a = on_a_network(how[i], false, 51000);
+        CHECK(a.open && a.notice == NOTICE_WAITING && !a.ask_network);
+        CHECK(l.phase == LISTEN_OPENING);
+    }
+}
+
+/* What a network must carry depends on the voice, and which one the account has now, LIA alone
+ * knows: pressed again soon, it is asked. */
+static void pressed_again_soon_lia_is_asked_which_voice_it_is(void)
+{
+    const int64_t first = 50000;
+    listen_init(&l);
+    on_a_network(LISTEN_EV_BUTTON, true, first);
+    a = on_a_network(LISTEN_EV_BUTTON, true, first + LISTEN_WEAK_AGAIN_MS - 1);
+    CHECK(a.open && a.notice == NOTICE_WAITING && l.phase == LISTEN_OPENING);
+    /* A voice this network does carry: a conversation like any other. */
+    a = on_a_network(LISTEN_EV_OPENED, false, first + LISTEN_WEAK_AGAIN_MS + 1000);
+    CHECK(a.join && l.phase == LISTEN_JOINING);
+
+    /* Later, it is a first press again; and that one counts in its turn. */
+    listen_init(&l);
+    on_a_network(LISTEN_EV_BUTTON, true, first);
+    a = on_a_network(LISTEN_EV_BUTTON, true, first + LISTEN_WEAK_AGAIN_MS);
+    CHECK(!a.open && a.notice == NOTICE_WIFI_WEAK && l.phase == LISTEN_IDLE);
+    CHECK(on_a_network(LISTEN_EV_BUTTON, true, first + LISTEN_WEAK_AGAIN_MS + 1).open);
+}
+
+/* The voice is known once LIA has answered: one the network cannot carry is never joined. */
+static void a_voice_the_network_cannot_carry_is_never_joined(void)
+{
+    listen_init(&l);
+    on_a_network(LISTEN_EV_BUTTON, false, 0);
+    a = on_a_network(LISTEN_EV_OPENED, true, 1000);
+    CHECK(!a.join && !a.leave && !a.dot_changed);
+    CHECK(a.end && a.outcome == LIA_OUTCOME_ERROR && l.phase == LISTEN_CLOSING);
+    CHECK(a.notice == NOTICE_WIFI_WEAK && a.ask_network); /* at once, whatever LIA takes to end */
+    CHECK(!a.over);
+    a = step(LISTEN_EV_ENDED, 2000);
+    CHECK(l.phase == LISTEN_IDLE && a.over && !a.over_was_live && !a.dot_changed);
+    CHECK(a.notice == NOTICE_WIFI_WEAK && a.over_notice == NOTICE_WIFI_WEAK);
+    /* LIA never answers the end: at rest all the same, saying the same. */
+    listen_init(&l);
+    on_a_network(LISTEN_EV_BUTTON, false, 0);
+    on_a_network(LISTEN_EV_OPENED, true, 1000);
+    a = step(LISTEN_EV_TICK, 1000 + LISTEN_CLOSING_MAX_MS);
+    CHECK(l.phase == LISTEN_IDLE && a.over_notice == NOTICE_WIFI_WEAK && !a.end);
+}
+
+static void a_press_while_opening_wins_over_the_network(void)
+{
+    listen_init(&l);
+    on_a_network(LISTEN_EV_BUTTON, false, 0);
+    on_a_network(LISTEN_EV_BUTTON, true, 500); /* given up: not a first press */
+    a = on_a_network(LISTEN_EV_OPENED, true, 1000);
+    CHECK(!a.join && a.end && a.outcome == LIA_OUTCOME_ENDED && !a.ask_network);
+    a = step(LISTEN_EV_ENDED, 2000);
+    CHECK(a.over_notice == NOTICE_LISTENING_OFF);
+}
+
+/* A press on a network that says what it carries: `too_weak` by what it said last. */
+static listen_actions_t pressed(listen_event_kind_t how, bool too_weak, int64_t now_ms)
+{
+    const listen_event_t event = {.kind = how, .net_answers = true, .too_weak = too_weak};
+    return listen_step(&l, &event, now_ms);
+}
+
+/* What it said last may be a minute old: at the press it is asked again, and LIA only after. */
+static void at_a_press_the_network_is_asked_before_lia(void)
+{
+    const listen_event_kind_t how[] = {LISTEN_EV_BUTTON, LISTEN_EV_KNOCK};
+    for (size_t i = 0; i < sizeof(how) / sizeof(how[0]); i++) {
+        listen_init(&l);
+        a = pressed(how[i], false, 50000);
+        CHECK(a.ask_network && !a.open && a.notice == NOTICE_WAITING);
+        CHECK(l.phase == LISTEN_OPENING);
+        CHECK(nothing(step(LISTEN_EV_TICK, 50100)));
+        a = on_a_network(LISTEN_EV_NET_TOLD, false, 50200);
+        CHECK(a.open && !a.ask_network && !a.over && l.phase == LISTEN_OPENING);
+        CHECK(!step(LISTEN_EV_TICK, 50300).open); /* once */
+        CHECK(on_a_network(LISTEN_EV_OPENED, false, 52000).join);
+    }
+}
+
+static void a_network_found_too_weak_at_the_press_launches_nothing(void)
+{
+    const int64_t told = 53000;
+    listen_init(&l);
+    pressed(LISTEN_EV_BUTTON, false, 50000);
+    a = on_a_network(LISTEN_EV_NET_TOLD, true, told);
+    CHECK(a.notice == NOTICE_WIFI_WEAK && l.phase == LISTEN_IDLE);
+    CHECK(!a.open && !a.join && !a.leave && !a.end && !a.dot_changed);
+    CHECK(!a.over && a.ask_network); /* as when it was known to be before the press */
+    /* Pressed again soon: LIA is asked, at once, which voice it is now. */
+    a = pressed(LISTEN_EV_BUTTON, true, told + LISTEN_WEAK_AGAIN_MS - 1);
+    CHECK(a.open && !a.ask_network && l.phase == LISTEN_OPENING);
+    /* Later it is a first press again. */
+    listen_init(&l);
+    pressed(LISTEN_EV_BUTTON, false, 50000);
+    on_a_network(LISTEN_EV_NET_TOLD, true, told);
+    a = pressed(LISTEN_EV_BUTTON, true, told + LISTEN_WEAK_AGAIN_MS);
+    CHECK(!a.open && a.notice == NOTICE_WIFI_WEAK && l.phase == LISTEN_IDLE);
+}
+
+/* An answer that does not come is a doubt, and nobody is refused on a doubt. */
+static void a_network_that_does_not_answer_in_time_holds_nothing_back(void)
+{
+    listen_init(&l);
+    pressed(LISTEN_EV_BUTTON, false, 1000);
+    CHECK(!step(LISTEN_EV_TICK, 1000 + LISTEN_NETWORK_MAX_MS - 1).open);
+    const int64_t asked = 1000 + LISTEN_NETWORK_MAX_MS;
+    a = step(LISTEN_EV_TICK, asked);
+    CHECK(a.open && !a.over && l.phase == LISTEN_OPENING);
+    /* It answers after all: LIA is asked already, and its answer will be judged. */
+    CHECK(nothing(on_a_network(LISTEN_EV_NET_TOLD, true, asked + 100)));
+    CHECK(l.phase == LISTEN_OPENING);
+    /* LIA has all its time, from when it was asked. */
+    step(LISTEN_EV_TICK, asked + LISTEN_OPENING_MAX_MS - 1);
+    CHECK(l.phase == LISTEN_OPENING);
+    a = step(LISTEN_EV_TICK, asked + LISTEN_OPENING_MAX_MS);
+    CHECK(l.phase == LISTEN_IDLE && a.notice == NOTICE_UNREACHABLE);
+    /* So it has when the network answered. */
+    listen_init(&l);
+    pressed(LISTEN_EV_BUTTON, false, 1000);
+    on_a_network(LISTEN_EV_NET_TOLD, false, 4000);
+    step(LISTEN_EV_TICK, 4000 + LISTEN_OPENING_MAX_MS - 1);
+    CHECK(l.phase == LISTEN_OPENING);
+}
+
+static void a_press_while_the_network_is_asked_gives_up(void)
+{
+    listen_init(&l);
+    pressed(LISTEN_EV_BUTTON, false, 1000);
+    a = pressed(LISTEN_EV_BUTTON, false, 1200);
+    CHECK(l.phase == LISTEN_IDLE && a.notice == NOTICE_LISTENING_OFF);
+    CHECK(!a.open && !a.end && !a.leave && a.over && a.over_notice == NOTICE_LISTENING_OFF);
+    CHECK(nothing(on_a_network(LISTEN_EV_NET_TOLD, true, 1300)));
+}
+
+/* Once it listens, a press ends it whatever the network carries; and a session given up on that
+ * opens after all is ended, whatever it carries. */
+static void a_weak_network_never_holds_a_session(void)
+{
+    live(1800, 30, 60);
+    a = on_a_network(LISTEN_EV_BUTTON, true, 10000);
+    CHECK(a.leave && l.phase == LISTEN_CLOSING && a.notice == NOTICE_NONE);
+    listen_init(&l);
+    a = on_a_network(LISTEN_EV_OPENED, true, 0);
+    CHECK(a.end && a.outcome == LIA_OUTCOME_ENDED && !a.join && a.notice == NOTICE_NONE);
     CHECK(l.phase == LISTEN_IDLE);
-    CHECK(step(LISTEN_EV_KNOCK, 13000).open && l.phase == LISTEN_OPENING);
 }
 
 static void an_attempt_over_says_how_it_ended_and_how_long_it_listened(void)
@@ -550,9 +995,16 @@ int main(void)
     RUN(a_room_ready_while_at_rest_is_left);
     RUN(a_lookup_never_answered_holds_the_session_only_so_long);
     RUN(a_wait_says_it_is_one);
+    RUN(a_door_still_closing_the_last_session_is_asked_again);
+    RUN(a_door_is_not_asked_again_for_ever);
+    RUN(a_phone_call_is_said_at_once);
+    RUN(a_busy_door_is_asked_again_before_the_device_says_so);
+    RUN(a_press_while_waiting_to_ask_again_gives_up);
+    RUN(asking_again_keeps_every_other_rule_of_an_opening);
     RUN(a_press_opens_and_the_dot_waits_for_the_agent);
     RUN(a_press_while_live_ends_once_the_room_is_gone);
     RUN(five_minutes_of_silence_end_the_session);
+    RUN(a_network_that_stalls_asks_to_wait);
     RUN(speech_and_lookups_keep_the_session_open);
     RUN(a_bounded_cap_ends_as_expired);
     RUN(the_spend_ceiling_ends_as_budget_reached);
@@ -564,11 +1016,21 @@ int main(void)
     RUN(each_refusal_says_why);
     RUN(the_agent_ending_closes_as_provider_closed);
     RUN(a_lost_or_refused_room_closes_as_an_error);
+    RUN(a_microphone_that_did_not_start_ends_the_session_and_says_so);
     RUN(a_connection_that_could_not_be_resumed_says_so);
     RUN(a_resumed_connection_keeps_the_time_the_session_went_live);
     RUN(events_out_of_place_change_nothing);
+    RUN(on_a_weak_network_nothing_is_launched_and_the_screen_says_so);
+    RUN(pressed_again_soon_lia_is_asked_which_voice_it_is);
+    RUN(a_voice_the_network_cannot_carry_is_never_joined);
+    RUN(a_press_while_opening_wins_over_the_network);
+    RUN(at_a_press_the_network_is_asked_before_lia);
+    RUN(a_network_found_too_weak_at_the_press_launches_nothing);
+    RUN(a_network_that_does_not_answer_in_time_holds_nothing_back);
+    RUN(a_press_while_the_network_is_asked_gives_up);
+    RUN(a_weak_network_never_holds_a_session);
     RUN(an_attempt_over_says_how_it_ended_and_how_long_it_listened);
     RUN(a_knock_opens_as_a_press_does);
-    RUN(a_knock_never_ends_what_is_under_way);
+    RUN(a_knock_does_what_a_press_does_in_every_phase);
     return test_summary("test_listening");
 }

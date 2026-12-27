@@ -5,7 +5,10 @@ image_generation_agent) and the ToolManifest for generate_document, used by
 the SmartCatalogueService for domain detection and tool selection.
 """
 
+from typing import Final
+
 from src.domains.agents.constants import AGENT_DOCUMENT_GENERATION
+from src.domains.agents.documents.dataset_manifest import DOCUMENT_DATASET_ID, EXTRACT_TOOL_NAME
 from src.domains.agents.registry.catalogue import (
     REASON_LOCAL_ARTEFACT,
     AgentManifest,
@@ -50,7 +53,16 @@ _desc = (
     "into a file'.\n"
     "**Chaining**: pass research results from earlier steps via source_data "
     "(e.g. $steps.step_1.web_searches) so the document is grounded in them.\n"
+    "**Data of documents**: a document that presents what a SET of the user's "
+    "documents gives (every invoice line, every decision) is built on a dataset: "
+    f"transcribe the documents with {EXTRACT_TOOL_NAME}, then pass the reference it "
+    "returns as source_dataset. Its tables then hold ALL the records; never copy them "
+    "into source_data.\n"
     "**Output**: downloadable document card below the response."
+)
+DOCUMENT_SOURCE_DATASET_DESCRIPTION: Final = (
+    f"The reference of a dataset (the dataset value {EXTRACT_TOOL_NAME} returned): the "
+    "tables of the document are written from ALL its records, none copied by hand."
 )
 
 # The exact closed set the tool validates against — derived from the enum, so
@@ -99,6 +111,13 @@ generate_document_catalogue_manifest = ToolManifest(
                 "of earlier research steps (e.g. $steps.step_1.web_searches)."
             ),
             semantic_type="Text",
+        ),
+        ParameterSchema(
+            name="source_dataset",
+            type="string",
+            required=False,
+            description=DOCUMENT_SOURCE_DATASET_DESCRIPTION,
+            semantic_type=DOCUMENT_DATASET_ID,
         ),
         ParameterSchema(
             name="filename",

@@ -1,10 +1,13 @@
 /**
- * The board at two widths.
+ * The board at two widths, on its smallest shape: a page that carries no lane.
  *
- * From `lg` up: seven columns, drag AND keyboard, exact counters. Below it: one
- * column at a time and NO drag — a finger scrolling a list must never pick a
- * card up, and dragging across seven columns on a 390 px screen is not a
- * gesture anybody wants. Both widths write the move through the SAME mutation.
+ * Such a page comes from an API that predates the lanes. The board has ONE
+ * shape, so it is drawn as one lane — what is filed nowhere — and everything a
+ * board does at either width is held here on that lane. From `lg` up: the
+ * columns named once, drag AND keyboard, exact counters. Below it: one column
+ * at a time and NO drag — a finger scrolling a list must never pick a card up,
+ * and dragging across the columns on a 390 px screen is not a gesture anybody
+ * wants. What several lanes add is `LaneBoard.test.tsx`'s.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -44,7 +47,7 @@ function render(overrides: Partial<BoardProps> = {}) {
 }
 
 /**
- * The board with the harness defaults.
+ * The board with the harness defaults — and no lane, as an older API sends it.
  *
  * An ELEMENT rather than a render, so a test can hand the same tree back to
  * `rerender` — which is how a column that empties under the reader is
@@ -74,9 +77,63 @@ function boardElement(overrides: Partial<BoardProps> = {}) {
   return <Board {...props} />;
 }
 
+/** The columns named above the lane, in the order drawn. */
+function columnsNamed(): string[] {
+  return screen
+    .getAllByTestId(/^column-header-/)
+    .map(header => String(header.dataset.testid).replace('column-header-', ''));
+}
+
+/** The cells drawn under the one lane, by the column each stands for. */
+function cellsDrawn(): string[] {
+  return screen
+    .queryAllByTestId(/^cell-unfiled-/)
+    .map(cell => String(cell.dataset.testid).replace('cell-unfiled-', ''));
+}
+
+/** The list a phone names its column with: what it shows IS the column on screen. */
+function columnPicker(): HTMLElement {
+  return screen.getByRole('combobox', { name: 'workboard.board.pick_column' });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   wide.value = true;
+});
+
+describe('a page that carries no lane', () => {
+  it('is drawn as ONE lane, named for what it is: the tickets', () => {
+    render();
+
+    // A lane is a named region; the board around it is a group.
+    const lanes = screen.getAllByRole('region');
+    expect(lanes).toHaveLength(1);
+    expect(lanes[0]).toBe(screen.getByTestId('lane-unfiled'));
+    // « To categorize » would say something only to a reader with a category.
+    expect(
+      within(lanes[0]).getByRole('heading', { name: 'workboard.lanes.tickets' })
+    ).toBeInTheDocument();
+  });
+
+  it('holds every card of the page in that lane, each in its column', () => {
+    render();
+
+    expect(
+      within(screen.getByTestId('cell-unfiled-todo')).getAllByTestId('ticket-card')
+    ).toHaveLength(2);
+    expect(
+      within(screen.getByTestId('cell-unfiled-done')).getAllByTestId('ticket-card')
+    ).toHaveLength(1);
+  });
+
+  it('offers a ticket straight into it', async () => {
+    const onAdd = vi.fn();
+    const { user } = render({ onAdd });
+
+    await user.click(screen.getByRole('button', { name: 'workboard.lanes.add_ticket' }));
+
+    expect(onAdd).toHaveBeenCalledWith('unfiled');
+  });
 });
 
 describe('from lg up', () => {
@@ -101,39 +158,52 @@ describe('from lg up', () => {
     }
   });
 
-  it('shows the six columns inside ONE horizontal scroller', () => {
-    const { container } = render();
+  it('names the six columns once, inside ONE scroll region', () => {
+    render();
 
-    expect(screen.getAllByRole('region')).toHaveLength(6);
-    // The page body must never scroll sideways: the columns do.
-    expect(container.querySelector('.overflow-x-auto')).not.toBeNull();
+    expect(columnsNamed()).toEqual([
+      'idea',
+      'todo',
+      'in_progress',
+      'waiting',
+      'validating',
+      'done',
+    ]);
+    // The page body must never scroll sideways: the board does.
+    expect(screen.getByTestId('lane-board').className).toContain('overflow-auto');
   });
 
   it('counts a column from the SERVER aggregate, never from the page', () => {
     // Two cards are on screen; the column holds 87. Deriving the header from
-    // `tickets.length` would under-report every column past the first page.
+    // what the page carries would under-report every column past the first page.
     render();
 
     expect(screen.getByTestId('count-todo')).toHaveTextContent('workboard.board.column_count');
-    expect(within(screen.getByTestId('column-todo')).getAllByTestId('ticket-card')).toHaveLength(2);
+    expect(
+      within(screen.getByTestId('cell-unfiled-todo')).getAllByTestId('ticket-card')
+    ).toHaveLength(2);
   });
 
-  it('names every column for a screen reader', () => {
+  it('names every column, and every cell, for a screen reader', () => {
     render();
 
-    expect(screen.getByRole('region', { name: 'workboard.columns.todo' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'workboard.columns.done' })).toBeInTheDocument();
+    for (const status of ['todo', 'done']) {
+      expect(
+        within(screen.getByTestId(`column-header-${status}`)).getByRole('heading', {
+          name: `workboard.columns.${status}`,
+        })
+      ).toBeInTheDocument();
+      expect(screen.getByTestId(`cell-unfiled-${status}`)).toHaveAttribute('role', 'group');
+      expect(screen.getByTestId(`cell-unfiled-${status}`)).toHaveAttribute(
+        'aria-label',
+        'workboard.lanes.cell'
+      );
+    }
   });
 
-  it('says a column is empty rather than showing an empty box', () => {
-    render();
-
-    expect(screen.getAllByText('workboard.empty.column').length).toBeGreaterThan(0);
-  });
-
-  it('never says « nothing here » under a count that says otherwise', () => {
+  it('says what a column holds that this page does not carry', () => {
     // The page is capped at 200 rows and an account may own 2 000, so a
-    // column whose tickets all sit past the page is REAL — and « Rien ici »
+    // column whose tickets all sit past the page is REAL — and an empty cell
     // under a header saying 87 is exactly the disagreement ADR-185 forbids.
     render({
       column: () => [],
@@ -147,12 +217,13 @@ describe('from lg up', () => {
       },
     });
 
-    const todo = screen.getByRole('region', { name: 'workboard.columns.todo' });
-    expect(within(todo).queryByText('workboard.empty.column')).toBeNull();
-    expect(within(todo).getByText('workboard.empty.column_off_page')).toBeInTheDocument();
-    // A genuinely empty column still says so.
-    const done = screen.getByRole('region', { name: 'workboard.columns.done' });
-    expect(within(done).getByText('workboard.empty.column')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('cell-unfiled-todo')).getByText('workboard.lanes.off_page')
+    ).toBeInTheDocument();
+    // A column that holds nothing claims nothing.
+    expect(
+      within(screen.getByTestId('cell-unfiled-done')).queryByText('workboard.lanes.off_page')
+    ).toBeNull();
   });
 });
 
@@ -164,8 +235,8 @@ describe('below lg', () => {
   it('shows ONE column, chosen with the column list carrying its count', async () => {
     const { user } = render();
 
-    expect(screen.getAllByRole('region')).toHaveLength(1);
-    const picker = screen.getByRole('combobox', { name: 'workboard.board.pick_column' });
+    expect(cellsDrawn()).toEqual(['todo']);
+    const picker = columnPicker();
     // The count travels with the name, so choosing a column is an informed pick.
     expect(picker).toHaveTextContent('workboard.columns.todo (87)');
     await user.click(picker);
@@ -185,14 +256,24 @@ describe('below lg', () => {
     // `todo` is the second column: previous is available, and lands on `idea`.
     const previous = screen.getByRole('button', { name: 'workboard.board.previous_column' });
     await user.click(previous);
-    expect(screen.getByRole('region', { name: 'workboard.columns.idea' })).toBeInTheDocument();
+    expect(columnPicker()).toHaveTextContent('workboard.columns.idea (0)');
     // The end is said without `disabled`, which would blur the arrow just pressed
     // and throw the keyboard to the page; a press there changes nothing.
     expect(previous).toHaveAttribute('aria-disabled', 'true');
     expect(previous).not.toBeDisabled();
     expect(previous).toHaveFocus();
     await user.click(previous);
-    expect(screen.getByRole('region', { name: 'workboard.columns.idea' })).toBeInTheDocument();
+    expect(columnPicker()).toHaveTextContent('workboard.columns.idea (0)');
+  });
+
+  it('draws a column that holds nothing as the lane’s name alone', async () => {
+    // An empty lane is its header: a blank cell under it would say nothing.
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: 'workboard.board.previous_column' }));
+
+    expect(cellsDrawn()).toEqual([]);
+    expect(screen.getByTestId('lane-unfiled')).toBeInTheDocument();
   });
 
   it('never picks a card up on the narrow layout: a press is a tap that opens it', () => {
@@ -224,13 +305,14 @@ describe('below lg', () => {
     fireEvent.touchEnd(option, { changedTouches: [{ clientX: 100, clientY: 200 }] });
 
     // Read back once the list is closed: while it is open, Radix hides the
-    // rest of the page from the accessibility tree, region included.
+    // rest of the page from the accessibility tree, the board included.
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('region', { name: 'workboard.columns.todo' })).toBeInTheDocument();
+    expect(cellsDrawn()).toEqual(['todo']);
   });
 
   const swipe = (from: number, to: number, dy = 0) => {
-    const surface = screen.getByRole('region').parentElement as HTMLElement;
+    // Anywhere on the board: the gesture belongs to what wraps the lanes.
+    const surface = screen.getByTestId('lane-unfiled');
     fireEvent.touchStart(surface, { touches: [{ clientX: from, clientY: 200 }] });
     fireEvent.touchEnd(surface, { changedTouches: [{ clientX: to, clientY: 200 + dy }] });
   };
@@ -239,12 +321,10 @@ describe('below lg', () => {
     render();
 
     swipe(300, 200);
-    expect(
-      screen.getByRole('region', { name: 'workboard.columns.in_progress' })
-    ).toBeInTheDocument();
+    expect(columnPicker()).toHaveTextContent('workboard.columns.in_progress (0)');
 
     swipe(100, 220);
-    expect(screen.getByRole('region', { name: 'workboard.columns.todo' })).toBeInTheDocument();
+    expect(columnPicker()).toHaveTextContent('workboard.columns.todo (87)');
   });
 
   it('a short or a mostly vertical travel is a scroll, never a swipe', () => {
@@ -253,7 +333,7 @@ describe('below lg', () => {
     swipe(300, 270);
     swipe(300, 200, 90);
 
-    expect(screen.getByRole('region', { name: 'workboard.columns.todo' })).toBeInTheDocument();
+    expect(columnPicker()).toHaveTextContent('workboard.columns.todo (87)');
   });
 
   it('stops at the last column instead of wrapping', () => {
@@ -261,18 +341,33 @@ describe('below lg', () => {
 
     for (let i = 0; i < 8; i += 1) swipe(300, 100);
 
-    expect(screen.getByRole('region', { name: 'workboard.columns.done' })).toBeInTheDocument();
+    expect(columnPicker()).toHaveTextContent('workboard.columns.done (1)');
   });
 });
 
 describe('the « to confirm » column', () => {
   // Lot 7: drawn only while it holds a ticket — an empty eighth column on
   // every board would be the price of a feature most boards never use.
+  const holding = {
+    idea: 0,
+    todo: 87,
+    in_progress: 0,
+    waiting: 0,
+    confirming: 1,
+    validating: 0,
+    done: 1,
+  };
+  const holdingProps: Partial<BoardProps> = {
+    column: (status: string) =>
+      status === 'confirming' ? [ticket('c', 'confirming', 0)] : (ROWS[status] ?? []),
+    countsByStatus: holding,
+  };
+
   it('is absent while nothing waits for a confirmation', () => {
     render();
 
-    expect(screen.getAllByRole('region')).toHaveLength(6);
-    expect(screen.queryByRole('region', { name: 'workboard.columns.confirming' })).toBeNull();
+    expect(columnsNamed()).toHaveLength(6);
+    expect(columnsNamed()).not.toContain('confirming');
   });
 
   it('is absent when the server does not even count it', () => {
@@ -287,38 +382,24 @@ describe('the « to confirm » column', () => {
     };
     render({ countsByStatus: { idea, todo, in_progress, waiting, validating, done } });
 
-    expect(screen.queryByRole('region', { name: 'workboard.columns.confirming' })).toBeNull();
+    expect(columnsNamed()).not.toContain('confirming');
   });
 
   it('appears, in its place, as soon as one ticket waits', () => {
-    render({
-      column: (status: string) =>
-        status === 'confirming' ? [ticket('c', 'confirming', 0)] : (ROWS[status] ?? []),
-      countsByStatus: {
-        idea: 0,
-        todo: 87,
-        in_progress: 0,
-        waiting: 0,
-        confirming: 1,
-        validating: 0,
-        done: 1,
-      },
-    });
+    render(holdingProps);
 
-    const names = screen.getAllByRole('region').map(region => region.getAttribute('aria-label'));
+    const names = columnsNamed();
     expect(names).toHaveLength(7);
-    expect(names.indexOf('workboard.columns.confirming')).toBe(
-      names.indexOf('workboard.columns.waiting') + 1
-    );
+    expect(names.indexOf('confirming')).toBe(names.indexOf('waiting') + 1);
     expect(
-      within(screen.getByTestId('column-confirming')).getAllByTestId('ticket-card')
+      within(screen.getByTestId('cell-unfiled-confirming')).getAllByTestId('ticket-card')
     ).toHaveLength(1);
   });
 
   it('is offered by the phone picker only then', async () => {
     wide.value = false;
     const { user } = render();
-    await user.click(screen.getByRole('combobox', { name: 'workboard.board.pick_column' }));
+    await user.click(columnPicker());
     await screen.findAllByRole('option');
     expect(screen.queryByRole('option', { name: /workboard.columns.confirming/ })).toBeNull();
   });
@@ -329,40 +410,23 @@ describe('the « to confirm » column', () => {
     // left showing a column no list offered any more: the picker had no
     // selected value and the « previous » arrow was dead.
     wide.value = false;
-    const holding = {
-      idea: 0,
-      todo: 87,
-      in_progress: 0,
-      waiting: 0,
-      confirming: 1,
-      validating: 0,
-      done: 1,
-    };
-    const holdingProps: Partial<BoardProps> = {
-      column: (status: string) =>
-        status === 'confirming' ? [ticket('c', 'confirming', 0)] : (ROWS[status] ?? []),
-      countsByStatus: holding,
-    };
     const { user, rerender } = render(holdingProps);
 
-    await user.click(screen.getByRole('combobox', { name: 'workboard.board.pick_column' }));
+    await user.click(columnPicker());
     await user.click(await screen.findByRole('option', { name: /workboard.columns.confirming/ }));
-    expect(
-      screen.getByRole('region', { name: 'workboard.columns.confirming' })
-    ).toBeInTheDocument();
+    expect(cellsDrawn()).toEqual(['confirming']);
 
     // The ticket is answered: the server stops counting the column, and the
     // board stops drawing it under the reader.
     rerender(boardElement({ ...holdingProps, countsByStatus: { ...holding, confirming: 0 } }));
 
-    // Exactly one column is shown, and it is one the board still draws.
-    const regions = screen.getAllByRole('region');
-    expect(regions).toHaveLength(1);
-    expect(regions[0].getAttribute('aria-label')).not.toBe('workboard.columns.confirming');
-    // And the list agrees with what is on screen.
-    expect(screen.getByRole('combobox', { name: 'workboard.board.pick_column' })).toHaveTextContent(
-      String(regions[0].getAttribute('aria-label'))
-    );
+    // The list names a column the board still draws…
+    const shown = /workboard\.columns\.(\w+) \(/.exec(columnPicker().textContent ?? '')?.[1];
+    expect(shown).toBeDefined();
+    expect(shown).not.toBe('confirming');
+    // …and what is on screen agrees with it: that column's cell, or none.
+    expect(cellsDrawn().every(status => status === shown)).toBe(true);
+    expect(cellsDrawn().length).toBeLessThanOrEqual(1);
   });
 });
 
@@ -372,14 +436,14 @@ describe('a column that holds something is alive', () => {
   it('breathes on a column that holds tickets', () => {
     render();
 
-    const header = screen.getByRole('region', { name: 'workboard.columns.todo' });
+    const header = screen.getByTestId('column-header-todo');
     expect(header.querySelector('.motion-safe\\:animate-pulse')).not.toBeNull();
   });
 
   it('stays still on an empty one', () => {
     render();
 
-    const header = screen.getByRole('region', { name: 'workboard.columns.idea' });
+    const header = screen.getByTestId('column-header-idea');
     expect(header.querySelector('[class*="motion-safe"]')).toBeNull();
   });
 
@@ -397,7 +461,7 @@ describe('a column that holds something is alive', () => {
       },
     });
 
-    const header = screen.getByRole('region', { name: 'workboard.columns.in_progress' });
+    const header = screen.getByTestId('column-header-in_progress');
     expect(header.querySelector('.motion-safe\\:animate-spin')).not.toBeNull();
   });
 });

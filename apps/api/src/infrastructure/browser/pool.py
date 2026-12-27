@@ -40,7 +40,7 @@ from src.core.constants import (
     REDIS_KEY_BROWSER_SESSION_PREFIX,
 )
 from src.core.i18n import get_locale_for_language
-from src.infrastructure.browser import coordination, handover
+from src.infrastructure.browser import coordination, handover, offline
 from src.infrastructure.browser.coordination import BrowserCoordinationUnavailable
 from src.infrastructure.browser.errors import BrowserRefusal, BrowserRefusalReason
 from src.infrastructure.browser.launch import launch_chromium
@@ -154,11 +154,12 @@ def engine_user_agent(version: str) -> str:
     )
 
 
-class BrowserPool(handover.PoolHandover):
+class BrowserPool(handover.PoolHandover, offline.PoolOfflineRuns):
     """Manages Playwright browser instances and sessions.
 
     Provides session acquisition with global coordination via Redis,
-    cross-worker recovery and idle cleanup.
+    cross-worker recovery and idle cleanup, and lends a context that reaches
+    nothing for a run of a page LIA wrote (``offline.PoolOfflineRuns``).
     """
 
     def __init__(self, security: BrowserSecurityPolicy | None = None) -> None:
@@ -637,7 +638,7 @@ class BrowserPool(handover.PoolHandover):
             while self._browser is not None:
                 await asyncio.sleep(interval)
                 await self._close_orphans()
-                if self._sessions:
+                if self._sessions or self._offline_runs:
                     unused_since = None
                     try:
                         await self.cleanup_expired()
@@ -655,9 +656,9 @@ class BrowserPool(handover.PoolHandover):
                 self._maintenance_task = None
 
     async def stop_unused(self) -> None:
-        """No session for a whole delay: the worker's browser stops; a request relaunches it."""
+        """No session nor run for a whole delay: the worker's browser stops; a request relaunches it."""
         async with self._lock:
-            if self._sessions or self._browser is None:
+            if self._sessions or self._offline_runs or self._browser is None:
                 return
             browser, self._browser = self._browser, None
             with suppress(Exception):

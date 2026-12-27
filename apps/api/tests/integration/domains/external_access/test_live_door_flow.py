@@ -3,13 +3,17 @@
 The real door drives the real Live service: the SQL reservation, the Redis record and its claim,
 the supersession of one session by another. What is simulated is the vendor alone (a token
 connection on one WebRTC wire, holding direct tools, billing nothing), the setup's rendering and
-the closing's books, which their own suites prove.
+the closing's books, which their own suites prove. One test keeps the real books: the words they
+relay are what holds the slot, and the turn those words become is then what is simulated.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import AsyncIterator
-from datetime import datetime
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import MappingProxyType, SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
@@ -26,17 +30,23 @@ from src.domains.connectors.schemas import APIKeyCredentials
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
 from src.domains.external_access import keys, live_router
 from src.domains.external_access.vocabulary import AccessLevel
+from src.domains.live import session_end
 from src.domains.live.errors import LiveRefusedError
 from src.domains.live.model_settings import BUDGET_KEY
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers import PROVIDERS, LiveCredential, LiveSetupInputs
 from src.domains.live.providers.protocol import LiveModelCapabilities
-from src.domains.live.schemas import LiveEndRequest
+from src.domains.live.schemas import LiveEndRequest, LiveTurnRequest
 from src.domains.live.service import LiveService
 from src.domains.live.session_store import LiveSessionRecord, LiveSessionStore
 from src.domains.users.models import User
 from src.domains.voice.expressive_cues import NO_CUES, CueDialect
+from src.domains.voice_sessions.session import VoiceSession
+from src.domains.voice_sessions.transcript import VoiceTranscript
 from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.cache.user_channel import ChannelSignal, user_notifications_channel
+from src.infrastructure.scheduler import voice_session_closing
+from src.infrastructure.scheduler.voice_relay import RelayOutcome
 from tests.fixtures.learning_sources import Sources
 from tests.fixtures.learning_sources import sources as sources
 
@@ -107,7 +117,19 @@ _SETUP = LiveSetupInputs(
 
 
 @pytest.fixture
-def vendor(monkeypatch: pytest.MonkeyPatch) -> _Vendor:
+def books(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The closing's books, simulated: its calls say which session was closed, and how."""
+    closing = AsyncMock(
+        return_value=SimpleNamespace(
+            summary_message_id=None, delegations=0, voice_turns=1, relay="scheduled", usage=None
+        )
+    )
+    monkeypatch.setattr(session_end, "close_voice_session", closing)
+    return closing
+
+
+@pytest.fixture
+def vendor(monkeypatch: pytest.MonkeyPatch, books: AsyncMock) -> _Vendor:
     """The simulated vendor, the deployment's switches open, the colour of the setup quiet."""
     simulated = _Vendor()
     monkeypatch.setitem(PROVIDERS, ConnectorType.GEMINI_LIVE, simulated)
@@ -125,14 +147,6 @@ def vendor(monkeypatch: pytest.MonkeyPatch) -> _Vendor:
     )
     monkeypatch.setattr(LiveService, "_personality_of", AsyncMock(return_value=""))
     monkeypatch.setattr(LiveService, "_inner_state_of", AsyncMock(return_value=""))
-    monkeypatch.setattr(
-        "src.domains.live.session_end.close_voice_session",
-        AsyncMock(
-            return_value=SimpleNamespace(
-                summary_message_id=None, delegations=0, voice_turns=1, relay="scheduled", usage=None
-            )
-        ),
-    )
     return simulated
 
 
@@ -176,6 +190,47 @@ async def _record(owner: UUID) -> LiveSessionRecord:
     record = await LiveSessionStore(await get_redis_cache()).get(owner)
     assert record is not None
     return record
+
+
+async def _device_start(device: httpx.AsyncClient, secret: str) -> httpx.Response:
+    """The key's start, on the provider its firmware speaks."""
+    return await device.post(
+        "/assistant/live/sessions", json={"provider": "gemini"}, headers=_as(secret)
+    )
+
+
+@asynccontextmanager
+async def _browser(
+    async_engine: AsyncEngine, owner: UUID
+) -> AsyncIterator[tuple[LiveService, User]]:
+    """One request of the person's own page: the Live service, and the person."""
+    async with AsyncSession(async_engine, expire_on_commit=False) as db:
+        user = await db.get(User, owner)
+        assert user is not None
+        yield LiveService(db), user
+
+
+async def _browser_start(async_engine: AsyncEngine, owner: UUID) -> str:
+    """The Live direct session the person starts from their page, by its id."""
+    async with _browser(async_engine, owner) as (live, person):
+        started = await live.start(
+            person, language="en", timezone="UTC", display_name="Alex", mode="direct"
+        )
+    return started.session_id
+
+
+async def _browser_says(
+    async_engine: AsyncEngine, owner: UUID, session_id: str, words: str
+) -> None:
+    """The person speaks in the page's session."""
+    now = datetime.now(UTC)
+    async with _browser(async_engine, owner) as (live, person):
+        await live.archive_turn(
+            person,
+            session_id,
+            LiveTurnRequest(user_text=words, started_at=now, ended_at=now),
+            language="en",
+        )
 
 
 async def test_a_device_opens_drives_and_closes_its_own_session(
@@ -331,25 +386,18 @@ async def test_a_session_answers_to_the_key_that_opened_it_alone(
     )
 
 
-async def test_a_browser_start_is_refused_beside_the_devices_session_and_the_reverse(
+async def test_a_browser_start_is_refused_beside_the_devices_session(
     async_engine: AsyncEngine, sources: Sources, vendor: _Vendor, device: httpx.AsyncClient
 ) -> None:
-    """One voice session at a time (owner rule 2026-12-16): nothing starts beside an awake
+    """One voice session at a time (owner rule 2026-12-16): a page starts beside no awake
     session; the person ends it on their word, and its door learns it at its next request."""
     owner = sources.main.owner_id
     secret = await _audio_key(async_engine, owner)
-    opened = await device.post(
-        "/assistant/live/sessions", json={"provider": "gemini"}, headers=_as(secret)
-    )
+    opened = await _device_start(device, secret)
     device_session = opened.json()["session_id"]
 
-    async with AsyncSession(async_engine, expire_on_commit=False) as db:
-        user = await db.get(User, owner)
-        assert user is not None
-        with pytest.raises(LiveRefusedError) as refused:
-            await LiveService(db).start(
-                user, language="en", timezone="UTC", display_name="Alex", mode="direct"
-            )
+    with pytest.raises(LiveRefusedError) as refused:
+        await _browser_start(async_engine, owner)
     assert refused.value.code == "session_in_progress"
     still = await device.post(
         f"/assistant/live/sessions/{device_session}/turns",
@@ -358,10 +406,8 @@ async def test_a_browser_start_is_refused_beside_the_devices_session_and_the_rev
     )
     assert still.status_code == 204, still.text  # the device's session runs on, untouched
 
-    async with AsyncSession(async_engine, expire_on_commit=False) as db:
-        user = await db.get(User, owner)
-        assert user is not None
-        await LiveService(db).end_current(user, language="en")  # « end this session »
+    async with _browser(async_engine, owner) as (live, person):
+        await live.end_current(person, language="en")  # « end this session »
     ended = await device.post(
         f"/assistant/live/sessions/{device_session}/turns",
         json={"user_text": "still there?"},
@@ -369,26 +415,139 @@ async def test_a_browser_start_is_refused_beside_the_devices_session_and_the_rev
     )
     assert (ended.status_code, ended.headers["x-lia-error"]) == (404, "session_not_found")
 
+    browser_session = await _browser_start(async_engine, owner)  # the slot is free again
+    record = await _record(owner)
+    assert (record.session_id, record.external_grant_id) == (browser_session, None)
+    async with _browser(async_engine, owner) as (live, person):
+        await live.end(person, browser_session, LiveEndRequest(outcome="ended"), language="en")
+
+
+async def test_a_devices_start_closes_the_browsers_session_and_takes_its_place(
+    async_engine: AsyncEngine,
+    sources: Sources,
+    vendor: _Vendor,
+    books: AsyncMock,
+    device: httpx.AsyncClient,
+) -> None:
+    """A device takes the account's slot (owner rule 2026-12-22): it has no page to offer « end
+    this session » on, so its start ends the one under way, wherever it runs."""
+    owner = sources.main.owner_id
     async with AsyncSession(async_engine, expire_on_commit=False) as db:
-        user = await db.get(User, owner)
-        assert user is not None
-        browser = await LiveService(db).start(
-            user, language="en", timezone="UTC", display_name="Alex", mode="direct"
-        )
-    assert (await _record(owner)).external_grant_id is None
-    refused_device = await device.post(
-        "/assistant/live/sessions", json={"provider": "gemini"}, headers=_as(secret)
+        issued = await keys.issue_audio_key(db, owner, label="Companion")
+    browser_session = await _browser_start(async_engine, owner)
+
+    async with (await get_redis_cache()).pubsub() as page:
+        await page.subscribe(user_notifications_channel(owner))
+        assert (await page.get_message(timeout=5) or {}).get("type") == "subscribe"
+        opened = await _device_start(device, issued.secret)
+        told = await page.get_message(timeout=5)
+
+    assert opened.status_code == 201, opened.text
+    device_session = opened.json()["session_id"]
+    record = await _record(owner)
+    assert (record.session_id, record.external_grant_id) == (device_session, issued.key.id)
+    async with AsyncSession(async_engine) as db:
+        admission = await ConversationReservationRepository(db).active_admission(owner)
+    assert admission is not None and admission.stream_id == device_session
+    # The page's session ended as every session ends: books closed, and the page told at once,
+    # since it alone can cut the vendor's connection it holds.
+    books.assert_awaited_once()
+    closed = books.call_args.kwargs
+    assert (closed["session"].origin_id, closed["outcome"]) == (browser_session, "superseded")
+    assert told is not None and json.loads(told["data"]) == {
+        "type": ChannelSignal.LIVE_SESSION_ENDED,
+        "session_id": browser_session,
+    }
+    with pytest.raises(LiveRefusedError) as over:
+        await _browser_says(async_engine, owner, browser_session, "still there?")
+    assert over.value.code == "session_not_found"
+    await device.post(
+        f"/assistant/live/sessions/{device_session}/end",
+        json={"outcome": "ended"},
+        headers=_as(issued.secret),
     )
-    assert (refused_device.status_code, refused_device.headers["x-lia-error"]) == (
-        409,
-        "session_in_progress",
+
+
+async def test_a_devices_start_replaces_the_session_it_lost_track_of(
+    async_engine: AsyncEngine,
+    sources: Sources,
+    vendor: _Vendor,
+    books: AsyncMock,
+    device: httpx.AsyncClient,
+) -> None:
+    """An opening granted whose answer never reached the device is a session it cannot end: it
+    kept the device out until the person reached LIA's page (owner rule 2026-12-22)."""
+    owner = sources.main.owner_id
+    secret = await _audio_key(async_engine, owner)
+    lost = (await _device_start(device, secret)).json()["session_id"]
+
+    again = await _device_start(device, secret)
+
+    assert again.status_code == 201, again.text
+    session_id = again.json()["session_id"]
+    assert session_id != lost and (await _record(owner)).session_id == session_id
+    books.assert_awaited_once()
+    closed = books.call_args.kwargs
+    assert (closed["session"].origin_id, closed["outcome"]) == (lost, "superseded")
+    await device.post(
+        f"/assistant/live/sessions/{session_id}/end",
+        json={"outcome": "ended"},
+        headers=_as(secret),
     )
-    async with AsyncSession(async_engine, expire_on_commit=False) as db:
-        user = await db.get(User, owner)
-        assert user is not None
-        await LiveService(db).end(
-            user, browser.session_id, LiveEndRequest(outcome="ended"), language="en"
-        )
+
+
+async def test_a_device_comes_back_once_the_words_of_the_session_it_closed_have_left(
+    async_engine: AsyncEngine,
+    sources: Sources,
+    vendor: _Vendor,
+    device: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What the person said in the closed session leaves as their own turn, and the slot is held
+    meanwhile: the device is told « closing », then opens (ADR-424 amendment 2026-12-22 (b))."""
+    left: list[str] = []
+    answered, joined = asyncio.Event(), asyncio.Event()
+
+    async def as_their_turn(
+        session: VoiceSession, transcript: VoiceTranscript
+    ) -> tuple[str, str | None]:
+        """The words' turn, its models replaced: it answers when the test says so."""
+        relay = asyncio.current_task()
+        assert relay is not None
+        relay.add_done_callback(lambda _: joined.set())
+        left.extend(transcript.lines())
+        await answered.wait()
+        return RelayOutcome.ANSWERED.value, None
+
+    monkeypatch.setattr(
+        session_end, "close_voice_session", voice_session_closing.close_voice_session
+    )
+    monkeypatch.setattr(voice_session_closing, "relay_direct_transcript", as_their_turn)
+    owner = sources.main.owner_id
+    secret = await _audio_key(async_engine, owner)
+    browser_session = await _browser_start(async_engine, owner)
+    await _browser_says(async_engine, owner, browser_session, "Book the table.")
+
+    try:
+        refusals = [await _device_start(device, secret), await _device_start(device, secret)]
+    finally:
+        answered.set()
+
+    assert [(refusal.status_code, refusal.headers.get("x-lia-error")) for refusal in refusals] == [
+        (409, "session_closing"),  # the start that closed the page's session
+        (409, "session_closing"),  # the next one, which ends nothing
+    ]
+    assert left == ["user: Book the table."]
+    assert vendor.holders == ["page"]  # no credential was asked for a refused start
+    await asyncio.wait_for(joined.wait(), 10)
+    opened = await _device_start(device, secret)
+    assert opened.status_code == 201, opened.text
+    assert (await _record(owner)).session_id == opened.json()["session_id"]
+    await device.post(
+        f"/assistant/live/sessions/{opened.json()['session_id']}/end",
+        json={"outcome": "ended"},
+        headers=_as(secret),
+    )
 
 
 async def test_a_revoked_key_is_refused_at_its_next_request(

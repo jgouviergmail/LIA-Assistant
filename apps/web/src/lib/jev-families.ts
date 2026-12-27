@@ -38,12 +38,11 @@ const FAMILY_OF: Record<JevUsage, JevFamily> = {
   memory_pin: 'memory',
   meeting_template: 'content',
   radio_verification: 'content',
-  observe_memory: 'observation',
-  observe_interests: 'observation',
-  observe_journal: 'observation',
-  observe_open_loops: 'observation',
   story_repeat: 'observation',
   psyche_appraisal: 'observation',
+  passage_rerank_observation: 'observation',
+  passage_rerank: 'turn',
+  memory_selection: 'turn',
 };
 
 export interface JevFamilyGroup {

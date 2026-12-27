@@ -8,6 +8,7 @@ import { useVoiceModeStore } from '@/stores/voiceModeStore';
 import { EyesWidget } from '@/components/eyes/EyesWidget';
 import { EYE_STYLE_IDS } from '@/components/eyes/eye-styles';
 import type { Moment } from '@/components/eyes/model/composer';
+import type { Painter } from '@/components/eyes/model/painter';
 import { MIN_EXPRESSION_HOLD_MS, MASK_APPLY_DELAY_MS } from '@/components/eyes/expression-engine';
 import { activeFrameSubscribers } from '@/components/eyes/rig/scheduler';
 import {
@@ -32,18 +33,23 @@ vi.mock('@/components/eyes/useCompanionEnvironment', () => ({ useCompanionEnviro
 // A 3D companion draws its mouth on the graphics card, which jsdom has not: what its
 // painter is handed is what it would draw.
 const painted = vi.hoisted(() => ({ last: null as Moment | null }));
-vi.mock('@/components/eyes/model/live-painter', () => ({
-  createLivePainter: () => ({
-    paint: (moment: Moment) => {
-      painted.last = moment;
-      return false;
-    },
-    setVisible() {},
-    setReducedMotion() {},
-    resize() {},
-    dispose() {},
-  }),
-}));
+vi.mock('@/components/eyes/model/live-painter', async () => {
+  const { AT_ITS_PLACE } = await import('@/components/eyes/model/painter');
+  return {
+    createLivePainter: (): Painter => ({
+      paint: (moment: Moment) => {
+        painted.last = moment;
+        return AT_ITS_PLACE;
+      },
+      setVisible() {},
+      setReducedMotion() {},
+      resize() {},
+      setRoom() {},
+      takesTurn: () => false,
+      dispose() {},
+    }),
+  };
+});
 
 /** The mouth on screen: how far it opens, and the shape it has. */
 function mouthOf(face: HTMLElement): { open: number; shape: string } {

@@ -4,6 +4,8 @@ One door for every surface that shows an application operation:
 
 - the card a person confirms — its title, its look, its lines
   (:func:`operation_title`, :func:`card_look`, :func:`card_lines`);
+- what a list of several says of it — its line, then what their cards warn of
+  (:func:`operation_line`, :func:`lot_warnings`);
 - the card of its outcome — what heads it and what it lists
   (:func:`done_headline`, :func:`cancel_headline`, :func:`result_lines`).
 
@@ -13,9 +15,9 @@ what a person approved and what they are told was done cannot diverge.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import Final
+from typing import Final, NamedTuple
 
 import structlog
 from pydantic import ValidationError
@@ -27,26 +29,37 @@ from src.core.i18n_application_cards import (
     card_cancel_key,
     card_summary_key,
 )
-from src.core.i18n_drafts import get_draft_cancel_message, get_draft_summary_label
+from src.core.i18n_drafts import (
+    get_draft_cancel_message,
+    get_draft_preview_labels,
+    get_draft_summary_label,
+    label_separator,
+)
 from src.core.i18n_effects import render_effect_label
+from src.core.text_clip import ELLIPSIS, clip_spelled, one_line
 from src.core.time_utils import format_time_with_date_context, resolve_zone
 from src.domains.agents.application.cards.engine import owed_row, read_card, read_returned
 from src.domains.agents.application.cards.model import CardContext, FormatInstant, View
 from src.domains.agents.application.cards.registry import OPERATION_VIEWS, look_of
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.display.icons import Icons
-from src.domains.agents.drafts.card_spec import Note, PreviewLine
+from src.domains.agents.drafts.card_spec import Note, PreviewLine, Row
+from src.domains.agents.drafts.dates import draft_datetime_formatter
+from src.domains.agents.drafts.markdown_grammar import readable
 from src.domains.agents.effects.labels import (
     APPLICATION_EXECUTOR,
     APPLICATION_LABEL_PREFIX,
     build_effect_label,
 )
+from src.domains.shared.markdown_literal import markdown_data_literal
 
 __all__ = [
     "cancel_headline",
     "card_lines",
     "card_look",
     "done_headline",
+    "lot_warnings",
+    "operation_line",
     "operation_summary_key",
     "operation_title",
     "result_lines",
@@ -59,6 +72,10 @@ logger = structlog.get_logger(__name__)
 _GENERIC_SUMMARY_KEY: Final = "application_action"
 _UNAVAILABLE_KEY: Final = "application_unavailable"
 _VALIDITY_KEY: Final = "card.validity"
+#: How many facts an operation says on its line of a list; an ellipsis marks the others.
+_LINE_FACTS: Final = 3
+#: The longest one of them is, its cut included.
+_LINE_FACT_MAX_CHARS: Final = 90
 
 
 def operation_summary_key(operation_id: object) -> str:
@@ -197,6 +214,36 @@ def card_lines(
         return unavailable
 
 
+class _Read(NamedTuple):
+    """One approved change, read for a surface other than the card it is confirmed on."""
+
+    view: View
+    draft: ApplicationActionDraftContent
+    context: CardContext
+    facts: list[PreviewLine]
+    warned: tuple[PreviewLine, ...]
+
+
+def _read(
+    content: Mapping[str, object] | None, labels: Mapping[str, str], format_dt: FormatInstant
+) -> _Read | None:
+    """Read what an operation's card says; None for no declared card or an unreadable content."""
+    view = _view_of(content)
+    if view is None:
+        return None
+    try:
+        draft = ApplicationActionDraftContent.model_validate(content)
+        context = _context(draft, labels, format_dt)
+        return _Read(view, draft, context, *_said(view, draft, context))
+    except (ValidationError, ValueError, KeyError) as error:
+        logger.warning(
+            "application_result_card_unreadable",
+            operation_id=str(content.get("operation_id")) if content else None,
+            error_type=type(error).__name__,
+        )
+        return None
+
+
 def result_lines(
     content: Mapping[str, object] | None,
     labels: Mapping[str, str],
@@ -219,33 +266,76 @@ def result_lines(
         no declared card or a content that cannot be read: the headline then
         stands alone.
     """
-    view = _view_of(content)
-    if view is None:
+    read = _read(content, labels, format_dt)
+    if read is None:
         return ()
+    if returned is None or not read.view.returned:
+        return tuple(read.facts)
     try:
-        draft = ApplicationActionDraftContent.model_validate(content)
-        context = _context(draft, labels, format_dt)
-        facts, _warned = _said(view, draft, context)
-    except (ValidationError, ValueError, KeyError) as error:
-        logger.warning(
-            "application_result_card_unreadable",
-            operation_id=str(content.get("operation_id")) if content else None,
-            error_type=type(error).__name__,
-        )
-        return ()
-    if returned is None or not view.returned:
-        return tuple(facts)
-    try:
-        return (*facts, *read_returned(view, returned, context))
+        return (*read.facts, *read_returned(read.view, returned, read.context))
     except (ValueError, KeyError) as error:
         # What the act returned is read on its own: a value it cannot read is left
         # out, never the facts the person confirmed with it.
         logger.warning(
             "application_result_returned_unreadable",
-            operation_id=draft.operation_id,
+            operation_id=read.draft.operation_id,
             error_type=type(error).__name__,
         )
-        return tuple(facts)
+        return tuple(read.facts)
+
+
+def _fact_said(fact: PreviewLine, separator: str) -> str:
+    """One fact on a list's line: under its label where it has one, folded, bounded, as data."""
+    value = readable(fact.value) if isinstance(fact, Row) else fact.text
+    said = markdown_data_literal(clip_spelled(one_line(value), _LINE_FACT_MAX_CHARS))
+    return said if isinstance(fact, Note) else f"{fact.label}{separator}{said}"
+
+
+def operation_line(content: Mapping[str, object], language: str, timezone: str) -> str:
+    """One operation of a list, on one line: its title, then what its card says first.
+
+    A lot is approved from its list alone, and a sequence opens on one. Named by its
+    title, twenty reminders read « Create a reminder » twenty times, their words and
+    their hours in none of them (a real turn, 2026-12-25).
+
+    Args:
+        content: The draft's content, as it will run.
+        language: The reader's language.
+        timezone: Their IANA zone.
+
+    Returns:
+        The Markdown line, every value drawn as itself: the title, then the first
+        facts of the card under their labels, and an ellipsis for those left out.
+    """
+    separator = label_separator(language)
+    title = operation_title(str(content.get("operation_id", "")), language)
+    facts = result_lines(
+        content, get_draft_preview_labels(language), draft_datetime_formatter(timezone, language)
+    )
+    said = [title, *(_fact_said(fact, separator) for fact in facts[:_LINE_FACTS])]
+    if len(facts) > _LINE_FACTS:
+        said.append(ELLIPSIS)
+    return " - ".join(said)
+
+
+def lot_warnings(
+    contents: Iterable[Mapping[str, object] | None], language: str, timezone: str
+) -> tuple[str, ...]:
+    """What approving several drafts at once warns of: what their own cards state, said once.
+
+    Args:
+        contents: The drafts' contents, in order; one that is no operation warns of nothing.
+        language: The reader's language.
+        timezone: Their IANA zone.
+
+    Returns:
+        The distinct sentences, in the order they are first met.
+    """
+    labels = get_draft_preview_labels(language)
+    format_dt = draft_datetime_formatter(timezone, language)
+    read = (_read(content, labels, format_dt) for content in contents)
+    warned = (line for one in read if one is not None for line in one.warned)
+    return tuple(dict.fromkeys(line.text for line in warned if isinstance(line, Note)))
 
 
 def done_headline(content: Mapping[str, object] | None, language: str | None = None) -> str | None:

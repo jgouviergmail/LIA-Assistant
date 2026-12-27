@@ -78,12 +78,14 @@ import {
   findModelCapabilities,
   formAfterModelChange,
   formAfterProviderChange,
+  formAsShown,
   formForSave,
   formFromConfig,
   isAnthropicThinkingActive,
   isFieldModified,
   offeredProviders,
   parseProviderConfig,
+  reasoningThatRuns,
   resolveTtsProvider,
   samplingVisibility,
   ttsConfigAfterModelChange,
@@ -261,9 +263,11 @@ function LLMTypeCard({
   // The resolved ladder + supports_temperature directly (Philosophy A: raw
   // truth). is_reasoning_model alone is ambiguous — a model can reason with no
   // level control at all (an always-on family), and would then show an E:
-  // badge for a setting the admin cannot reach.
-  const hasEffort =
-    modelReasons(modelCapabilities) && reasoningIsActive(config.effective.reasoning_effort);
+  // badge for a setting the admin cannot reach. The level is the one the
+  // slot RUNS at: a slot moved to another model keeps its own default level,
+  // which that model serves through its ladder (owner rule, 2026-12-22).
+  const reasoning = reasoningThatRuns(config, modelCapabilities);
+  const hasEffort = modelReasons(modelCapabilities) && reasoningIsActive(reasoning);
   const showsTemp = modelCapabilities?.supports_temperature ?? true;
   // A budget chosen for the previous model survives a model switch: the
   // request is held to the cap, and the card says the stored figure is stale.
@@ -305,7 +309,7 @@ function LLMTypeCard({
         <span className="text-muted-foreground">/</span>
         <span className="font-mono">{config.effective.model}</span>
         <span className="text-muted-foreground">|</span>
-        {hasEffort && <span>E:{formatReasoningValue(config.effective.reasoning_effort)}</span>}
+        {hasEffort && <span>E:{formatReasoningValue(reasoning)}</span>}
         {hasEffort && showsTemp && <span className="text-muted-foreground">+</span>}
         {showsTemp && <span>T:{config.effective.temperature}</span>}
       </div>
@@ -1441,7 +1445,7 @@ function LLMConfigDialog({
     // re-proven against the SELECTED model before the diff is built.
     const update = buildConfigUpdate(
       config,
-      formForSave(form, selectedModelCapabilities, Object.keys(metadata.providers).length > 0),
+      formForSave(shown, selectedModelCapabilities, Object.keys(metadata.providers).length > 0),
       providerConfig
     );
     try {
@@ -1503,13 +1507,21 @@ function LLMConfigDialog({
     form.provider,
     form.model ?? ''
   );
-  const anthropicThinkingActive = isAnthropicThinkingActive(form.provider, form.reasoning_effort);
+  // What the dialog shows and saves: the form, its reasoning level as the
+  // selected model runs it. Derived at every render, so no transition can
+  // leave on screen a level that model does not offer.
+  const shown = formAsShown(
+    form,
+    selectedModelCapabilities,
+    config?.defaults.reasoning_effort ?? null
+  );
+  const anthropicThinkingActive = isAnthropicThinkingActive(shown.provider, shown.reasoning_effort);
   const visibility: SamplingVisibility = samplingVisibility(
     selectedModelCapabilities,
     anthropicThinkingActive
   );
   const isModified = (field: keyof LLMTypeConfigUpdate) =>
-    config ? isFieldModified(config, form, field) : false;
+    config ? isFieldModified(config, shown, field) : false;
 
   const handleProviderChange = (provider: string) => {
     setForm(formAfterProviderChange(form, provider));
@@ -1520,8 +1532,7 @@ function LLMConfigDialog({
   };
 
   const handleModelChange = (modelId: string) => {
-    const newCaps = findModelCapabilities(metadata.providers, ollamaModels, form.provider, modelId);
-    setForm(formAfterModelChange(form, modelId, newCaps));
+    setForm(formAfterModelChange(form, modelId));
     // On Ollama the voices are the MODEL's: those of the former one are forgotten.
     if (isTts) setProviderConfig(prev => ttsConfigAfterModelChange(ttsProvider, prev));
   };
@@ -1572,9 +1583,10 @@ function LLMConfigDialog({
             modified={isModified('model')}
             onModelChange={handleModelChange}
             onFreeTextModel={raw =>
-              // Free-typed model name (e.g. a dynamic Ollama model): its
-              // reasoning widget is unknown here, so we cannot keep any
-              // reasoning_effort override — clear it to null (= model default).
+              // Free-typed model name (e.g. a dynamic Ollama model): nothing
+              // is known of its ladder, so no level is kept. An empty level
+              // is the SLOT's default one; a name the catalogue knows is
+              // shown serving it (`formAsShown`).
               setForm({ ...form, model: raw, reasoning_effort: null })
             }
             t={t}
@@ -1624,7 +1636,7 @@ function LLMConfigDialog({
 
           {requiredKind !== 'decision' && (
             <ReasoningSection
-              form={form}
+              form={shown}
               caps={selectedModelCapabilities}
               anthropicThinkingActive={anthropicThinkingActive}
               isModified={isModified}

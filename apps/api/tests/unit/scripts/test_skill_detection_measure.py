@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -50,6 +51,26 @@ def test_each_skill_under_test_has_triggers_and_neighbours_try_to_lure_it() -> N
     assert len(texts) == len(set(texts))
 
 
+def test_the_settings_are_wanted_for_an_installed_skill_and_never_beside_a_skill() -> None:
+    """Managing a skill is the settings' and no skill's; writing or using one is the reverse."""
+    managed = [request for request in bench.CORPUS if request.settings is True]
+    others = [request for request in bench.CORPUS if request.settings is False]
+    assert len(managed) >= 5 and all(request.expected is None for request in managed)
+    assert any(request.history for request in managed), "one right after the proposal"
+    assert sum(request.expected == "skill-generator" for request in others) >= 3
+    assert any(request.expected not in (None, "skill-generator") for request in others)
+
+
+def test_only_the_requests_named_are_asked() -> None:
+    assert bench.selected(None) == list(bench.CORPUS)
+    generator = bench.selected("skill-generator")
+    assert generator and all(request.expected == "skill-generator" for request in generator)
+    judged = bench.selected("setting")
+    assert judged == [request for request in bench.CORPUS if request.settings is not None]
+    both = bench.selected("setting,revue-hebdomadaire")
+    assert len(both) == len(judged) + len(bench.selected("revue-hebdomadaire"))
+
+
 def test_a_failed_analysis_is_an_error_never_a_skill_left_out() -> None:
     assert bench.read_detection(_result(raw_output={"error": "timeout"})) == (None, "timeout")
     assert bench.read_detection(_result(skill_name="tri-boite-reception")) == (
@@ -72,7 +93,48 @@ def test_a_hijack_and_a_miss_are_counted_apart() -> None:
     ]
 
     assert bench.totals(rows) == {
-        "m": {"asked": 7, "errors": 1, "correct": 3, "misses": 2, "hijacks": 2, "other": 0}
+        "m": {
+            "asked": 7,
+            "errors": 1,
+            "correct": 3,
+            "misses": 2,
+            "hijacks": 2,
+            "other": 0,
+            "settings_missed": 0,
+            "settings_leaked": 0,
+        }
+    }
+
+
+def test_the_right_skill_beside_the_wrong_domain_is_not_correct() -> None:
+    _review, _triage, generator = bench.UNDER_TEST
+    rows = [
+        bench.Detection("m", "managed", None, domains=["setting"], settings_wanted=True),
+        bench.Detection("m", "unseen", None, domains=["task"], settings_wanted=True),
+        bench.Detection("m", "beside", generator, detected=generator, domains=["setting"]),
+        bench.Detection(
+            "m",
+            "leaked",
+            generator,
+            detected=generator,
+            domains=["email", "setting"],
+            settings_wanted=False,
+        ),
+        bench.Detection(
+            "m", "both", None, detected=generator, domains=["email"], settings_wanted=True
+        ),
+        bench.Detection("m", "failed", None, settings_wanted=True, error="timeout"),
+    ]
+
+    assert bench.totals(rows)["m"] == {
+        "asked": 6,
+        "errors": 1,
+        "correct": 2,
+        "misses": 0,
+        "hijacks": 1,
+        "other": 0,
+        "settings_missed": 2,
+        "settings_leaked": 1,
     }
 
 
@@ -85,6 +147,17 @@ def test_an_instance_whose_skills_are_off_measures_nothing(
         bench.require_skills_on()
     monkeypatch.setattr(settings, "skills_enabled", True)
     bench.require_skills_on()
+
+
+def test_an_instance_that_never_offers_the_settings_is_not_judged_on_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The analyzer is offered no such domain there: every request would read as a miss.
+    monkeypatch.setattr(settings, "application_tools_enabled", False)
+    with pytest.raises(SystemExit, match="never offered the settings"):
+        bench.require_settings_domain()
+    monkeypatch.setattr(settings, "application_tools_enabled", True)
+    bench.require_settings_domain()
 
 
 def test_the_usage_handler_can_join_a_set_of_callbacks() -> None:
@@ -115,7 +188,9 @@ async def test_a_detection_runs_the_production_analyzer_on_the_family_asked(
     )
 
     async def fake_analyze_query(
-        query: str, base_config: RunnableConfig | None = None
+        query: str,
+        conversation_history: list[dict[str, str]] | None = None,
+        base_config: RunnableConfig | None = None,
     ) -> QueryAnalysisResult:
         # Where `analyze_query` reads its model and its configuration, at call time.
         from src.core import llm_config_helper
@@ -123,6 +198,7 @@ async def test_a_detection_runs_the_production_analyzer_on_the_family_asked(
 
         seen["llm"] = llm_package.get_llm("query_analyzer")
         seen["config"] = llm_config_helper.get_llm_config_for_agent(settings, "query_analyzer")
+        seen["history"] = conversation_history
         assert base_config is not None
         usage = base_config["callbacks"][0]
         message = AIMessage(
@@ -131,14 +207,19 @@ async def test_a_detection_runs_the_production_analyzer_on_the_family_asked(
             response_metadata={"model_name": "gpt-4.1-mini"},
         )
         await usage.on_llm_end(LLMResult(generations=[[ChatGeneration(message=message)]]))
-        return _result(skill_name="revue-hebdomadaire")
+        return _result(skill_name="revue-hebdomadaire", secondary_domains=["setting"])
 
     monkeypatch.setattr(bench, "analyze_query", fake_analyze_query)
     monkeypatch.setattr(bench, "get_cached_cost_usd_eur", lambda *args, **kwargs: (0.001, 0.0009))
-    request = bench.Request("Do my weekly review", "revue-hebdomadaire")
+    before = {"role": "user", "content": "It is Friday."}
+    request = bench.Request("Do my weekly review", "revue-hebdomadaire", history=(before,))
 
     row = await bench.detect(request, "gpt-4.1-mini", llm, config)
 
-    assert (seen["llm"], seen["config"]) == (llm, config)
+    assert (seen["llm"], seen["config"], seen["history"]) == (llm, config, [before])
     assert (row.detected, row.correct, row.error) == ("revue-hebdomadaire", True, None)
+    assert row.domains == ["email", "setting"]
     assert (row.tokens_in, row.tokens_out, row.cost_eur) == (1200, 40, 0.0009)
+
+    unwanted = replace(request, settings=False)
+    assert (await bench.detect(unwanted, "gpt-4.1-mini", llm, config)).correct is False

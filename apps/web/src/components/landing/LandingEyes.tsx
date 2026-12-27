@@ -20,6 +20,7 @@
  */
 
 import dynamic from 'next/dynamic';
+import { useEffect, useState } from 'react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 const EyesWidget = dynamic(
@@ -27,9 +28,19 @@ const EyesWidget = dynamic(
   { ssr: false }
 );
 
-export function LandingEyes() {
+interface LandingEyesProps {
+  /**
+   * The id of a section that already shows BIP (the short home page's hero, `HOME_HERO_ID`,
+   * shared by the page and the hero so the two cannot drift): the floating widget waits until
+   * that section reports it has left the screen, so the page never shows two BIPs at once.
+   */
+  afterId?: string;
+}
+
+export function LandingEyes({ afterId }: LandingEyesProps = {}) {
   const narrow = useMediaQuery('(max-width: 639px)');
-  if (narrow) return null;
+  const past = usePastSection(afterId);
+  if (narrow || !past) return null;
   return (
     <EyesWidget
       surface="landing"
@@ -41,4 +52,25 @@ export function LandingEyes() {
       hitlAwaiting={false}
     />
   );
+}
+
+/**
+ * Whether the named section is off screen, as its observer last reported; true when no section
+ * is named. The state is only ever set by the observer, never in the effect's body.
+ */
+function usePastSection(id: string | undefined): boolean {
+  const [past, setPast] = useState(false);
+
+  useEffect(() => {
+    if (id === undefined) return;
+    const section = document.getElementById(id);
+    if (!section) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) setPast(!entry.isIntersecting);
+    });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [id]);
+
+  return id === undefined || past;
 }

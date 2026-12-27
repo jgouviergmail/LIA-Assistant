@@ -148,7 +148,7 @@ Additionally, the Big Five compute the **PAD baseline** — the mood the assista
 
 **Self-Efficacy (evidence pilot, [ADR-348](../architecture/ADR-348-Efficacy-Learned-From-Evidence-Results-And-Usefulness-Kept-Apart.md)):** 7 domains (planning, information, emotional_support, creativity, technical, social, organization). An episode (one turn's run) feeds at most two domains, attributed by the query analyzer, on two axes never merged: the **verified result** (final coverage of the requested outcomes) and the **usefulness** the owner expressed (👍/👎 on the final message). An index exists only from 5 observations of its own axis within 90 days (at most 500 episodes per owner, `psyche_efficacy_episodes`). One pure policy (`efficacy_policy.choose_policy`) returns `verify`, `state_limit`, `clarify` or `none`, read by the planner, every ReAct call and the synthesis through `psyche_efficacy_directive.txt`. The self-report no longer moves any efficacy score, and no strengths / weaknesses confidence is injected any more; the legacy Bayesian scores stay readable and are not converted.
 
-**Narrative Identity:** A brief first-person self-narrative generated weekly (Sundays at 03:00 UTC) via LLM. Reflects on emotional tendencies, relationship quality, and confidence. Stored in `PsycheState.narrative_identity`.
+**Narrative Identity (retired 2026-12-22):** a first-person self-narrative used to be written every Sunday at 03:00 UTC and stored in `PsycheState.narrative_identity`. No screen showed it, no prompt read it, and its model spend reached no ledger: the job, its prompt and the column are gone ([ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (b)). The text the psyche settings page shows is another one, the summary written when the page opens (`GET /psyche/summary`).
 
 **Message History:** A `psyche_history` record of type "message" is created after each assistant response. Includes PAD values, dominant emotion + intensity, all active emotions (dict), relationship stage + depth/warmth/trust, and drives. Reset operations (soft/full) create `reset_soft`/`reset_full` snapshots for visual markers on the history chart. To bound growth (one snapshot per message ≈ 10k+ rows/year for an active user), each user's snapshots older than a rolling window are purged on write, right after a new snapshot is created — configurable via `PSYCHE_HISTORY_RETENTION_DAYS` (90 days default; `0` disables). No scheduler and no migration: a single indexed `DELETE` on the existing `ix_psyche_history_user_created`.
 
@@ -613,8 +613,6 @@ Psyche Engine v2 introduces 8 enhancements that deepen emotional realism:
 | `src/core/config/psyche.py` | Configuration settings |
 | `src/domains/agents/prompts/v1/psyche_self_report_instruction.txt` | LLM self-report prompt (22 emotions) |
 | `src/domains/agents/prompts/v1/psyche_summary_prompt.txt` | LLM summary generation prompt |
-| `src/domains/agents/prompts/v1/psyche_narrative_prompt.txt` | LLM narrative identity prompt |
-| `src/infrastructure/scheduler/psyche_snapshot.py` | Daily snapshots + weekly narrative job |
 | `tests/unit/domains/psyche/test_engine.py` | ~145 unit tests (incl. graduated directives, serenity floor, resonance) |
 | `tests/unit/domains/psyche/test_service_summary.py` | ~10 service tests |
 

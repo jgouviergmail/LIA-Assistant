@@ -59,6 +59,7 @@ from src.core.constants import MARKDOWN_CODE_SPAN_TICKS_MAX, MARKDOWN_SPAN_MAX_C
 
 __all__ = [
     "RESERVED_MARKERS",
+    "code_segments",
     "literal_quote",
     "markdown_data_literal",
     "markdown_literal",
@@ -323,6 +324,26 @@ def untrusted_markdown(text: str) -> str:
         position = end
     out.append(_UNTRUSTED_ACTIVE.sub(_neutralise, text[position:]))
     return "".join(out)
+
+
+def code_segments(text: str) -> list[tuple[int, int]]:
+    """Where a text holds code, as Markdown reads it: fenced blocks and code spans.
+
+    The reading :func:`read_as_markdown` shields code by, for whoever must leave code as
+    typed while it reads the prose around it (a tag shown in a code block is no markup).
+
+    Args:
+        text: Markdown.
+
+    Returns:
+        The ``(start, end)`` of each code block or span, in order, none overlapping.
+    """
+    segments: list[tuple[int, int]] = []
+    position = 0
+    while (code := _CODE.search(text, position)) is not None:
+        _, position = _read_code(code, text)
+        segments.append((code.start(), position))
+    return segments
 
 
 def _shield(text: str) -> str:

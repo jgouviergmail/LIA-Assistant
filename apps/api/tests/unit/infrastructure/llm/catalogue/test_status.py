@@ -18,7 +18,8 @@ from src.infrastructure.llm.catalogue.status import (
 )
 from src.infrastructure.llm.catalogue.sync_diff import CatalogueRow
 
-pytestmark = pytest.mark.unit
+# The models named below are real registry entries, read as they were measured (conftest.py).
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("measured_snapshot")]
 
 #: A date far enough back that nothing in the snapshot has retired yet, and one
 #: far enough forward that the announced ones have. Injected rather than "now":

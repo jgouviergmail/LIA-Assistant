@@ -33,6 +33,7 @@ import type { Page, Route } from '@playwright/test';
 
 import { scanPage } from '../a11y/scan';
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import { lanesOfPlainBoard } from '../fixtures/workboard-world';
 import { expectNoZoomOnFocus } from './phone-lines';
 
 /** The id the auth fixture signs in with. */
@@ -156,7 +157,7 @@ function boardWorld(tickets: Ticket[], after: Record<string, string[]> = {}, hid
     tickets: rows,
     total: rows.length,
     counts_by_status: countsOf(rows),
-    lanes: [],
+    lanes: lanesOfPlainBoard(countsOf(rows)),
     waiting_on: waitingOn(),
     done_when_max_chars: 1500,
     contract_max_criteria: 10,
@@ -218,7 +219,7 @@ function boardWorld(tickets: Ticket[], after: Record<string, string[]> = {}, hid
           tokens_cache: 0,
           google_requests: 0,
           cost_eur: 0,
-          lanes: [],
+          lanes: lanesOfPlainBoard(countsOf(world.tickets)),
         }),
     },
     {

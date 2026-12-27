@@ -109,6 +109,10 @@ OWNER_IDENTITY_ROADS: Final[Mapping[str, IdentityDeclaration]] = MappingProxyTyp
             "an initiative reads the turn's results, mails and events the person may have written",
             "domains/agents/nodes/initiative_node.py",
         ),
+        "domains/agents/services/streaming/followup_call.py": _stated(
+            "the chips are the person's next words, written over their results and memories",
+            "domains/agents/nodes/initiative_node.py",
+        ),
         "domains/agents/orchestration/semantic_validator.py": _stated(
             "the validator judges a plan sending to the person's own address, never an invention",
             "domains/agents/orchestration/semantic_validator.py",
@@ -144,7 +148,10 @@ OWNER_IDENTITY_ROADS: Final[Mapping[str, IdentityDeclaration]] = MappingProxyTyp
         "domains/agents/tools/react_runner.py": _outward(
             "a sub-agent acting outside on untrusted ground (the browser's pages, an MCP "
             "server, a skill): what the task needs of the person reaches it in the parent's "
-            "instruction, and what it is never told a planted page cannot draw out of it",
+            "instruction, and what it is never told a planted page cannot draw out of it; the "
+            "holder of a lived-in account is told whose account it holds by its wake "
+            "(``resident/wake_packet``), never as somebody it serves; a proactive work is told "
+            "whom it works for by its caller's prompt values (the heartbeat's stated road)",
         ),
         "domains/agents/emails/writing_style.py": _stated(
             "learning how the person writes tells their own sign-off from quoted strangers",
@@ -189,10 +196,6 @@ OWNER_IDENTITY_ROADS: Final[Mapping[str, IdentityDeclaration]] = MappingProxyTyp
             "it transcribes what one attachment holds for the turn; the answer reading the "
             "transcription is the call told who the person is",
         ),
-        "domains/agents/graphs/base_agent_builder.py": _unneeded(
-            "the local query engine filters and counts registry items under the planner's "
-            "instruction; each mail it reads carries its authorship annotation",
-        ),
         "domains/agents/image_generation/prompt_enhancement.py": _unneeded(
             "it rewrites an image prompt into a better one; who the person is changes no "
             "picture and must never be drawn into one",
@@ -213,13 +216,13 @@ OWNER_IDENTITY_ROADS: Final[Mapping[str, IdentityDeclaration]] = MappingProxyTyp
             "it transcribes the words a scanned page shows, line by line; a transcription "
             "reads no record whose side matters",
         ),
+        "domains/rag_spaces/datasets/transcription.py": _unneeded(
+            "it names the fields a set of documents gives and copies each document's values "
+            "as written; who the person is changes no field and no value of a transcription",
+        ),
         "domains/voice/service.py": _unneeded(
             "it comments aloud an answer already written for the person, whose words already "
             "know who the person is",
-        ),
-        "infrastructure/llm/slot_summarization.py": _unneeded(
-            "it summarizes the history of the local query engine's own run, text that engine "
-            "already read under the planner's instruction",
         ),
         # --- Out of turn, about the person ---------------------------------------------
         "infrastructure/proactive/discussion_llm.py": _stated(
@@ -228,8 +231,10 @@ OWNER_IDENTITY_ROADS: Final[Mapping[str, IdentityDeclaration]] = MappingProxyTyp
             "infrastructure/proactive/discussion_llm.py",
         ),
         "domains/heartbeat/prompts.py": _stated(
-            "the heartbeat decides and writes a notification from the person's mail and agenda",
+            "the heartbeat decides and writes a notification from the person's mail and agenda; "
+            "its work (``heartbeat/work``) states it in the agents' loop's prompt",
             "domains/heartbeat/prompts.py",
+            "domains/heartbeat/work.py",
         ),
         "domains/interests/writer.py": _stated(
             "an interest notification opens from the conversation and speaks to the person",

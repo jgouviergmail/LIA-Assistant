@@ -20,6 +20,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArticleMeta } from '@/components/news/NewsArticleMeta';
 import { NewsBriefPoint } from '@/components/news/NewsBriefPoint';
+import { NewsFigureSign } from '@/components/news/NewsFigureSign';
 import { NewsIllustration } from '@/components/news/NewsIllustration';
 import { useAuth } from '@/hooks/useAuth';
 import { homeLanguage } from '@/lib/briefing-tools';
@@ -201,7 +202,10 @@ function NewsStatus({ data }: { data: NewsData }) {
   );
 }
 
-/** An article as the feed draws it: its picture, its source and hour, its title. */
+/**
+ * An article as the feed draws it: its picture, its source and hour, its title — and, under a
+ * title holding a figure to check, the sign that says so. Its lead is not shown here.
+ */
 function NewsPreview({
   item,
   lng,
@@ -213,12 +217,15 @@ function NewsPreview({
 }) {
   const title = item.title ?? '';
   const meta = useId();
+  const sign = useId();
+  const doubtful = item.figures_to_check?.includes('title') ?? false;
   return (
     <CardItemRow
       href={newsArticleHref(lng, item.ref)}
       ariaLabel={title}
-      // Who published it and when is read after the title, which names the link.
-      descriptionId={meta}
+      // Who published it and when is read after the title, which names the link; then what is
+      // reserved about that title.
+      descriptionId={doubtful ? `${meta} ${sign}` : meta}
       tooltip={title}
       // By the card's own width, in the reader's text size: where a picture would leave the
       // words no room (a phone at the largest text), the first article keeps its picture
@@ -248,6 +255,11 @@ function NewsPreview({
         >
           {title}
         </p>
+        {doubtful ? (
+          <div id={sign} className="flex">
+            <NewsFigureSign />
+          </div>
+        ) : null}
       </div>
     </CardItemRow>
   );

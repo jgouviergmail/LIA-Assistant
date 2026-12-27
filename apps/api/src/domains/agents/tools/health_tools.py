@@ -169,8 +169,8 @@ async def get_steps_summary_tool(
 
     Use this when the user asks "how many steps today / this week / this
     month?". The planner should pass ISO 8601 bounds derived from the
-    resolved temporal reference (e.g. ``"this week"`` -> ``time_min=2026-04-20``,
-    ``time_max=2026-04-26``). Returns the total count, the last sample
+    resolved temporal reference (``"this week"`` -> its first day in ``time_min``,
+    its last in ``time_max``). Returns the total count, the last sample
     timestamp (freshness), and the raw sample count for transparency.
     """
     config = validate_runtime_config(runtime, "get_steps_summary_tool")

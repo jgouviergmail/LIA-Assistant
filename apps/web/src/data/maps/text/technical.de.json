@@ -88,9 +88,9 @@
     },
     "t.companion": {
       "name": "Firmware des Begleiters",
-      "role": "Die C-Firmware des ESP32-S3 (ESP-IDF 5.5): die Augen-Engine und ihre Szenen, der AMOLED-Bildschirm, angesteuert über geänderte Rechtecke, Berührung, Beschleunigungssensor und Gyroskop, das Audio des Codecs und die direkte Live-Sitzung, geöffnet über LIAs Audio-Direct-Tür, wobei der Ton vom Gerät zum Anbieter geht, ohne LIA zu passieren. Dieselbe Engine, nach WebAssembly kompiliert, treibt den Simulator an und filmt das Video der Startseite; Host-Tests prüfen sie in einem Container.",
+      "role": "Die C-Firmware des ESP32-S3 (ESP-IDF 5.5), eine für beide Waveshare-Boards, das 1.8 und das runde 1.75C, beim Start erkannt: die Augen-Engine und ihre Szenen, der AMOLED-Bildschirm, angesteuert über geänderte Rechtecke, Berührung, Beschleunigungssensor und Gyroskop, das Audio der Codecs, der Power-Manager, der seinen Akku lädt, und die direkte Live-Sitzung, geöffnet über LIAs Audio-Direct-Tür, wobei der Ton vom Gerät zum Anbieter geht, ohne LIA zu passieren. Dieselbe Engine, nach WebAssembly kompiliert, treibt den Simulator an und filmt das Video der Startseite; Host-Tests prüfen sie in einem Container.",
       "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"],
-      "src": "178a632042a5"
+      "src": "209b3e3460ad"
     },
     "t.edge": {
       "name": "Tunnel, CSP und Rate-Limit",
@@ -236,8 +236,8 @@
     "t.embeddings": {
       "name": "Embeddings und Suche",
       "role": "Vektorisieren, nach Sinn und nach Wörtern wiederfinden, unter einer semantischen Schwelle zusammenführen; jede an den Anbieter gesendete Eingabe ist eine exakte Zeichenkette.",
-      "stack": ["pgvector", "BM25", "Hybride Fusion"],
-      "src": "381aa9a80874"
+      "stack": ["pgvector", "tsvector", "Hybride Fusion"],
+      "src": "40652e04482b"
     },
     "t.pricing": {
       "name": "Abrechnung und Limits",
@@ -348,7 +348,7 @@
         "Beanspruchung mit Token",
         "Benachrichtigung = Aktion"
       ],
-      "src": "ea953db4c362"
+      "src": "19c55f501ad0"
     },
     "t.jobs": {
       "name": "Dauerhafte Jobs",
@@ -358,7 +358,7 @@
     },
     "t.selfdiag": {
       "name": "Selbstdiagnose",
-      "role": "LIA liest ihre eigene Telemetrie, sammelt die Belege eines Vorfalls in dem Moment, in dem er auftritt, und bewahrt die Erinnerung daran; ein Vorfall, dessen Auflösung verloren ging, wird mit Alertmanager abgeglichen und geschlossen.",
+      "role": "LIA liest die eigene Telemetrie, sammelt die Belege eines Vorfalls in dem Moment, in dem er auftritt, und bewahrt die Erinnerung daran; ein Vorfall, dessen Auflösung verloren ging, wird mit Alertmanager abgeglichen und geschlossen.",
       "stack": ["Lesezugriff auf Prometheus / Loki / Alertmanager", "Belege nach Rezept"],
       "src": "90c359712d84"
     },
@@ -538,6 +538,12 @@
       "role": "Eine Domäne, die nur liest, ohne Modell und ohne geplanten Job: Eine Aktualisierung liest die Anbieter parallel, behält ihre Antworten in Redis und trägt die neuen Schlüssel in feed_entries ein, datiert nach ihrer Aufnahme; eine Anzeige liest die Daten von LIA erneut und zeigt nur eingetragene, nicht entfernte Schlüssel. Eine Quelle pro Art, ein Register, dessen Vollständigkeit der Start prüft.",
       "stack": ["FastAPI", "PostgreSQL", "Redis"],
       "src": "561cea1c36ff"
+    },
+    "t.resident": {
+      "name": "Von einem Modell bewohntes Konto",
+      "role": "Die Domäne des Residenten: der Schalter des Administrators, die Sitzungen und ihr Protokoll, das verschlüsselte Notizbuch und ein Durchlauf des Schedulers, der die fälligen Konten beansprucht. Der Anspruch wird von PostgreSQL bezeugt (Besitzer-Token und Boot des Workers) und nie nach einer Frist freigegeben. Die Domäne importiert die Agenten nicht: Sie erreicht den Chat-Turn über einen beim Start injizierten Port, der jeden Turn genau einmal ausführt, in einer eigenen Task, und die Antwort als reinen Text zurückgibt.",
+      "stack": ["FastAPI", "PostgreSQL", "APScheduler", "LangGraph"],
+      "src": "90f5207bf271"
     }
   },
   "flows": {
@@ -618,7 +624,7 @@
     },
     "tflow.observe": {
       "name": "Sehen, alarmieren, Selbstdiagnose",
-      "summary": "Jedes Signal hat einen Leser; ein Alarm hat ein Runbook; LIA liest ihre eigenen Belege.",
+      "summary": "Jedes Signal hat einen Leser; ein Alarm hat ein Runbook; LIA liest die eigenen Belege.",
       "steps": [
         "Die Prozesse veröffentlichen ihre Metriken, Speicher inklusive.",
         "Die strukturierten Logs, ohne personenbezogene Daten, landen in Loki.",

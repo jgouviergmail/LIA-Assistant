@@ -1,0 +1,317 @@
+[
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "    while (sum >> 16 != 0) {",
+    "mutant": "    while (sum >> 31 != 0) {",
+    "test": "test_link_probe",
+    "proves": "an echo's checksum is the one any host accepts"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "    if (message[0] != ECHO_REPLY || get16(message + 4) != id) {",
+    "mutant": "    if (message[0] != ECHO_REPLY || id == 0) {",
+    "test": "test_link_probe",
+    "proves": "another program's echo is not taken for one of ours"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "    const size_t header = (packet[0] & 0x0Fu) * 4u;",
+    "mutant": "    const size_t header = IPV4_HEADER_MIN_BYTES;",
+    "test": "test_link_probe",
+    "proves": "a header with options is stepped over whole"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "    if (header < IPV4_HEADER_MIN_BYTES || len < header + LINK_ECHO_HEADER_BYTES ||",
+    "mutant": "    if (header < IPV4_HEADER_MIN_BYTES ||",
+    "test": "test_link_probe",
+    "proves": "a packet cut short is not read beyond its end"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "now_ms - burst->way[i].sent_ms >= NET_LINK_LOST_MS",
+    "mutant": "now_ms - burst->way[i].sent_ms >= NET_LINK_LOST_MS * 10",
+    "test": "test_link_probe",
+    "proves": "echoes nothing answers are given up in the end"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "            burst->lost += before != 0 ? 1 : 0;",
+    "mutant": "            burst->lost += 0;",
+    "test": "test_link_probe",
+    "proves": "an echo overtaken by a later one is lost"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "        if (burst->way[i].flying && before <= UINT16_MAX / 2) {",
+    "mutant": "        if (burst->way[i].flying && burst->way[i].number <= number) {",
+    "test": "test_link_probe",
+    "proves": "the numbers go round without losing count"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "    if (!on_its_way(burst, number)) {",
+    "mutant": "    if (!on_its_way(burst, number) && number == 0xFFFFu) {",
+    "test": "test_link_probe",
+    "proves": "an answer counts once, and only one to this burst"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "lasted_ms + (int64_t)burst->lost * NET_LINK_LOSS_COST_MS",
+    "mutant": "lasted_ms + (int64_t)burst->lost",
+    "test": "test_link_probe",
+    "proves": "a network that loses carries less than its pace says"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "    return burst->answered >= NET_LINK_ECHOES ||\n",
+    "mutant": "    return burst->answered >= NET_LINK_ECHOES * 100 ||\n",
+    "test": "test_link_probe",
+    "proves": "on a good network it is over at once"
+  },
+  {
+    "file": "components/net/src/link_probe.c",
+    "original": "           now_ms - burst->began_ms >= NET_LINK_BURST_MAX_MS;",
+    "mutant": "           now_ms - burst->began_ms >= NET_LINK_BURST_MAX_MS * 2;",
+    "test": "test_link_probe",
+    "proves": "on a dead one it ends in time"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    watch->due_ms = now_ms + NET_LINK_FIRST_MS;\n    watch->again = false;",
+    "mutant": "    watch->due_ms = now_ms + NET_LINK_FIRST_MS;",
+    "test": "test_link_watch",
+    "proves": "an asking cut by a conversation starts over"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    watch->network = network;\n    watch->last = LINK_UNKNOWN;",
+    "mutant": "    watch->network = 0 * network;\n    watch->last = LINK_UNKNOWN;",
+    "test": "test_link_watch",
+    "proves": "one access point's pace is not another's"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    return is_low(watch->last) ? moved >= NET_LINK_SIGNAL_STEP_DB\n",
+    "mutant": "    return !is_low(watch->last) ? moved >= NET_LINK_SIGNAL_STEP_DB\n",
+    "test": "test_link_watch",
+    "proves": "a signal that moved the way that may change the answer has it asked again"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    if (watch->again || rssi == 0 || watch->rssi == 0) {",
+    "mutant": "    if (watch->again) {",
+    "test": "test_link_watch",
+    "proves": "a signal that could not be read has not moved"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    if (close_by || !watch->points[point].answered) {",
+    "mutant": "    if (close_by) {",
+    "test": "test_link_watch",
+    "proves": "an access point that never answers does not stop the listening"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    if (close_by || !watch->points[point].answered) {",
+    "mutant": "    if (!watch->points[point].answered) {",
+    "test": "test_link_watch",
+    "proves": "close to it, a slow answer is the access point's own pace"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    return own > 0 && carried >= own / 2 ?",
+    "mutant": "    return own > 0 && carried >= own ?",
+    "test": "test_link_watch",
+    "proves": "nearly as slow further away is still its own pace"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    return own > 0 && carried >= own / 2 ?",
+    "mutant": "    return own >= 0 && carried >= own / 2 ?",
+    "test": "test_link_watch",
+    "proves": "one never heard from close by is believed"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    if (is_low(carried) && !watch->again) {",
+    "mutant": "    if (is_low(carried) && !watch->again && carried < 0) {",
+    "test": "test_link_watch",
+    "proves": "one low answer is not enough"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "watch->again && watch->first > carried ? watch->first : carried;",
+    "mutant": "carried;",
+    "test": "test_link_watch",
+    "proves": "the better of the two is kept"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    watch->again = false;\n    watch->due_ms = now_ms + NET_LINK_EVERY_MS;",
+    "mutant": "    watch->again = false;",
+    "test": "test_link_watch",
+    "proves": "once settled, it is left alone for a while"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "        return unjoined_ms >= NET_LINK_GRACE_MS;",
+    "mutant": "        return unjoined_ms >= 0;",
+    "test": "test_link_watch",
+    "proves": "a change of network is not a network missing"
+  },
+  {
+    "file": "components/net/src/link_watch.c",
+    "original": "    return carries != LINK_UNKNOWN && carries < (int64_t)need;",
+    "mutant": "    return carries < (int64_t)need;",
+    "test": "test_link_watch",
+    "proves": "what is not known is no reason to refuse"
+  },
+  {
+    "file": "components/voice_link/src/voice_need.c",
+    "original": "    const uint32_t letters = (bytes + 2u) / 3u * 4u;",
+    "mutant": "    const uint32_t letters = bytes;",
+    "test": "test_voice_need",
+    "proves": "a voice asks at least what its real frames weigh"
+  },
+  {
+    "file": "components/voice_link/src/voice_need.c",
+    "original": "    {VOICE_WIRE_NAME_GEMINI, &WS_PROTOCOL_GEMINI},",
+    "mutant": "    {VOICE_WIRE_NAME_GEMINI, &WS_PROTOCOL_REALTIME},",
+    "test": "test_voice_need",
+    "proves": "each voice asks for itself, not for another"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    if (event->too_weak && !insists) {",
+    "mutant": "    if (event->too_weak && now < 0) {",
+    "test": "test_listening",
+    "proves": "on a network too weak, a press launches nothing and says so"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    if (event->too_weak && !insists) {",
+    "mutant": "    if (event->too_weak) {",
+    "test": "test_listening",
+    "proves": "pressed again soon, LIA is asked which voice it is"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    l->asks_network = event->net_answers && !insists;",
+    "mutant": "    l->asks_network = false;",
+    "test": "test_listening",
+    "proves": "at a press the network is asked before LIA"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    l->asks_network = event->net_answers && !insists;",
+    "mutant": "    l->asks_network = event->net_answers;",
+    "test": "test_listening",
+    "proves": "pressed again soon, LIA is asked at once"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    l->asks_network = event->net_answers && !insists;",
+    "mutant": "    l->asks_network = !insists;",
+    "test": "test_listening",
+    "proves": "a network that says nothing is not waited for"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "        if (l->asks_network && event->too_weak) {",
+    "mutant": "        if (l->asks_network && event->too_weak && now < 0) {",
+    "test": "test_listening",
+    "proves": "found too weak at the press, nothing is launched"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "            if (waited_too_long(l, now, LISTEN_NETWORK_MAX_MS)) {",
+    "mutant": "            if (waited_too_long(l, now, LISTEN_OPENING_MAX_MS)) {",
+    "test": "test_listening",
+    "proves": "an answer that does not come in time holds nothing back"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    l->asks_network = false;\n    l->waiting_since_ms = now;\n",
+    "mutant": "    l->asks_network = false;\n    l->waiting_since_ms = now - LISTEN_NETWORK_MAX_MS;\n",
+    "test": "test_listening",
+    "proves": "LIA has all its time once the network was asked"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "        if (l->asks_again || l->asks_network) {",
+    "mutant": "        if (l->asks_again) {",
+    "test": "test_listening",
+    "proves": "a press while the network is asked gives up at once"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    a->ask_network = true;\n",
+    "mutant": "",
+    "test": "test_listening",
+    "proves": "a press held back has the network asked again"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    if (event->too_weak) { /* now that the voice is known */",
+    "mutant": "    if (event->too_weak && now < 0) { /* now that the voice is known */",
+    "test": "test_listening",
+    "proves": "a voice the network cannot carry is never joined"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "        never_join(l, a, LIA_OUTCOME_ERROR, NOTICE_WIFI_WEAK, now);",
+    "mutant": "        never_join(l, a, LIA_OUTCOME_ENDED, NOTICE_WIFI_WEAK, now);",
+    "test": "test_listening",
+    "proves": "LIA's books tell it from one the person ended"
+  },
+  {
+    "file": "components/display_out/src/layer_dot.c",
+    "original": "    if (dot->blinking && !dot->next.listening) {",
+    "mutant": "    if (dot->blinking) {",
+    "test": "test_layer_dot",
+    "proves": "the green dot never blinks"
+  },
+  {
+    "file": "components/display_out/src/layer_dot.c",
+    "original": "        return dot->blink_phase < 0.5f ? cfg->level_high : 0.0f;",
+    "mutant": "        return dot->blink_phase < 1.0f ? cfg->level_high : 0.0f;",
+    "test": "test_layer_dot",
+    "proves": "blinking, it goes out"
+  },
+  {
+    "file": "components/display_out/src/layer_dot.c",
+    "original": "    if (blinking && !dot->blinking) {",
+    "mutant": "    if (blinking) {",
+    "test": "test_layer_dot",
+    "proves": "told again at every frame, it keeps its beat"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "backoff->failures[network] % NET_WIFI_OLD_RATES_TRY == NET_WIFI_OLD_RATES_TRY - 1;",
+    "mutant": "backoff->failures[network] % NET_WIFI_OLD_RATES_TRY == 0;",
+    "test": "test_wifi_policy",
+    "proves": "a network is first tried without the 802.11b rates, with which a radio may stay slow"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "backoff->failures[network] % NET_WIFI_OLD_RATES_TRY == NET_WIFI_OLD_RATES_TRY - 1;",
+    "mutant": "backoff->failures[network] > 600;",
+    "test": "test_wifi_policy",
+    "proves": "one that takes no device without the 802.11b rates is tried with them"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "backoff->failures[network] % NET_WIFI_OLD_RATES_TRY == NET_WIFI_OLD_RATES_TRY - 1;",
+    "mutant": "backoff->failures[network] >= NET_WIFI_OLD_RATES_TRY - 1;",
+    "test": "test_wifi_policy",
+    "proves": "one that failed often is not tried with the 802.11b rates alone"
+  },
+  {
+    "file": "components/net/src/wifi_policy.c",
+    "original": "    const uint32_t failures = ++backoff->failures[network];",
+    "mutant": "    backoff->failures[network] += backoff->failures[network] < 255 ? 1 : 0;\n    const uint32_t failures = backoff->failures[network];",
+    "test": "test_wifi_policy",
+    "proves": "however many times it failed, both ways are still tried"
+  }
+]

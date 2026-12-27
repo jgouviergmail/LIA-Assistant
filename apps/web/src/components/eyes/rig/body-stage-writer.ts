@@ -1,11 +1,6 @@
 /** Project supported body motion once; the native CSS stage consumes its result. */
-import {
-  projectBodyMotion,
-  type BodyBox,
-  type BodyMotionPose,
-  type BodyViewport,
-} from '../body-motion-geometry';
-import { bodySupportFootprint, supportBodyMotion, type BodyFootprint } from '../body-support';
+import { projectBodyMotion, type BodyBox, type BodyViewport } from '../body-motion-geometry';
+import { bodySupportFootprint, supportBodyMotion } from '../body-support';
 import { CHANNELS, formatChannel, type ChannelValues } from './channels';
 
 export const BODY_STAGE_CHANNELS = [
@@ -19,17 +14,13 @@ export const BODY_STAGE_CHANNELS = [
 export const BODY_SUPPORT_CHANNELS = ['bodySupport', 'bodySupportSide'] as const;
 const INPUTS = [...BODY_STAGE_CHANNELS, ...BODY_SUPPORT_CHANNELS] as const;
 
-const AT_REST: BodyMotionPose = { x: 0, y: 0, roll: 0, sx: 1, sy: 1 };
-
-/** `soles` are a 3D model's own; a drawn companion's are found by its name. */
-export function createBodyStageWriter(element: HTMLElement, soles?: BodyFootprint) {
+export function createBodyStageWriter(element: HTMLElement) {
   let frame: { box: BodyBox; viewport: BodyViewport } | null = null;
   const raw = INPUTS.map(() => NaN);
   const text = BODY_STAGE_CHANNELS.map(() => '');
   let identity = '';
-  let feet = soles ?? bodySupportFootprint(undefined, undefined);
+  let feet = bodySupportFootprint(undefined, undefined);
   let dirty = true;
-  let drawn = AT_REST;
 
   function updateInputs(values: Readonly<ChannelValues>): boolean {
     const character = element.dataset.volumeCharacter ?? element.dataset.style;
@@ -38,7 +29,7 @@ export function createBodyStageWriter(element: HTMLElement, soles?: BodyFootprin
     let changed = dirty || identity !== nextIdentity;
     if (identity !== nextIdentity) {
       identity = nextIdentity;
-      feet = soles ?? bodySupportFootprint(character, variant);
+      feet = bodySupportFootprint(character, variant);
     }
     INPUTS.forEach((key, index) => {
       if (Math.abs(values[key] - raw[index]) < 0.0001) return;
@@ -54,8 +45,6 @@ export function createBodyStageWriter(element: HTMLElement, soles?: BodyFootprin
       frame = { box, viewport };
       dirty = true;
     },
-    /** What the page does to the whole body right now. */
-    drawn: () => drawn,
     reset() {
       dirty = true;
       raw.fill(NaN);
@@ -75,7 +64,7 @@ export function createBodyStageWriter(element: HTMLElement, soles?: BodyFootprin
         values.bodySupport,
         values.bodySupportSide
       );
-      drawn = frame ? projectBodyMotion(desired, frame.box, frame.viewport) : desired;
+      const drawn = frame ? projectBodyMotion(desired, frame.box, frame.viewport) : desired;
       const shadowX = drawn.x - desired.x + values.bodyShadowX;
       const numbers = [drawn.x, drawn.y, drawn.roll, drawn.sx, drawn.sy, shadowX];
       BODY_STAGE_CHANNELS.forEach((key, index) => {

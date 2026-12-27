@@ -3,7 +3,7 @@
  *
  * The backend archives `{steps: [{emoji, i18n_key, category}], duration_ms}`
  * under `message_metadata.execution_trace` — i18n keys only, never free text
- * (PII guard), and never the reasoning stream. Labels are re-resolved here with
+ * (PII guard). Labels are re-resolved here with
  * the same `execution.steps.<key>` translations the live bubble uses, so a
  * hydrated trace flows through the exact same `ExecutionTrace` type and
  * `ExecutionTraceDisclosure` render path as a live one (labels frozen at
@@ -79,9 +79,6 @@ export function executionTraceFromMetadata(
   const durationMs = trace.duration_ms;
   return {
     steps,
-    // The reasoning stream is never persisted (PII guard) — hydrated traces
-    // render without the 💭 block, by design.
-    reasoning: '',
     ...(typeof durationMs === 'number' ? { durationMs } : {}),
     ...(omitted > 0 ? { omittedSteps: omitted } : {}),
   };

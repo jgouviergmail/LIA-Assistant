@@ -180,6 +180,38 @@ describe('MemorySearch — what it finds', () => {
     await waitFor(() => expect(screen.getAllByText('vélo', { selector: 'mark' }).length).toBe(5));
   });
 
+  it('marks every word of the search, wherever each stands', async () => {
+    // The server finds a row holding EVERY word, in any order (ADR-417): the page
+    // marks the words, never the search as the one string it was typed as.
+    useMemorySearch.mockReturnValue(
+      searchHook({
+        found: found({
+          query: 'gravel velo',
+          exchanges: { items: [exchange({ words: 'Un gravel ? Oui, mon vélo.' })], total: 1 },
+          journal: {
+            items: [entry({ title: 'Le vélo compte', content: 'Son gravel bleu.' })],
+            total: 1,
+          },
+        }),
+      })
+    );
+    const { user } = render();
+    await user.type(searchbox(), 'gravel velo');
+    await waitFor(() => expect(useMemorySearch).toHaveBeenLastCalledWith('gravel velo', 'r1'));
+
+    const region = screen.getByRole('region', { name: 'memories.search.region' });
+    const marksOf = (words: string): Array<string | null> => {
+      const [shown] = within(region).getAllByText((_text, node) => node?.textContent === words);
+      return Array.from(shown.querySelectorAll('mark'), mark => mark.textContent);
+    };
+    // A memory, an exchange, a journal entry's title and its content: each word found
+    // is marked on its own characters, in the order of the text.
+    await waitFor(() => expect(marksOf('Mon vélo est un gravel bleu')).toEqual(['vélo', 'gravel']));
+    expect(marksOf('Un gravel ? Oui, mon vélo.')).toEqual(['gravel', 'vélo']);
+    expect(marksOf('Le vélo compte')).toEqual(['vélo']);
+    expect(marksOf('Son gravel bleu.')).toEqual(['gravel']);
+  });
+
   it('keeps a memory’s acts on its row', async () => {
     const memoryActs = acts();
     useMemorySearch.mockReturnValue(searchHook());

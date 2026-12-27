@@ -48,6 +48,9 @@ async def test_each_preview_is_the_first_two_of_its_real_set_without_extra_reads
     with closing(sqlite3.connect(":memory:")) as connection:
         columns = ", ".join(f'"{column.name}"' for column in WorkboardTicket.__table__.columns)
         connection.execute(f"CREATE TABLE workboard_tickets ({columns})")
+        # « Who holds it » reads the role of the reader from `users` (a ticket the
+        # administration holds is an administrator's): here nobody administers.
+        connection.execute('CREATE TABLE users ("id", "is_superuser", "is_active", "deleted_at")')
         connection.executemany(
             "INSERT INTO workboard_tickets "
             "(id, owner_user_id, assignee_user_id, assignee_kind, status, due_at, title) "
@@ -142,7 +145,9 @@ async def test_each_preview_is_the_first_two_of_its_real_set_without_extra_reads
         "My question",
         "Inbound question",
     ][:limit]
-    assert len(statements) == 5
+    # Four reads whatever the board holds: the holder counts with the open
+    # total, the late count, the previews, the « needs me » count.
+    assert len(statements) == 4
     assert sum("UNION ALL" in sql for sql in statements) == 1
 
 
@@ -150,7 +155,7 @@ async def test_empty_board_has_known_empty_previews() -> None:
     db = AsyncMock()
     result = MagicMock()
     result.all.return_value = []
-    result.one.return_value = (0, 0, 0)
+    result.one.return_value = (0, 0, 0, 0)
     result.scalar.return_value = 0
     db.execute.return_value = result
     figures = await read_attention(WorkboardRepository(db), uuid4(), datetime.now(UTC), limit=1)

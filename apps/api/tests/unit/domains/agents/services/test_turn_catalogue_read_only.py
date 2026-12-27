@@ -92,3 +92,7 @@ async def test_the_filter_applies_last_and_only_to_a_read_key(
     assert results[AccessLevel.STANDARD] == results[AccessLevel.FULL] == [m.name for m in every]
     assert results[AccessLevel.READ] == [m.name for m in every if is_offerable_read_only(m)]
     assert len(results[AccessLevel.READ]) < len(every)
+
+    # A work that may only read (a proactive work, no key behind it) asks the same filter.
+    working = await turn_catalogue.build_turn_catalogue(registry, uuid4(), None, read_only=True)
+    assert [m.name for m in working] == results[AccessLevel.READ]

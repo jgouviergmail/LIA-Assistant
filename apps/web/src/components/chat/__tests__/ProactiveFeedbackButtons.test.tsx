@@ -33,7 +33,10 @@ vi.mock('react-i18next', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
+  proactiveFeedbackAnswerKey,
   ProactiveFeedbackButtons,
+  ProactiveFeedbackChips,
+  proactiveVerdictsOf,
   type ProactiveFeedbackVerdict,
 } from '../ProactiveFeedbackButtons';
 
@@ -154,5 +157,70 @@ describe('ProactiveFeedbackButtons', () => {
     expect(like).toBeDisabled();
     expect(like).toHaveAttribute('aria-pressed', 'true');
     expect(like).toHaveClass('border-primary', 'bg-primary/10');
+  });
+});
+
+/**
+ * The chips alone: what the guided tour shows of a verdict, with no notification behind it.
+ * They are the very chips of the chat, so a demonstration cannot drift from the real thing —
+ * and they ask nothing of the server.
+ */
+describe('ProactiveFeedbackChips — the chips without their transport', () => {
+  beforeEach(() => {
+    mutateMock.mockReset();
+    toastMock.success.mockReset();
+    toastMock.info.mockReset();
+  });
+
+  const renderAlone = (props: Partial<Parameters<typeof ProactiveFeedbackChips>[0]> = {}) => {
+    const onChoose = vi.fn();
+    render(
+      <TooltipProvider>
+        <ProactiveFeedbackChips kind="interest" onChoose={onChoose} {...props} />
+      </TooltipProvider>
+    );
+    return onChoose;
+  };
+
+  it('draws the verdicts of a kind, under the chat’s own names', () => {
+    renderAlone();
+
+    expect(screen.getAllByRole('button').map(chip => chip.getAttribute('aria-label'))).toEqual([
+      'interests.feedback.like',
+      'interests.feedback.dislike',
+      'interests.feedback.block',
+    ]);
+  });
+
+  it('reports the verdict chosen and sends nothing by itself', async () => {
+    const onChoose = renderAlone();
+
+    await userEvent.click(screen.getByRole('button', { name: 'interests.feedback.block' }));
+
+    expect(onChoose).toHaveBeenCalledWith('block');
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(toastMock.info).not.toHaveBeenCalled();
+  });
+
+  it('keeps a verdict given here focusable and refuses the others', async () => {
+    const onChoose = renderAlone({ kind: 'heartbeat', submittedVerdict: 'thumbs_up', busy: true });
+    const [like, dislike] = screen.getAllByRole('button');
+
+    expect(like).toHaveAttribute('aria-pressed', 'true');
+    expect(like).not.toBeDisabled();
+    expect(dislike).toHaveAttribute('aria-disabled', 'true');
+    expect(dislike).not.toBeDisabled();
+    await userEvent.click(dislike);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('names the verdicts of each kind and the words that acknowledge them', () => {
+    expect(proactiveVerdictsOf('heartbeat')).toEqual(['thumbs_up', 'thumbs_down']);
+    expect(proactiveVerdictsOf('interest')).toEqual(['thumbs_up', 'thumbs_down', 'block']);
+    expect(proactiveFeedbackAnswerKey('heartbeat', 'thumbs_down')).toBe(
+      'heartbeat.feedback.disliked'
+    );
+    expect(proactiveFeedbackAnswerKey('interest', 'block')).toBe('interests.feedback.blocked');
   });
 });

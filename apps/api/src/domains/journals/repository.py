@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sqlalchemy.sql.elements import ColumnElement
 
-from src.core.sql_search import containing
+from src.core.sql_search import containing_every_word
 from src.domains.journals.models import JournalEntry, JournalEntryStatus
 from src.domains.shared.portrait_sources import installed_portrait_sources
 from src.infrastructure.database.models import Base
@@ -290,8 +290,10 @@ class JournalEntryRepository:
             status: Optional status filter
             limit: Max results
             offset: Pagination offset
-            words: Optional words an entry's title or content contains, read as every
-                search over the person's records reads them (``core.sql_search``)
+            words: Optional words an entry's title or content contains, every one of
+                them and in any order, read as every search over the person's records
+                reads them (``core.sql_search.containing_every_word``): a word in the
+                title and another in the content are both in what the entry shows
 
         Returns:
             Tuple of (entries, total_count), the count exact over the filtered set; the
@@ -310,7 +312,7 @@ class JournalEntryRepository:
             if not words.strip():
                 raise ValueError("a blank search would match every entry")
             conditions.append(
-                or_(containing(JournalEntry.title, words), containing(JournalEntry.content, words))
+                containing_every_word(words, JournalEntry.title, JournalEntry.content)
             )
 
         # Count query

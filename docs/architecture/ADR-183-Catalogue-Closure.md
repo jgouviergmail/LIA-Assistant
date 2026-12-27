@@ -100,7 +100,8 @@ d'écrire la moindre ligne de production.
   plafond contraint réellement) : un fournisseur de clôture prime sur un outil de
   remplissage, éviction du moins bien scoré parmi les non-protégés ; si rien
   n'est évinçable, l'ajout est **abandonné et loggé** (`catalogue_closure_capped`)
-  — une troncature invisible se lirait « le catalogue allait bien ».
+  — une troncature invisible se lirait « le catalogue allait bien ». *(Amendé le
+  2026-12-24 : l'ajout n'est plus abandonné, il s'assied au-delà du plafond.)*
 - **Fail-safe** : la clôture qui lève dégrade le catalogue, ne fait jamais échouer
   la requête (même patron que la protection sémantique voisine).
 
@@ -183,6 +184,31 @@ imports différés) et de muter des dataclasses `frozen`.
 - `REPLAN_MODIFIED` redevient un filet de sécurité au lieu d'être la béquille
   d'un catalogue mal formé. La boucle de récupération reste non câblée (ADR-128,
   D4) : les décisions du replanner restent consultatives.
+
+## Amendement 2026-12-24 — une source s'assied au-delà du plafond
+
+**Mesuré** sur un tour réel, deux fois sur deux
+([ADR-428](ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md)). Une demande nommait
+quatre domaines. Les dix places étaient toutes tenues par des outils qu'une règle protège (les deux
+meilleurs de chaque domaine, les fournisseurs sémantiques, les consommateurs), huit d'entre eux
+notés 0,010 ou moins. Le deuxième outil le plus pertinent du tour exigeait des identifiants dont
+l'unique source était l'ajout abandonné. Le planificateur a écrit trois fois un plan que son
+validateur refusait, et la personne a reçu une question sans réponse utile.
+
+**Décision.** Le plafond filtre par pertinence, et une source n'en a pas à elle : elle rend
+utilisable un outil qui en a. Elle prend toujours la place d'un outil de remplissage ; quand
+aucun ne peut partir, elle s'assied au-delà du plafond. L'excédent est borné par les ajouts de
+la clôture elle-même et dit au journal (`catalogue_closure_applied`, champ `over_cap`).
+`catalogue_closure_capped` disparaît : plus rien n'est abandonné.
+
+Recensement sur le vrai registre, 1 500 tours tirés au hasard (un à cinq domaines, notes
+aléatoires) : aucun excédent 94 fois sur 100, un à trois outils sinon, quatre au plus.
+
+Écarté : évincer le deuxième outil d'un domaine. Il est souvent la source d'un autre, et le
+catalogue perdrait d'un côté ce qu'il gagne de l'autre.
+
+Tenu par `test_closure_wiring.py` et par `test_closure_over_a_full_cap.py`, qui rejoue le tour
+sur le vrai registre avec ses scores.
 
 ## Alternatives écartées
 

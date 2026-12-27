@@ -1,5 +1,6 @@
 """What approves a draft: its card, the person's grants, their own message's words, or one of
-their Complete external-access keys (ADR-420).
+their Complete external-access keys (ADR-420) — and, in a lived-in account, its card answered
+by the model that holds the account, filed as that model's own confirmation.
 
 Bound to THIS draft whichever approved it. The strict draft families (an application
 command, a peer message, an SMS) run only under an approval that names the draft it was
@@ -22,6 +23,10 @@ MESSAGE_WAIVER_KIND: Final[str] = "message_waiver"
 #: A Complete external-access key answered it, for a turn the key started (ADR-420,
 #: ``authority/external_keys``). Which key: the turn's archive stamp, never the reference.
 EXTERNAL_KEY_AUTHORIZATION_KIND: Final[str] = "external_key_authorization"
+#: The holder of a lived-in account — a model — answered the draft's card (spec
+#: 2026-12-22): its own confirmation, never filed as a person's. Which session: the
+#: turn's archive stamp.
+RESIDENT_CONFIRMATION_KIND: Final[str] = "resident_confirmation"
 #: Every way a draft is approved.
 DRAFT_APPROVAL_KINDS: Final[frozenset[str]] = frozenset(
     {
@@ -29,6 +34,7 @@ DRAFT_APPROVAL_KINDS: Final[frozenset[str]] = frozenset(
         STANDING_AUTHORIZATION_KIND,
         MESSAGE_WAIVER_KIND,
         EXTERNAL_KEY_AUTHORIZATION_KIND,
+        RESIDENT_CONFIRMATION_KIND,
     }
 )
 

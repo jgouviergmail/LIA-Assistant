@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -560,156 +560,6 @@
         "x": 0,
         "y": 26
       },
-      "id": 19,
-      "panels": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "description": "BM25 index cache hits.",
-          "fieldConfig": {
-            "defaults": {
-              "mappings": [
-                {
-                  "options": {
-                    "match": "null",
-                    "result": {
-                      "color": "text",
-                      "index": 0,
-                      "text": "n/a"
-                    }
-                  },
-                  "type": "special"
-                }
-              ],
-              "noValue": "n/a",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "yellow",
-                    "value": 30
-                  },
-                  {
-                    "color": "green",
-                    "value": 50
-                  }
-                ]
-              },
-              "unit": "percent"
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 27
-          },
-          "id": 22,
-          "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "justifyMode": "auto",
-            "orientation": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            },
-            "textMode": "auto"
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "sum(increase(memory_bm25_cache_hits_total[$__range])) / (sum(increase(memory_bm25_cache_hits_total[$__range])) + sum(increase(memory_bm25_cache_misses_total[$__range]))) * 100",
-              "instant": true,
-              "legendFormat": " ",
-              "range": false,
-              "refId": "A"
-            }
-          ],
-          "title": "BM25 index cache hit rate (over the range)",
-          "type": "stat"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "description": "Current BM25 cache size (users).",
-          "fieldConfig": {
-            "defaults": {
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              },
-              "unit": "short"
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 27
-          },
-          "id": 23,
-          "options": {
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "expr": "memory_bm25_cache_size",
-              "instant": false,
-              "legendFormat": "Cache Size",
-              "range": true,
-              "refId": "A"
-            }
-          ],
-          "title": "BM25 Cache Size",
-          "type": "timeseries"
-        }
-      ],
-      "title": "BM25 Index Cache (RAG Spaces)",
-      "type": "row"
-    },
-    {
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 35
-      },
       "id": 24,
       "panels": [
         {
@@ -741,7 +591,7 @@
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 36
+            "y": 27
           },
           "id": 25,
           "options": {
@@ -801,7 +651,7 @@
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 36
+            "y": 27
           },
           "id": 26,
           "options": {
@@ -861,7 +711,7 @@
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 36
+            "y": 27
           },
           "id": 28,
           "options": {
@@ -902,7 +752,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 44
+        "y": 35
       },
       "id": 31,
       "panels": [
@@ -927,7 +777,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 45
+            "y": 36
           },
           "id": 32,
           "options": {
@@ -979,7 +829,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 45
+            "y": 36
           },
           "id": 33,
           "options": {

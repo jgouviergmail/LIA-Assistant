@@ -40,12 +40,14 @@ import {
   Camera,
   Gamepad2,
   Hand,
+  HeartHandshake,
   AppWindow,
   AudioLines,
   Bell,
   BellDot,
   BellRing,
   Blocks,
+  Boxes,
   BookOpen,
   Bot,
   Calculator,
@@ -113,6 +115,11 @@ import {
   Search,
   ClipboardList,
   SquareKanban,
+  Inbox,
+  Files,
+  ClipboardCheck,
+  Signpost,
+  BookOpenText,
 } from '@/lib/icons';
 
 export type ChapterId =
@@ -127,18 +134,19 @@ export type ChapterId =
   | 'document'
   | 'practice'
   | 'world'
+  | 'avatars'
   | 'companion';
 
 export const WORLD_CHAPTER_ANCHOR = 'chapter-world';
 
 /** The chapters shown by a film of their own rather than an infographic. */
-type FilmedChapterId = 'companion';
+type FilmedChapterId = 'avatars' | 'companion';
 
 interface ChapterBase {
   /** Shared illustration tone and fallback scene; a chapter may show a capture. */
   scene: ProductSceneId;
   /** i18n suffix under `landing.chapters.`: a stable name, never the chapter's place. */
-  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10' | 'c11' | 'c12';
+  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10' | 'c11' | 'c12' | 'c13';
   /** Anchor id (chapter rail + deep links). */
   anchor: string;
   num: string;
@@ -155,7 +163,8 @@ export type ChapterConfig =
   | (ChapterBase & {
       id: FilmedChapterId;
       /**
-       * Shown by a film of its own instead of an infographic: the companion's eyes, filmed from
+       * Shown by a film of its own instead of an infographic: the 3D avatars in their little
+       * theatre (`AvatarsFilm`, owner request 2026-12-20), the companion's eyes, filmed from
        * the device's engine (`CompanionFilm`, owner request 2026-12-19).
        */
       film: true;
@@ -226,7 +235,6 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'briefing',
       'bookmarks',
       'personalities',
-      'mood_face',
       'self_knowledge',
     ],
     tinted: true,
@@ -241,6 +249,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     catalog: [
       'conditional_routines',
       'proactive',
+      'proactive_work',
       'proactive_discussions',
       'proactive_wake',
       'proactive_moments',
@@ -260,7 +269,15 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     anchor: 'chapter-control',
     num: '05',
     benefits: 4,
-    catalog: ['control', 'act_authorizations', 'vault', 'privacy', 'usage_limits', 'native_apps'],
+    catalog: [
+      'control',
+      'lia_mailbox',
+      'act_authorizations',
+      'vault',
+      'privacy',
+      'usage_limits',
+      'native_apps',
+    ],
     tinted: true,
   },
   {
@@ -274,6 +291,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'sub_agents',
       'skills',
       'interactive_pages',
+      'whole_documents',
       'mcp_apps',
       'mcp',
       'composio',
@@ -384,11 +402,22 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     tinted: true,
   },
   {
+    id: 'avatars',
+    scene: 'watch',
+    key: 'c13',
+    anchor: 'chapter-avatars',
+    num: '12',
+    benefits: 4,
+    catalog: ['avatar_company', 'avatar_scenes', 'avatar_hand', 'mood_face'],
+    tinted: false,
+    film: true,
+  },
+  {
     id: 'companion',
     scene: 'call',
     key: 'c12',
     anchor: 'chapter-companion',
-    num: '12',
+    num: '13',
     benefits: 4,
     catalog: [
       'companion_device',
@@ -399,7 +428,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'companion_life',
       'companion_open',
     ],
-    tinted: false,
+    tinted: true,
     film: true,
   },
 ] as const;
@@ -416,6 +445,8 @@ export const BASICS_CATALOG: readonly string[] = [
   'responsive',
   'simplicity',
   'themes',
+  'guided_tour',
+  'user_guide',
 ] as const;
 
 /** Chips shown in the basics band (i18n suffixes under `landing.basics.`). */
@@ -489,6 +520,9 @@ export const REQUIRED_FEATURE_KEYS: readonly string[] = [
   'personalities',
   'psyche',
   'mood_face',
+  'avatar_company',
+  'avatar_scenes',
+  'avatar_hand',
   'self_knowledge',
   'journals',
   // proactivity & automation
@@ -578,6 +612,12 @@ export const REQUIRED_FEATURE_KEYS: readonly string[] = [
   'companion_mood',
   'companion_life',
   'companion_open',
+  // a mailbox of its own, whole documents, prepared proactivity, a tour and a guide (v7.2.0)
+  'lia_mailbox',
+  'whole_documents',
+  'proactive_work',
+  'guided_tour',
+  'user_guide',
 ] as const;
 
 /** Icon per feature card, inherited from the former features wall. */
@@ -701,9 +741,17 @@ export const FEATURE_ICONS: Record<string, LucideIcon> = {
   feed: Rows3,
   companion_device: Eye,
   companion_conversation: AudioLines,
+  avatar_company: Boxes,
+  avatar_scenes: Drama,
+  avatar_hand: HeartHandshake,
   companion_touch: Hand,
   companion_motion: Vibrate,
   companion_mood: Heart,
   companion_life: Sparkles,
   companion_open: ShieldCheck,
+  lia_mailbox: Inbox,
+  whole_documents: Files,
+  proactive_work: ClipboardCheck,
+  guided_tour: Signpost,
+  user_guide: BookOpenText,
 };

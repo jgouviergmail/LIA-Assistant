@@ -2,6 +2,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, chatRoutes, waitForHydration, type MockRoute } from '../fixtures';
 import en from '../../locales/en/translation.json';
+import { DEFAULT_EYE_STYLE, type EyeStyleId } from '../../src/components/eyes/eye-styles';
 import type { ConversationMessage } from '../../src/types/conversation-message';
 import type { PsycheStateSummary } from '../../src/types/psyche';
 
@@ -9,7 +10,6 @@ const HISTORY_ID = 'selected-avatar-history';
 const LATEST_ID = 'selected-avatar-latest';
 const PREFS_KEY = 'lia_eyes_widget_prefs';
 const STYLES = ['bip', 'moss', 'lumen', 'cozmo', 'spirit'] as const;
-type SelectedStyle = (typeof STYLES)[number];
 type Variant = 'male' | 'female';
 
 function snapshot(mood: PsycheStateSummary['mood_label']): PsycheStateSummary {
@@ -123,7 +123,7 @@ async function setGender(page: Page, variant: Variant) {
   }, variant);
 }
 
-async function expectPortrait(page: Page, id: string, style: SelectedStyle, variant: Variant) {
+async function expectPortrait(page: Page, id: string, style: EyeStyleId, variant: Variant) {
   const view = portrait(page, id);
   await expect(view).toBeVisible();
   await expect(view).toHaveAttribute('data-expression', id === HISTORY_ID ? 'attentive' : 'joy');
@@ -261,7 +261,7 @@ test('only the visible latest or hovered native portrait wakes; reduced motion a
   await expect(historical.locator('canvas')).toHaveCount(0);
 });
 
-test('a retired Smiley preference hydrates to BIP without loading retired artwork', async ({
+test('a retired Smiley preference hydrates to the default without loading retired artwork', async ({
   page,
   authenticate,
   mockApi,
@@ -277,14 +277,14 @@ test('a retired Smiley preference hydrates to BIP without loading retired artwor
   });
   await page.goto('/en/dashboard/chat');
   await waitForHydration(page, `[data-message-id="${LATEST_ID}"]`);
-  await expectPortrait(page, HISTORY_ID, 'bip', 'male');
-  await expectPortrait(page, LATEST_ID, 'bip', 'male');
+  await expectPortrait(page, HISTORY_ID, DEFAULT_EYE_STYLE, 'male');
+  await expectPortrait(page, LATEST_ID, DEFAULT_EYE_STYLE, 'male');
   await page.reload();
-  await expectPortrait(page, LATEST_ID, 'bip', 'male');
+  await expectPortrait(page, LATEST_ID, DEFAULT_EYE_STYLE, 'male');
   await page.goto('/en/dashboard/settings?section=eyes-style');
   const section = page.locator('#settings-section-eyes-style');
   await expect(
-    section.getByRole('button', { name: en.eyes.styles.bip.name, exact: true })
+    section.getByRole('button', { name: en.eyes.styles[DEFAULT_EYE_STYLE].name, exact: true })
   ).toHaveAttribute('aria-current', 'true');
   await expect(section.getByRole('button', { name: 'Smiley', exact: true })).toHaveCount(0);
   expect(retiredRequests).toEqual([]);

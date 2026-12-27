@@ -126,8 +126,18 @@ class _Passages:
     ocr: dict[str, object] | None = None
 
 
-def _split_into_passages(text: str) -> list[str]:
-    """The document's text cut where a reader would cut it, under the configured size."""
+def split_into_passages(text: str) -> list[str]:
+    """The document's text cut where a reader would cut it, under the configured size.
+
+    The one splitter of an indexed document: the processing embeds what it returns, and
+    whoever estimates an indexing (``scripts/rag/reread_pdf_tables.py``) counts the same.
+
+    Args:
+        text: The document's text as its reader returned it.
+
+    Returns:
+        The passages, in reading order (none for a text with no words).
+    """
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=settings.rag_spaces_chunk_size,
         chunk_overlap=settings.rag_spaces_chunk_overlap,
@@ -139,7 +149,7 @@ def _split_into_passages(text: str) -> list[str]:
 
 def _prepared_passages(text: str, ocr: dict[str, object] | None = None) -> _Passages | _Refusal:
     """An extracted or source-owned rendering must yield actual indexable passages."""
-    passages = _split_into_passages(text)
+    passages = split_into_passages(text)
     if not passages:
         return _Refusal("No chunks produced after splitting", RAGDocumentErrorCode.NO_CHUNKS)
     return _Passages(passages, ocr)

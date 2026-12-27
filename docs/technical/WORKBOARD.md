@@ -46,12 +46,18 @@ Un ticket est détenu par un couple `(assignee_kind, assignee_user_id)` :
 | `('human', NULL)` | le propriétaire, de ses propres mains |
 | `('lia', NULL)` | la LIA du propriétaire — c'est elle qui l'exécutera |
 | `('human', <pair>)` | un pair connecté |
+| `('admin', NULL)` | l'administration de l'instance — un ticket rangé dans un couloir intégré |
 
 **`NULL` signifie « le propriétaire le détient ».** Cette convention n'est pas un
 raccourci d'écriture : elle est ce qui permet à la clé étrangère `SET NULL` de
 rendre automatiquement le ticket à son propriétaire quand le compte du pair
 disparaît, sur les quatre chemins de suppression dure, présents et futurs.
 `effective_assignee_id` la résout en un seul endroit.
+
+Deux genres ne nomment aucun compte, LIA et l'administration : qui lit la
+convention lit donc le GENRE d'abord (`waits_on` côté serveur, `heldBy` et
+`assigneeParty` à l'écran), sans quoi un ticket que l'administration porte se
+lirait comme détenu par son auteur.
 
 La quatrième combinaison que la forme autorise — un pair déléguant à SA propre
 LIA — est refusée par le service (`workboard_cross_account_delegation`), dans
@@ -61,9 +67,12 @@ compte dans un commentaire que le propriétaire lit.
 
 ## Le tableau de qui
 
-Un ticket est sur le tableau de U si **U le possède OU U le détient**. Ce
-prédicat est écrit une seule fois (`WorkboardRepository.visible_predicate`) et
-toutes les lectures le réutilisent.
+Un ticket est sur le tableau de U si **U le possède, OU U le détient, OU
+l'administration le porte et U est un administrateur actif**. Ce prédicat est
+écrit une seule fois (`board_queries.visible_predicate`) et toutes les lectures
+du TABLEAU le réutilisent. Ce qui décrit la personne ou lui parle sans qu'elle
+demande lit un second prédicat, `personal_predicate` — sans le bras des
+administrateurs — : voir « Les deux couloirs intégrés ».
 
 Un ticket que l'appelant ne voit pas répond 404, exactement comme un ticket qui
 n'existe pas : personne ne peut sonder l'existence d'un identifiant.
@@ -150,8 +159,17 @@ de ce chemin-là, écrite en ligne dans `users` qui n'importe aucun domaine.
 | Supprimer | oui | non |
 | Ajouter un sous-ticket | oui | non |
 
-Le drapeau de suivi de l'assigné est remis à faux à chaque réaffectation : le
-porteur suivant n'hérite jamais de l'abonnement de quelqu'un d'autre.
+Le drapeau de suivi de l'assigné est réécrit à chaque changement de porteur
+(`feedback_lanes.new_holder_follows`) : à faux pour une personne ou pour LIA,
+le porteur suivant n'héritant jamais de l'abonnement de quelqu'un d'autre ; à
+vrai pour l'administration, qui suit ce qu'on lui confie.
+
+Un **administrateur**, sur un ticket que l'administration porte, a la colonne
+« Pair détenteur » — moins « Rendre le ticket » : le ticket quitte
+l'administration quand son propriétaire le sort du couloir. Aucune règle neuve,
+ce sont les branches du service pour un détenteur qui n'est pas le
+propriétaire. Tant qu'un ticket est dans un couloir intégré, personne ne le
+réaffecte, son propriétaire compris (`workboard_lane_holder_fixed`).
 
 ## Ce que la base garantit, et ce qu'elle ne peut pas
 
@@ -199,10 +217,12 @@ par ce prédicat.
 **Les couloirs voyagent avec la page** : `BoardPage.lanes` porte, pour chaque
 catégorie en vue, son nom, son propriétaire et un compte EXACT par colonne,
 calculé sur le filtre même de la page (`lane_counts_stmt` dérive de
-`filtered_stmt`, il ne le réécrit pas). Une liste vide veut dire « aucune
-catégorie en vue » : l'écran dessine alors le tableau plat. Le filtre de
-couloir (`category`, répétable, et `uncategorized`) élargit : « Maison, et ce
-qui n'est pas classé ».
+`filtered_stmt`, il ne le réécrit pas). La liste n'est jamais vide : ce qui
+n'est rangé nulle part, les catégories du lecteur, celles des autres, puis les
+deux couloirs intégrés. Le filtre de couloir (`category`, répétable,
+`uncategorized` et `feedback_lane`, répétable) élargit : « Maison, ce qui
+n'est pas classé, et Bugs ». « Non rangé » a une seule écriture
+(`board_queries.unfiled` : ni catégorie ni couloir intégré).
 
 **Hors du tableau, le nom voyage avec la page qui porte le ticket**, lu par
 `WorkboardCategoryService.names_for(lecteur, tickets)` : une question pour
@@ -221,6 +241,112 @@ plié et l'ordre dense tiennent sous deux requêtes simultanées
 deux sessions). Le nom est plié par `fold_name`, la seule autorité du pliage :
 « Maison » et « maison » sont une catégorie.
 
+## Les deux couloirs intégrés : « Idées » et « Bugs »
+
+Chaque tableau porte, après les couloirs de la personne, deux couloirs que
+personne ne crée, ne renomme ni ne supprime : ce qu'on y range est **confié à
+l'administration de l'instance** et lu par chacun de ses administrateurs
+(amendement d'ADR-276 du 2026-12-24). C'est par là qu'une personne signale un
+problème ou propose une idée.
+
+**Un couloir intégré est une marque du ticket** : `feedback_lane` (`ideas` ou
+`bugs`, `FeedbackLane`), qui exclut `category_id`. Leur nom est une traduction,
+jamais un texte stocké. Les règles sont pures et vivent dans
+`workboard/feedback_lanes.py` :
+
+| Geste | Effet |
+|---|---|
+| ranger dans un couloir intégré (création, mise à jour, déplacement) | le porteur devient l'administration (`('admin', NULL)`), qui suit le ticket dès cet instant ; le suivi de l'auteur s'allume, et l'historique le dit ; la part de LIA s'arrête — sa réclamation est révoquée, un brouillon en attente de confirmation est abandonné |
+| sortir du couloir (`clear_category`, ou une catégorie) | le ticket revient dans les mains de son propriétaire, et personne n'hérite du suivi de l'administration |
+| passer d'un couloir intégré à l'autre | le porteur ne change pas, ni son suivi |
+| réaffecter un ticket qui y est | refusé (`workboard_lane_holder_fixed`), pour son propriétaire comme pour un administrateur |
+
+Une requête porte UNE instruction de rangement parmi `category_id`,
+`clear_category` et `feedback_lane` : le schéma refuse deux d'entre elles
+ensemble. Une étape hérite de la catégorie de son ticket, jamais d'un couloir
+intégré : un porteur ne change pas par héritage. LIA n'exécute jamais un ticket
+que l'administration porte (`claimable_stmt` exige le genre `lia`).
+
+**Deux regards sur la table.** `board_queries.py` écrit les deux prédicats, et
+chaque module qui lit la table des tickets déclare le sien dans
+`workboard/ticket_sights.py` (`Sight.BOARD` ou `Sight.PERSONAL`, avec sa
+raison) ; `test_ticket_sights_guard.py` refuse un lecteur non déclaré, une
+entrée périmée et un regard autre que celui déclaré.
+
+| Regard | Prédicat | Qui le lit |
+|---|---|---|
+| le tableau | `visible_predicate` : on possède le ticket, on le détient, ou l'administration le porte et on est administrateur actif | la page et ses comptes, les couloirs, les chiffres du tableau (`GET /summary`), le détail, l'ordre autour d'un ticket, la barrière de mutation, l'export de Focus et de Training, les outils du chat qui lisent le tableau |
+| ce qui est personnel | `personal_predicate` : on le possède, ou on le détient en son nom | le portrait, les discussions proactives, les relances du heartbeat, « m'attend » (badge et liste du hub, briefing, radio, condition de routine), la carte de l'accueil, les tickets clos de la radio, le fil, la carte des capacités, ce qu'un run hérite des tickets d'avant |
+
+Le second regard tient la décision du propriétaire : ce que les autres comptes
+déposent est sur le TABLEAU d'un administrateur, jamais dans ce que son
+assistant dit de lui ou lui dit sans qu'il demande. « Administrateur actif » a
+une seule écriture, `users/administrators.py` (`is_active_administrator`), lue
+par le prédicat à chaque requête et par la liste des destinataires : un rôle
+retiré change le tableau à la lecture suivante, sans tâche de maintenance.
+
+**Qui est prévenu** (`notifications.recipients_for`, `assignment_notifications.py`) :
+
+| Événement | Destinataires |
+|---|---|
+| un ticket entre dans un couloir intégré (`assigned`, avec une phrase à elle) | chaque administrateur actif, l'auteur de l'acte excepté, quels que soient les drapeaux de suivi |
+| sa colonne change (`status_changed`), un commentaire arrive (`commented`) | l'autre côté s'il suit le ticket : l'auteur par `follow_owner`, les administrateurs par `follow_assignee`, un seul drapeau pour toute l'administration. Les deux sont allumés quand le ticket entre dans le couloir, et chaque côté coupe le sien ; l'acte d'un administrateur atteint aussi les autres tant que l'administration suit |
+
+L'administration suit ce qu'on lui confie parce que seul l'auteur peut ajouter
+à son retour, et que rien d'autre ne le dit à un administrateur : ni « m'attend »,
+ni le briefing ne parlent du ticket d'un autre compte. Éteint à l'arrivée, ce
+suivi laissait sans destinataire la réponse de l'auteur à une question posée en
+commentaire (décision du propriétaire, 2026-12-24).
+
+Ces deux événements ne se disent que d'un ticket que l'administration porte. Le
+service COLLECTE, une seule porte envoie après le commit
+(`dispatch_ticket_notices`, `dispatch_committed_ticket_notices`), et elle
+redemande `recipients_for` sur la ligne telle qu'elle est au moment d'envoyer :
+un rôle retiré, un suivi coupé ou un ticket sorti du couloir entre-temps annule
+la notification. Les mots d'un autre compte — un commentaire toujours, un titre
+pour qui ne l'a pas écrit — y sont cités littéralement (`markdown_literal`,
+ADR-316).
+
+**Montrés à l'administrateur, jamais donnés à son assistant.** Un avis est
+archivé dans la discussion de son destinataire, et tout ce qui lit une
+discussion y lirait ces mots. Dit à un administrateur d'un ticket qu'il n'a pas
+écrit (`told_as_an_administrator`), il porte deux marques dans ses métadonnées :
+
+| Marque | Qui la lit |
+|---|---|
+| `FIELD_ADMINISTRATION_NOTICE` | l'archive, qui n'en garde rien dans l'historique des échanges (ADR-416), donc rien pour le journal ni le portrait ; et, par `message_reads.without_administration_notices`, la fenêtre anti-redondance du heartbeat, la radio et l'ouverture d'un message ou d'un appel, qui l'écartent dans la requête, avant toute limite |
+| la vue modèle (`message_view.MODEL_VIEW_KEY`) | le tour suivant et une réponse à ce message : le fait, l'identifiant du ticket et son couloir (`workboard_notice_lines.txt`), sans un mot de l'autre compte |
+
+La discussion de l'auteur ne porte aucune des deux : c'est son ticket, et la
+réponse qu'on lui a faite. Un ticket confié à une connexion non plus.
+
+**Les noms voyagent avec la lecture.** Un administrateur lit des tickets de
+comptes avec lesquels il n'a aucune connexion : `BoardPage.authors` et
+`TicketDetail.authors` (identifiant de compte → nom) sont construits par
+`workboard/lane_authors.py`, qui ne nomme quelqu'un que pour un ticket que
+l'administration porte et vérifie lui-même le rôle du lecteur. Pour tout autre
+lecteur les deux champs sont vides.
+
+**La référence du tour.** `created_run_id` est le run du tour de chat qui a
+PROPOSÉ le ticket (`core/run_config.run_id_of`) : la proposition le porte hors
+de sa partie publique, l'exécuteur confirmé l'écrit et le vérifie sur la ligne.
+Sa longueur est bornée par `RUN_ID_MAX_CHARS`, la largeur de la clé des
+registres. Un ticket créé sur le tableau n'en porte pas.
+
+**Tirer les retours.** `task workboard:feedback:pull -- --out <fichier>`
+(`apps/api/scripts/workboard/pull_feedback.py`) écrit les tickets OUVERTS des
+deux couloirs, de tous les comptes : identifiant, couloir, colonne, priorité,
+date, titre, description, fil, identifiant du compte auteur et `created_run_id`.
+La commande a deux faces, parce que la base ne répond que dans le réseau de
+l'application : `--emit` lit dans le conteneur de l'API, dans UNE transaction
+`READ ONLY`, et imprime une ligne marquée ; `--out` tourne sur la machine de
+l'opérateur, demande cette ligne à un conteneur (`--container`) ou la prend sur
+l'entrée standard (`--stdin`, pour une lecture faite sur un autre hôte), puis
+écrit le fichier. La cible est refusée partout dans le dépôt, avant toute
+lecture : le fichier porte ce que des personnes ont écrit. Il nomme les comptes
+par leur identifiant, jamais par un nom ni une adresse, et une lecture qui a
+échoué n'est jamais écrite comme « aucun retour ».
+
 ## API
 
 Toutes les routes sont sous `/api/v1/workboard`, protégées par la session, et
@@ -234,7 +360,7 @@ montées seulement si `WORKBOARD_ENABLED`.
 | `GET /tickets/{id}` | un ticket, ses enfants, son fil, son histoire et l'ordre autour de lui (`links`) |
 | `POST /tickets` | créer, avec son contrat (`done_when`, `close_when_met`) et son ordre (`after`) |
 | `PATCH /tickets/{id}` | modifier sous les droits de l'appelant ; `after` remplace tout l'ordre |
-| `POST /tickets/{id}/move` | déplacer vers une colonne et une place |
+| `POST /tickets/{id}/move` | déplacer vers une colonne et une place, et ranger dans un couloir dans la même écriture (`category_id`, `clear_category` ou `feedback_lane`) |
 | `POST /tickets/{id}/run-now` | armer un ticket LIA pour le prochain balayage |
 | `POST /tickets/{id}/comments` | commenter |
 | `DELETE /tickets/{id}` | supprimer (propriétaire seul) |
@@ -388,7 +514,7 @@ mais n'est offerte qu'au DÉTENTEUR : le côté qui ne peut pas y répondre ne l
 reçoit pas, fût-il abonné.
 
 « Ce ticket t'a été confié » ne part qu'**après le commit** de l'attribution, sur
-une session courte à elle (`dispatch_committed_assignment_notices`), depuis l'écran
+une session courte à elle (`dispatch_committed_ticket_notices`), depuis l'écran
 comme depuis le chat : le service ne fait que la COLLECTER. Envoyée sous la
 clôture de mutation (ADR-335), qui tient en `FOR UPDATE` les lignes `users` des
 comptes concernés, la notification réclamait son acte dans `agent_effects` sur une
@@ -965,6 +1091,23 @@ Créer, renommer, réordonner et supprimer une catégorie se font sur le
 tableau : aucun outil ne le fait, et les manifestes le disent
 (`agents/workboard/category_manifest.py`).
 
+**Les deux couloirs intégrés suivent la même règle : ce que le tableau gagne,
+les outils le gagnent** (amendement du 2026-12-24). `create_ticket` et
+`update_ticket` prennent `lane` (`ideas` ou `bugs`, la liste fermée de
+`FeedbackLane`) ; `list_tickets` restreint à un couloir par `lane`, et un mot
+hors de la liste est refusé (`INVALID_INPUT`, la liste nommée) avant toute
+lecture, jamais rendu comme une page vide ; chaque ticket rendu dit son couloir ;
+`list_ticket_categories` dit les deux couloirs avec leurs comptes exacts
+(`built_in_lanes`), vides compris. La carte de confirmation dit le couloir, que
+le ticket sera détenu par l'administration et que ses administrateurs le
+liront. Un administrateur lit aussi de qui est chaque ticket que
+l'administration porte (`filed_by`, par la porte `lane_authors`), dit au
+modèle et montré sur la carte, jamais stocké avec le ticket. Ce que les
+manifestes disent des deux couloirs tient en une phrase commune
+(`agents/workboard/lane_manifest.py`) : ils servent à ce que la personne veut
+faire lire à ceux qui tiennent l'instance, et le couloir « ideas » n'est pas la
+colonne « idea ».
+
 **La suppression demande d'abord.** Elle déclare `draft` — la forme native de
 tout outil destructeur ici ; `confirm` est réservé aux outils MCP tiers, où la
 politique est DÉDUITE des annotations du serveur. Le premier appel rend une
@@ -1118,10 +1261,15 @@ frontend (ADR-184), et deux gardes tiennent le contrat entre les deux côtés :
 champs) et `apps/api/tests/unit/domains/workboard/test_frontend_vocabulary_sync.py`
 (les vocabulaires).
 
-**Le tableau a deux formes, et c'est le serveur qui choisit.** Sans aucune
-catégorie en vue (`lanes` vide) : le tableau plat décrit ci-dessous. Avec au
-moins une : un rang des mêmes colonnes par catégorie (`LaneBoard`), « À
-catégoriser » en tête, les colonnes nommées UNE fois au-dessus. Les couloirs
+**Le tableau est en couloirs, et c'est le serveur qui les envoie.** Un rang des
+mêmes colonnes par couloir (`LaneBoard`) : ce qui n'est pas rangé en tête, les
+catégories, puis « Idées » et « Bugs », les colonnes nommées UNE fois
+au-dessus. Le tableau n'a qu'UNE forme : une page qui ne porte aucun couloir
+(`lanes` vide : une API antérieure aux couloirs intégrés, le temps d'un
+déploiement) est dessinée comme UN couloir, ce qui n'est pas rangé, compté comme
+le tableau l'est (`lanes.boardLanes`), et un filtre qui ne garde que des tickets
+d'un couloir que la page ne sait pas nommer l'est de même. Le tableau plat, qui
+dessinait ces pages, a été supprimé le 2026-12-24. Les couloirs
 alternent les deux fonds du thème et une carte prend le fond opposé à celui de
 son couloir — aucune couleur par catégorie. De `lg` vers le haut ce tableau est
 sa propre zone de défilement, dans les deux sens et bornée à l'écran : c'est ce
@@ -1135,21 +1283,62 @@ endroit sous les noms de colonnes et dans chaque couloir (`ColumnRule`, la
 couleur neutre des bordures, un pixel au milieu de la gouttière) : avec six
 colonnes de front et un fond par couloir, rien ne disait où une colonne
 finissait. Sous `lg` : une colonne à la fois, groupée par couloir, le nom de
-chaque couloir épinglé sous l'en-tête de l'application ; rien ne se glisse, la
-catégorie est une liste sur la carte de son propriétaire, à côté de la colonne
-et du porteur. Les catégories se gèrent depuis le bouton « Catégories » du
-tableau (`CategoryManager`) : un nom s'écrit à la sortie du champ, l'ordre se
-change d'un cran à la fois, la suppression annonce le nombre EXACT de tickets
-rendus à « À catégoriser », et le plafond est affiché.
+chaque couloir épinglé sous l'en-tête de l'application ; rien ne se glisse, le
+couloir est une liste sur la carte de son propriétaire, à côté de la colonne
+et du porteur, dès qu'il a une catégorie à lui — sans catégorie, une troisième
+liste sur chaque carte coûtait une ligne pour deux couloirs où l'on déplace
+rarement un ticket, et le panneau porte le couloir pour tout le monde. Les
+catégories se gèrent depuis le bouton « Catégories » du tableau
+(`CategoryManager`) : un nom s'écrit à la sortie du champ, l'ordre se change
+d'un cran à la fois, la suppression annonce le nombre EXACT de tickets qui
+restent sur le tableau sans catégorie, et le plafond est affiché ; les deux
+couloirs intégrés y sont listés, sans champ ni action.
 
-**De `lg` vers le haut** : les sept colonnes dans UN conteneur qui défile
-horizontalement (le corps de page ne défile jamais latéralement), glisser au
-pointeur ET au clavier (dnd-kit), chaque étape ANNONCÉE en nommant la COLONNE —
-« déplacé en position 3 » ne dit rien à qui écoute. **Sous `lg`** : une colonne
-à la fois, choisie par un `<select>` natif portant son compteur, et aucun
-glisser — le capteur tactile prend une contrainte d'activation pour qu'un doigt
-qui fait défiler ne saisisse jamais une carte. Le déplacement passe alors par le
-`<select>` de la carte, qui appelle LA MÊME mutation que le glisser.
+**Un couloir a UNE clé partout où il voyage** (`lib/workboard/lanes.ts`) :
+`unfiled`, l'identifiant d'une catégorie, `ideas` ou `bugs` — le DOM, un dépôt,
+la mémoire d'un repli, chaque liste. Trois couloirs d'un tableau n'ont aucune
+catégorie : un identifiant de catégorie ne pouvait plus en nommer un. Le
+couloir de ce qui n'est pas rangé se lit « Tickets » pour qui n'a aucune
+catégorie à lui et « À catégoriser » dès qu'il en a une (`unfiledLabel`, une
+seule formulation pour l'en-tête, le filtre, son résumé replié, les chiffres et
+chaque liste). L'en-tête d'un couloir intégré dit « Lu par les
+administrateurs », sur sa propre ligne sur un téléphone.
+
+**Le porteur qu'un couloir décide est un fait, jamais une liste grisée**
+(`HeldByAdministration`, dans le formulaire et dans le panneau) : une liste
+que personne ne peut ouvrir est sautée par le clavier. Dans un couloir intégré
+le formulaire ne demande ni le mode — LIA n'exécute jamais ce ticket — ni le
+suivi, allumé par règle ; une ligne sous le couloir dit que les
+administrateurs liront le ticket et que son auteur saura ce qu'il devient. Ce
+qui avait été choisi avant est gardé pour un ticket qui en sort. Un
+administrateur lit les mots de l'auteur comme des mots, jamais comme des
+champs, et la carte nomme l'auteur sous l'étiquette du porteur — entier,
+passant à la ligne plutôt que coupé. Sous son interrupteur de suivi, une phrase
+lui dit que ce réglage est commun à tous les administrateurs : le couper le
+coupe pour tous (`FollowField`) ; l'auteur, dont l'interrupteur est le sien, ne
+la lit pas. Dans le fil, « Toi » est celui qui LIT,
+jamais le propriétaire du ticket (`commentAuthor`).
+
+**Un geste qui confie le ticket à l'administration demande d'abord.** Une
+dépose sur un couloir intégré, la liste d'une carte et celle du panneau passent
+par une seule porte (`WorkboardPage.fileIn`) : quand le ticket ENTRE dans un tel
+couloir (`lanes.handsToAdministration`), une question nomme le ticket et le
+couloir, et dit que les administrateurs seront prévenus et pourront tout lire.
+Refusée, rien n'est écrit, la carte et le clavier restent en place, et le glisser
+n'annonce aucune dépose. Entre les deux couloirs intégrés, ou pour en sortir,
+rien n'est demandé.
+
+**De `lg` vers le haut**, une carte se glisse au pointeur ET au clavier
+(dnd-kit), chaque étape ANNONCÉE en nommant le couloir et la colonne — « déplacé
+en position 3 » ne dit rien à qui écoute ; le corps de page ne défile jamais
+latéralement, c'est le tableau qui défile. Limite du clavier : il vise les coins
+des cartes et des cellules, et n'atteint donc pas l'en-tête d'un couloir VIDE ;
+la liste du panneau y range le ticket. **Sous `lg`** : une colonne à la
+fois, choisie par la liste des colonnes portant son compteur, deux flèches ou un
+balayage horizontal, et aucun glisser — le capteur tactile prend une contrainte
+d'activation pour qu'un doigt qui fait défiler ne saisisse jamais une carte. Le
+déplacement passe alors par les listes de la carte, qui appellent LA MÊME
+mutation que le glisser (`board-gestures.tsx`, `lib/workboard/dnd.ts`).
 
 **La poignée de glisser n'est pas le titre** : le capteur clavier s'active sur
 Espace/Entrée et annule le défaut, donc posé sur le titre il ferait démarrer un

@@ -116,6 +116,12 @@ _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
     "mail_analysis_items": frozenset({"sender_digest", "claim_token", "claimed_at"}),
     "mail_analysis_sender_rules": frozenset({"sender_digest"}),
     "mail_analysis_preferences": frozenset({"sync_claim_token", "sync_claimed_at"}),
+    # LIA's own mailbox: the claim of a turn is the server's own fencing.
+    "lia_mailbox_messages": frozenset(
+        {"claim_token", "claimed_at", "worker_boot_id", "liveness_attested"}
+    ),
+    # A lived-in account: the claim of its running session is the server's own fencing.
+    "residents": frozenset({"claim_token", "claimed_at", "worker_boot_id", "liveness_attested"}),
     "news_sources": frozenset(
         {"claim_token", "claim_fence", "claimed_at", "manual_requested_by", "manual_requested_at"}
     ),
@@ -148,6 +154,10 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "ingestion_sources": frozenset({"label_encrypted"}),
     # External access (spec 2026-11-29): the person's words for each device.
     "external_access_grants": frozenset({"label_encrypted"}),
+    # A lived-in account (spec 2026-12-22): why it was paused, its line for its next wake,
+    # and the notebook of the model that lives there — the account's own, readable.
+    "residents": frozenset({"pause_note_encrypted", "rest_line_encrypted"}),
+    "resident_notes": frozenset({"text_encrypted"}),
     # ADR-258: the meeting transcript rests encrypted (third parties' speech)
     # and leaves the archive readable — it is the user's own record.
     "meetings": frozenset({"transcript_encrypted"}),

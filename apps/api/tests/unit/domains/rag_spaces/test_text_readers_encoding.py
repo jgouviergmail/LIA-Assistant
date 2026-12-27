@@ -139,6 +139,17 @@ class TestWhatWasReadRightStillIs:
         )
 
 
+class TestACharacterTheDatabaseRefuses:
+    def test_it_is_left_out_through_the_dispatcher_and_every_word_stays(
+        self, tmp_path: Path
+    ) -> None:
+        file = _written(tmp_path, "notes.txt", b"The boiler\x00 is checked each spring")
+
+        read = extract_text(file, "text/plain", max_inflated_mb=100)
+
+        assert read == "The boiler is checked each spring"
+
+
 class TestAnEpubChapter:
     def test_a_chapter_marked_as_utf16_is_read_as_it_says(self, tmp_path: Path) -> None:
         # The format allows UTF-16 chapters; the archive is the library's to open.

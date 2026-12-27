@@ -13,7 +13,11 @@ from pydantic import BaseModel, Field
 
 from src.core.application_device_snapshot import RecordingDeviceSnapshot
 from src.core.card_composition import CardCompositionRequest
-from src.core.constants import CHAT_MESSAGE_MAX_LENGTH, ENTITY_RESOLUTION_MAX_CANDIDATES_CAP
+from src.core.constants import (
+    CHAT_MESSAGE_MAX_LENGTH,
+    ENTITY_RESOLUTION_MAX_CANDIDATES_CAP,
+    HITL_EDIT_INSTRUCTIONS_MAX_CHARS,
+)
 from src.core.conversation_selection import ConversationSelection
 from src.core.reply_context import ReplyToRequest
 from src.domains.agents.capability_directives import DirectiveCapability
@@ -110,7 +114,7 @@ class HitlDecisionRequest(BaseModel):
     )
     modification_instructions: str | None = Field(
         default=None,
-        max_length=2000,
+        max_length=HITL_EDIT_INSTRUCTIONS_MAX_CHARS,
         description=(
             "Free-text draft modification instructions. Required when action "
             "is 'edit' on a draft card; ignored otherwise."

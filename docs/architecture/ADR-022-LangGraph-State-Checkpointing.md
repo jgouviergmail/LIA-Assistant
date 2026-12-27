@@ -143,8 +143,9 @@ class MessagesState(TypedDict):
 
 > **Update 2026-07 ([ADR-111](ADR-111-LangGraph-Postgres-Connection-Pooling.md))**:
 > the single persistent `AsyncConnection` shown below was replaced by a
-> settings-driven `psycopg_pool.AsyncConnectionPool` (plus a pool-aware
-> `_cursor` override in `InstrumentedAsyncPostgresSaver`). The snippet is kept
+> settings-driven `psycopg_pool.AsyncConnectionPool` (with a pool-aware
+> `_cursor` override in `InstrumentedAsyncPostgresSaver`, removed on 2026-12-23
+> once the library's own cursor became pool-aware). The snippet is kept
 > as the original decision record; see
 > [checkpointer.py](../../apps/api/src/domains/conversations/checkpointer.py)
 > for the current implementation.
@@ -574,6 +575,96 @@ fields, or a few people, answered a request for more; its key now names the
 request (`ContactsCache.get_list(..., request=...)`,
 `test_contacts_list_cache_identity.py`), and every invalidation pattern already
 reaches the variants.
+
+## Amendment 2026-12-23 — a conversation keeps of its checkpoint history only what its next turn reads
+
+**Found.** LangGraph saves a checkpoint at every step of every turn. A turn reads the
+latest one of its thread, and its overflow replay forks from the one it started from;
+nothing reads the others, and nothing removed them before their conversation was reset.
+Read on the production instance on 2026-12-23: eleven live threads held 8 739
+checkpoints and about five gigabytes of serialized values, for less than eight megabytes
+their next turns would read, and the checkpoint tables were seven tenths of the database.
+
+**Decision.** The owner approved the destruction on 2026-12-23: the history of a runtime
+nothing runs on is pruned to its latest checkpoint (the `keep_latest` prune of
+langgraph-checkpoint-postgres, in the version pinned that day), by the scheduler leader,
+a batch at a time.
+
+- **One door.** `conversations/checkpoint_pruning.prune_idle_runtime` is the only caller
+  of the saver's `aprune` (`test_checkpoint_prune_door_guard.py`). It answers a
+  `PruneOutcome`: a runtime in use, a retired one and one that moved under the prune are
+  expected answers, named; anything else is raised.
+- **Fenced like a write, with what a maintenance act needs.**
+  `runtime_persistence.idle_runtime_snapshot` shares ONE transaction on ONE connection
+  with the prune, as `runtime_write_connection` does with a write
+  ([ADR-378](ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md)). The
+  transaction is REPEATABLE READ: « no execution is open on the conversation »
+  (`execution_authority.OPEN_EXECUTION`, the predicate a reset reads) is read in the
+  snapshot the prune reads, so every save of every earlier execution is in it, and what a
+  later execution saves is neither seen nor removed. It holds the conversation's KEY
+  (`FOR KEY SHARE NOWAIT`), never its row: a retirement waits for a prune as it waits for
+  a write, the row's ordinary columns stay free, so nothing a turn writes on its
+  conversation waits for a prune, and a retirement in flight is never waited for.
+- **What a prune keeps** is the library's contract: the latest checkpoint of every
+  namespace, its pending writes and the values it references. A question waiting for the
+  person still waits, and the next turn starts from the same state.
+- **The sweep** (`infrastructure/scheduler/checkpoint_prune.py`) offers the idle current
+  runtimes whose thread holds more than a prune leaves
+  (`CHECKPOINT_PRUNE_KEPT_ROOT_CHECKPOINTS`), in no order, so one that keeps failing
+  cannot hold the head of every batch. `CHECKPOINT_PRUNE_ENABLED` switches it off,
+  `CHECKPOINT_PRUNE_INTERVAL_SECONDS` and `CHECKPOINT_PRUNE_BATCH_SIZE` pace it. Each
+  runtime is counted on `checkpoint_operations_total{operation="prune"}`.
+
+**What is lost.** The intermediate states of past turns can no longer be read back from
+the checkpoint tables, which several investigations did. The final state of the last
+turn stays, with the registers and the debug history. To investigate a turn through its
+checkpoints, switch the prune off before reproducing it.
+
+**Not done.** A thread no conversation names (the sub-loops that persisted their own
+threads until August 2026, the threads older than ADR-378) is seen by no door: the prune
+does not offer it and no cleanup removes it. Ten remained on the production instance on
+2026-12-23; amendment (b) of the same day removes them. A prune frees space inside the
+tables; only a `VACUUM FULL` returns it to the filesystem.
+
+**Proof.** `tests/integration/domains/conversations/test_checkpoint_pruning.py`, on real
+PostgreSQL: a twin that was never pruned, a turn saving during a prune, a retirement on
+both sides of one. Each property of the fence was removed in turn and a test failed.
+
+## Amendment 2026-12-23 (b) — a thread nothing names is removed, once
+
+**Found.** Read on 2026-12-23, read-only and by aggregates: ten threads on the production
+instance (1,757 checkpoints) and forty-eight on the development one are named by nothing.
+None is the runtime of a conversation, live or deleted, nor a conversation's own
+identifier, nor an account's; no cleanup operation names one, finished or not; no
+execution was open and no operation unfinished on either instance. On production, seven
+were written by sub-loops under a thread of their own between July and mid-August 2026
+(browser, skills, sub-agents, MCP servers) and three are bare identifiers of September.
+
+**Decision.** The owner asked on 2026-12-23 to confirm them, then to remove them. One
+data migration (`53508c84d3c1`) deletes from the three checkpoint tables every thread
+that is neither the runtime of a conversation (`conversations.runtime_id`, deleted or
+not) nor the runtime an operation still owes (`conversation_operations.runtime_id` while
+its state is not `succeeded`): what a retirement in flight has yet to purge stays its
+own. An instance whose checkpoint tables do not exist yet has nothing to remove.
+
+**Once, not a door.** Today's code cannot write such a thread:
+`runtime_identity.checkpoint_identity` refuses any write whose thread is not the runtime
+of a declared identity, and `ReactSubAgentRunner` builds its agent without a checkpointer
+([ADR-378](ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md)). A recurring
+sweep would be a second inventory of what the write fence already holds.
+
+**What is lost.** Nothing a door could reach. The rows are not copied first: nothing read
+them. The downgrade restores nothing.
+
+**Proof.** `tests/integration/domains/conversations/test_unnamed_checkpoint_threads_migration.py`,
+on real PostgreSQL, the threads written by the library's own saver and the revision played
+in a transaction: a thread nothing names leaves the three tables, with the values and
+writes left without a checkpoint; a conversation's thread stays once the conversation is
+deleted; an operation still owed keeps its thread and a finished one does not; a thread
+named by a conversation's identifier alone leaves; a second run and the downgrade change
+nothing. Each clause of the migration was removed or inverted in turn, nine times, and a
+test failed each time. Applied to the development instance the same day: forty-eight
+threads left, the thirty-four checkpoints of named threads stayed.
 
 ---
 

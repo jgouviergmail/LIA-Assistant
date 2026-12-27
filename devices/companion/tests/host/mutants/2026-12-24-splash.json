@@ -1,0 +1,261 @@
+[
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const bool is_one = picture->bytes != NULL && picture->width > 0 && picture->height > 0;",
+    "mutant": "        const bool is_one = picture->width > 0 && picture->height > 0;",
+    "test": "test_layer_splash",
+    "proves": "a picture with no pixels is none: a file of another size is not shown"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const bool is_one = picture->bytes != NULL && picture->width > 0 && picture->height > 0;",
+    "mutant": "        const bool is_one = picture->bytes != NULL && picture->height > 0;",
+    "test": "test_layer_splash",
+    "proves": "a picture of no width is none"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const bool fits = picture->width <= screen_w && picture->height <= screen_h;",
+    "mutant": "        const bool fits = picture->width <= screen_w + 9999 && picture->height <= screen_h;",
+    "test": "test_layer_splash",
+    "proves": "a picture wider than the screen does not fit it"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const bool fits = picture->width <= screen_w && picture->height <= screen_h;",
+    "mutant": "        const bool fits = picture->width <= screen_w && picture->height <= screen_h + 9999;",
+    "test": "test_layer_splash",
+    "proves": "a picture taller than the screen does not fit it"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const bool fits = picture->width <= screen_w && picture->height <= screen_h;",
+    "mutant": "        const bool fits = picture->width < screen_w && picture->height <= screen_h;",
+    "test": "test_layer_splash",
+    "proves": "a picture as wide as the screen fits it"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        if (is_one && fits && larger) {",
+    "mutant": "        if (is_one && fits && (larger || picked != NULL)) {",
+    "test": "test_layer_splash",
+    "proves": "the largest that fits is shown, not the last"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        if (is_one && fits && larger) {",
+    "mutant": "        if (is_one && fits && larger && picked == NULL) {",
+    "test": "test_layer_splash",
+    "proves": "the largest that fits is shown, not the first"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    splash->left = (int16_t)((screen_w - picture->width) / 2);",
+    "mutant": "    splash->left = 0;",
+    "test": "test_layer_splash",
+    "proves": "the picture is in the middle across"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    splash->top = (int16_t)((screen_h - picture->height) / 2);",
+    "mutant": "    splash->top = 0;",
+    "test": "test_layer_splash",
+    "proves": "the picture is in the middle down: a black band above and under it on the 1.8"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    splash->round = round;",
+    "mutant": "    splash->round = false && round;",
+    "test": "test_layer_splash",
+    "proves": "on a round screen the picture is cut round"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    splash->round = round;",
+    "mutant": "    splash->round = true || round;",
+    "test": "test_layer_splash",
+    "proves": "on a screen with corners the picture is left square"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    const int from_middle = 2 * at + 1 - across;",
+    "mutant": "    const int from_middle = 2 * at - across;",
+    "test": "test_layer_splash",
+    "proves": "the disc is cut alike on both sides"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    return (from_middle < 0 ? -from_middle : from_middle) + 1;",
+    "mutant": "    return from_middle < 0 ? -from_middle : from_middle;",
+    "test": "test_layer_splash",
+    "proves": "a pixel is lit when the whole of it is on the disc, not its middle alone"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    return (from_middle < 0 ? -from_middle : from_middle) + 1;",
+    "mutant": "    return from_middle + 1;",
+    "test": "test_layer_splash",
+    "proves": "the disc is cut on its upper and left half as well"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        if (across * across + down * down <= side * side) {",
+    "mutant": "        if (across * across + down * down < side * side) {",
+    "test": "test_layer_splash",
+    "proves": "a pixel whose corner is on the arc itself is on the disc"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        if (across * across + down * down <= side * side) {",
+    "mutant": "        if (across * across + 0 * down <= side * side) {",
+    "test": "test_layer_splash",
+    "proves": "a row high or low on the disc is shorter than its middle one"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        memset(out, 0, (size_t)band->w * sizeof(*out));",
+    "mutant": "        (void)out;",
+    "test": "test_layer_splash",
+    "proves": "all the picture does not light is black, whatever the buffer held"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        memset(out, 0, (size_t)band->w * sizeof(*out));",
+    "mutant": "        memset(out, 0, (size_t)stride * sizeof(*out));",
+    "test": "test_layer_splash",
+    "proves": "nothing is written beside the band"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        uint16_t *out = &pixels[line * stride];",
+    "mutant": "        uint16_t *out = &pixels[line * band->w + 0 * stride];",
+    "test": "test_layer_splash",
+    "proves": "a band's rows are a stride apart"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const int row = band->y + line;",
+    "mutant": "        const int row = line;",
+    "test": "test_layer_splash",
+    "proves": "a band shows the picture's rows it covers, not its first ones"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const int picture_row = row - splash->top;",
+    "mutant": "        const int picture_row = row;",
+    "test": "test_layer_splash",
+    "proves": "the picture starts where it lies on the screen"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const int from = larger_of(larger_of(lit_from, splash->left), band->x);",
+    "mutant": "        const int from = larger_of(splash->left, band->x);",
+    "test": "test_layer_splash",
+    "proves": "a row starts on the disc"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const int from = larger_of(larger_of(lit_from, splash->left), band->x);",
+    "mutant": "        const int from = larger_of(lit_from, splash->left);",
+    "test": "test_layer_splash",
+    "proves": "a band that starts inside the screen starts there in the picture"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const int from = larger_of(larger_of(lit_from, splash->left), band->x);",
+    "mutant": "        const int from = larger_of(lit_from, band->x);",
+    "test": "test_layer_splash",
+    "proves": "nothing is read before the picture's first column"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        const int to = smaller_of(smaller_of(splash->screen_w - lit_from,",
+    "mutant": "        const int to = smaller_of(smaller_of(splash->screen_w,",
+    "test": "test_layer_splash",
+    "proves": "a row ends on the disc"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "                                             splash->left + picture->width),",
+    "mutant": "                                             splash->screen_w),",
+    "test": "test_layer_splash",
+    "proves": "nothing is read past the picture's last column"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "                                  band->x + band->w);",
+    "mutant": "                                  splash->screen_w);",
+    "test": "test_layer_splash",
+    "proves": "a band that ends inside the screen ends there"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "                             (size_t)(from - splash->left);",
+    "mutant": "                             (size_t)from;",
+    "test": "test_layer_splash",
+    "proves": "a column of the screen shows the picture's own column there"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        memcpy(&out[from - band->x], &picture->bytes[2u * first],",
+    "mutant": "        memcpy(&out[from], &picture->bytes[2u * first],",
+    "test": "test_layer_splash",
+    "proves": "a band's first pixel is the band's own"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    if (elapsed_ms < 0) {",
+    "mutant": "    if (false) {",
+    "test": "test_layer_splash",
+    "proves": "before it came the picture is dark"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    if (elapsed_ms < cfg->fade_in_ms) {",
+    "mutant": "    if (false) {",
+    "test": "test_layer_splash",
+    "proves": "the picture fades in"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        return elapsed_ms * 100 / cfg->fade_in_ms;",
+    "mutant": "        return 100 - elapsed_ms * 100 / cfg->fade_in_ms;",
+    "test": "test_layer_splash",
+    "proves": "fading in, it gets brighter"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    const int fading_for = elapsed_ms - cfg->fade_in_ms - cfg->hold_ms;",
+    "mutant": "    const int fading_for = elapsed_ms - cfg->hold_ms;",
+    "test": "test_layer_splash",
+    "proves": "it stays its whole time at its light, counted from the end of its fade in"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    return fading_for < cfg->fade_out_ms ? 100 - fading_for * 100 / cfg->fade_out_ms : 0;",
+    "mutant": "    return fading_for < cfg->fade_out_ms ? 100 : 0;",
+    "test": "test_layer_splash",
+    "proves": "the picture fades out"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    return elapsed_ms >= cfg->fade_in_ms + cfg->hold_ms + cfg->fade_out_ms;",
+    "mutant": "    return elapsed_ms > cfg->fade_in_ms + cfg->hold_ms + cfg->fade_out_ms;",
+    "test": "test_layer_splash",
+    "proves": "it is over as soon as it is dark again"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "    return elapsed_ms >= cfg->fade_in_ms + cfg->hold_ms + cfg->fade_out_ms;",
+    "mutant": "    return elapsed_ms >= cfg->fade_in_ms + cfg->hold_ms;",
+    "test": "test_layer_splash",
+    "proves": "it is not over before its fade out"
+  },
+  {
+    "file": "components/display_out/src/layer_splash.c",
+    "original": "        .hold_ms = DISPLAY_SPLASH_HOLD_MS,",
+    "mutant": "        .hold_ms = DISPLAY_SPLASH_FADE_OUT_MS,",
+    "test": "test_layer_splash",
+    "proves": "its time is the constants'"
+  }
+]

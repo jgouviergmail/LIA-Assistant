@@ -267,6 +267,10 @@ WEB_CLOSED_LISTS: Mapping[str, tuple[Declaration, ...]] = {
     "types/application-state.ts": (
         "src.domains.agents.application.state_resources:ApplicationResource",
     ),
+    "types/lia-mailbox.ts": (
+        "src.domains.lia_mailbox.schemas:LiaMailboxView.state",
+        "src.domains.lia_mailbox.schemas:LiaMailboxView.identity_check",
+    ),
     "types/proactive-discussions.ts": (
         "src.domains.shared.discussion_sources:SourceKey",
         "src.domains.proactive_discussions.schemas:DiscussionFeedback",
@@ -279,6 +283,11 @@ WEB_CLOSED_LISTS: Mapping[str, tuple[Declaration, ...]] = {
         "src.domains.proactive_discussions.api_schemas:CeilingReached",
         "src.domains.proactive_discussions.api_schemas:DiscussionActivity.rebuild",
         "src.domains.proactive_discussions.api_schemas:RebuildObstacle",
+    ),
+    "types/residents.ts": (
+        "src.domains.resident.vocabulary:ResidentState",
+        "src.domains.resident.vocabulary:WakeTrigger",
+        "src.domains.resident.vocabulary:SessionEnd",
     ),
     "types/sms.ts": (
         "src.domains.agents.application.sms_management_router:SmsUiRequest.operation_id",

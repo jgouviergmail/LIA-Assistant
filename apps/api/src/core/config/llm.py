@@ -12,7 +12,10 @@ Phase: PHASE 2.1 - Config Split
 Created: 2025-11-20
 """
 
-from pydantic import Field
+import re
+from typing import Final
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
@@ -22,11 +25,16 @@ from src.core.constants import (
     EMBEDDING_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
     EMBEDDING_RETRY_BACKOFF_FACTOR_DEFAULT,
     EMBEDDING_RETRY_MAX_ATTEMPTS_DEFAULT,
+    LLM_FINISHED_STOP_WORDS_MAX,
     LLM_TRANSIENT_RETRY_MAX_DEFAULT,
+    MODEL_STOP_WORD_LOG_MAX_CHARS,
     OLLAMA_DISCOVERY_RETRY_SECONDS,
     OLLAMA_DISCOVERY_TIMEOUT_SECONDS,
     PRIOR_TURN_THINKING_REPLAY_ENABLED_DEFAULT,
 )
+
+#: What a provider writes as a stop word: one token, as every known vocabulary spells them.
+_STOP_WORD_SHAPE: Final = re.compile(r"[A-Za-z0-9_.:\-]+")
 
 # =============================================================================
 # MODEL CONTEXT WINDOWS (tokens)
@@ -286,6 +294,50 @@ class LLMSettings(BaseSettings):
             "billed (spec 2026-10-21 E2). Every provider family applies it."
         ),
     )
+
+    llm_finished_stop_words: str | list[str] = Field(
+        default="",
+        validate_default=True,
+        description=(
+            "Stop words of a compatible gateway that end a FINISHED answer, beside the "
+            "ones LIA knows (comma-separated, case kept; empty for none). A reply ending "
+            "on a word in no vocabulary is read as an interruption and its answer withheld "
+            "(ADR-275): right for a provider's new way to stop, wrong for a gateway that "
+            "ends every answer on a word of its own. A word LIA already sorts keeps the "
+            "meaning LIA gives it."
+        ),
+    )
+
+    @field_validator("llm_finished_stop_words", mode="after")
+    @classmethod
+    def declared_finished_stop_words(cls, value: str | list[str]) -> list[str]:
+        """Read the declared stop words, refusing what is not a short list of words.
+
+        Args:
+            value: The configured list, or its comma-separated spelling.
+
+        Returns:
+            The words in their written order and case, without duplicates.
+
+        Raises:
+            ValueError: An entry is no single word of a log line's length, or there are
+                more of them than a gateway has.
+        """
+        entries = value.split(",") if isinstance(value, str) else value
+        words = list(dict.fromkeys(entry.strip() for entry in entries if entry.strip()))
+        shapeless = [
+            word
+            for word in words
+            if len(word) > MODEL_STOP_WORD_LOG_MAX_CHARS or not _STOP_WORD_SHAPE.fullmatch(word)
+        ]
+        if shapeless or len(words) > LLM_FINISHED_STOP_WORDS_MAX:
+            raise ValueError(
+                "LLM_FINISHED_STOP_WORDS holds at most "
+                f"{LLM_FINISHED_STOP_WORDS_MAX} words of letters, digits, '_', '-', '.' or ':', "
+                f"each at most {MODEL_STOP_WORD_LOG_MAX_CHARS} characters long; "
+                f"got {len(words)} entries, {len(shapeless)} of them no such word"
+            )
+        return words
 
     # ========================================================================
     # CROSS-TYPE GUARDRAILS

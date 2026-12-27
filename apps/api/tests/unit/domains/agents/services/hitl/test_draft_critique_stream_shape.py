@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from langchain_core.messages import AIMessageChunk
 
 from src.domains.agents.drafts.card_html import card_surface
 from src.domains.agents.drafts.models import Draft, DraftType
@@ -24,20 +25,21 @@ from src.domains.agents.services.hitl.interactions.draft_critique import (
     DraftCritiqueInteraction,
 )
 from src.domains.shared.markdown_literal import read_as_markdown
+from src.infrastructure.observability.metrics_agents import hitl_streaming_fallback_total
 
 pytestmark = pytest.mark.unit
 
 EMAIL = {"to": "paul@example.org", "subject": "Réunion de lundi", "body": "On se voit lundi ?"}
 
 
-def _generator(*tokens: str, fail: bool = False) -> Any:
-    """A question generator whose model streams the given tokens, or breaks."""
+def _generator(*chunks: str | AIMessageChunk, fail: bool = False) -> Any:
+    """A question generator whose model streams the given chunks, or breaks."""
 
     async def astream(_prompt: Any, config: Any = None) -> AsyncGenerator[Any]:
         if fail:
             raise RuntimeError("provider down")
-        for token in tokens:
-            yield SimpleNamespace(content=token)
+        for chunk in chunks:
+            yield chunk if isinstance(chunk, AIMessageChunk) else AIMessageChunk(chunk)
 
     llm = MagicMock()
     llm.astream = astream
@@ -130,6 +132,47 @@ class TestWhenTheModelFails:
 
         assert "irréversible" in text
         assert "Confirmes-tu cette suppression\xa0?" in text
+
+    @pytest.mark.parametrize(
+        "chunks",
+        [(), ("\n\n",), (AIMessageChunk("", response_metadata={"stop_reason": "refusal"}),)],
+        ids=["nothing", "blank-lines", "declined"],
+    )
+    async def test_one_that_asks_nothing_has_failed(
+        self, chunks: tuple[str | AIMessageChunk, ...]
+    ) -> None:
+        """The card ended on its rule, over buttons no sentence introduced."""
+        failed = await _collect(
+            DraftCritiqueInteraction(question_generator=_generator(fail=True)), _context()
+        )
+
+        text = await _collect(
+            DraftCritiqueInteraction(question_generator=_generator(*chunks)), _context()
+        )
+
+        assert text == failed
+
+    async def test_the_fallback_is_counted_with_the_others(self) -> None:
+        """The panel of the questions asked in written words counted every kind but this one."""
+        counted = hitl_streaming_fallback_total.labels(
+            type="draft_critique", error_type="NoFinishedAnswer"
+        )
+        before = counted._value.get()
+
+        await _collect(DraftCritiqueInteraction(question_generator=_generator()), _context())
+
+        assert counted._value.get() == before + 1
+
+    async def test_a_question_stopped_halfway_is_followed_by_the_written_one(self) -> None:
+        half = AIMessageChunk("Souhaitez-vous que j", response_metadata={"stop_reason": "refusal"})
+
+        text = await _collect(
+            DraftCritiqueInteraction(question_generator=_generator(half)), _context()
+        )
+
+        question = text.split(CARD_SEPARATOR)[-1]
+        assert question.startswith("Souhaitez-vous que j\n\n")
+        assert "confirmer, modifier ou annuler" in question
 
 
 class TestAnUnknownType:

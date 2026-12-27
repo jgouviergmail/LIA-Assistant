@@ -61,7 +61,7 @@ from src.domains.agents.utils.conversation_context import (  # noqa: E402
     format_conversation_history,
 )
 from src.domains.skills.sandbox_toolbox import render_toolbox  # noqa: E402
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 
 Arm = Literal["history", "steps", "general"]
 ARMS: Final[tuple[Arm, ...]] = ("history", "steps", "general")
@@ -364,7 +364,7 @@ async def run(families: list[Family | None], budget: float, repeats: int) -> dic
                     response = await llm.ainvoke(runner_messages(scenario, arm))
                     cost = price_response(response, model).cost_eur
                     spent += cost
-                    skill = extract_skill(coerce_content_to_text(response.content))
+                    skill = extract_skill(answered_text(response))
                     rows.append(
                         Generated(scenario.key, model, arm, skill, score(scenario, skill), cost)
                     )

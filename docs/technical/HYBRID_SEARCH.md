@@ -13,14 +13,21 @@
 > - **mémoires** — recherche sémantique multi-vecteurs (embedding du contenu +
 >   embedding des mots-clés, `LEAST(dist_content, dist_keyword)`), voir
 >   `domains/memories/repository.py::search_by_relevance` ;
-> - **RAG Spaces** — seul chemin encore vivant qui consomme
->   `infrastructure/store/bm25_index.py`, voir `domains/rag_spaces/retrieval.py`.
->   **Sa fusion n'a plus la forme décrite ci-dessous** : depuis ADR-242
->   (2026-08-22) le seuil s'applique au score **sémantique** seul et BM25 n'est
->   plus qu'un bonus borné de ré-ordonnancement (`semantic + β × BM25`,
->   β = 0,05). La pondération `α × semantic + (1-α) × BM25` du corps de ce
->   document donnait 1,0 au « moins mauvais » appariement lexical et écartait
->   36 % des bonnes réponses — ne pas la reprendre comme modèle.
+> - **RAG Spaces** — voir `domains/rag_spaces/retrieval.py`. **Sa fusion n'a
+>   plus la forme décrite ci-dessous** : depuis ADR-242 (2026-08-22) le seuil
+>   s'applique au score **sémantique** seul et le signal lexical n'est plus
+>   qu'un bonus borné de ré-ordonnancement (`semantic + β × bonus`, β =
+>   `RAG_SPACES_BM25_BONUS_WEIGHT`). La pondération `α × semantic + (1-α) × BM25`
+>   du corps de ce document donnait 1,0 au « moins mauvais » appariement lexical
+>   et écartait 36 % des bonnes réponses — ne pas la reprendre comme modèle.
+> - **La route lexicale lit les mots en base** depuis l'amendement d'ADR-242 du
+>   2026-12-21 : chaque passage porte ses mots (`rag_chunks.lexemes`, écrits par
+>   le découpeur de `domains/rag_spaces/lexical_terms.py`), un mot ne pèse que
+>   s'il est rare dans le périmètre interrogé, et le comptage se fait en SQL dans
+>   l'instantané de la recherche sémantique (`domains/rag_spaces/lexical.py`).
+>   L'index BM25 en mémoire, son réglage `MEMORY_BM25_CACHE_MAX_USERS` et ses
+>   métriques `memory_bm25_*` ont été supprimés le même jour. Description à jour :
+>   [GUIDE_RAG_SPACES.md](../guides/GUIDE_RAG_SPACES.md).
 >
 > Le corps ci-dessous est conservé comme trace de conception.
 
@@ -113,7 +120,7 @@ Exception             → semantic results
 
 ### 1. BM25IndexManager
 
-**Fichier** : `apps/api/src/infrastructure/store/bm25_index.py`
+**Fichier** : `apps/api/src/infrastructure/store/bm25_index.py` — *supprimé le 2026-12-21 (ADR-242, amendement), n'existe plus*
 
 ```python
 class BM25IndexManager:
@@ -365,13 +372,14 @@ Combined: [0.83, 0.62, 0.51]
 
 ## Références
 
-- **BM25Index**: `apps/api/src/infrastructure/store/bm25_index.py`
+- **BM25Index**: `apps/api/src/infrastructure/store/bm25_index.py` — *supprimé le 2026-12-21, n'existe plus*
 - **Semantic Store**: `apps/api/src/infrastructure/store/semantic_store.py` — *supprimé en ADR-168, n'existe plus*
 - **Memory Injection**: `apps/api/src/domains/agents/middleware/memory_injection.py`
 - **Configuration**: `apps/api/src/core/config/agents.py`
 - **Constants**: `apps/api/src/core/constants.py`
 - [ADR-037: Semantic Memory Store](../architecture/ADR-037-Semantic-Memory-Store.md)
-- [rank-bm25 library](https://github.com/dorianbrown/rank_bm25)
+- [rank-bm25 library](https://github.com/dorianbrown/rank_bm25) — dépendance supprimée le 2026-12-21
+- [Banc de recherche des espaces](../../apps/api/scripts/rag_bench/README.md) — questions et vérité du 2026-12-18 gelées dans le dépôt, couples rejouables (`task rag:bench:corpus`, `rag:bench:embed`, `rag:bench:pairs`) ; la route lexicale y est celle du produit (`rare_cap`, `rare_weight`)
 
 ---
 

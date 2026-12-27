@@ -69,6 +69,9 @@ class TestReadingWhatAPersonWrote:
             "2026-13-01T09:30:00",
             "2026-11-27T25:00:00",
             "2026-11-27T09:30:00+0100",
+            # Days the calendar has, instants it does not: one read in Paris, the other in UTC.
+            "9999-12-31T23:59:59Z",
+            "0001-01-01T00:00:00",
         ],
     )
     def test_what_is_not_a_day_and_a_time_is_refused_never_guessed(self, written: str) -> None:

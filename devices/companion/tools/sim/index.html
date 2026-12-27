@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Companion eyes simulator</title>
-<meta name="claude:search" content="A simulator of the eyes of the LIA companion, a small ESP32 device with a 368 by 448 screen. It runs the device's own animation engine in the page: two white eyes on a black screen that blink, look around, react to touches and show conversation states. Buttons play each state, gesture and scene; sliders set sound levels and turn the device, whose eyes then fall towards the low edge. Also a robot eyes or face animation playground.">
+<meta name="claude:search" content="A simulator of the eyes of the LIA companion, a small ESP32 device with a 368 by 448 screen, or the round 466 by 466 one of its second board. It runs the device's own animation engine in the page: two white eyes on a black screen that blink, look around, react to touches and show conversation states. Buttons play each state, gesture and scene; sliders set sound levels and turn the device, whose eyes then fall towards the low edge. Also a robot eyes or face animation playground.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -117,6 +117,10 @@
   }
 
   .device .overlay { pointer-events: none; }
+
+  /* The 1.75C's screen: the disc inscribed in its square (its size is the engine's, set by the
+     script). */
+  .device.round { border-radius: 50%; }
 
   .device:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
@@ -423,7 +427,7 @@
 
       <section class="group" aria-labelledby="senses-title">
         <h2 id="senses-title" data-text="senses.title">Sound and turn</h2>
-        <p data-text="senses.help">A voice opens the eyes with its loudness, in the states where someone speaks. The eyes are marbles: tilted, the device rolls them down the slope; pushed, it leaves them behind; lying flat, its screen is a tray; twirled, it flings them apart. On a side or upside down, they fall to the low edge, the one above onto the other.</p>
+        <p data-text="senses.help">A voice opens the eyes with its loudness, in the states where someone speaks. The eyes are marbles: tilted, the device rolls them across, to the low side; pushed, it leaves them behind; lying flat, its screen is a tray; twirled, it flings them apart. They keep their height through it all. On a side or upside down, they fall to the low edge, the one above onto the other.</p>
         <div class="sliders">
           <div class="slider">
             <label for="mic" data-text="senses.mic">Your voice</label>
@@ -496,6 +500,13 @@
           <label class="check"><input type="checkbox" id="opt-pause"><span data-text="options.pause">Pause</span></label>
         </div>
         <div class="field">
+          <label for="opt-board" data-text="options.board">The device's screen</label>
+          <select id="opt-board">
+            <option value="0" data-text="options.board_1_8">the 1.8's: a rectangle</option>
+            <option value="1" data-text="options.board_1_75c">the 1.75C's: a disc</option>
+          </select>
+        </div>
+        <div class="field">
           <label for="opt-wait" data-text="options.wait">A change of the eyes too small to see</label>
           <select id="opt-wait">
             <option value="0" data-text="options.wait_device">waits for the next, as on the device</option>
@@ -558,11 +569,11 @@
         long_hold: 'A long press that stays', upside_down: 'Kept upside down',
         landed: 'At rest after a fall',
         hello: 'First visit of the day', reunion: 'Back after days away',
-        surprise: "The day's surprise",
+        surprise: "The day's surprise", battery_low: 'The battery runs low',
       },
       senses: {
         title: 'Sound and turn',
-        help: 'A voice opens the eyes with its loudness, in the states where someone speaks. The eyes are marbles: tilted, the device rolls them down the slope; pushed, it leaves them behind; lying flat, its screen is a tray; twirled, it flings them apart. On a side or upside down, they fall to the low edge, the one above onto the other.',
+        help: 'A voice opens the eyes with its loudness, in the states where someone speaks. The eyes are marbles: tilted, the device rolls them across, to the low side; pushed, it leaves them behind; lying flat, its screen is a tray; twirled, it flings them apart. They keep their height through it all. On a side or upside down, they fall to the low edge, the one above onto the other.',
         mic: 'Your voice', voice: "LIA's voice", talk: 'Simulate someone talking',
         turn: 'Turn the device, in degrees (+ to the right, − to the left)',
         flat: 'Lying flat: the slider tilts a tray',
@@ -580,7 +591,7 @@
       },
       rest: {
         title: 'Scenes at rest',
-        help: 'The eyes play one on their own every 12 to 30 seconds when nothing is asked of them, sometimes two in a row. Their mood draws which. Sigh, nod off, hum and sulk take a mood: a face at peace plays none of them. Show off and the fond look are kept for someone the face knows (the bond, above): it shows off from a quarter of the way, and looks fondly from a little over half. Two scenes leave the screen: under it, or out by one side and back by the other.',
+        help: 'The eyes play one on their own every 12 to 30 seconds when nothing is asked of them, sometimes two in a row. Their mood draws which. Sigh, nod off, hum and sulk take a mood: a face at peace plays none of them. Show off and the fond look are kept for someone the face knows (the bond, above): it shows off from a quarter of the way, and looks fondly from a little over half. Four scenes leave the screen: under it (hide and seek, the periscope, the ghost that comes back to look), or out by one side and back by the other.',
       },
       reactions: {
         title: 'Reactions',
@@ -607,6 +618,10 @@
         flicked: 'Flicked', cuddle: 'Cuddle', phew: 'Phew', play_dead: 'Play dead',
         show_off: 'Show off', fond: 'A fond look', hello: 'Hello', reunion: 'Reunion',
         huff: 'A huff, then glad after all', good_night: 'Good night',
+        tennis: 'A tennis match', periscope: 'Periscope', innocent: 'All innocence',
+        count_sheep: 'Counting sheep', melt: 'Melting with boredom', ghost: 'Giving up the ghost',
+        big_take: 'Out of its skin', wolf: 'The wolf', stars: 'Seeing stars',
+        agony: "The battery's agony",
       },
       expressions: {
         neutral: 'Neutral', happy: 'Happy', joy: 'Joy', curious: 'Curious',
@@ -614,7 +629,8 @@
         surprised: 'Surprised', sleepy: 'Sleepy', attentive: 'Attentive', listening: 'Listening',
         thinking: 'Thinking', focused: 'Focused', speaking: 'Speaking', waiting: 'Waiting',
         closed: 'Closed', tiny: 'Tiny', hidden: 'Hidden', content: 'Content', sulky: 'Sulky',
-        weary: 'Weary',
+        weary: 'Weary', squashed: 'Squashed', take: 'Out of its skin', bulging: 'Bulging',
+        melting: 'Melting', puddle: 'A puddle',
       },
       options: {
         title: 'Simulator',
@@ -623,6 +639,9 @@
         rects: 'Outline what is redrawn on each frame',
         slow: 'Slow motion, four times slower',
         pause: 'Pause',
+        board: "The device's screen",
+        board_1_8: "the 1.8's: a rectangle",
+        board_1_75c: "the 1.75C's: a disc",
         wait: 'A change of the eyes too small to see',
         wait_device: 'waits for the next, as on the device',
         wait_none: 'is sent at once (the device before, to compare)',
@@ -684,11 +703,11 @@
         long_hold: 'Appui long qui dure', upside_down: 'Tenu à l’envers',
         landed: 'Au repos après une chute',
         hello: 'Première visite du jour', reunion: 'De retour après des jours',
-        surprise: 'La surprise du jour',
+        surprise: 'La surprise du jour', battery_low: 'La batterie faiblit',
       },
       senses: {
         title: 'Son et rotation',
-        help: "Une voix ouvre les yeux selon sa force, dans les états où quelqu'un parle. Les yeux sont des billes : incliné, l'appareil les fait rouler vers le bas de la pente ; poussé, il les laisse en arrière ; posé à plat, son écran est un plateau ; tournoyé, il les écarte. Sur un côté ou la tête en bas, ils tombent vers le bord du bas, celui du dessus sur l'autre.",
+        help: "Une voix ouvre les yeux selon sa force, dans les états où quelqu'un parle. Les yeux sont des billes : incliné, l'appareil les fait rouler en travers, vers le côté bas ; poussé, il les laisse en arrière ; posé à plat, son écran est un plateau ; tournoyé, il les écarte. Ils gardent leur hauteur dans tout cela. Sur un côté ou la tête en bas, ils tombent vers le bord du bas, celui du dessus sur l'autre.",
         mic: 'Votre voix', voice: 'La voix de LIA', talk: "Simuler quelqu'un qui parle",
         turn: "Faire pivoter l'appareil, en degrés (+ vers la droite, − vers la gauche)",
         flat: 'Posé à plat : le curseur incline un plateau',
@@ -706,7 +725,7 @@
       },
       rest: {
         title: 'Scènes de repos',
-        help: "Les yeux en jouent une d'eux-mêmes toutes les 12 à 30 secondes quand rien ne leur est demandé, parfois deux à la suite. Leur humeur tire laquelle. Soupir, piquer du nez, fredonner et bouder demandent une humeur : un visage en paix n'en joue aucune. Faire le beau et le regard tendre sont gardés pour quelqu'un que le visage connaît (le lien, plus haut) : il fait le beau à partir d'un quart du chemin, et regarde tendrement à partir d'un peu plus de la moitié. Deux scènes sortent de l'écran : par-dessous, ou par un côté pour revenir par l'autre.",
+        help: "Les yeux en jouent une d'eux-mêmes toutes les 12 à 30 secondes quand rien ne leur est demandé, parfois deux à la suite. Leur humeur tire laquelle. Soupir, piquer du nez, fredonner et bouder demandent une humeur : un visage en paix n'en joue aucune. Faire le beau et le regard tendre sont gardés pour quelqu'un que le visage connaît (le lien, plus haut) : il fait le beau à partir d'un quart du chemin, et regarde tendrement à partir d'un peu plus de la moitié. Quatre scènes sortent de l'écran : par-dessous (cache-cache, le périscope, le fantôme qui revient voir), ou par un côté pour revenir par l'autre.",
       },
       reactions: {
         title: 'Réactions',
@@ -734,6 +753,10 @@
         show_off: 'Faire le beau', fond: 'Regard tendre', hello: 'Bonjour',
         reunion: 'Retrouvailles', huff: 'Bouderie, puis content quand même',
         good_night: 'Bonne nuit',
+        tennis: 'Match de tennis', periscope: 'Périscope', innocent: "L'air de rien",
+        count_sheep: 'Compter les moutons', melt: "Fondre d'ennui", ghost: "Rendre l'âme",
+        big_take: 'Le grand sursaut', wolf: 'Le loup', stars: 'Voir des étoiles',
+        agony: "L'agonie de la batterie",
       },
       expressions: {
         neutral: 'Neutre', happy: 'Content', joy: 'Joie', curious: 'Curieux',
@@ -741,7 +764,8 @@
         surprised: 'Surpris', sleepy: 'Somnolent', attentive: 'Attentif', listening: "À l'écoute",
         thinking: 'Pensif', focused: 'Concentré', speaking: 'Parle', waiting: 'En attente',
         closed: 'Fermés', tiny: 'Minuscules', hidden: 'Cachés', content: 'Serein',
-        sulky: 'Boudeur', weary: 'Las',
+        sulky: 'Boudeur', weary: 'Las', squashed: 'Écrasés', take: 'Hors de sa peau',
+        bulging: 'Exorbités', melting: 'Fondants', puddle: 'En flaque',
       },
       options: {
         title: 'Simulateur',
@@ -750,6 +774,9 @@
         rects: 'Entourer ce qui est redessiné à chaque image',
         slow: 'Ralenti, quatre fois plus lent',
         pause: 'Pause',
+        board: "L'écran de l'appareil",
+        board_1_8: 'celui de la 1.8 : un rectangle',
+        board_1_75c: 'celui de la 1.75C : un disque',
         wait: 'Un changement des yeux trop petit pour être vu',
         wait_device: "attend le suivant, comme sur l'appareil",
         wait_none: "est envoyé aussitôt (l'appareil d'avant, pour comparer)",
@@ -901,8 +928,11 @@
       return;
     }
 
-    const width = engine.sim_width();
-    const height = engine.sim_height();
+    // The board's screen (sim_board): its size, its shape, its pixels for one of the 1.8's.
+    let width = engine.sim_width();
+    let height = engine.sim_height();
+    let round = engine.sim_round() === 1;
+    let touchScale = engine.sim_touch_scale();
     const seed = (Math.random() * 0xffffffff) >>> 0;
 
     // How the edges are drawn (sim_main.c, sim_tunable_t); a restart keeps the page's values.
@@ -959,6 +989,9 @@
     const applyHour = () => {
       const known = $('hour-known').checked;
       const minutes = Math.round(Number($('hour').value) * 60);
+      // The date beside the hour is today's, here; the device hides both in its night hours.
+      const today = new Date();
+      engine.sim_date(today.getMonth() + 1, today.getDate());
       engine.sim_hour(known ? minutes / 60 : -1);
       $('hour-out').textContent = known
         ? String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' +
@@ -1035,7 +1068,7 @@
     const device = $('device');
     const context = $('screen').getContext('2d');
     const overlay = $('overlay').getContext('2d');
-    const image = context.createImageData(width, height);
+    let image = context.createImageData(width, height);
     for (let i = 3; i < image.data.length; i += 4) {
       image.data[i] = 255;
     }
@@ -1052,6 +1085,38 @@
     // The screen as drawn may be turned (and shrunk to fit): a point of the page is brought
     // back into the screen's own coordinates by undoing both.
     let turn = { degrees: 0, scale: 1 };
+    // The canvas fitted to the board's screen: its size, its shape (a disc for a round one), a
+    // black frame; how it is turned is worked out again at the next frame.
+    const fitScreen = () => {
+      width = engine.sim_width();
+      height = engine.sim_height();
+      round = engine.sim_round() === 1;
+      touchScale = engine.sim_touch_scale();
+      for (const id of ['screen', 'overlay']) {
+        $(id).width = width;
+        $(id).height = height;
+      }
+      device.style.aspectRatio = `${width} / ${height}`;
+      device.style.maxWidth = `${width}px`;
+      device.classList.toggle('round', round);
+      image = context.createImageData(width, height);
+      for (let i = 3; i < image.data.length; i += 4) {
+        image.data[i] = 255;
+      }
+      context.putImageData(image, 0, 0);
+      turn = { degrees: NaN, scale: 1 };
+      Object.assign(lastTouch, { x: width / 2, y: height / 2 });
+    };
+    fitScreen();
+    $('opt-board').addEventListener('change', () => {
+      if (engine.sim_board(Number($('opt-board').value)) === 1) {
+        fitScreen();
+        restart();
+      }
+    });
+    // A touch's distances, in the screen's pixels: the 1.8's, scaled to the board's.
+    const tapMaxMove = () => TAP_MAX_MOVE_PX * touchScale;
+    const strokeMinMove = () => STROKE_MIN_MOVE_PX * touchScale;
     // A push of the device: felt for a moment as gravity the other way (the eyes are left
     // behind); a twirl: felt by the gyroscope while it lasts.
     let shove = { x: 0, y: 0, until: 0 };
@@ -1099,14 +1164,14 @@
       // While the status card is in place of the face, the touch was its: no gesture for the eyes.
       const onCard = engine.sim_card_shown() === 1;
       engine.sim_finger(0, touch.last.x, touch.last.y);
-      engine.sim_take_volume();
+      engine.sim_take_bars();
       if (onCard) {
         touch = null;
         return;
       }
-      if (touch.travelled >= STROKE_MIN_MOVE_PX) {
+      if (touch.travelled >= strokeMinMove()) {
         engine.sim_event(eventIndex('stroke'), touch.last.x, touch.last.y);
-      } else if (touch.travelled < TAP_MAX_MOVE_PX && held < TAP_MAX_MS) {
+      } else if (touch.travelled < tapMaxMove() && held < TAP_MAX_MS) {
         const double = now - lastTapAt < DOUBLE_TAP_MS;
         engine.sim_event(eventIndex(double ? 'double_tap' : 'tap'), touch.last.x, touch.last.y);
         lastTapAt = double ? -Infinity : now;
@@ -1157,7 +1222,8 @@
       }
       engine.sim_levels(Number($('mic').value) / 100, Number($('voice').value) / 100);
       // The device turned by an angle (clockwise: the right edge goes down): gravity, as the
-      // screen feels it, and the screen drawn turned, shrunk to stay within its frame.
+      // screen feels it, and the screen drawn turned, shrunk to stay within its frame (a disc
+      // turned stays within its own).
       const degrees = Number($('turn').value);
       if (degrees !== turn.degrees) {
         const angle = degrees * Math.PI / 180;
@@ -1165,7 +1231,8 @@
         const s = Math.abs(Math.sin(angle));
         turn = {
           degrees,
-          scale: Math.min(width / (width * c + height * s), height / (width * s + height * c)),
+          scale: round ? 1
+            : Math.min(width / (width * c + height * s), height / (width * s + height * c)),
         };
         device.style.transform = `rotate(${degrees}deg) scale(${turn.scale})`;
         $('turn-out').textContent = `${degrees}°`;
@@ -1176,11 +1243,11 @@
       const gravityX = Math.sin(angle) - pushed * shove.x;
       const gravityY = ($('flat').checked ? 0 : Math.cos(angle)) - pushed * shove.y;
       engine.sim_gravity(gravityX, gravityY);
-      engine.sim_turning(0, 0, now < twirlUntil ? TWIRL_DPS : 0);
-      if (touch && !touch.held && touch.travelled < TAP_MAX_MOVE_PX &&
+      engine.sim_turning(0, now < twirlUntil ? TWIRL_DPS : 0);
+      if (touch && !touch.held && touch.travelled < tapMaxMove() &&
           now - touch.startedAt >= LONG_PRESS_MS && engine.sim_card_shown() === 0) {
         touch.held = true;
-        touch.travelled = TAP_MAX_MOVE_PX; /* the release is no longer a tap */
+        touch.travelled = tapMaxMove(); /* the release is no longer a tap */
         engine.sim_event(eventIndex('long_press'), touch.last.x, touch.last.y);
       }
 

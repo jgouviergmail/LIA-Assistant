@@ -15,12 +15,20 @@ import pytest
 from langchain_anthropic import ChatAnthropic
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
+from langchain_openai.chat_models.base import OpenAIResponsesServerError
 from pydantic import BaseModel, Field, SecretStr
 
 from src.infrastructure.llm.client_retries import (
-    STREAM_BEGAN_NOTE,
     client_owns_its_retries,
+    may_be_asked_again,
     may_send_in_another_form,
+)
+from src.infrastructure.llm.structured_output_errors import (
+    StructuredOutputCallError,
+    StructuredOutputDeclinedError,
+    StructuredOutputError,
+    StructuredOutputRefusedError,
+    StructuredOutputTruncatedError,
 )
 
 pytestmark = pytest.mark.unit
@@ -47,6 +55,53 @@ def test_a_client_says_whether_it_owns_its_retries() -> None:
     # The OpenAI wire leaves the budget to its SDK (None): measured three requests for one 503.
     assert client_owns_its_retries(ChatOpenAI(model="gpt-4.1-mini", api_key=SecretStr("t"))) is True
     assert client_owns_its_retries(ChatOllama(model="llama3.1")) is False
+
+
+# ---------------------------------------------------------------------------
+# The same structured request, sent once more (ADR-275 amendment 2026-12-22): the retry
+# wrapper of the door, and the plan validator, which bounds each of its readings itself.
+# ---------------------------------------------------------------------------
+
+_NAMED = {"provider": "p", "schema_name": "S"}
+
+
+def _call_failed(cause: Exception) -> StructuredOutputCallError:
+    return StructuredOutputCallError("no answer", original_error=cause, **_NAMED)
+
+
+@pytest.mark.parametrize(
+    ("failure", "again"),
+    [
+        pytest.param(StructuredOutputError("not a verdict", **_NAMED), True, id="unusable"),
+        pytest.param(StructuredOutputTruncatedError("cut", **_NAMED), False, id="cut"),
+        pytest.param(StructuredOutputDeclinedError("declined", **_NAMED), False, id="declined"),
+        pytest.param(
+            StructuredOutputRefusedError(
+                status_code=400, original_error=RuntimeError("bad request"), **_NAMED
+            ),
+            False,
+            id="request-refused",
+        ),
+        pytest.param(_call_failed(httpx.ReadTimeout("slow")), False, id="outcome-unknown"),
+        pytest.param(_call_failed(httpx.ConnectError("no route")), True, id="never-left"),
+    ],
+)
+def test_the_same_request_goes_again_only_where_it_may_end_otherwise(
+    failure: StructuredOutputError, again: bool
+) -> None:
+    if failure.original_error is not None:
+        failure.__cause__ = failure.original_error
+    without_retries = ChatOllama(model="llama3.1")
+
+    assert may_be_asked_again(without_retries, failure, 0) is again
+
+
+def test_a_client_that_owns_its_retries_already_spent_them_on_a_lost_call() -> None:
+    lost = _call_failed(httpx.ConnectError("no route"))
+    lost.__cause__ = lost.original_error
+    claude = ChatAnthropic(model="claude-sonnet-5-5", anthropic_api_key=SecretStr("t"))
+
+    assert may_be_asked_again(claude, lost, 0) is False
 
 
 # ---------------------------------------------------------------------------
@@ -113,23 +168,20 @@ def _stream_cut() -> BaseException:
     return aiohttp.ClientPayloadError("response payload is not completed")
 
 
-def _after_the_first_chunk(error: BaseException) -> BaseException:
-    error.add_note(STREAM_BEGAN_NOTE)
-    return error
-
-
 @pytest.mark.parametrize(
     ("model", "error", "allowed"),
     [
         pytest.param(_OWNS, _mid_stream_error_event(), False, id="openai-error-event-no-status"),
-        pytest.param(_NO_LOOP, _stream_cut(), False, id="aiohttp-cut-no-loop"),
         pytest.param(
-            _NO_LOOP,
-            _after_the_first_chunk(AttributeError("chunk")),
+            _OWNS,
+            # LangChain's own type for a failed Responses stream: a ValueError, with no
+            # SDK class and no transport behind it (langchain-openai 1.8).
+            OpenAIResponsesServerError("server_error"),
             False,
-            id="defect-after-the-first-chunk",
+            id="responses-stream-failed-no-sdk-class",
         ),
-        pytest.param(_OWNS, TypeError("bad kwarg"), True, id="defect-before-any-chunk"),
+        pytest.param(_NO_LOOP, _stream_cut(), False, id="aiohttp-cut-no-loop"),
+        pytest.param(_OWNS, TypeError("bad kwarg"), True, id="defect-off-the-wire"),
     ],
 )
 def test_only_positive_evidence_lets_another_request_through(
@@ -138,5 +190,5 @@ def test_only_positive_evidence_lets_another_request_through(
     """Third fresh review: a provider failure carrying no status — an error event in a
     stream, a connection cut inside aiohttp — read as « not the provider's », and the
     whole generation was sent again. A failure is the wire's when any link of its chain is
-    a vendor or transport error, and never a second form once the stream had begun."""
+    a vendor or transport error."""
     assert may_send_in_another_form(model, error) is allowed

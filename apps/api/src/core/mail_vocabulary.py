@@ -6,6 +6,8 @@ an instant in epoch milliseconds. Gmail labels natively. Graph and IMAP say ``UN
 it without a request of its own (ADR-412) — a search routed to the Sent folder, an IMAP
 read of its ``\\Sent`` folder, a conversation read (ADR-379) — never on a Graph read by id
 or across every folder, where the sender's address decides (``core/mail_authorship``).
+``INBOX`` is said by Gmail, and by IMAP of the folder it read; Graph never says it, so
+where Outlook may answer, the query names the inbox and no message is judged on its labels.
 Pure — no I/O, importable by any layer — so the readers of a message's state share one
 reading instead of re-typing a label or a conversion.
 """
@@ -16,6 +18,8 @@ from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
 from typing import Final
 
+#: What marks a message still in the inbox, under any of its tabs.
+INBOX_LABEL: Final = "INBOX"
 #: What the mailbox marks a message it holds unopened with.
 UNREAD_LABEL: Final = "UNREAD"
 #: What marks a message the mailbox's owner sent.
@@ -68,6 +72,22 @@ def is_unread(message: Mapping[str, object]) -> bool:
     return UNREAD_LABEL in labels_of(message)
 
 
+def is_in_inbox(message: Mapping[str, object]) -> bool:
+    """Whether the mailbox still keeps ``message`` in the inbox.
+
+    Archived, filed, trashed or reported as spam, a message leaves the inbox and keeps its
+    unread mark. Only a message Gmail or IMAP answered may be asked: Graph names no inbox,
+    and False would then be a silence read as « put away ».
+
+    Args:
+        message: A message in the ``EmailMessage`` vocabulary, from Gmail or IMAP.
+
+    Returns:
+        True when its labels hold the inbox, whichever tab shows it.
+    """
+    return INBOX_LABEL in labels_of(message)
+
+
 def instant_of(value: object) -> datetime | None:
     """Epoch milliseconds, as the normalisers carry them, as an aware UTC instant.
 
@@ -87,11 +107,13 @@ def instant_of(value: object) -> datetime | None:
 
 __all__ = [
     "DRAFT_LABEL",
+    "INBOX_LABEL",
     "SENT_LABEL",
     "TRASH_LABEL",
     "UNREAD_LABEL",
     "add_label",
     "instant_of",
+    "is_in_inbox",
     "is_unread",
     "labels_of",
 ]

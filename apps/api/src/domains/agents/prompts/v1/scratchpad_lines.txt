@@ -1,0 +1,10 @@
+# How each tool loop's output rule begins (ADR-310 amendment 2026-12-22), one
+# `key|sentence` per line; blank lines and #-comments are ignored (ADR-284: prose
+# never lives in a .py). Rendered by prompts/scratchpad.py: `written` where the
+# slot's model is asked to write its reasoning, `native` where it only thinks on
+# its own.
+loop_written_wrap|- Wrap all internal reasoning, loop planning, and observations inside <thought>...</thought> tags.
+loop_written_findings|- Outside the tags, output findings
+loop_native|- Output findings
+browser_written|Write the `<thought>...</thought>` block, then make ONE tool call
+browser_native|Make ONE tool call

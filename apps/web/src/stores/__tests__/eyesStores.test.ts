@@ -1,7 +1,7 @@
 /**
  * Eyes widget stores — ephemeral live signals + persisted display preferences.
  *
- * `eyesSignalsStore` carries the per-turn signals (execution-step kind,
+ * `eyesSignalsStore` carries the per-turn signals (execution activity,
  * notification ping, typing activity, post-response reaction) that non-React
  * code (SSE handlers, page callbacks) records for the widget to read.
  * `eyesWidgetStore` persists visibility/size/position across reloads
@@ -18,6 +18,8 @@ import {
 import { useEyesWidgetStore, EYES_SIZES } from '@/stores/eyesWidgetStore';
 import { EYES_WIDGET_PREFS_KEY } from '@/lib/constants';
 import { REACTION_HOLD_MS, TYPING_ACTIVE_MS } from '@/components/eyes/expression-engine';
+import { DEFAULT_EYE_STYLE } from '@/components/eyes/eye-styles';
+import { DEFAULT_LIVELINESS, NEW_BOND } from '@/components/eyes/liveliness';
 
 // ---------------------------------------------------------------------------
 // eyesSignalsStore
@@ -28,18 +30,9 @@ describe('eyesSignalsStore', () => {
     useEyesSignalsStore.getState().reset();
   });
 
-  it('records the latest execution-step kind', () => {
-    useEyesSignalsStore.getState().recordStep('tool');
-    expect(useEyesSignalsStore.getState().lastStepKind).toBe('tool');
-    useEyesSignalsStore.getState().recordStep('reasoning');
-    expect(useEyesSignalsStore.getState().lastStepKind).toBe('reasoning');
-  });
-
-  it('a new turn clears the step kind and any held reaction', () => {
-    useEyesSignalsStore.getState().recordStep('tool');
+  it('a new turn clears any held reaction', () => {
     useEyesSignalsStore.getState().setReaction('joy', 1000);
     useEyesSignalsStore.getState().beginTurn();
-    expect(useEyesSignalsStore.getState().lastStepKind).toBeNull();
     expect(useEyesSignalsStore.getState().reaction).toBeNull();
   });
 
@@ -135,13 +128,11 @@ describe('eyesSignalsStore', () => {
 
   it('reset returns every signal to its initial value', () => {
     const s = useEyesSignalsStore.getState();
-    s.recordStep('tool');
     s.recordNotification(1);
     s.recordTyping(1);
     s.setReaction('joy', 1);
     s.reset();
     const after = useEyesSignalsStore.getState();
-    expect(after.lastStepKind).toBeNull();
     expect(after.isNotificationLive(2)).toBe(false);
     expect(after.isTypingLive(2)).toBe(false);
     expect(after.liveReaction(2)).toBeNull();
@@ -158,11 +149,11 @@ describe('eyesWidgetStore', () => {
     useEyesWidgetStore.getState().reset();
   });
 
-  it('defaults to visible extra-large Bip without custom positions', () => {
+  it('defaults to the visible extra-large default companion without custom positions', () => {
     const s = useEyesWidgetStore.getState();
     expect(s.visible).toBe(true);
     expect(s.size).toBe('xl');
-    expect(s.style).toBe('bip');
+    expect(s.style).toBe(DEFAULT_EYE_STYLE);
     expect(s.position).toBeNull();
     expect(s.landingPosition).toBeNull();
   });
@@ -191,7 +182,7 @@ describe('eyesWidgetStore', () => {
   it('cycles the new extra-large default to small without changing the selected avatar', () => {
     useEyesWidgetStore.getState().cycleSize();
     expect(useEyesWidgetStore.getState().size).toBe('sm');
-    expect(useEyesWidgetStore.getState().style).toBe('bip');
+    expect(useEyesWidgetStore.getState().style).toBe(DEFAULT_EYE_STYLE);
   });
 
   it('EYES_SIZES exposes the four ordered presets', () => {
@@ -245,7 +236,7 @@ describe('eyesWidgetStore', () => {
     const after = useEyesWidgetStore.getState();
     expect(after.visible).toBe(true);
     expect(after.size).toBe('xl');
-    expect(after.style).toBe('bip');
+    expect(after.style).toBe(DEFAULT_EYE_STYLE);
     expect(after.position).toBeNull();
     expect(after.landingPosition).toBeNull();
   });
@@ -268,7 +259,7 @@ describe('eyesWidgetStore', () => {
     expect(useEyesWidgetStore.getState().size).toBe('md');
   });
 
-  it('retires a saved Smiley to BIP while preserving the rest of the device preferences', async () => {
+  it('retires a saved Smiley to the default, keeping the other device preferences', async () => {
     localStorage.setItem(
       EYES_WIDGET_PREFS_KEY,
       JSON.stringify({
@@ -284,7 +275,7 @@ describe('eyesWidgetStore', () => {
     );
     await useEyesWidgetStore.persist.rehydrate();
     expect(useEyesWidgetStore.getState()).toMatchObject({
-      style: 'bip',
+      style: DEFAULT_EYE_STYLE,
       visible: false,
       size: 'auto',
       position: { xPct: 15, yPct: 25 },
@@ -292,7 +283,9 @@ describe('eyesWidgetStore', () => {
       appliedAvatarStyleRolloutId: 'retained-campaign',
     });
     useEyesWidgetStore.getState().setVisible(true);
-    expect(JSON.parse(localStorage.getItem(EYES_WIDGET_PREFS_KEY)!).state.style).toBe('bip');
+    expect(JSON.parse(localStorage.getItem(EYES_WIDGET_PREFS_KEY)!).state.style).toBe(
+      DEFAULT_EYE_STYLE
+    );
   });
 
   it('preserves a previously selected Cozmo style when preferences are rehydrated', async () => {
@@ -330,6 +323,48 @@ describe('eyesWidgetStore', () => {
     }
   );
 
+  it('keeps the life the person chose, and what the companion remembers of them', async () => {
+    const store = useEyesWidgetStore.getState;
+    expect(store().liveliness).toBe(DEFAULT_LIVELINESS);
+    store().setLiveliness('discreet');
+    store().growKinder(1);
+    store().growKinder(3);
+    const saved = localStorage.getItem(EYES_WIDGET_PREFS_KEY)!;
+    expect(JSON.parse(saved).state).toMatchObject({
+      liveliness: 'discreet',
+      bond: { kindness: 4 },
+    });
+    useEyesWidgetStore.setState({ liveliness: 'lively', bond: NEW_BOND });
+    localStorage.setItem(EYES_WIDGET_PREFS_KEY, saved);
+    await useEyesWidgetStore.persist.rehydrate();
+    expect(store().liveliness).toBe('discreet');
+    expect(store().bond).toEqual({ kindness: 4 });
+    // the display goes back to its defaults, and nobody is forgotten
+    store().reset();
+    expect(store().liveliness).toBe(DEFAULT_LIVELINESS);
+    expect(store().bond).toEqual({ kindness: 4 });
+  });
+
+  it.each([
+    ['nothing of it, as before it existed', {}],
+    ['a life nobody knows', { liveliness: 'hysterical' }],
+    ['a bond nobody can read', { bond: 'close' }],
+    ['a kindness that is no number', { bond: { kindness: null } }],
+    ['an unkindness', { bond: { kindness: -12 } }],
+  ])('reads back %s as a first meeting', async (_what, saved) => {
+    localStorage.setItem(
+      EYES_WIDGET_PREFS_KEY,
+      JSON.stringify({ state: { visible: true, size: 'md', style: 'moss', ...saved }, version: 0 })
+    );
+    await useEyesWidgetStore.persist.rehydrate();
+    expect(useEyesWidgetStore.getState()).toMatchObject({
+      style: 'moss',
+      size: 'md',
+      liveliness: DEFAULT_LIVELINESS,
+      bond: NEW_BOND,
+    });
+  });
+
   it('rehydrating a stale persisted style falls back to the default', async () => {
     localStorage.setItem(
       EYES_WIDGET_PREFS_KEY,
@@ -338,14 +373,14 @@ describe('eyesWidgetStore', () => {
       })
     );
     await useEyesWidgetStore.persist.rehydrate();
-    expect(useEyesWidgetStore.getState().style).toBe('bip');
+    expect(useEyesWidgetStore.getState().style).toBe(DEFAULT_EYE_STYLE);
     expect(useEyesWidgetStore.getState().size).toBe('md');
   });
 
   it('rehydrating with nothing persisted keeps the defaults (merge undefined branch)', async () => {
     localStorage.removeItem(EYES_WIDGET_PREFS_KEY);
     await useEyesWidgetStore.persist.rehydrate();
-    expect(useEyesWidgetStore.getState().style).toBe('bip');
+    expect(useEyesWidgetStore.getState().style).toBe(DEFAULT_EYE_STYLE);
     expect(useEyesWidgetStore.getState().size).toBe('xl');
   });
 });

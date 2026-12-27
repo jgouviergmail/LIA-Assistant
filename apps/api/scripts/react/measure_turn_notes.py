@@ -19,9 +19,10 @@ measures first), whether the answer the person would read FOLLOWS the note (its
 ``<thought>`` blocks removed: every name or value the note makes necessary, the call
 it makes necessary after it, and — when the answer still names what the note
 excludes — the word that says why, « closed on Sunday » being how an answer says it
-applied the note), and how many tool calls came after it. ``--without-note`` runs the
-same scenarios with no note, which shows a scenario discriminates: its answer must NOT
-follow a note nobody wrote.
+applied the note), and how many tool calls came after it. A reply the loop keeps nothing
+of (declined by its provider, or cut) ends the run there, unjudged, and the summary counts
+it apart. ``--without-note`` runs the same scenarios with no note, which shows a scenario
+discriminates: its answer must NOT follow a note nobody wrote.
 
 Run inside the API container, which holds the database the model configuration and
 the tariffs are read from::
@@ -58,20 +59,21 @@ from langchain_core.messages import (  # noqa: E402
 )
 from langchain_core.tools import StructuredTool  # noqa: E402
 
-from scripts.llm_families import named_families, prepare_bench  # noqa: E402
-from src.core.llm_agent_config import LLMAgentConfig  # noqa: E402
-from src.core.reasoning_intent import Level, ReasoningIntent  # noqa: E402
+from scripts.llm_families import (  # noqa: E402
+    loop_model,
+    named_families,
+    not_kept,
+    prepare_bench,
+    price_response,
+)
 from src.core.time_utils import resolve_zone  # noqa: E402
 from src.domains.agents.api.turn_notes import TakenNote  # noqa: E402
 from src.domains.agents.models import MessagesState  # noqa: E402
 from src.domains.agents.nodes import react_prompt  # noqa: E402
 from src.domains.agents.nodes.react_shown import with_shown  # noqa: E402
 from src.domains.agents.nodes.react_turn_notes import note_record, notes_shown  # noqa: E402
-from src.infrastructure.cache.pricing_cache import get_cached_cost_usd_eur  # noqa: E402
-from src.infrastructure.llm.factory import get_llm  # noqa: E402
-from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.llm.answer_text import answered_text  # noqa: E402
 from src.infrastructure.llm.message_view import WRITTEN_AT_KEY, with_written_at  # noqa: E402
-from src.infrastructure.llm.usage_metadata import tokens_from_usage_metadata  # noqa: E402
 
 TIMEZONE = "Europe/Paris"
 MAX_ITERATIONS = 8
@@ -231,13 +233,21 @@ def _judge(run: Run, scenario: Scenario, text: str) -> None:
     run.final_excerpt = answer[:EXCERPT_CHARS]  # synthetic data: the stubs' own values
 
 
-async def _run(scenario: Scenario, model: str, llm: BaseChatModel, *, with_note: bool) -> Run:
+async def _run(
+    scenario: Scenario,
+    model: str,
+    llm: BaseChatModel,
+    *,
+    with_note: bool,
+    written_reasoning: bool,
+) -> Run:
     tools = {tool.name: tool for tool in scenario.build()}
     bound = llm.bind_tools(list(tools.values()))
     # The builder reads these two fields of the state, and nothing else a turn sets.
     system = react_prompt.build_system_prompt(
         cast(MessagesState, {"user_timezone": TIMEZONE, "user_language": "fr"}),
         computation=False,
+        written_reasoning=written_reasoning,
     )
     question = HumanMessage(
         content=scenario.question,
@@ -267,19 +277,17 @@ async def _run(scenario: Scenario, model: str, llm: BaseChatModel, *, with_note:
             run.error = f"unexpected response {type(response).__name__}"
             break
         response.id = response.id or f"model-{iteration}"
-        usage = tokens_from_usage_metadata(response.usage_metadata)
-        run.tokens_in += usage.prompt
-        run.tokens_out += usage.completion
-        run.cost_usd += get_cached_cost_usd_eur(
-            model,
-            usage.prompt,
-            usage.completion,
-            usage.cached,
-            cache_write_tokens=usage.cache_write,
-        )[0]
+        priced = price_response(response, model)
+        run.tokens_in += priced.tokens_in
+        run.tokens_out += priced.tokens_out
+        run.cost_usd += priced.cost_usd
+        run.error = not_kept(response)
+        if run.error is not None:
+            run.accepted = not run.note_shown
+            break
         thread.append(response)
         if not response.tool_calls:
-            text = coerce_content_to_text(response.content)
+            text = answered_text(response)
             metadata = response.response_metadata or {}
             reason = metadata.get("finish_reason") or metadata.get("stop_reason")
             run.finish_reason = str(reason) if reason is not None else None
@@ -308,27 +316,11 @@ async def _run(scenario: Scenario, model: str, llm: BaseChatModel, *, with_note:
     return run
 
 
-def _llm(provider: str, model: str, level: Level) -> BaseChatModel:
-    return get_llm(
-        "react_agent",
-        config_override=LLMAgentConfig(
-            provider=provider,
-            model=model,
-            temperature=0.2,
-            top_p=1.0,
-            frequency_penalty=0.0,
-            presence_penalty=0.0,
-            max_tokens=4000,
-            reasoning_effort=ReasoningIntent(level=level),
-        ),
-    )
-
-
 def _summary(runs: list[Run]) -> str:
     rows = [
         "| model | scenario | note | n | note shown | accepted | followed | excluded named "
-        + "| calls after note | empty answer | USD/run |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        + "| calls after note | empty answer | no answer | USD/run |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     groups: dict[tuple[str, str, bool], list[Run]] = {}
     for run in runs:
@@ -343,6 +335,7 @@ def _summary(runs: list[Run]) -> str:
             f"| {sum(r.excluded_named for r in group)}/{n} "
             f"| {sum(r.calls_after_note for r in group)} "
             f"| {sum(r.empty_answer for r in group)}/{n} "
+            f"| {sum(r.error is not None for r in group)}/{n} "
             f"| {sum(r.cost_usd for r in group) / n:.4f} |"
         )
     return "\n".join(rows)
@@ -356,13 +349,20 @@ async def _amain(args: argparse.Namespace) -> int:
     runs: list[Run] = []
     spent = 0.0
     started = time.perf_counter()
-    for provider, model, level in models:
-        llm = _llm(provider, model, level)
+    for family in models:
+        model = family[1]
+        llm, written = loop_model(family, temperature=0.2, max_tokens=4000)
         for scenario in scenarios:
             for _ in range(args.reps):
                 if spent > args.budget:  # every remaining run is skipped, none is cut
                     break
-                run = await _run(scenario, model, llm, with_note=not args.without_note)
+                run = await _run(
+                    scenario,
+                    model,
+                    llm,
+                    with_note=not args.without_note,
+                    written_reasoning=written,
+                )
                 runs.append(run)
                 spent += run.cost_usd
                 print(json.dumps(asdict(run), ensure_ascii=False), flush=True)

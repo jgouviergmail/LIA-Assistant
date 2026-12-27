@@ -91,7 +91,7 @@ async def _parse(
         patch(CLASSIFIER_PATH, return_value=classifier_instance),
     ):
         return await svc._parse_approval_decision(
-            user_message=message, runtime_id=uuid4(), run_id="test"
+            user_message=message, runtime_id=uuid4(), run_id="test", user_timezone="Europe/Paris"
         )
 
 
@@ -122,7 +122,9 @@ class TestContext:
             ),
             pytest.raises(CacheError) as error,
         ):
-            await svc._parse_approval_decision(user_message="ok", runtime_id=uuid4(), run_id="test")
+            await svc._parse_approval_decision(
+                user_message="ok", runtime_id=uuid4(), run_id="test", user_timezone="Europe/Paris"
+            )
         assert error.value.status_code == 503
 
 
@@ -544,7 +546,9 @@ class TestWhichOfTheItemsShown:
             patch("src.domains.agents.utils.HITLStore", return_value=store),
             patch(CLASSIFIER_PATH, return_value=classifier),
         ):
-            return await parse_approval_decision(message, uuid4(), "test", language)
+            return await parse_approval_decision(
+                message, uuid4(), "test", language, user_timezone="Europe/Paris"
+            )
 
     async def test_a_described_option_is_chosen(self) -> None:
         assert await self._read("celui de la facture", "fr") == {

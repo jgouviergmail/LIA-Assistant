@@ -21,6 +21,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from src.infrastructure.llm.structured_output_results import read_json
 from src.infrastructure.llm.tool_call_rescue import (
     AbsentValues,
     CallRepair,
@@ -34,6 +35,7 @@ from src.infrastructure.llm.tool_call_rescue import (
     rescue_tool_call,
     validate_without_absent_values,
 )
+from tests.support.cpu_growth import CEILING_SECONDS, measure_growth
 
 pytestmark = pytest.mark.unit
 
@@ -349,6 +351,21 @@ def test_refusal_verdict_distinguishes_no_call_from_an_empty_answer() -> None:
     assert refusal_verdict(None, None) == "no tool call, empty answer"
 
 
+def test_refusal_verdict_says_what_was_wrong_with_a_text_never_what_it_said() -> None:
+    """Where a text was asked for, « no tool call » would name what nobody expected."""
+    for text, reason in (
+        ("", "empty answer"),
+        ("Bonjour Zoé", "text not valid JSON (Expecting value: line 1 column 1 (char 0))"),
+        ('{"title": "Zoé', "text not valid JSON (Unterminated string starting at: "),
+        ('{"title": ["Zoé"]}', "text rejected by schema (1 errors: title)"),
+        ("[" * 100_000, "text not valid JSON ("),
+    ):
+        whole, error = read_json(_message(None, content=text), _Minutes)
+        verdict = refusal_verdict(_message(None, content=text), error)
+        assert whole is None
+        assert verdict.startswith(reason) and "Zoé" not in verdict
+
+
 # ------------------------------------------------- invalid tool calls (2026-09-20)
 #
 # DeepSeek V4.1-Flash writes a bare word where a JSON string belongs — measured on
@@ -437,11 +454,17 @@ def test_rescue_invalid_tool_call_repairs_the_measured_payload() -> None:
     assert instance.primary_domain == "mcp" and instance.skill_name == "tic-tac-toe"
 
 
+def test_a_line_break_written_as_it_is_does_not_stop_a_repair() -> None:
+    """Every adapter reads one in the calls it accepts: this call was refused for its bare word."""
+    written = _MEASURED_ARGS.replace("game, matching", "game,\n\tmatching")
+    instance, repairs = rescue_invalid_tool_call(_invalid(written), _Analysis)
+    assert instance is not None and repairs == CallRepair(quoted=1)
+    assert instance.reasoning == "User wants to play tic-tac-toe game,\n\tmatching skill."
+
+
 def test_rescue_invalid_tool_call_gives_up_when_the_repair_makes_no_json() -> None:
-    assert rescue_invalid_tool_call(_invalid('{"intent": "action", "x": }'), _Analysis) == (
-        None,
-        CallRepair(),
-    )
+    for unread in ('{"intent": "action", "x": }', '{"intent": action, "x": ' + "[" * 100_000):
+        assert rescue_invalid_tool_call(_invalid(unread), _Analysis) == (None, CallRepair())
     assert rescue_invalid_tool_call(_invalid(None), _Analysis) == (None, CallRepair())
     assert rescue_invalid_tool_call(_message(None), _Analysis) == (None, CallRepair())
     assert rescue_invalid_tool_call(None, _Analysis) == (None, CallRepair())
@@ -530,6 +553,23 @@ def test_a_sentence_holding_a_quote_or_a_bracket_is_left_alone() -> None:
     """Where it ends could not be told: the parser's verdict is kept."""
     for text in ('{"s": Il a dit "oui" hier, "t": 1}', '{"s": voir [la liste], "t": 1}'):
         assert quote_bare_values(text) == (text, 0)
+
+
+def test_a_sentence_with_no_end_leaves_the_next_one_to_be_read() -> None:
+    repaired, count = quote_bare_values('{"s": voir [la liste], "t": Oui, bien sûr, "u": 1}')
+    assert count == 1
+    assert repaired == '{"s": voir [la liste], "t": "Oui, bien sûr", "u": 1}'
+
+
+@pytest.mark.parametrize("unit", ["b: ", "a: b, ", "rendez-vous: à midi "])
+def test_a_text_full_of_bare_words_is_read_in_linear_time(unit: str) -> None:
+    """Each looks for the end of its sentence, and each used to read the rest of the text."""
+    small, large = ('{"s": ' + unit * (chars // len(unit)) + '"' for chars in (3_000, 12_000))
+
+    growth = measure_growth(quote_bare_values, small, large)
+
+    assert growth.elapsed < CEILING_SECONDS, f"{growth.elapsed:.2f}s"
+    assert growth.linear, f"{growth.describe()}: super-linear"
 
 
 def test_a_sentence_in_an_array_is_left_alone() -> None:

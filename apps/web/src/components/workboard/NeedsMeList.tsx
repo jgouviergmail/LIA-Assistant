@@ -13,7 +13,8 @@
  *
  * On the board a card sits in its lane; here there is no lane, so a ticket's
  * category is a BADGE. The name comes with the page that carries the ticket —
- * never an id, and nothing at all for a category the page does not name.
+ * never an id, and nothing at all for a category the page does not name. A
+ * ticket filed in a built-in lane wears that lane's badge, named by the locale.
  */
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import { CategoryBadge } from '@/components/workboard/CategoryBadge';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { lifecycleTone } from '@/lib/status-tone';
 import { isOverdue } from '@/lib/workboard/display';
+import { isFeedbackLane } from '@/lib/workboard/lanes';
 import type { TicketRow } from '@/types/workboard';
 
 export interface NeedsMeListProps {
@@ -45,6 +47,7 @@ export function NeedsMeList({ tickets, categories = {}, lng }: NeedsMeListProps)
     <ul className="divide-y divide-border">
       {tickets.map(ticket => {
         const category = categoryOf(ticket);
+        const builtIn = isFeedbackLane(ticket.feedback_lane) ? ticket.feedback_lane : null;
         return (
           <li key={ticket.id}>
             <Link
@@ -68,6 +71,9 @@ export function NeedsMeList({ tickets, categories = {}, lng }: NeedsMeListProps)
                   </span>
                 )}
                 {category !== undefined && <CategoryBadge name={category} />}
+                {builtIn && (
+                  <CategoryBadge name={t(`workboard.lanes.${builtIn}`)} feedbackLane={builtIn} />
+                )}
               </span>
               <span className="min-w-0 break-words leading-relaxed">{ticket.title}</span>
             </Link>

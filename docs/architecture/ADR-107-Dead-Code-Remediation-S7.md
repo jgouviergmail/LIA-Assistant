@@ -251,3 +251,271 @@ caller, and the owner asked for both to go:
 
 **Verification.** Ruff, Black and MyPy (the whole source tree); the unit suite; the template
 parity guard; the Compose proof on the live files (dev and production, every profile).
+
+## Amendment 2026-12-22 — three call variants nobody calls
+
+Owner's decision the same day, after a census of every reference: « oui supprimer ce qui
+n'est vraiment plus utilisé ». The census read the syntax tree of the 6,404 Python files
+under `apps/api/src`, `apps/api/scripts`, `apps/api/alembic`, `scripts` and `infrastructure`,
+comments and docstrings aside: a definition, a re-export, a call, a value handed over, or a
+string that could name the function for a dynamic lookup.
+
+**Removed**, each with no caller outside its own tests:
+
+- **`invoke_sync_with_instrumentation`** (`infrastructure/llm/invoke_helpers.py`), the
+  synchronous twin of `invoke_with_instrumentation`, re-exported by the package and called by
+  nothing. A synchronous model call has no place on an async path either.
+- **`HitlQuestionGenerator.generate_confirmation_question`** and
+  **`generate_plan_approval_question`** (`agents/services/hitl/question_generator.py`), the
+  non-streamed twins of the two `*_stream` methods the interactions call. Their tests went with
+  them where they tested nothing else; the prompt they shared with the streamed methods stays
+  covered directly (`test_question_generator_prompt.py`). Two classes of the paid end-to-end
+  suite `tests/agents/test_hitl_cache_integration.py` called the first one to time « a cache »
+  no code places around that call: they left too.
+
+**Kept, on purpose.** `create_agent_wrapper_node` has no production caller either, but it is
+one link of a chain: the compiled `query_agent` graph, registered at boot and asked for by
+nothing, its model slot, three sub-graph metrics and the panels that read them. Whether that
+graph is activated or removed is one decision about the whole chain, taken apart.
+
+**Verification.** Ruff, Black and MyPy; the unit and agents suites; the answer-text door
+guard, which named the first function as « returns the reply, to no caller today ».
+
+## Amendment 2026-12-22 (b) — the weekly psyche narrative, and the compiled agent nothing ran
+
+Owner's decision the same evening, on the two questions the morning's amendment left open:
+« ok, retire les deux ».
+
+**The weekly psyche narrative.** Every Sunday at 03:00 UTC a job wrote, for each account with
+the psyche on, a first-person text into `psyche_states.narrative_identity`. Its owner took it
+for what the psyche settings show; that text is another one, written when the page opens
+(`GET /psyche/summary`). The narrative had no reader (no screen, no prompt, no route), and its
+model call opened no accounting: twelve Sundays of production hold no ledger row for it, while
+the job logged three narratives on the last one. Removed: the job (`psyche_dream_cycle`) and
+its module, `PsycheService.generate_and_save_narrative`, the prompt `psyche_narrative_prompt`,
+the column (migration `74b41eebf34f`), the job's agenda label in six languages, and the word
+« narrative » in the full reset's description and card note. The eight narratives production
+holds are dropped with the column.
+
+**The compiled agent chain.** `build_generic_agent` compiled LangChain agents by domain. Since
+[ADR-371](ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) it compiled one, `query_agent`,
+registered at boot and asked for by nothing (`AgentRegistry.get_agent` had no caller). Measured
+before deciding:
+
+- no model call on its slot in a year of production (157,718 calls) nor in development
+  (131,321);
+- no sample of its three sub-graph series in production's Prometheus, while panels read them;
+- its one tool, `local_query_engine_tool`, receives its data through an argument only the
+  pipeline executor injects, so this loop could not have fed it: the register holds 58 calls of
+  that tool in ReAct mode on two days of September, all failed, before it was restricted to the
+  pipeline, and none in pipeline mode since (305 pipeline turns).
+
+Activating it was studied and rejected. LIA has ONE agent loop of its own for a sub-task,
+`ReactSubAgentRunner` (browser, MCP, skills, research sub-agents), with the invariants its
+failures paid for; this was a second one without them, and the need it named (analysing what a
+turn fetched) is served in ReAct mode by `run_python_tool`.
+
+Removed: the `agents/graphs` package (the generic builder, the query agent's builder,
+`create_agent_wrapper_node`), the boot registration, the registry's compiled-agent half
+(`register_agent`, `get_agent`, `list_agents`, three exceptions), `DynamicDatetimeMiddleware`,
+the prompt `query_agent_prompt`, the model slot `query_agent` (registry, defaults, install
+contract, the screen's label in six languages, and its override row by the same migration), the
+series `langgraph_subgraph_invocations_total`, `langgraph_subgraph_duration_seconds`,
+`langgraph_subgraph_tool_calls_total` and `llm_agent_unmapped_total` with their four panels,
+one dashboard variable and one recording rule, and the builder's MyPy exemption (the exemption
+surface goes from 76 pairs to 72, the baseline lowered with it).
+
+**Kept.**
+
+- The NAME `query_agent`: it is the domain the local query tool and the skills file under.
+- `LLMConfig`, the mapping form of a slot override the HITL classifier still builds: it moved
+  to `core/llm_agent_config.py`, beside `LLMAgentConfig`.
+- The proofs of `SmsModelBoundary` (every provider call of a loop holding SMS evidence
+  revalidates consent). They stood on a test-only agent the builder compiled; they were moved
+  onto LangChain's own loop, where the consent test failed once the boundary was unmounted
+  (checked by mutation). Amendment (c) removed the boundary and those proofs with it.
+
+**Left for a lot of its own**, each anchored outside this removal, in the environment templates
+or in a configuration module another lot is editing. Checked the same evening by syntax tree
+over the repository's Python: none has a production caller, and none had a running one at the
+previous commit, where the builder that mounted all three compiled only the agent nothing ran.
+
+- `create_agent_middleware_stack` (`infrastructure/llm/middleware_config.py`), the two modules
+  only it uses (`slot_summarization.py`, `fallback_policy.py`) and the fifteen settings it
+  applied. One function of that module is still called, `parse_tool_call_run_limits`, by the
+  boot validation of `TOOL_CALL_RUN_LIMITS`. Three of those settings announce a protection no
+  call receives: the per-run ceilings on paid tools, the model-call limits and the failover
+  chain (`FALLBACK_MODELS`, which ADR-221 already records as not mounted). Production's
+  register since 2026-09-05 holds runs past the announced ceilings (an image generated six
+  times in one turn for a ceiling of two, one search tool called 41 times for a ceiling of
+  six): wired as written they would refuse work production does, so each is the owner's to
+  wire on the loops that run, with real figures, or to retire.
+- `MessageHistoryMiddleware`, its setting `AGENT_HISTORY_KEEP_LAST` and its bench.
+  Both decided the same evening: amendment (d).
+- `agents/sms/model_middleware.py`: no loop of the application mounts the boundary. The
+  graph's own nodes guard SMS through `guard_sms_state`, and the four sub-loops cannot hold SMS
+  evidence: measured on the real registry, a research sub-agent is refused the SMS read tools
+  under its default whitelist, under an empty one and when they are named, and the browser,
+  MCP and skill loops bind fixed toolsets. That refusal rests on the SMS read tools declaring
+  no mutation policy, which nothing states or holds: to declare and guard it, or to mount the
+  boundary on `ReactSubAgentRunner`, is a decision about SMS, not about dead code. Decided
+  the same evening: amendment (c).
+
+**Verification.** The migration replayed from an empty database (`task db:migrate:replay-check`)
+and its downgrade run on the development database; the psyche and SMS integration tests on real
+PostgreSQL; the observability lint (every series a panel or a rule reads has a producer); the
+unit and agents suites; a test holding the registry's removed half gone
+(`tests/agents/test_agent_registry.py`).
+
+## Amendment 2026-12-22 (c) — the SMS model boundary no loop mounted
+
+Owner's decision on the point amendment (b) left open, asked whether to mount the boundary on
+the sub-loops or to remove it: « retire ».
+
+`SmsModelBoundary` revalidated, before every model call of a LangChain agent loop, the SMS
+copies that loop held against the person's live authority; `SmsSafeSummarization` kept them
+out of a history summary. The generic agent builder alone mounted them: on no running loop
+since the compiled domain agents left (ADR-371), on none at all since amendment (b).
+
+Measured before deciding, on the real tool registry:
+
+- the graph's own nodes revalidate SMS themselves, through `guard_sms_state` (router, planner,
+  the ReAct loop's context and call, response, initiative);
+- no sub-loop can hold SMS evidence. A research sub-agent is refused the three SMS read tools
+  and the person overview under its default whitelist, under an empty one and when an
+  operator names them; the browser, MCP and skill loops bind fixed toolsets that hold none;
+  and what the context readers return in a sub-loop is what that sub-loop saved, in a scope
+  of its own.
+
+Mounted on `ReactSubAgentRunner`, the boundary would have run on every model call of every
+sub-loop for a case that cannot occur. But the refusal that makes it impossible was written
+nowhere: it follows from the SMS read tools declaring no mutation policy, while a research
+sub-agent admits declared readers only.
+
+**Removed.** `agents/sms/model_middleware.py`, the two functions only it called
+(`state_policy.guard_sms_messages`, `message_policy.normalize_sms_messages`), the boundary's
+and the summarizer's tests, and the test agent that mounted it.
+
+**Kept.** The proof that the real SMS read tool hands its literal text to the model reading
+it, under a LangChain tool node and a real database
+(`tests/integration/test_sms_agent_model_flow.py`, which now builds its loop itself), and the
+wrapper's own test (`test_model_output.py`).
+
+**Added.** `tests/unit/domains/agents/sms/test_sub_loops_hold_no_sms_guard.py`: every module
+that starts a sub-loop is declared with the reason it cannot hold SMS, and a fifth is refused
+until declared; every tool the SMS policy knows is placed, a carrier or a reader of the
+loop's own space; a research sub-agent is refused every carrier under the three whitelists
+above, on the real catalogue; and the failing case is shown on the real chain, an SMS read
+manifest declaring `read` being bound. Whoever sees it fail decides to keep SMS out of that
+loop or to revalidate inside it.
+
+**Verification.** The guard before and after the removal; the SMS, sub-agent, context,
+middleware and model suites; the integration test on real PostgreSQL; Ruff, Black and MyPy;
+a syntax-tree census of the repository's Python finding no reference left.
+
+## Amendment 2026-12-22 (d) — the agent middleware stack nothing mounted
+
+Owner's decision on the first point amendment (b) left open, asked whether to remove the dead
+stack with its settings and to leave the failover chain for a design proposal of its own:
+« oui mais assure toi de faire un travail propre sans effet de bord ».
+
+**What it was.** `create_agent_middleware_stack` assembled seven LangChain agent middlewares
+(model-call limits, per-tool call limits, model retry, failover, tool retry, history
+summarization on the compaction slot, context editing), and `MessageHistoryMiddleware`
+filtered a compiled agent's history. The generic agent builder alone mounted them, on agents
+no turn ran; since amendment (b) nothing mounted them at all. Fifteen settings existed for
+them alone, validated and documented, three of them announcing a protection no call received.
+
+**Removed.** `infrastructure/llm/middleware_config.py`, `infrastructure/llm/slot_summarization.py`
+and `agents/middleware/message_history.py`; the boot validation of the per-tool ceilings
+(`validate_tool_call_run_limits`); the settings `SUMMARIZATION_TRIGGER_FRACTION`,
+`SUMMARIZATION_KEEP_MESSAGES`, `RETRY_MAX_ATTEMPTS`, `RETRY_BACKOFF_FACTOR`,
+`RETRY_INITIAL_DELAY`, `RETRY_MAX_DELAY`, `RETRY_JITTER`, `TOOL_RETRY_MAX_ATTEMPTS`,
+`TOOL_RETRY_BACKOFF_FACTOR`, `MODEL_CALL_THREAD_LIMIT`, `MODEL_CALL_RUN_LIMIT`,
+`TOOL_CALL_RUN_LIMITS`, `CONTEXT_EDIT_CLEAR_TRIGGER_TOKENS`,
+`CONTEXT_EDIT_CLEAR_KEEP_TOOL_RESULTS` and `AGENT_HISTORY_KEEP_LAST`, with their defaults,
+their lines in the two environment templates and their ranges in `scripts/validate_config.py`;
+their tests; the history bench, its test and its task (`agents:history-tokens:measure`); the
+summarizer's two registry declarations (spend road, identity road).
+
+**What bounds a run without them.** Nothing changes for a turn, since none met these
+middlewares. A loop is bounded by its iteration budget, a model call by the one retry policy
+(`providers/retry_policy.py`), a paid tool by its `@rate_limit`, and spend by the account's and
+the instance's ceilings (ADR-272). The conversation is compacted by the compaction node under
+its own settings (`COMPACTION_*`), which this removal does not touch.
+
+**Kept: the failover chain.** `FALLBACK_MODELS`, the boot assert that announces the chain
+(`failover.assert_failover_chain`), the catalogue preflight that protects its models, the policy
+(`KnownOutcomeFallbackMiddleware`) and the function that builds the chain, which moved beside
+the policy (`fallback_policy.create_fallback_middleware`). No call enters the chain, as before:
+where the calls that run should enter it is the owner's decision, to be proposed as a design
+of its own ([ADR-221](ADR-221-Timeout-Par-Emplacement-Applique.md)).
+
+**Left that evening.** `utils/message_filters.enforce_tool_message_pairing`, which the history
+middleware alone called, kept no caller. It left the following night, with what hung on it
+settled: the amendment of 2026-12-23 below.
+
+**Verification.** A syntax-tree census of the repository's Python finding no reference left to
+a removed name; Ruff, Black and MyPy on the whole of `src`; the unit and agents suites; the
+environment template parity guard; the development server booting without the removed
+validation.
+
+## Amendment 2026-12-23 — the pairing helper leaves, and a history repair is said where it is counted
+
+Owner's decision of 2026-12-22 (23:46), carried out in the night, asked whether to remove
+`enforce_tool_message_pairing` and `_repaired_carrier` with their ten tests and to have the
+« History repaired » label produced by the repairs that run: « ok. Mais sois un peu rigoureux.
+Les erreurs et imprécisions n'ont pas leur place sur ce projet ».
+
+**What it was.** The two functions (`utils/message_filters.py`) enforced the provider's
+tool-pairing contract on a list about to be sent. Git holds one caller in their whole history,
+the history middleware of amendment (d), mounted on agents no turn ran: at run time they held
+nothing.
+
+**What holds the contract.** An orphan tool result is dropped by the state reducer
+(`add_messages_with_truncate`, through `remove_orphan_tool_messages`). An unanswered call is
+answered by the ReAct finalize when a turn stops mid-flight, and mended at the next turn start
+after a kill (`sanitize_stale_dangling_tool_calls`), in both shapes of a call. Where one of a
+message's `tool_calls` was unanswered the removed helper dropped the whole message; the
+turn-start repair keeps its text and its answered calls. Each of the nine situations the
+helper's tests held, and the count of a repair, has its test on these paths.
+
+**Measured on 2026-12-22, read-only.** Production, over the seven days Prometheus keeps: three
+repairs, all of the `empty_answer` shape, which the helper never handled; no series for
+`tool_calls` nor for `call_block`.
+
+**What hung on it.** `_repaired_carrier` was the only producer of the `history_repaired` debug
+verdict (`core/turn_verdicts.py`, labelled in six languages). The four sites of the turn-start
+repair wrote the counter and noted nothing: nothing could tell the debug panel of a repair,
+those three included. No test held a declared kind to a producer, so the helper removed alone
+would have left the kind declared and produced by nothing.
+
+**Decision.** A history repair is counted and said through ONE door,
+`message_filters.record_history_repair(shape, action)`: it increments
+`langgraph_history_repairs_total` and notes `history_repaired` with the same shape and action.
+The four sites call it; `shape` and `action` are closed vocabularies MyPy checks. A discussion
+nobody watches is told nothing, and its repair is counted all the same.
+
+**Guards**, both read from syntax trees and proven on sources that break the rule.
+`test_history_repair_door_guard.py`: nothing else under `src` reads the counter or notes that
+verdict, and the door does both. `test_turn_verdict_kinds_guard.py`: a `note_verdict` kind is a
+literal and a declared one; every declared kind has a producer and its label on the panel.
+
+**Removed.** The two functions (114 lines), their ten tests (two classes, and one test of the
+metric's class), the four log events they alone emitted, and the clause of two comments
+(`nodes/react_history.py`, its test) that named the helper as silently dropping a message from
+the ReAct window: no pairing net runs on that window — the one that is left,
+`remove_orphan_tool_messages`, is called by the state reducer alone — so the provider refuses
+the request.
+
+**Not proven.** The label on a real debug panel: it needs a thread whose history is broken at a
+turn start. The proof is the observation port's own probe
+(`tests/helpers/debug_observation.py`) through the function the router calls.
+
+**Verification.** Five new tests of the verdict and the door, red before the change and green
+after; a syntax-tree census of the repository's Python (11,962 files) and a text search of the
+whole tree leaving the two names in records alone; Ruff, Black and MyPy on the whole of `src`,
+MyPy strict on the two guards; the whole unit suite, 82,017 passed, 29 skipped and 5 failed,
+the five being the guards that read the git index (files not yet staged); the agents suite,
+1,073 passed; the complexity, cycle, hygiene, typing-debt, observability and marker gates; the
+development server reloading without an import error.

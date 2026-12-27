@@ -190,7 +190,7 @@ describe('CommentsBlock', () => {
     // A run's question and the reply it drew are one conversation only if the
     // reader can see which came first.
     renderWithProviders(
-      <CommentsBlock comments={[comment()]} locale="fr">
+      <CommentsBlock comments={[comment()]} locale="fr" meId="me" peers={[]}>
         <div />
       </CommentsBlock>
     );
@@ -200,19 +200,82 @@ describe('CommentsBlock', () => {
     expect(stamp).toHaveAttribute('dateTime', '2026-09-09T14:30:00Z');
   });
 
-  it('still says who spoke', () => {
+  /** The thread as one reader sees it: who they are, whom they know, whom the page names. */
+  function thread(
+    rows: CommentRow[],
+    reader: { meId?: string; peers?: { peer_id: string; peer_display_name: string }[] } = {},
+    names: Record<string, string> = {}
+  ) {
     renderWithProviders(
-      <CommentsBlock comments={[comment({ author_kind: 'user' })]} locale="fr">
+      <CommentsBlock
+        comments={rows}
+        locale="fr"
+        meId={reader.meId ?? 'me'}
+        peers={reader.peers ?? []}
+        names={names}
+      >
         <div />
       </CommentsBlock>
     );
+  }
+
+  it('still says who spoke', () => {
+    thread([comment({ author_kind: 'user', author_user_id: 'me' })]);
 
     expect(screen.getByText('workboard.detail.author_user')).toBeInTheDocument();
   });
 
+  it('says « you » of what the READER wrote, never of what the ticket’s owner wrote', () => {
+    // The owner's words, read by the person holding their ticket: somebody
+    // else's — it used to read « you » to whoever opened the thread.
+    thread([comment({ author_kind: 'user', author_user_id: 'owner' })], {
+      meId: 'holder',
+      peers: [{ peer_id: 'owner', peer_display_name: 'Marie' }],
+    });
+
+    expect(screen.getByText('Marie')).toBeInTheDocument();
+    expect(screen.queryByText('workboard.detail.author_user')).toBeNull();
+  });
+
+  it('says « you » of a holder’s own turn', () => {
+    thread([comment({ author_kind: 'peer', author_user_id: 'holder' })], { meId: 'holder' });
+
+    expect(screen.getByText('workboard.detail.author_user')).toBeInTheDocument();
+  });
+
+  it('names the administration to the author of a ticket it holds', () => {
+    // Nobody names an administrator to the author: the role wrote it.
+    thread([comment({ author_kind: 'admin', author_user_id: 'admin-1' })]);
+
+    expect(screen.getByText('workboard.detail.author_admin')).toBeInTheDocument();
+  });
+
+  it('names the author and the other administrators to an administrator', () => {
+    thread(
+      [
+        comment({ id: 'c1', author_kind: 'user', author_user_id: 'author' }),
+        comment({ id: 'c2', author_kind: 'admin', author_user_id: 'admin-2' }),
+        comment({ id: 'c3', author_kind: 'admin', author_user_id: 'admin-1' }),
+      ],
+      { meId: 'admin-1' },
+      { author: 'Marie Curie', 'admin-2': 'Ada Admin' }
+    );
+
+    expect(screen.getByText('Marie Curie')).toBeInTheDocument();
+    expect(screen.getByText('Ada Admin')).toBeInTheDocument();
+    // Their own turn is theirs.
+    expect(screen.getByText('workboard.detail.author_user')).toBeInTheDocument();
+  });
+
+  it('keeps the thread’s own word for somebody nobody names', () => {
+    thread([comment({ author_kind: 'peer', author_user_id: 'gone' })]);
+
+    expect(screen.getByText('workboard.detail.author_peer')).toBeInTheDocument();
+  });
+
   it('says so when nothing has been said', () => {
     renderWithProviders(
-      <CommentsBlock comments={[]} locale="fr">
+      <CommentsBlock comments={[]} locale="fr" meId="me" peers={[]}>
         <div />
       </CommentsBlock>
     );

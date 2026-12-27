@@ -23,6 +23,8 @@
  *     the person's phone number…);
  *   - `debug-panel` reads an admin-granted per-user flag, and only a
  *     NON-superuser gets it (a superuser has the admin debug section);
+ *   - `resident-notebook` reads what the server says of the account: only one a
+ *     model lives in has a notebook;
  *   - `haptics` reads the DEVICE: iOS WebKit does not implement the Vibration
  *     API, so an iPhone has no such section where an Android phone has it.
  *
@@ -91,7 +93,8 @@ export type SettingsInstanceFlag =
   | 'mcpEnabled'
   | 'ragSpacesEnabled'
   | 'imageGenerationEnabled'
-  | 'telephonyEnabled';
+  | 'telephonyEnabled'
+  | 'residentEnabled';
 
 /**
  * Why a section might not be on the page.
@@ -108,6 +111,8 @@ export type SettingsSectionGate =
   | { kind: 'always' }
   | { kind: 'instanceFlag'; flag: SettingsInstanceFlag }
   | { kind: 'userDebugPanel' }
+  // An account a model lives in: what its notebook holds is nobody else's.
+  | { kind: 'livedIn' }
   // A fact of the DEVICE, not of the account or the instance: the same person
   // has the section on their Android phone and not on their iPhone.
   | { kind: 'deviceHaptics' }
@@ -491,6 +496,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'identity_memory',
     gate: { kind: 'instanceFlag', flag: 'journalsEnabled' },
   },
+  'resident-notebook': {
+    titleKey: 'settings.resident_notebook.title',
+    descriptionKey: 'settings.resident_notebook.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.resident-notebook`,
+    group: 'identity_memory',
+    gate: { kind: 'livedIn' },
+  },
   memories: {
     titleKey: 'memories.settings.title',
     descriptionKey: 'memories.settings.description',
@@ -642,6 +654,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     keywordsKey: `${KEYWORDS_PREFIX}.admin-users`,
     group: 'users_access',
     gate: { kind: 'superuser' },
+  },
+  'admin-residents': {
+    titleKey: 'settings.admin.residents.title',
+    descriptionKey: 'settings.admin.residents.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.admin-residents`,
+    group: 'users_access',
+    gate: { kind: 'superuser', flag: 'residentEnabled' },
   },
   // Also self-gates at runtime (renders nothing when the backend answers 404),
   // but `superuser` is the decidable half and the single gate a section gets;
@@ -851,10 +870,14 @@ export interface SettingsSearchAvailability {
   imageGenerationEnabled: boolean;
   /** `/config` → telephony's EFFECTIVE state, from the capability map alone. */
   telephonyEnabled: boolean;
+  /** `/config` → the deployment has autonomous accounts: what they did is a record (ADR-280). */
+  residentEnabled: boolean;
   /** `useHapticsSupported()` → whether this DEVICE can vibrate at all. */
   hapticsSupported: boolean;
   /** `useDebugPanelEnabled()` → `userAccessAvailable`. */
   debugUserAccess: boolean;
+  /** `useLivedIn()` → a model lives in this account. */
+  livedIn: boolean;
 }
 
 /** One indexed section, with its translated text pre-normalized for matching. */
@@ -927,6 +950,8 @@ export function isSectionAvailable(
       // The page renders `UserDebugSettings` in the non-superuser layout only;
       // a superuser gets the richer admin debug section in another tab.
       return availability.debugUserAccess && !availability.isSuperuser;
+    case 'livedIn':
+      return availability.livedIn;
     case 'deviceHaptics':
       return availability.hapticsSupported;
     case 'superuser':

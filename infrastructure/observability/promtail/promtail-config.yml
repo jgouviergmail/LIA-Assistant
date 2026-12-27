@@ -39,10 +39,12 @@ scrape_configs:
       # Stage 1bis: a URL's credentials never reach Loki, whatever wrote the line.
       #
       # The API's PII filter masks them in its own lines, but every OTHER container
-      # writes raw text: while the API restarts, Next.js logs « Failed to proxy
+      # writes raw text: while the API restarted, Next.js logged « Failed to proxy
       # <url> » with the proxied request's whole query string — the Pub/Sub
       # webhook's `?token=` among them (322 production lines in a week, deleted
-      # from Loki on 2026-09-25, ADR-317). Only the VALUE is replaced, on a `?`/`&`
+      # from Loki on 2026-09-25, ADR-317). The web server withholds it itself
+      # since 2026-12-26 (apps/web/src/lib/server-log-redaction.ts); this mask
+      # stays for every other container. Only the VALUE is replaced, on a `?`/`&`
       # boundary, exactly as `sanitize_url_query` does: the parameter names are
       # `_SENSITIVE_QUERY_PARAMS` (credentials and coordinates), held equal by
       # apps/api/tests/unit/test_promtail_query_redaction_guard.py. The value also

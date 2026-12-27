@@ -29,13 +29,15 @@ changes, `python scripts/observability/runbook_index.py --fix` re-renders it, an
 
 <!-- alert-index:start (rendered by scripts/observability/runbook_index.py) -->
 
-The 66 alerts Prometheus loads (`alerts-core.yml`, ADR-119), critical first.
+The 78 alerts Prometheus loads (`alerts-core.yml`, ADR-119), critical first.
 Nothing else can fire.
 
 | Alert | Severity | Component | What it says | Runbook |
 |-------|----------|-----------|--------------|---------|
 | **AlertmanagerDown** | Critical | observability | Alertmanager is down — notifications are NOT being delivered | [AlertmanagerDown.md](alerts/AlertmanagerDown.md) |
+| **ApiNotReady** | Critical | api | The API runs but cannot serve requests | [ApiNotReady.md](alerts/ApiNotReady.md) |
 | **BackupFailed** | Critical | backup | PostgreSQL backup sidecar unhealthy | [BackupFailed.md](alerts/BackupFailed.md) |
+| **BackupStale** | Critical | backup | No usable PostgreSQL backup since the expected time | [BackupStale.md](alerts/BackupStale.md) |
 | **ChatTurnsFailing** | Critical | agents | N conversation turns failed in the last hour | [ChatTurnsFailing.md](alerts/ChatTurnsFailing.md) |
 | **ContainerRestartLoop** | Critical | container | Container {name} is restart-looping | [ContainerDown.md](alerts/ContainerDown.md) |
 | **DatabaseDown** | Critical | postgresql | PostgreSQL is down | [DatabaseDown.md](alerts/DatabaseDown.md) |
@@ -48,13 +50,16 @@ Nothing else can fire.
 | **PublicEndpointDown** | Critical | tunnel | Public endpoint unreachable (tunnel down?) | [PublicEndpointDown.md](alerts/PublicEndpointDown.md) |
 | **RedisConnectionPoolExhaustion** | Critical | redis | Redis connection pool exhausted — API degrading | [RedisConnectionPoolExhaustion.md](alerts/RedisConnectionPoolExhaustion.md) |
 | **RedisDown** | Critical | redis | Redis is down | [RedisDown.md](alerts/RedisDown.md) |
+| **RedisPersistenceFailing** | Critical | redis | Redis can no longer write to disk | [RedisPersistenceFailing.md](alerts/RedisPersistenceFailing.md) |
 | **ServiceDown** | Critical | api | LIA API is down | [ServiceDown.md](alerts/ServiceDown.md) |
 | **TransparencyRegisterNotOpen** | Critical | effects | Consultations were recorded by nobody | [TransparencyRegisterNotOpen.md](alerts/TransparencyRegisterNotOpen.md) |
 | **TunnelOriginOutagesRepeated** | Critical | tunnel | The tunnel keeps losing an origin | [TunnelOriginOutagesRepeated.md](alerts/TunnelOriginOutagesRepeated.md) |
 | **TunnelServerErrorRate** | Critical | tunnel | Users receive server errors through the tunnel | [TunnelServerErrorRate.md](alerts/TunnelServerErrorRate.md) |
 | **AlertNotificationsFailing** | Warning | observability | Alert notifications by {integration} are failing | [AlertNotificationsFailing.md](alerts/AlertNotificationsFailing.md) |
 | **ApiWorkerMemoryHigh** | Warning | api | API worker {pid} holds N MB of heap | [ApiWorkerMemoryHigh.md](alerts/ApiWorkerMemoryHigh.md) |
+| **BackgroundJobFailing** | Warning | scheduler | The background job {job_name} keeps failing | [BackgroundJobFailing.md](alerts/BackgroundJobFailing.md) |
 | **CertificateExpirySoon** | Warning | tunnel | Public TLS certificate expires soon | [PublicEndpointDown.md](alerts/PublicEndpointDown.md) |
+| **ChatFirstAnswerSlow** | Warning | agents | N answers took too long to start in the last hour | [AgentsTTFTViolation.md](alerts/AgentsTTFTViolation.md) |
 | **CheckpointOperationsFailing** | Warning | conversations | Conversation checkpoint {operation} operations are failing | [CheckpointOperationsFailing.md](alerts/CheckpointOperationsFailing.md) |
 | **ContainerMemoryNearLimit** | Warning | container | Container {name} near its memory limit | [ContainerMemoryNearLimit.md](alerts/ContainerMemoryNearLimit.md) |
 | **ConversationCleanupDelayed** | Warning | conversations | A retired discussion runtime still needs cleanup | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
@@ -73,6 +78,9 @@ Nothing else can fire.
 | **LLMCacheWriteLifetimeUnreported** | Warning | agents | Streamed Claude responses writing to the prompt cache without their lifetime on {model} | [LLMCacheWriteLifetimeUnreported.md](alerts/LLMCacheWriteLifetimeUnreported.md) |
 | **LLMCallsWithoutUsage** | Warning | agents | LLM calls completing without token usage on {node_name} | [LLMCallsWithoutUsage.md](alerts/LLMCallsWithoutUsage.md) |
 | **LedgerNotaryStalled** | Warning | effects | The oldest unsealed register row is N old | [LedgerNotaryStalled.md](alerts/LedgerNotaryStalled.md) |
+| **LiaMailboxSweepStalled** | Warning | lia_mailbox | The sweep of LIA's own mailbox has not run for 30m | [LiaMailbox.md](alerts/LiaMailbox.md) |
+| **LiaMailboxVerdictBlockUnread** | Warning | lia_mailbox | LIA's mailbox set aside N e-mail(s) it could not prove: {reason} | [LiaMailbox.md](alerts/LiaMailbox.md) |
+| **LifetimeMetricsStale** | Warning | observability | The gauges read from the database no longer move | [LifetimeMetricsStale.md](alerts/LifetimeMetricsStale.md) |
 | **LogsNotDelivered** | Warning | observability | Log lines are lost before Loki stores them | [LogsNotDelivered.md](alerts/LogsNotDelivered.md) |
 | **MailAnalysisModelFailing** | Warning | mail_analysis | The inbox analysis asked its models in 6 h and got no usable answer (N) | [MailAnalysisModelFailing.md](alerts/MailAnalysisModelFailing.md) |
 | **OAuthCallbacksRefused** | Warning | auth | N {provider} OAuth callbacks refused in the last hour | [OAuthCallbacksRefused.md](alerts/OAuthCallbacksRefused.md) |
@@ -84,22 +92,26 @@ Nothing else can fire.
 | **PhoneIngestionDeliveryUncertain** | Warning | ingestion | A phone notice has an uncertain delivery result | [PhoneIngestionDeliveryUncertain.md](alerts/PhoneIngestionDeliveryUncertain.md) |
 | **PostgresConnectionsNearLimit** | Warning | postgresql | PostgreSQL connections near max_connections | [PostgresConnectionsNearLimit.md](alerts/PostgresConnectionsNearLimit.md) |
 | **ProductAggregatesStale** | Warning | product | The product aggregates were last refreshed N ago | [ProductAggregatesStale.md](alerts/ProductAggregatesStale.md) |
+| **PrometheusDegraded** | Warning | observability | Prometheus is not doing its alerting job ({fault}) | [PrometheusDegraded.md](alerts/PrometheusDegraded.md) |
 | **PushWakeSweepStalled** | Warning | push | Push wakes are queued and none is served | [PushWakeSweepStalled.md](alerts/PushWakeSweepStalled.md) |
 | **RadioNewsroomStalled** | Warning | radio | The radio newsroom last ran to its end N ago | [RadioNewsroomStalled.md](alerts/RadioNewsroomStalled.md) |
 | **RagSourceRecoveryLoop** | Warning | rag | RAG source syncs are recovered over and over ({job_type}) | [RagSourceRecoveryLoop.md](alerts/RagSourceRecoveryLoop.md) |
 | **RecurrenceLedgerSilent** | Warning | habits | Recurrence ledger recorded nothing in 7 days (N human actionable turns) | [RecurrenceLedgerSilent.md](alerts/RecurrenceLedgerSilent.md) |
 | **RegistrationBurst** | Warning | auth | N accounts created in the last hour | [RegistrationBurst.md](alerts/RegistrationBurst.md) |
-| **SSELatencyP95High** | Warning | agents | SSE time-to-first-token p95 degraded | [AgentsTTFTViolation.md](alerts/AgentsTTFTViolation.md) |
+| **ResidentSessionsFailing** | Warning | resident | An account lived in by a model failed N sessions in a row | [ResidentSessionsFailing.md](alerts/ResidentSessionsFailing.md) |
 | **SandboxEgressProxyDown** | Warning | sandbox | Sandbox egress proxy is down while network runs are enabled | [SandboxEgressProxyDown.md](alerts/SandboxEgressProxyDown.md) |
 | **SemanticLinkRefusedAtExecution** | Warning | agents | Chained values refused for their meaning at execution | [SemanticLinkRefusedAtExecution.md](alerts/SemanticLinkRefusedAtExecution.md) |
 | **SemanticToolSelectorNotReady** | Warning | llm | An API worker has run without semantic tool ranking for 30 minutes | [SemanticToolSelectorNotReady.md](alerts/SemanticToolSelectorNotReady.md) |
 | **StructuredOutputFormRefused** | Warning | llm | {provider} refused the request shape of {schema} | [StructuredOutputFormRefused.md](alerts/StructuredOutputFormRefused.md) |
 | **SystemKnowledgeIndexationFailing** | Warning | rag | System knowledge base is no longer being updated | [SystemKnowledgeIndexationFailing.md](alerts/SystemKnowledgeIndexationFailing.md) |
+| **ToolFamilyMissing** | Warning | agents | The API started without the tools of {module} | [ToolFamilyMissing.md](alerts/ToolFamilyMissing.md) |
+| **TracesNotDelivered** | Warning | observability | Spans are lost before Tempo stores them | [TracesNotDelivered.md](alerts/TracesNotDelivered.md) |
 | **TransparencyRegisterGrowth** | Warning | effects | Register {table} holds NB | [TransparencyRegisterGrowth.md](alerts/TransparencyRegisterGrowth.md) |
 | **TunnelMetricsStale** | Warning | tunnel | The tunnel's traffic is no longer read | [TunnelMetricsStale.md](alerts/TunnelMetricsStale.md) |
 | **TurnstileUnavailable** | Warning | auth | N bot checks Cloudflare did not answer in the last 15 minutes | [TurnstileUnavailable.md](alerts/TurnstileUnavailable.md) |
 | **WeatherAlertsNotDelivered** | Warning | weather_alerts | Weather alerts met facts in 6 h and delivered none (N) | [WeatherAlertsNotDelivered.md](alerts/WeatherAlertsNotDelivered.md) |
 | **WebAnswerRefused** | Warning | web | A page refused an answer its own server sent | [WebAnswerRefused.md](alerts/WebAnswerRefused.md) |
+| **AlertingHeartbeat** | None | observability | The alerting chain is alive | [AlertingHeartbeat.md](alerts/AlertingHeartbeat.md) |
 
 ### Troubleshooting guides no alert points at
 

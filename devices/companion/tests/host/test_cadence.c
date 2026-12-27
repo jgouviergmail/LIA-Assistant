@@ -327,6 +327,98 @@ static void slowing_always_tightens(void)
     CHECK(s_cadence.tight);
 }
 
+/* A conversation whose microphone stays open through an echo canceller needs the core for it
+ * (the owner, 2026-12-22: the eyes at the slow rate for the whole conversation): held, the face
+ * is drawn at the slow rate whatever room the core has, and larger changes do not wait for it. */
+static void held_the_face_is_drawn_at_the_slow_rate_whatever_room_the_core_has(void)
+{
+    start();
+    CHECK(!cadence_slowed(&s_cadence));
+    cadence_hold(&s_cadence, true);
+    CHECK(cadence_slowed(&s_cadence));
+    CHECK(cadence_period_us(&s_cadence) == period_of(DISPLAY_SLOW_FRAME_RATE_HZ));
+    CHECK(s_cadence.changes == 1); /* a change of rate, as any other */
+    for (int i = 0; i < 40; i++) {
+        cadence_update(&s_cadence, WINDOW_MS, 0.60f, 0.20f);
+        CHECK(cadence_period_us(&s_cadence) == period_of(DISPLAY_SLOW_FRAME_RATE_HZ));
+    }
+    CHECK(!s_cadence.slow);  /* the core is not short of time ... */
+    CHECK(!s_cadence.tight); /* ... so nothing of the face waits */
+    CHECK(s_cadence.changes == 1);
+}
+
+/* Let go, the rate is the core's own again, at once: the full one when it has room. */
+static void let_go_the_face_goes_back_to_what_the_core_allows(void)
+{
+    start();
+    cadence_hold(&s_cadence, true);
+    for (int i = 0; i < 6; i++) {
+        cadence_update(&s_cadence, WINDOW_MS, 0.60f, 0.20f);
+    }
+    cadence_hold(&s_cadence, false);
+    CHECK(!cadence_slowed(&s_cadence));
+    CHECK(cadence_period_us(&s_cadence) == period_of(DISPLAY_FRAME_RATE_HZ));
+    CHECK(s_cadence.changes == 2);
+}
+
+/* What the core's room says goes on being followed underneath: short of time even at the slow
+ * rate, larger changes wait, and the face stays slow once let go, until the core has room. */
+static void held_a_core_short_of_time_is_still_followed(void)
+{
+    start();
+    cadence_hold(&s_cadence, true);
+    cadence_update(&s_cadence, WINDOW_MS, 0.04f, 0.30f);
+    CHECK(s_cadence.tight); /* the first answer to a busy core, held or not */
+    cadence_update(&s_cadence, WINDOW_MS, 0.90f, 0.10f);
+    CHECK(!s_cadence.tight);
+    slow_down();
+    CHECK(s_cadence.slow && s_cadence.tight);
+    CHECK(s_cadence.changes == 1); /* the rate drawn at did not change: it was held already */
+    cadence_hold(&s_cadence, false);
+    CHECK(cadence_slowed(&s_cadence)); /* the core's own verdict stands */
+    CHECK(cadence_period_us(&s_cadence) == period_of(DISPLAY_SLOW_FRAME_RATE_HZ));
+    CHECK(s_cadence.changes == 1);
+    for (uint32_t waited = 0; waited < s_cfg.slow_at_least_ms; waited += WINDOW_MS) {
+        cadence_update(&s_cadence, WINDOW_MS, 0.90f, 0.05f);
+    }
+    CHECK(!cadence_slowed(&s_cadence));
+    CHECK(s_cadence.changes == 2);
+}
+
+/* Slowed for want of time and held as well, the core finding room again changes no rate: the
+ * hold keeps it, and nothing is counted. */
+static void held_the_way_back_waits_for_the_hold_to_end(void)
+{
+    start();
+    slow_down();
+    CHECK(s_cadence.changes == 1);
+    cadence_hold(&s_cadence, true);
+    CHECK(s_cadence.changes == 1); /* slow already */
+    for (uint32_t waited = 0; waited < s_cfg.slow_at_least_ms; waited += WINDOW_MS) {
+        cadence_update(&s_cadence, WINDOW_MS, 0.90f, 0.05f);
+    }
+    CHECK(!s_cadence.slow);            /* the core has room again ... */
+    CHECK(cadence_slowed(&s_cadence)); /* ... and the face is held all the same */
+    CHECK(cadence_period_us(&s_cadence) == period_of(DISPLAY_SLOW_FRAME_RATE_HZ));
+    CHECK(s_cadence.changes == 1);
+    cadence_hold(&s_cadence, false);
+    CHECK(cadence_period_us(&s_cadence) == period_of(DISPLAY_FRAME_RATE_HZ));
+    CHECK(s_cadence.changes == 2);
+}
+
+static void holding_twice_or_letting_go_twice_changes_nothing(void)
+{
+    start();
+    cadence_hold(&s_cadence, false);
+    CHECK(!cadence_slowed(&s_cadence) && s_cadence.changes == 0);
+    cadence_hold(&s_cadence, true);
+    cadence_hold(&s_cadence, true);
+    CHECK(cadence_slowed(&s_cadence) && s_cadence.changes == 1);
+    cadence_hold(&s_cadence, false);
+    cadence_hold(&s_cadence, false);
+    CHECK(!cadence_slowed(&s_cadence) && s_cadence.changes == 2);
+}
+
 static void a_reading_that_makes_no_sense_neither_tightens_nor_eases(void)
 {
     start();
@@ -338,13 +430,116 @@ static void a_reading_that_makes_no_sense_neither_tightens_nor_eases(void)
     CHECK(s_cadence.tight);
 }
 
+/* The step the face is given: a whole number of periods for a frame that came within the slack
+ * of one (a task woken on the millisecond comes a little early or late), so that its time between
+ * frames is the same frame after frame; the time measured for any other frame. */
+/* The step of a first frame (nothing owed yet) that came `elapsed_us` after the last. */
+static uint32_t first_step(uint32_t elapsed_us, uint32_t period_us)
+{
+    start();
+    return cadence_step_us(&s_cadence, elapsed_us, period_us);
+}
+
+static void a_frame_on_its_time_gives_the_face_a_whole_step(void)
+{
+    const uint32_t period = 16667u;
+    const uint32_t slack = DISPLAY_CADENCE_STEP_SLACK_US;
+    CHECK(first_step(16000u, period) == period);
+    CHECK(first_step(17000u, period) == period);
+    CHECK(first_step(period - slack, period) == period);
+    CHECK(first_step(period + slack, period) == period);
+    /* Two periods, a frame that was skipped: two whole steps. */
+    CHECK(first_step(33000u, period) == 2u * period);
+    CHECK(first_step(2u * period + slack, period) == 2u * period);
+    /* Off its time: the time measured. */
+    CHECK(first_step(period - slack - 1u, period) == period - slack - 1u);
+    CHECK(first_step(period + slack + 1u, period) == period + slack + 1u);
+    CHECK(first_step(25000u, period) == 25000u);
+    /* Less than half a period is no period: never a step of nothing for a frame that took time. */
+    CHECK(first_step(5000u, period) == 5000u);
+    CHECK(first_step(600u, period) == 600u);
+    CHECK(first_step(0u, period) == 0u);
+    /* No period: the time measured. */
+    CHECK(first_step(16000u, 0u) == 16000u);
+    /* The slow rate's period, alike. */
+    CHECK(first_step(33000u, 33333u) == 33333u);
+    CHECK(first_step(34000u, 33333u) == 33333u);
+    /* A time no frame takes: given as it is. */
+    CHECK(first_step(UINT32_MAX, period) == UINT32_MAX);
+}
+
+/* What a whole step took or left of the time measured is owed to the next: the face's clock is
+ * the frames' own, to the slack, however long it runs and however late its frames come. */
+static void the_face_s_time_is_the_frames_own(void)
+{
+    start();
+    const uint32_t period = cadence_period_us(&s_cadence);
+    const int64_t slack = DISPLAY_CADENCE_STEP_SLACK_US;
+    /* Frames woken on the millisecond, 16 or 17 ms apart: a whole step but for the frame, every
+     * twenty seconds or so, that takes back what a period in whole microseconds let slip; and no
+     * time lost. */
+    int64_t given = 0;
+    int64_t real = 0;
+    int whole = 0;
+    for (int i = 0; i < 3000; i++) {
+        const uint32_t elapsed = i % 3 == 0 ? 16000u : 17000u;
+        const uint32_t step = cadence_step_us(&s_cadence, elapsed, period);
+        whole += step == period ? 1 : 0;
+        given += step;
+        real += elapsed;
+        CHECK(given - real <= slack && real - given <= slack);
+    }
+    CHECK(whole >= 2990);
+    /* Every frame late by the same little (a core short of time): a step that only rounded would
+     * run the face slow by that much at every frame, for ever. Here what was left is given back. */
+    start();
+    given = 0;
+    real = 0;
+    whole = 0;
+    for (int i = 0; i < 3000; i++) {
+        const uint32_t step = cadence_step_us(&s_cadence, 17500u, period);
+        whole += step == period ? 1 : 0;
+        given += step;
+        real += 17500;
+        CHECK(given - real <= slack && real - given <= slack);
+    }
+    CHECK(whole >= 1000); /* and still a whole step as often as the time allows */
+    /* Every frame early by the same little, alike. */
+    start();
+    given = 0;
+    real = 0;
+    for (int i = 0; i < 3000; i++) {
+        given += cadence_step_us(&s_cadence, 16000u, period);
+        real += 16000;
+        CHECK(given - real <= slack && real - given <= slack);
+    }
+    /* A frame off its time takes what was owed with it: from there the two clocks are one. */
+    start();
+    given = cadence_step_us(&s_cadence, 16000u, period); /* given ahead of its time */
+    given += cadence_step_us(&s_cadence, 25000u, period);
+    CHECK(given == 16000 + 25000);
+    /* A frame that comes at once after one given ahead: its own time, never less than nothing
+     * (which a step, a time without a sign, would read as an hour). */
+    start();
+    cadence_step_us(&s_cadence, 16000u, period);
+    CHECK(cadence_step_us(&s_cadence, 300u, period) == 300u);
+    CHECK(cadence_step_us(&s_cadence, 16000u, period) == period);
+}
+
 int main(void)
 {
+    RUN(a_frame_on_its_time_gives_the_face_a_whole_step);
+    RUN(the_face_s_time_is_the_frames_own);
     RUN(short_of_room_it_tightens_before_it_slows);
     RUN(it_eases_once_room_is_back);
     RUN(slowed_it_stays_tight);
     RUN(slowing_always_tightens);
     RUN(a_reading_that_makes_no_sense_neither_tightens_nor_eases);
+    RUN(held_the_face_is_drawn_at_the_slow_rate_whatever_room_the_core_has);
+    RUN(let_go_the_face_goes_back_to_what_the_core_allows);
+    RUN(held_a_core_short_of_time_is_still_followed);
+    RUN(held_the_way_back_waits_for_the_hold_to_end);
+    RUN(holding_twice_or_letting_go_twice_changes_nothing);
     RUN(a_core_with_room_keeps_the_full_rate);
     RUN(a_core_short_of_time_for_a_while_slows_the_face);
     RUN(a_burst_passes_at_the_full_rate);

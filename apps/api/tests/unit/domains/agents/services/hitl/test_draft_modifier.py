@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.domains.agents.calendar.answer_manifest import EVENT_ANSWERS
+from src.domains.agents.draft_destination import DraftDestination
 from src.domains.agents.drive.share_manifest import FILE_SHARE_ROLES
 from src.domains.agents.services.hitl.draft_modifier import (
     CONTENT_FIELDS,
@@ -280,6 +281,52 @@ class TestAnEventsOptionsOnItsCard:
         )
 
         assert result == {**original, **said}
+
+
+class TestTheCalendarOfAnEvent:
+    """The model names one of the calendars the server read; it is told which ones they are."""
+
+    _EVENT = {"summary": "Dentist", "calendar_id": "f@example.com", "calendar_name": "Family"}
+    _PLACES = (
+        DraftDestination(id="f@example.com", name="Family"),
+        DraftDestination(id="me@example.com", name="Mine", main=True),
+        DraftDestination(id="q@example.com", name='Say "hi"\nto {all}'),
+    )
+
+    @pytest.fixture
+    def service(self):
+        with patch("src.domains.agents.services.hitl.draft_modifier.get_llm"):
+            return DraftModificationService()
+
+    def test_the_model_reads_the_names_and_which_one_is_theirs(self, service):
+        told = service._build_context_info(self._EVENT, "event", self._PLACES)
+
+        assert 'this event goes in "Family"' in told
+        assert (
+            '"Family", "Mine", "Say \\"hi\\"\\nto {all}"' in told
+        ), "a name is quoted, on one line"
+        assert 'main calendar is "Mine"' in told
+        assert "example.com" not in told, "an address is the server's own"
+
+    @pytest.mark.parametrize(
+        ("draft_type", "draft", "places"),
+        [
+            ("event", _EVENT, ()),
+            ("event", {"summary": "Dentist"}, _PLACES),
+            ("event_update", _EVENT, _PLACES),
+            ("event_delete", _EVENT, _PLACES),
+        ],
+        ids=["read with none", "of an unnamed calendar", "an existing event", "one to delete"],
+    )
+    def test_a_calendar_that_cannot_change_is_said_so(self, service, draft_type, draft, places):
+        told = service._build_context_info(draft, draft_type, places)
+
+        assert "cannot be changed here" in told
+        assert "Mine" not in told
+
+    @pytest.mark.parametrize("draft_type", ["contact", "task", "event_answer", "contact_delete"])
+    def test_a_draft_that_is_in_no_calendar_reads_nothing_of_it(self, service, draft_type):
+        assert "alendar" not in service._build_context_info({"name": "x"}, draft_type, self._PLACES)
 
 
 class TestDraftModificationServiceInit:

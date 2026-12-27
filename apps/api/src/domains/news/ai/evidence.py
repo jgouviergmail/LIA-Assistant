@@ -13,6 +13,7 @@ from src.domains.news.ai.schemas import (
 )
 from src.domains.news.article_service import read_news_article
 from src.domains.news.errors import NewsError, refuse
+from src.domains.news.translation.evidence import figure_marks
 from src.domains.news.translation.schemas import NewsReadContext
 from src.domains.personalities.service import PersonalityService
 from src.infrastructure.web_content.html import NewsBlock
@@ -70,6 +71,7 @@ async def manual_evidence(
                     else "full" if body.content_kind == "full" else "excerpt"
                 ),
                 blocks=blocks,
+                marks=figure_marks(body, blocks),
                 has_image=view.has_image,
                 site=site_of(view.source_url),
             )

@@ -503,7 +503,7 @@ class PushChannelService:
         """Google returns expiration as epoch milliseconds (string)."""
         try:
             return datetime.fromtimestamp(int(raw) / 1000, tz=UTC)
-        except TypeError, ValueError:
+        except TypeError, ValueError, OverflowError, OSError:
             # Defensive: an unparseable expiration means "renew at next sync".
             return datetime.now(UTC)
 

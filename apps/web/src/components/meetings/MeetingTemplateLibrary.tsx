@@ -168,7 +168,11 @@ function TemplateSection({
   const clear = () => setSelected(new Set());
 
   return (
-    <section ref={sectionRef} aria-label={title} className="space-y-3 scroll-mt-20">
+    <section
+      ref={sectionRef}
+      aria-label={title}
+      className="space-y-3 scroll-mt-[calc(5rem+var(--dashboard-bars-h,0px))]"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         {nested ? (
           <h4 className="flex items-center gap-2 text-sm font-semibold">

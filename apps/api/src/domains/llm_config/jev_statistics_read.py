@@ -1,17 +1,19 @@
 """What the administration screen reads of JEV's durable statistics (ADR-374).
 
 One window of whole UTC days, ending today. Volume, cost and the median latency come
-from ONE aggregate over ``token_usage_logs`` grouped by slot (each usage has its own,
-``jev_registry``); each counter table is read by ONE ``GROUP BY``: six statements,
-whatever the number of usages, and no loop issues a query.
+from ONE aggregate over ``token_usage_logs`` grouped by slot — or, on a slot two usages
+share (an observation and its application, ``jev_registry``), by the name each call was
+filed under; each counter table is read by ONE ``GROUP BY``: six statements, whatever
+the number of usages, and no loop issues a query.
 """
 
+from collections import Counter
 from collections.abc import Hashable, Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time_utils import now_utc
@@ -19,7 +21,6 @@ from src.domains.chat.models import TokenUsageLog
 from src.domains.llm_config.jev_gates import (
     JEV_GATES,
     JUDGEMENT_BUCKETS,
-    OBSERVER_USAGES,
     GateKind,
     JevGate,
 )
@@ -28,8 +29,8 @@ from src.domains.llm_config.jev_settings import read_routing, resolve_thresholds
 from src.domains.llm_config.jev_statistics_models import (
     JevFallbackAgreementDaily,
     JevJudgementDaily,
-    JevObserverAgreementDaily,
     JevOutcomeDaily,
+    JevTallyDaily,
 )
 
 #: (usage, gate key) → judgements per bucket.
@@ -68,15 +69,6 @@ class JevGateStatistics(BaseModel):
     )
 
 
-class JevAgreementRow(BaseModel):
-    """An observer's verdicts beside what its extractor proposed, for one bucket."""
-
-    verdict: str = Field(description="The observer's answer: useful, empty or uncertain.")
-    bucket: int = Field(description="floor(confidence × 100) of the verdict.")
-    proposed: bool = Field(description="Whether the extractor itself proposed anything.")
-    count: int = Field(description="How many observations over the window.")
-
-
 class JevUsageStatistics(BaseModel):
     """One usage's window: what it cost, how it ended, how its gates judged."""
 
@@ -90,10 +82,12 @@ class JevUsageStatistics(BaseModel):
         description="Operations whose JEV answer was applied: the outcomes the usage "
         "declares concluded (jev_registry). The rest is a doubt or a failure."
     )
-    gates: list[JevGateStatistics] = Field(description="One entry per declared gate.")
-    agreement: list[JevAgreementRow] | None = Field(
-        description="An observer's verdicts beside its extractor; None for a deciding usage."
+    tallies: dict[str, int] = Field(
+        description="What the usage counted of its own work over the window, under each "
+        "name its registry entry declares, in that order: zero where nothing was counted, "
+        "an empty object for a usage that declares none."
     )
+    gates: list[JevGateStatistics] = Field(description="One entry per declared gate.")
 
 
 class JevStatisticsResponse(BaseModel):
@@ -155,26 +149,17 @@ async def _outcomes(db: AsyncSession, since: date) -> dict[str, dict[str, int]]:
     return outcomes
 
 
-async def _observer_agreement(db: AsyncSession, since: date) -> dict[str, list[JevAgreementRow]]:
-    """Each observer's verdicts of the window beside what its extractor proposed."""
-    key = (
-        JevObserverAgreementDaily.usage,
-        JevObserverAgreementDaily.verdict,
-        JevObserverAgreementDaily.bucket,
-        JevObserverAgreementDaily.proposed,
-    )
+async def _tallies(db: AsyncSession, since: date) -> dict[str, dict[str, int]]:
+    """What each usage counted of its own work in the window, per usage and name."""
     rows = await db.execute(
-        select(*key, func.sum(JevObserverAgreementDaily.count))
-        .where(JevObserverAgreementDaily.day >= since)
-        .group_by(*key)
-        .order_by(*key)
+        select(JevTallyDaily.usage, JevTallyDaily.tally, func.sum(JevTallyDaily.count))
+        .where(JevTallyDaily.day >= since)
+        .group_by(JevTallyDaily.usage, JevTallyDaily.tally)
     )
-    agreement: dict[str, list[JevAgreementRow]] = {}
-    for usage, verdict, bucket, proposed, count in rows.all():
-        agreement.setdefault(usage, []).append(
-            JevAgreementRow(verdict=verdict, bucket=bucket, proposed=proposed, count=int(count))
-        )
-    return agreement
+    counted: dict[str, dict[str, int]] = {}
+    for usage, tally, count in rows.all():
+        counted.setdefault(usage, {})[tally] = int(count)
+    return counted
 
 
 async def _fallback_agreement(db: AsyncSession, since: date) -> _Compared:
@@ -196,23 +181,52 @@ async def _fallback_agreement(db: AsyncSession, since: date) -> _Compared:
     )
 
 
+def _spend_owners() -> tuple[dict[str, JevUsage], list[str]]:
+    """What names the usage a billed call counts for, and the slots two usages share.
+
+    A usage's calls are its slot's. Where two usages decide on ONE slot — an observation
+    and its application — the slot cannot tell them apart: each call then counts for the
+    name the decision door filed it under (``jev_runtime``: ``jev_<usage>``).
+
+    Returns:
+        The key of a call (its slot, or its name on a shared slot) → its usage; and the
+        shared slots.
+    """
+    held = Counter(spec.llm_type for spec in JEV_USAGES.values())
+    shared = sorted(slot for slot, usages in held.items() if usages > 1)
+    owners = {
+        (f"jev_{usage.value}" if spec.llm_type in shared else spec.llm_type): usage
+        for usage, spec in JEV_USAGES.items()
+    }
+    return owners, shared
+
+
 async def _spend(db: AsyncSession, since: date) -> _Spend:
-    """Billed calls, cost and median latency of the window, per usage's own slot."""
-    slots = {spec.llm_type: usage for usage, spec in JEV_USAGES.items()}
+    """Billed calls, cost and median latency of the window, per usage (``_spend_owners``)."""
+    owners, shared = _spend_owners()
+    owner = case(
+        (TokenUsageLog.llm_type.in_(shared), TokenUsageLog.node_name),
+        else_=TokenUsageLog.llm_type,
+    )
     rows = await db.execute(
         select(
-            TokenUsageLog.llm_type,
+            owner,
             func.count(),
             func.coalesce(func.sum(TokenUsageLog.cost_eur), 0),
             func.percentile_cont(0.5).within_group(TokenUsageLog.latency_ms.asc()),
-        )
-        .where(
-            TokenUsageLog.llm_type.in_(list(slots)),
+        ).where(
+            TokenUsageLog.llm_type.in_(sorted({spec.llm_type for spec in JEV_USAGES.values()})),
             TokenUsageLog.created_at >= datetime.combine(since, time.min, tzinfo=UTC),
         )
-        .group_by(TokenUsageLog.llm_type)
+        # By position: the same expression written twice would be bound twice, and
+        # PostgreSQL would not read the two as one.
+        .group_by(literal_column("1"))
     )
-    return {slots[slot]: (int(calls), float(cost), p50) for slot, calls, cost, p50 in rows.all()}
+    return {
+        owners[key]: (int(calls), float(cost), p50)
+        for key, calls, cost, p50 in rows.all()
+        if key in owners
+    }
 
 
 def _gate_statistics(
@@ -249,17 +263,17 @@ async def read_jev_statistics(db: AsyncSession, *, days: int) -> JevStatisticsRe
 
     Returns:
         Every shipped usage with its calls, cost, median latency, outcomes, how many
-        of its operations concluded, the bucketed judgements of each gate — with, for a
-        compared gate, what the existing processing decided of the answers it did not
-        apply — and, for an observer, its agreement; then the window's totals over every
-        usage.
+        of its operations concluded, the sums it declares of its own work (a name its
+        registry entry no longer declares is not read back), the bucketed judgements of
+        each gate — with, for a compared gate, what the existing processing decided of
+        the answers it did not apply; then the window's totals over every usage.
     """
     since = now_utc().date() - timedelta(days=days - 1)
     routing = await read_routing(db)
     # One session, so one statement at a time: a session is never shared by tasks.
     judgements = await _judgements(db, since)
     outcomes = await _outcomes(db, since)
-    observers = await _observer_agreement(db, since)
+    counted = await _tallies(db, since)
     compared = await _fallback_agreement(db, since)
     spend = await _spend(db, since)
 
@@ -268,6 +282,7 @@ async def read_jev_statistics(db: AsyncSession, *, days: int) -> JevStatisticsRe
         calls, cost, p50 = spend.get(usage, (0, 0.0, None))
         resolved = resolve_thresholds(usage, routing.thresholds.get(usage.value))
         ended = outcomes.get(usage.value, {})
+        summed = counted.get(usage.value, {})
         usages.append(
             JevUsageStatistics(
                 usage=usage,
@@ -279,11 +294,11 @@ async def read_jev_statistics(db: AsyncSession, *, days: int) -> JevStatisticsRe
                 concluded=sum(
                     count for code, count in ended.items() if code in spec.concluded_outcomes
                 ),
+                tallies={name: summed.get(name, 0) for name in spec.tallies},
                 gates=[
                     _gate_statistics(usage, gate, resolved[gate.key], judgements, compared)
-                    for gate in JEV_GATES.get(usage, ())
+                    for gate in JEV_GATES[usage]
                 ],
-                agreement=observers.get(usage.value, []) if usage in OBSERVER_USAGES else None,
             )
         )
     return JevStatisticsResponse(

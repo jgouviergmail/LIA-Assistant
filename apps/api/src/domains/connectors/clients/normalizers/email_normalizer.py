@@ -37,7 +37,7 @@ _GMAIL_OPERATOR_PATTERN = re.compile(
     r'(?<![\w-])(-?)(from|to|cc|subject|after|before|label|is|has|in):("(?:[^"\\]|\\.)*"|\S+)'
 )
 #: The imap_tools criterion each people or subject operator states.
-#: A message id as an IMAP search can carry it: criteria leave in US-ASCII, and a stranger
+#: A message id as the library's own IMAP search can carry it: in US-ASCII. A stranger
 #: writes these headers, so anything else names nothing.
 _SEARCHABLE_MESSAGE_ID: Final = re.compile(r"<[!-;=?-~]+>")
 #: Where a conversation's name is read, the best first.

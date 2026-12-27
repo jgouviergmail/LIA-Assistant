@@ -370,3 +370,35 @@ Guards: `tests/unit/domains/agents/services/test_nothing_new.py` and
 `test_out_of_turn_run.py` and in `test_scheduled_action_executor.py`,
 `TestARoutineIsToldOnlyOfSomethingNewOrProposesFirst` (`test_service.py`), and the form in
 `ScheduledActionsSettings.test.tsx`.
+
+## Amendment 2026-12-26 — overlapping ticks share one bound
+
+**Measured** in production on 2026-12-26: the executor's tick was skipped three times (« maximum
+number of running instances reached »), and the routines due meanwhile started up to two minutes
+late. APScheduler held the job at one instance, and a tick waits for the slowest action of its
+batch: a routine due while a long one ran waited for it.
+
+**Decision** (`infrastructure/scheduler/scheduled_action_budget.py`).
+
+- **Ticks may overlap**: as many as a live run spans, plus one (`ticks_in_flight`: the
+  reservation's lifetime over the tick interval, rounded up, plus one), the job's
+  `max_instances`. Past them a tick is skipped again, and that is then a real anomaly: a run
+  outliving its own budget. Each tick claims its own routines (`FOR UPDATE SKIP LOCKED` and an
+  atomic transition under a fresh token, unchanged), so two ticks never run the same one.
+- **Overlapping ticks share ONE bound of concurrency, the worker's places**
+  (`reserve_places`, sized by `scheduled_actions_max_concurrency`, taken synchronously on the
+  event loop so two ticks never take the same place). A tick claims no more due routines than
+  the free places it took, gives back at once the places its claim did not fill, and each run
+  gives its own back as it ends (`run_batch`, a run cancelled before it began included). A
+  routine that finds no free place is never claimed: it stays due for the next tick. Claimed
+  to wait behind a busy semaphore, as a first version of this amendment did, it would show as
+  running, and a deployment would strand it in `executing` until the recovery, which frees a
+  reservation only after the worst case of a run.
+- A routine run's budget (one attempt's bound, the reservation's lifetime) and the batch's
+  runner moved with them, out of the executor, unchanged.
+
+**Guards.** `TestOverlappingTicksShareOneBound` and `TestThePlacesAreCounted`
+(`tests/unit/infrastructure/scheduler/test_scheduled_action_batch_concurrency.py`): a routine due
+during a long batch starts without waiting for it, overlapping ticks never exceed the worker's
+places, a tick claims no more than its free places and none when every place is taken, each run
+gives its place back as it ends, and a failed claim or a cancelled tick gives every place back.

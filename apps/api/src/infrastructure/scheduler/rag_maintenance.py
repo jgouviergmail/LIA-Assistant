@@ -9,8 +9,11 @@ orchestrates across domains for exactly this reason (``timezone_propagation``).
 
 Order matters: the reaper re-drives what a crash stranded BEFORE the backfill
 adds new PENDING documents, so a stuck lease is never starved by fresh work.
-Each half is independently best-effort — a failure in one is logged and never
-costs the other.
+The words of passages stored before the lexical column (ADR-242 amendment
+2026-12-21) are written first, within their own time budget, and even with RAG
+disabled: they are stored data, like the retired bytes, not new work. Each step
+is independently best-effort — a failure in one is logged and never costs the
+others.
 """
 
 from __future__ import annotations
@@ -18,19 +21,27 @@ from __future__ import annotations
 import structlog
 
 from src.core.config import settings
+from src.core.constants import RAG_LEXICAL_FILL_BATCH_SIZE, RAG_LEXICAL_FILL_BUDGET_SECONDS
 from src.domains.bookmarks.indexing import reconcile_bookmark_index
 from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
+from src.domains.rag_spaces.lexical_fill import fill_pending_lexemes
 from src.domains.rag_spaces.reapers import rag_job_reaper
 
 logger = structlog.get_logger(__name__)
 
 
 async def rag_maintenance_tick() -> None:
-    """Clean retired bytes even with new RAG work disabled, then recover enabled work."""
+    """Clean retired bytes and write pending words, then recover enabled work."""
     try:
         await cleanup_retired_files()
     except Exception:
         logger.exception("rag_file_cleanup_failed")
+    try:
+        await fill_pending_lexemes(
+            batch_size=RAG_LEXICAL_FILL_BATCH_SIZE, budget_seconds=RAG_LEXICAL_FILL_BUDGET_SECONDS
+        )
+    except Exception:  # noqa: BLE001 — a pending word is no match, never an outage
+        logger.exception("rag_lexemes_fill_failed")
     if not settings.rag_spaces_enabled:
         return
     try:

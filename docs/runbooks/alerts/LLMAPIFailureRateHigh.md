@@ -24,6 +24,11 @@ Held for 10 minutes. The share is read over every provider, model and node at on
 only from a floor of calls: a handful of failures while nobody is talking is not an
 outage.
 
+A call LIA cancelled (a person stopping a turn, a wall clock ending a wait, the drain at
+shutdown) is no failure of its provider and never enters `llm_api_errors_total`
+(ADR-303 amendment 2026-12-23): a share that climbs is a provider or a configuration
+failing, not people stopping their turns.
+
 The same measure exists inside the application: the self-check `llm_failure_rate`
 (`domains/diagnostics/checks.py`) reads the same two counters over the same 30 minutes,
 degrades at `DIAGNOSTICS_CHECK_LLM_FAILURE_RATE_WARN` and turns critical at
@@ -57,8 +62,13 @@ The KIND of error says where to look (`llm_api_errors_total{provider, error_type
 vocabulary in `infrastructure/observability/error_taxonomy.py`):
 
 ### `authentication` — a key is refused
-Revoked, expired, out of credit, or pasted wrong. Every call on that provider fails
-until the key changes: nothing retries its way out of it.
+Revoked, expired or pasted wrong. Every call on that provider fails until the key
+changes: nothing retries its way out of it.
+
+### `quota` — a key's balance is spent
+The provider says the account has no credit left (a 402, or a 429 whose own code names
+an exhausted quota). No wait heals it: every call on that key fails until the balance is
+topped up, and nothing is retried.
 
 ### `model_not_found` — a configured model no longer exists
 A slot names a model its provider retired or renamed. Every call of that slot fails;

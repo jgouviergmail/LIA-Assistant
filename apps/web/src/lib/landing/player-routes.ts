@@ -23,6 +23,7 @@ export const PUBLIC_PLAYER_ROUTES: readonly string[] = [
   'how',
   'maps',
   'more',
+  'presentation',
   'privacy',
   'story',
   'terms',

@@ -291,7 +291,7 @@ async def test_perplexity_never_publishes_unsourced_or_malformed_information(
         async def close(self) -> None:
             closed.append(True)
 
-    def client(*, api_key: str, user_id: UUID, model: str) -> Client:
+    def client(*, api_key: str, user_id: UUID, effort: str) -> Client:
         return Client()
 
     monkeypatch.setattr(research, "PerplexityClient", client)
@@ -354,8 +354,8 @@ async def test_perplexity_keeps_every_citation_including_duplicate_numbered_refe
         async def close(self) -> None:
             closed.append(True)
 
-    def client(*, api_key: str, user_id: UUID, model: str) -> Client:
-        assert user_id == run.user_id and model == settings.perplexity_search_model
+    def client(*, api_key: str, user_id: UUID, effort: str) -> Client:
+        assert user_id == run.user_id and effort == settings.perplexity_search_effort
         return Client()
 
     monkeypatch.setattr(research, "PerplexityClient", client)

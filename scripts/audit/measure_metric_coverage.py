@@ -498,6 +498,9 @@ EXTERNAL_PRODUCERS: dict[str, str] = {
     # The host's lia-tunnel-metrics timer writes them for node-exporter's textfile
     # collector (infrastructure/logwatch/systemd, ADR-119 amendment 2026-11-20).
     "lia_tunnel_": "job:node",
+    # The backup sidecar's hook writes them beside, for the same collector
+    # (infrastructure/observability/backup, ADR-119 amendment 2026-12-26).
+    "lia_backup_": "job:node",
     "pg_": "job:postgresql",
     "redis_": "job:redis",
     "probe_": "job:blackbox",

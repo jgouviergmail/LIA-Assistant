@@ -42,6 +42,8 @@ export const ADMIN_CONNECTOR_CATEGORIES = {
     'google_contacts',
     'google_tasks',
     'google_places',
+    // LIA's own mailbox (spec 2026-12-23): closing the type disconnects every mailbox.
+    'google_lia_mailbox',
   ],
   apple: ['apple_email', 'apple_calendar', 'apple_contacts'],
   microsoft_oauth: [

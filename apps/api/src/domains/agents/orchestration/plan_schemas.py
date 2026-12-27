@@ -60,6 +60,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from src.core.config import settings
+from src.core.constants import FOR_EACH_DELAY_MAX_MS
 from src.core.field_names import FIELD_AGENT_NAME, FIELD_STEP_ID, FIELD_TOOL_NAME
 from src.domains.agents.orchestration.for_each_utils import get_for_each_provider_step_id
 
@@ -418,7 +419,7 @@ class ExecutionStep(BaseModel):
     delay_between_items_ms: int = Field(
         default=0,
         ge=0,
-        le=10000,
+        le=FOR_EACH_DELAY_MAX_MS,
         description="Delay in milliseconds between items for API rate limiting. "
         "0 = parallel execution, >0 = sequential with delay.",
     )
@@ -455,6 +456,12 @@ class ExecutionStep(BaseModel):
     def item_step_id(self, index: int) -> str:
         """The id this FOR_EACH step's ``index``-th item runs under (``step_2_item_0``)."""
         return f"{self.step_id}{FOR_EACH_ITEM_INFIX}{index}"
+
+    @field_validator("for_each", mode="before")
+    @classmethod
+    def _blank_iterates_over_nothing(cls, v: object) -> object:
+        """A blank reference is no loop: the planner wrote the field to leave it empty."""
+        return None if isinstance(v, str) and not v.strip() else v
 
     @field_validator(FIELD_STEP_ID)
     @classmethod

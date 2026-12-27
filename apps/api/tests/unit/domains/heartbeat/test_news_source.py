@@ -24,17 +24,12 @@ from src.domains.heartbeat.context_prompt import render_context
 from src.domains.heartbeat.news_context import fetch_news_context
 from src.domains.heartbeat.schemas import HeartbeatContext
 from src.domains.shared.consultation_surfaces import SourceNotOpened
+from tests.helpers.news_lists import listed_article, listed_page
 
 pytestmark = pytest.mark.unit
 
 USER = uuid4()
 NOW = datetime(2026, 12, 15, 20, 0, tzinfo=UTC)
-
-
-def _article(title: str | None, source: str, *, published: datetime | None, seen: datetime) -> Any:
-    return SimpleNamespace(
-        title=title, source_label=source, published_at=published, first_seen_at=seen
-    )
 
 
 @pytest.fixture
@@ -43,7 +38,7 @@ def news(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     held: dict[str, Any] = {
         "enabled": True,
         "follows": True,
-        "page": SimpleNamespace(total=0, items=()),
+        "page": listed_page(),
         "asked": [],
         "sessions": [],
     }
@@ -106,18 +101,16 @@ class TestWhatIsAsked:
 
 class TestWhatIsTold:
     async def test_the_titles_their_sources_and_the_exact_count(self, news: dict[str, Any]) -> None:
-        news["page"] = SimpleNamespace(
-            total=7,
-            items=(
-                _article(
-                    "A new telescope sees further",
-                    "The Daily Star",
-                    published=NOW - timedelta(hours=1),
-                    seen=NOW,
-                ),
-                # An undated article is placed by its first observation, as the window does.
-                _article("Markets steady", "Ledger", published=None, seen=NOW - timedelta(hours=3)),
+        news["page"] = listed_page(
+            listed_article(
+                "A new telescope sees further",
+                "The Daily Star",
+                published_at=NOW - timedelta(hours=1),
+                first_seen_at=NOW,
             ),
+            # An undated article is placed by its first observation, as the window does.
+            listed_article("Markets steady", "Ledger", first_seen_at=NOW - timedelta(hours=3)),
+            total=7,
         )
 
         assert await _told() == {
@@ -137,18 +130,31 @@ class TestWhatIsTold:
     async def test_an_article_with_no_readable_title_is_left_out(
         self, news: dict[str, Any]
     ) -> None:
-        news["page"] = SimpleNamespace(
-            total=2,
-            items=(
-                _article(None, "Ledger", published=NOW, seen=NOW),
-                _article("Markets steady", "Ledger", published=NOW, seen=NOW),
-            ),
+        news["page"] = listed_page(
+            listed_article(None, "Ledger", published_at=NOW),
+            listed_article("Markets steady", "Ledger", published_at=NOW),
         )
 
         told = await _told()
 
         assert told is not None
         assert [line["title"] for line in told["headlines"]] == ["Markets steady"]
+
+    async def test_a_title_whose_figure_is_in_doubt_is_told_as_such(
+        self, news: dict[str, Any]
+    ) -> None:
+        """Only the title is told here: a doubt in the lead concerns nothing said."""
+        news["page"] = listed_page(
+            listed_article("12,000 people surveyed", figures_to_check=("title",)),
+            listed_article("Markets steady", figures_to_check=("preview",)),
+        )
+
+        told = await _told()
+
+        assert told is not None
+        surveyed, markets = told["headlines"]
+        assert surveyed["figure_to_check"] is True
+        assert "figure_to_check" not in markets
 
     async def test_nothing_new_places_nothing(self, news: dict[str, Any]) -> None:
         assert await _told() is None
@@ -203,6 +209,41 @@ class TestTheSectionTheDecisionReads:
         assert "7" in head and "24" in head
         assert block.startswith("<external_content") and block.endswith("</external_content>")
         assert '"A new telescope sees further" (The Daily Star, 2026-12-15 14:00)' in block
+
+    def test_a_figure_in_doubt_is_marked_beside_its_title_and_ruled_out_in_the_head(self) -> None:
+        """The rule is LIA's own: it stands outside the block that quotes third parties."""
+
+        def rendered(**mark: bool) -> tuple[str, str]:
+            context = HeartbeatContext(
+                news_feed={
+                    "unread": 2,
+                    "hours": 24,
+                    "headlines": [
+                        {
+                            "title": "12,000 people surveyed",
+                            "source": "Ledger",
+                            "published": "2026-12-15 14:00",
+                            **mark,
+                        },
+                        {
+                            "title": "Markets steady",
+                            "source": "Ledger",
+                            "published": "2026-12-15 12:00",
+                        },
+                    ],
+                }
+            )
+            head, _, block = render_context(context).partition("<external_content")
+            return head, block
+
+        head, block = rendered(figure_to_check=True)
+
+        assert '"12,000 people surveyed" [figure to check] (Ledger, 2026-12-15 14:00)' in block
+        assert '"Markets steady" (Ledger, 2026-12-15 12:00)' in block
+        assert head.startswith("NEWS FEED") and "[figure to check]" in head
+        # Nothing in doubt: the section reads exactly as it always did.
+        plain, block = rendered()
+        assert "figure to check" not in plain + block
 
     def test_a_title_cannot_close_the_block_it_is_quoted_in(self) -> None:
         context = HeartbeatContext(

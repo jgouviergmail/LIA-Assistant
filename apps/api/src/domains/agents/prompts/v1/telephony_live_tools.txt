@@ -17,6 +17,7 @@ get_person_overview_tool|Everything LIA knows about one person the account holde
 get_open_loops_tool|Read the open commitments between the person and someone they name: what each side still owes the other, and since when.
 get_files_tool|Find the person's files by name or a few words: what exists, and when it changed. Use it when they ask where a document is or what they have on a subject.
 search_user_documents_tool|Search inside the person's own documents for a question, and answer from their content.
+list_user_documents_tool|List the person's own documents: those of one of their spaces, those whose name holds a few words, or those about a subject. Use it when they ask which documents they have.
 get_current_weather_tool|The weather right now at a place the person names, or where they are.
 get_weather_forecast_tool|The weather forecast for the coming days at a place the person names.
 get_places_tool|Find places around: shops, restaurants, services — by name or kind, near a location the person names or where they are. Use it when they ask what is nearby, whether it is open, or how it is rated.

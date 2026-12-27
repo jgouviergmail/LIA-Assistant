@@ -28,6 +28,7 @@ from src.domains.users.models import User
 from src.domains.workboard.board_queries import BoardFilters
 from src.domains.workboard.category_service import WorkboardCategoryService
 from src.domains.workboard.constants import STATUS_ORDER, WorkboardError
+from src.domains.workboard.feedback_lanes import Filing
 from src.domains.workboard.models import WorkboardCategory, WorkboardTicket
 from src.domains.workboard.schemas import CategoryCreate, CategoryUpdate
 
@@ -225,7 +226,7 @@ class TestFilingATicket:
     async def test_nothing_asked_touches_nothing(self, harness: Harness) -> None:
         category = uuid.uuid4()
         ticket = _ticket(category_id=category)
-        await harness.service.file(ticket, PEER, None, clear=False)
+        await harness.service.file(ticket, PEER, Filing())
         assert ticket.category_id == category
         harness.service.repo.get_owned.assert_not_awaited()
 
@@ -233,13 +234,13 @@ class TestFilingATicket:
         category = _category("Home")
         harness.service.repo.get_owned.return_value = category
         ticket = _ticket()
-        await harness.service.file(ticket, OWNER, category.id, clear=False)
+        await harness.service.file(ticket, OWNER, Filing(category_id=category.id))
         assert ticket.category_id == category.id
         harness.service.repo.get_owned.assert_awaited_once_with(category.id, OWNER)
 
     async def test_the_owner_takes_a_ticket_out_of_its_category(self, harness: Harness) -> None:
         ticket = _ticket(category_id=uuid.uuid4())
-        await harness.service.file(ticket, OWNER, None, clear=True)
+        await harness.service.file(ticket, OWNER, Filing(clear=True))
         assert ticket.category_id is None
 
     @pytest.mark.parametrize("clear", [False, True])
@@ -250,7 +251,9 @@ class TestFilingATicket:
         original = uuid.uuid4()
         ticket = _ticket(category_id=original)
         with pytest.raises(BaseAPIException) as exc:
-            await harness.service.file(ticket, PEER, None if clear else uuid.uuid4(), clear=clear)
+            await harness.service.file(
+                ticket, PEER, Filing(clear=True) if clear else Filing(category_id=uuid.uuid4())
+            )
         assert _code(exc.value) == WorkboardError.PEER_CANNOT_EDIT_FIELD.value
         assert ticket.category_id == original
 
@@ -260,9 +263,21 @@ class TestFilingATicket:
         harness.service.repo.get_owned.return_value = None
         ticket = _ticket()
         with pytest.raises(BaseAPIException) as exc:
-            await harness.service.file(ticket, OWNER, uuid.uuid4(), clear=False)
+            await harness.service.file(ticket, OWNER, Filing(category_id=uuid.uuid4()))
         assert _code(exc.value) == WorkboardError.CATEGORY_UNKNOWN.value
         assert ticket.category_id is None
+
+    async def test_a_refused_category_leaves_a_lane_ticket_where_it_was(
+        self, harness: Harness
+    ) -> None:
+        """A refused filing writes NOTHING on the row: not half a move out of its lane."""
+        harness.service.repo.get_owned.return_value = None
+        ticket = _ticket()
+        ticket.feedback_lane = "bugs"
+        with pytest.raises(BaseAPIException) as exc:
+            await harness.service.file(ticket, OWNER, Filing(category_id=uuid.uuid4()))
+        assert _code(exc.value) == WorkboardError.CATEGORY_UNKNOWN.value
+        assert (ticket.feedback_lane, ticket.category_id) == ("bugs", None)
 
 
 class TestCreationCategory:
@@ -292,14 +307,23 @@ class TestCreationCategory:
 
 
 class TestLanes:
-    async def test_an_account_with_no_category_has_no_lane_and_pays_no_aggregate(
+    async def test_an_account_with_no_category_still_carries_three_lanes(
         self, harness: Harness
     ) -> None:
-        """The board then draws exactly what it drew before categories existed."""
-        assert await harness.service.lanes(_user(OWNER), BoardFilters()) == []
-        harness.service.repo.lane_counts.assert_not_awaited()
+        """Every board holds the unfiled lane and the two built-in ones, counted by
+        the page's own aggregate — a lane is never a figure nobody counted."""
+        harness.service.repo.lane_counts.return_value = {(None, "bugs", "todo"): 1}
+        lanes = await harness.service.lanes(_user(OWNER), BoardFilters())
+        assert [(lane.category_id, lane.feedback_lane) for lane in lanes] == [
+            (None, None),
+            (None, "ideas"),
+            (None, "bugs"),
+        ]
+        assert all(lane.name is None and lane.owner_user_id is None for lane in lanes)
+        assert [sum(lane.counts_by_status.values()) for lane in lanes] == [0, 0, 1]
+        harness.service.repo.lane_counts.assert_awaited_once()
 
-    async def test_the_unfiled_lane_leads_then_the_readers_own_then_the_others(
+    async def test_the_unfiled_lane_leads_then_the_readers_own_then_the_others_then_the_built_in(
         self, harness: Harness
     ) -> None:
         mine_first, mine_second = _category("Home"), _category("Work", position=1)
@@ -307,11 +331,14 @@ class TestLanes:
         harness.service.repo.list_visible.return_value = [mine_first, mine_second, theirs]
         harness.service.repo.lane_counts.return_value = {}
         lanes = await harness.service.lanes(_user(OWNER), BoardFilters())
-        assert [lane.category_id for lane in lanes] == [
-            None,
-            mine_first.id,
-            mine_second.id,
-            theirs.id,
+        assert [(lane.category_id, lane.feedback_lane) for lane in lanes] == [
+            (None, None),
+            (mine_first.id, None),
+            (mine_second.id, None),
+            (theirs.id, None),
+            # After the person's own work: most boards hold nothing in them.
+            (None, "ideas"),
+            (None, "bugs"),
         ]
         assert lanes[0].name is None and lanes[0].owner_user_id is None
         assert lanes[3].owner_user_id == PEER
@@ -320,16 +347,21 @@ class TestLanes:
         home = _category("Home")
         harness.service.repo.list_visible.return_value = [home]
         harness.service.repo.lane_counts.return_value = {
-            (None, "todo"): 2,
-            (home.id, "todo"): 3,
-            (home.id, "done"): 1,
+            (None, None, "todo"): 2,
+            (home.id, None, "todo"): 3,
+            (home.id, None, "done"): 1,
+            (None, "bugs", "todo"): 4,
         }
-        unfiled, lane = await harness.service.lanes(_user(OWNER), BoardFilters())
+        unfiled, lane, ideas, bugs = await harness.service.lanes(_user(OWNER), BoardFilters())
         assert set(lane.counts_by_status) == set(STATUS_ORDER), "a missing column reads as absent"
         assert lane.counts_by_status["todo"] == 3
         assert lane.counts_by_status["done"] == 1
         assert lane.counts_by_status["idea"] == 0
+        # A ticket of a built-in lane has no category either: it is counted in
+        # its lane, never in the unfiled one.
         assert unfiled.counts_by_status["todo"] == 2
+        assert bugs.counts_by_status["todo"] == 4
+        assert sum(ideas.counts_by_status.values()) == 0
 
 
 class TestListing:

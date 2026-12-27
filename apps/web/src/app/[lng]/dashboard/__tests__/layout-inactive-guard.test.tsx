@@ -259,7 +259,8 @@ describe('Dashboard shell — active account', () => {
     };
     useAuth.mockReturnValue(auth);
     const view = await renderLayout();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // The tour is loaded apart, and opens once the instance has answered: it arrives a turn later.
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'onboarding.skip' })));
     expect(
@@ -290,7 +291,7 @@ describe('Dashboard shell — active account', () => {
     // Another account has its own onboarding, even in the same mounted shell.
     useAuth.mockReturnValue({ ...auth, user: { ...newcomer, id: 'another-account' } });
     await rerender();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
     useAuth.mockReturnValue({
       ...auth,
       user: { ...newcomer, id: 'another-account', onboarding_completed: true },

@@ -13,12 +13,56 @@ Best Practices:
 - Error codes for programmatic handling
 """
 
-from langchain_core.exceptions import ContextOverflowError
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Final
 
 from src.core.card_composition import CardCompositionUnavailable
 from src.core.i18n import resolve_language
 from src.core.i18n_types import SupportedLanguage
 from src.core.reply_context import ReplyUnavailable
+from src.infrastructure.llm.structured_output_errors import provider_status
+from src.infrastructure.observability.error_taxonomy import LLM_FAILURE_KINDS, classify_llm_error
+
+#: How each kind of failure is told to the person (ADR-220): the category is DERIVED
+#: from the kind the one reader names, so the metric and the message cannot disagree.
+#: A request the provider refused as such, like a failure nobody could name, keeps the
+#: generic message: nothing truer can be said of it.
+_CATEGORY_OF_KIND: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "rate_limit": "transient",
+        "api_error": "transient",
+        "timeout": "timeout",
+        "authentication": "auth",
+        "quota": "quota",
+        "model_not_found": "not_found",
+        "content_filter": "content_filter",
+        "context_length_exceeded": "context_overflow",
+        "invalid_request": "unknown",
+        # A cancelled turn ends through its own close, never through this message.
+        "cancelled": "unknown",
+        "unknown": "unknown",
+    }
+)
+#: The categories an operator fixes in the settings, never by retrying.
+_OPERATIONS_CATEGORIES: Final[frozenset[str]] = frozenset({"auth", "quota", "not_found"})
+
+
+def _assert_every_kind_is_told() -> None:
+    """Refuse to import with a kind of failure the person would be told nothing of.
+
+    Raises:
+        RuntimeError: ``_CATEGORY_OF_KIND`` and ``LLM_FAILURE_KINDS`` disagree.
+    """
+    missing = LLM_FAILURE_KINDS - _CATEGORY_OF_KIND.keys()
+    stale = _CATEGORY_OF_KIND.keys() - LLM_FAILURE_KINDS
+    if missing or stale:
+        raise RuntimeError(
+            f"Failure message table incomplete: missing={sorted(missing)}, stale={sorted(stale)}"
+        )
+
+
+_assert_every_kind_is_told()
 
 
 class SSEErrorMessages:
@@ -167,155 +211,36 @@ class SSEErrorMessages:
         return messages[resolve_language(language)]
 
     @staticmethod
-    def _extract_status_code(exception: Exception) -> int | None:
-        """The HTTP status the SDK already carries, when it carries one.
-
-        Probes ``exc.status_code`` (openai-style) then
-        ``exc.response.status_code`` (httpx-style). Never guesses from text.
-        """
-        status = getattr(exception, "status_code", None)
-        if isinstance(status, int):
-            return status
-        response = getattr(exception, "response", None)
-        status = getattr(response, "status_code", None)
-        return status if isinstance(status, int) else None
-
-    @staticmethod
     def _classify_error(exception: Exception) -> str:
-        """Classify an exception into a user-facing error category.
+        """The user-facing category of a failure, derived from the ONE reader's kind.
 
-        ADR-220 (ex-F6): the HTTP status decides FIRST — the SDK exposes it on
-        the exception, and text guessing misfiled real failures both ways
-        ("you requested 4290 tokens" → "transient", while a bad key, a
-        forbidden model and a model-name typo all fell to "unknown"). SDK
-        exception type names come second (proxies of the codes when no status
-        attribute survives), bounded keywords last.
+        ``error_taxonomy.classify_llm_error`` names the failure from what it carries
+        (LangChain's overflow type, the provider's own code, the status of its
+        answer, an SDK's class, a bounded list of bare sentences last — ADR-220);
+        ``_CATEGORY_OF_KIND`` says how each kind is told. The stream of a turn carries
+        the failures of everything the turn does, so a transport's own failure,
+        which nothing ties to a provider, names none and keeps the generic message.
 
         Categories:
         - "transient": overload, rate limit, 5xx — retrying can help
         - "auth": key absent/invalid (401) or model not allowed (403)
-        - "quota": provider credit/billing exhausted (402)
+        - "quota": provider credit/billing exhausted (402, or a 429 it says is final)
         - "not_found": model name does not exist upstream (404), or the
           provider RETIRED the tag it once served (410)
         - "content_filter": provider safety/moderation blocks
-        - "timeout": request or connection timeout (408 included)
-        - "unknown": everything else
+        - "timeout": no answer in time (408 included)
+        - "context_overflow": the model's window refused the prompt
+        - "unknown": everything else, a request refused as such (400, 422) included
 
         Returns:
             Error category string.
         """
-        if isinstance(exception, ContextOverflowError):
-            # Before the status: a provider's overflow is ALSO its SDK's 400,
-            # which reads as « unknown » and tells the person to try again —
-            # the turn the window refused fails the same way (lot 15).
-            return "context_overflow"
-        status = SSEErrorMessages._extract_status_code(exception)
-        if status is not None:
-            by_status = {
-                401: "auth",
-                403: "auth",
-                402: "quota",
-                404: "not_found",
-                # 410 Gone is 404's permanent sibling: the tag EXISTED and the
-                # provider retired it. Measured 2026-09-10 on Ollama cloud —
-                # four of eight tags answer `... was retired at 2026-06-16`.
-                # Unnamed, it fell to "unknown", whose generic text ends on
-                # « veuillez réessayer » about a model that will never answer
-                # again. The advice a person needs is 404's: change the model.
-                410: "not_found",
-                408: "timeout",
-            }
-            if status in by_status:
-                SSEErrorMessages._log_operations_failure(by_status[status], exception, status)
-                return by_status[status]
-            if status in (429, 500, 502, 503, 529):
-                return "transient"
-            # A status the ladder does not name (400, 422…) is a permanent
-            # request problem: never "transient", the generic message applies.
-            return "unknown"
-
-        error_str = str(exception).lower()
-        error_type = type(exception).__name__
-
-        by_type = {
-            "OverloadedError": "transient",
-            "RateLimitError": "transient",
-            "InternalServerError": "transient",
-            "APIConnectionError": "transient",
-            "ServiceUnavailableError": "transient",
-            "APIStatusError": "transient",
-            "AuthenticationError": "auth",
-            "PermissionDeniedError": "auth",
-            "NotFoundError": "not_found",
-            "APITimeoutError": "timeout",
-        }
-        if error_type in by_type:
-            category = by_type[error_type]
-            if category in ("auth", "not_found", "quota"):
-                SSEErrorMessages._log_operations_failure(category, exception, None)
-            return category
-
-        category = SSEErrorMessages._classify_by_keywords(error_str)
-        if category in ("auth", "quota", "not_found"):
-            SSEErrorMessages._log_operations_failure(category, exception, None)
+        category = _CATEGORY_OF_KIND[classify_llm_error(exception, from_a_model_call=False)]
+        if category in _OPERATIONS_CATEGORIES:
+            SSEErrorMessages._log_operations_failure(
+                category, exception, provider_status(exception)
+            )
         return category
-
-    @staticmethod
-    def _classify_by_keywords(error_str: str) -> str:
-        """Last-resort keyword classification (no status, no SDK type).
-
-        Numeric codes match ONLY in an HTTP-ish context (string start, or
-        after error/status/code/http) — a bare substring turned "requested
-        4290 tokens" and a Pydantic bound of 503 into "the service is
-        saturated, retry" (measured, ex-F6).
-        """
-        import re as _re
-
-        transient_keywords = (
-            "overloaded",
-            "rate_limit",
-            "resource_exhausted",
-            "service_unavailable",
-            "server_error",
-            "capacity",
-        )
-        if any(kw in error_str for kw in transient_keywords) or _re.search(
-            r"(?:^|\berror\b|\bstatus\b|\bcode\b|\bhttp\b)\W{0,3}(?:429|500|502|503|529)\b",
-            error_str,
-        ):
-            return "transient"
-
-        auth_keywords = ("api key", "api_key", "authentication", "unauthorized", "credentials")
-        if any(kw in error_str for kw in auth_keywords):
-            return "auth"
-
-        quota_keywords = ("insufficient balance", "insufficient_quota", "billing")
-        if any(kw in error_str for kw in quota_keywords):
-            return "quota"
-
-        if "model_not_found" in error_str:
-            return "not_found"
-
-        # Content filter: provider safety/moderation blocks
-        content_filter_keywords = (
-            "datainspectionfailed",
-            "content_policy_violation",
-            "inappropriate content",
-            "content_filter",
-            "safety_block",
-            "responsible_ai",
-            "harm_category",
-            "blocked by",
-            "content management",
-            "output data may contain",
-        )
-        if any(kw in error_str for kw in content_filter_keywords):
-            return "content_filter"
-
-        if "timeout" in error_str:
-            return "timeout"
-
-        return "unknown"
 
     @staticmethod
     def _log_operations_failure(category: str, exception: Exception, status: int | None) -> None:

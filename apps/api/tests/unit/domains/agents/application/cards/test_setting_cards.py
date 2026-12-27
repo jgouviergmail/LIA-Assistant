@@ -40,7 +40,8 @@ def test_an_assistant_patch_reads_each_setting_in_the_interfaces_own_words() -> 
         )
     )
     assert (spec.title, spec.icon, spec.emoji) == (
-        "Modifier les préférences de l’assistante",
+        # « LIA est un assistant (terme neutre) » (owner, 2026-12-20).
+        "Modifier les préférences de l’assistant",
         Icons.SETTINGS,
         GEAR,
     )

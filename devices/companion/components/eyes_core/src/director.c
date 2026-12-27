@@ -246,6 +246,7 @@ static void blink_schedule(eyes_t *e, float dt_ms, bool allowed)
 static void script_clear(eyes_script_t *script)
 {
     script->scene = EYES_SCENE_NONE;
+    script->played = EYES_SCENE_NONE;
     script->step = 0;
     script->loop = false;
     script->mirror = false;
@@ -256,7 +257,7 @@ static void script_clear(eyes_script_t *script)
 
 static const eyes_step_t *script_step(const eyes_script_t *script)
 {
-    const eyes_scene_t *scene = eyes_scene_get(script->scene);
+    const eyes_scene_t *scene = eyes_scene_get(script->played);
     return scene != NULL && script->step < scene->count ? &scene->steps[script->step] : NULL;
 }
 
@@ -296,12 +297,18 @@ static void step_enter(eyes_t *e, const eyes_script_t *script)
 static void script_start(eyes_t *e, eyes_script_t *script, int scene_id, bool loop, float tempo,
                          float reach)
 {
-    const eyes_scene_t *scene = eyes_scene_get(scene_id);
+    /* The face plays the scene asked for, and says so; its steps may be its variant for this
+     * screen: the look at its light goes where the dot is. */
+    const int played = scene_id == EYES_SCENE_CHECK_LIGHT && e->cfg.light_on_top
+                           ? EYES_SCENE_CHECK_LIGHT_TOP
+                           : scene_id;
+    const eyes_scene_t *scene = eyes_scene_get(played);
     if (scene == NULL) {
         script_clear(script);
         return;
     }
     script->scene = (int16_t)scene_id;
+    script->played = (int16_t)played;
     script->step = 0;
     script->loop = loop;
     script->step_ms = 0.0f;
@@ -315,7 +322,7 @@ static void script_start(eyes_t *e, eyes_script_t *script, int scene_id, bool lo
 /* Returns false once the script has played its last step. */
 static bool script_advance(eyes_t *e, eyes_script_t *script, float dt_ms)
 {
-    const eyes_scene_t *scene = eyes_scene_get(script->scene);
+    const eyes_scene_t *scene = eyes_scene_get(script->played);
     if (scene == NULL) {
         script_clear(script);
         return false;
@@ -385,9 +392,7 @@ static void rest_ended(eyes_t *e)
 static void rest_start(eyes_t *e, int scene)
 {
     const eyes_config_t *cfg = &e->cfg;
-    e->recent_scenes[2] = e->recent_scenes[1];
-    e->recent_scenes[1] = e->recent_scenes[0];
-    e->recent_scenes[0] = (int8_t)scene;
+    eyes_cast_played(e, scene);
     const float tempo = eyes_rng_range(&e->rng, cfg->scene_tempo_min, cfg->scene_tempo_max);
     const float reach = eyes_rng_range(&e->rng, cfg->scene_reach_min, cfg->scene_reach_max);
     script_start(e, &e->rest, scene, false, tempo, reach);
@@ -475,6 +480,15 @@ static eyes_stimulus_t greeting_of(eyes_event_kind_t kind)
                                      : EYES_STIM_COUNT;
 }
 
+/* The stimulus of an act of the face's own, asked for by an event that is not something done to
+ * it (the day's surprise, a battery running low); EYES_STIM_COUNT for any other. */
+static eyes_stimulus_t own_act_of(eyes_event_kind_t kind)
+{
+    return kind == EYES_EV_SURPRISE      ? EYES_STIM_SURPRISE
+           : kind == EYES_EV_BATTERY_LOW ? EYES_STIM_RUNNING_LOW
+                                         : EYES_STIM_COUNT;
+}
+
 /* Whether an event is the device moved roughly, rather than touched: sleeping eyes it wakes
  * start awake. */
 static bool moves_roughly(eyes_event_kind_t kind)
@@ -492,18 +506,24 @@ void eyes_post_event(eyes_t *e, const eyes_event_t *event)
         e->face_down = true;
         return;
     }
-    /* Who comes and the day's surprise are things of rest: in a conversation, an error or the
-     * night they are nothing (a conversation greets on its own, and is no time for a trick). */
+    /* Who comes and what the face does of its own accord are things of rest: in a conversation, an
+     * error or the night they are nothing (a conversation greets on its own, and is no time for a
+     * trick). */
     const eyes_stimulus_t greeting = greeting_of(event->kind);
     const bool comes = greeting != EYES_STIM_COUNT;
-    if ((comes || event->kind == EYES_EV_SURPRISE) && e->state != EYES_IDLE) {
+    const eyes_stimulus_t own_act = own_act_of(event->kind);
+    const bool acts = own_act != EYES_STIM_COUNT;
+    if ((comes || acts) && e->state != EYES_IDLE) {
         return;
     }
-    if (event->kind == EYES_EV_SURPRISE) {
-        /* The face's own doing, not something done to it: it wakes nobody, and does not count
-         * as someone being there. */
+    if (acts) {
+        /* Not something done to the face: it wakes nobody, and does not count as someone being
+         * there. Asleep, the day's surprise is missed; the agony of a battery is kept for whoever
+         * wakes the eyes (it mostly runs low while nobody looks). */
         if (!e->asleep) {
-            reaction_start(e, eyes_react(e, EYES_STIM_SURPRISE, EYES_ZONE_ELSEWHERE));
+            reaction_start(e, eyes_react(e, own_act, EYES_ZONE_ELSEWHERE));
+        } else if (own_act == EYES_STIM_RUNNING_LOW) {
+            e->owed = (uint8_t)(1 + (int)own_act);
         }
         return;
     }
@@ -594,7 +614,8 @@ void eyes_post_event(eyes_t *e, const eyes_event_t *event)
     case EYES_EV_REUNION:
         stimulus = greeting;
         break;
-    case EYES_EV_SURPRISE:  /* answered above: the face's own doing */
+    case EYES_EV_SURPRISE: /* answered above: the face's own acts */
+    case EYES_EV_BATTERY_LOW:
     case EYES_EV_FACE_DOWN: /* answered above: asleep, and awake again */
     case EYES_EV_FACE_UP:
     case EYES_EV_KIND_COUNT:
@@ -797,9 +818,7 @@ void eyes_director_reset(eyes_t *e)
     script_clear(&e->rest);
     script_clear(&e->reaction);
     script_clear(&e->state_loop);
-    e->recent_scenes[0] = EYES_SCENE_NONE;
-    e->recent_scenes[1] = EYES_SCENE_NONE;
-    e->recent_scenes[2] = EYES_SCENE_NONE;
+    eyes_cast_reset(e);
     e->since_blink_ms = 0.0f;
     e->motion = EYES_MOTION_NONE;
     for (int side = 0; side < EYES_COUNT; side++) {
@@ -826,6 +845,9 @@ static void show_step(const eyes_t *e, const eyes_script_t *script, const eyes_s
     out->slow_gaze = (step->flags & EYES_STEP_SLOW) != 0;
     out->offstage = (step->flags & EYES_STEP_OFFSTAGE) != 0;
     out->jump = (step->flags & EYES_STEP_JUMP) != 0;
+    out->snap = (step->flags & EYES_STEP_SNAP) != 0;
+    out->ooze = (step->flags & EYES_STEP_OOZE) != 0;
+    out->hold = (step->flags & EYES_STEP_HOLD) != 0;
     if ((step->flags & EYES_STEP_LOOK_EVENT) != 0) {
         out->look_x = e->event_look_x;
         out->look_y = e->event_look_y;
@@ -876,11 +898,11 @@ void eyes_director_update(eyes_t *e, float dt_ms, eyes_directive_t *out)
     e->asleep = asleep;
     e->drowsy = drowsy;
     /* Who came while the eyes slept is greeted now that they are awake and have nothing else to
-     * show: after the waking up, not over it. */
+     * show: after the waking up, not over it. So is the agony they kept. */
     if (e->owed != 0 && !asleep && e->reaction.scene == EYES_SCENE_NONE) {
-        const eyes_stimulus_t greeting = (eyes_stimulus_t)(e->owed - 1);
+        const eyes_stimulus_t owed = (eyes_stimulus_t)(e->owed - 1);
         e->owed = 0;
-        reaction_start(e, eyes_react(e, greeting, EYES_ZONE_ELSEWHERE));
+        reaction_start(e, eyes_react(e, owed, EYES_ZONE_ELSEWHERE));
     }
 
     /* While the person speaks, a nod now and then, or another of its ways: the eyes follow

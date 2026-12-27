@@ -20,13 +20,17 @@ none, and the write path refuses the column for its models.
   ``defer_loading``, its group's label leading its description so one search
   reaches a group; the groups are announced in the system prompt by the caller
   (:attr:`DeferralMechanism.announces_groups`). BM25 alone found 9 of 12.
+
+Until it searches, the model knows of LIA what its groups say, and nothing else: ONE
+function says it for both, :func:`group_announcement` (amendment 2026-12-25).
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from textwrap import shorten
 from types import MappingProxyType
 from typing import Any
 
@@ -39,7 +43,9 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from src.core.constants import (
     ANTHROPIC_TOOL_SEARCH_NAME,
     ANTHROPIC_TOOL_SEARCH_TYPE,
+    DEFERRED_TOOLS_GROUP_ANNOUNCEMENT_MAX_CHARS,
     DEFERRED_TOOLS_GROUP_DESCRIPTION_MAX_CHARS,
+    DEFERRED_TOOLS_GROUP_DESCRIPTION_MIN_CHARS,
     DEFERRED_TOOLS_NAMESPACE_NAME_MAX_CHARS,
     DEFERRED_TOOLS_NAMESPACE_PREFIX,
     OPENAI_TOOL_SEARCH_TOOL,
@@ -52,6 +58,7 @@ __all__ = [
     "bind_deferred_tools",
     "deferral_admissible",
     "deferral_mechanism",
+    "group_announcement",
     "namespace_name",
 ]
 
@@ -68,17 +75,17 @@ class ToolGroup:
         description: What the group is for: what the model reads to decide
             whether to load it.
         tool_names: The group's tools, in their binding order.
+        says_every_tool: Whether the description is made of what each tool is for.
+            Words written for a domain are not: they say what the domain is for.
     """
 
     name: str
     description: str
     tool_names: tuple[str, ...]
+    says_every_tool: bool = False
 
 
-Binder = Callable[
-    [BaseChatModel, Sequence[BaseTool], Sequence[ToolGroup]],
-    Runnable[LanguageModelInput, AIMessage],
-]
+SpecBuilder = Callable[[Sequence[BaseTool], Sequence[ToolGroup]], list[dict[str, Any]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,13 +93,30 @@ class DeferralMechanism:
     """How one provider defers tool loading.
 
     Attributes:
-        bind: Binds every tool, deferred, to a chat model of that provider.
+        specs: What a request of that provider declares: every tool, deferred, and
+            the search that loads them. A loop whose framework binds the request's
+            tools itself hands it these (``react_runner_deferral``).
         announces_groups: Whether the groups must ALSO be listed in the system
             prompt — the provider has no grouping of its own the model reads.
     """
 
-    bind: Binder
+    specs: SpecBuilder
     announces_groups: bool
+
+    def bind(
+        self, llm: BaseChatModel, tools: Sequence[BaseTool], groups: Sequence[ToolGroup]
+    ) -> Runnable[LanguageModelInput, AIMessage]:
+        """Bind every tool, deferred, to a chat model of that provider.
+
+        Args:
+            llm: The chat model.
+            tools: Every tool offered.
+            groups: The tools' groups.
+
+        Returns:
+            The bound runnable: exactly :attr:`specs`, declared.
+        """
+        return llm.bind_tools(self.specs(tools, groups))
 
 
 def namespace_name(group: str) -> str:
@@ -109,15 +133,43 @@ def namespace_name(group: str) -> str:
     return (DEFERRED_TOOLS_NAMESPACE_PREFIX + safe)[:DEFERRED_TOOLS_NAMESPACE_NAME_MAX_CHARS]
 
 
-def _bounded(description: str) -> str:
-    text = " ".join(description.split())
-    limit = DEFERRED_TOOLS_GROUP_DESCRIPTION_MAX_CHARS
+def group_announcement(group: ToolGroup, *, bounded: bool = False) -> str:
+    """What a model reads of a group before it loads any tool of it.
+
+    A tool left out here is one the model takes LIA to lack: it never searches it. Asked
+    for something said in an earlier discussion, a model that read only « what LIA
+    remembers » searched the memories five times, then answered that no trace of it was
+    found (measured 2026-12-25). The tools are therefore named after any words that may
+    leave one out: a domain's own, or a list of purposes the bound cut short.
+
+    Args:
+        group: The group, its tools the ones the turn offers.
+        bounded: Whether the text travels in a vendor's field, which LIA keeps short.
+
+    Returns:
+        The group's words, then its tools' names unless those words say each tool. Where
+        both do not fit, the words give way: a search finds a name. A cut, of the words or
+        between two names, is marked by an ellipsis.
+    """
+    words = " ".join(group.description.split())
+    fits = not bounded or len(words) <= DEFERRED_TOOLS_GROUP_DESCRIPTION_MAX_CHARS
+    if group.says_every_tool and fits:
+        return words
+    names = ", ".join(group.tool_names)
+    if bounded:
+        spare = DEFERRED_TOOLS_GROUP_ANNOUNCEMENT_MAX_CHARS - len(f" Tools: {names}.")
+        room = max(spare, DEFERRED_TOOLS_GROUP_DESCRIPTION_MIN_CHARS)
+        words = _cut(words, min(room, DEFERRED_TOOLS_GROUP_DESCRIPTION_MAX_CHARS))
+        left = DEFERRED_TOOLS_GROUP_ANNOUNCEMENT_MAX_CHARS - len(f"{words} Tools: .")
+        names = shorten(names, left, placeholder=" …", break_on_hyphens=False)
+    return f"{words} Tools: {names}."
+
+
+def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _bind_openai(
-    llm: BaseChatModel, tools: Sequence[BaseTool], groups: Sequence[ToolGroup]
-) -> Runnable[LanguageModelInput, AIMessage]:
+def _openai_specs(tools: Sequence[BaseTool], groups: Sequence[ToolGroup]) -> list[dict[str, Any]]:
     """Every function deferred in its group's namespace, then the hosted search.
 
     A tool no group holds is still declared, deferred, as a function of its own:
@@ -127,7 +179,7 @@ def _bind_openai(
     declared: list[dict[str, Any]] = []
     grouped: set[str] = set()
     for group in groups:
-        members = [name for name in group.tool_names if name in by_name]
+        members = tuple(name for name in group.tool_names if name in by_name)
         if not members:
             continue
         grouped.update(members)
@@ -135,22 +187,28 @@ def _bind_openai(
             {
                 "type": "namespace",
                 "name": namespace_name(group.name),
-                "description": _bounded(group.description),
+                "description": group_announcement(replace(group, tool_names=members), bounded=True),
                 "tools": [_deferred_function(by_name[name]) for name in members],
             }
         )
     declared.extend(_deferred_function(tool) for tool in tools if tool.name not in grouped)
-    return llm.bind_tools([*declared, {"type": OPENAI_TOOL_SEARCH_TOOL}])
+    return [*declared, {"type": OPENAI_TOOL_SEARCH_TOOL}]
 
 
 def _deferred_function(tool: BaseTool) -> dict[str, Any]:
-    """One function in the Responses API's shape, its schema the published one, deferred."""
-    return {"type": "function", **convert_to_openai_tool(tool)["function"], "defer_loading": True}
+    """One function in the Responses API's shape, its schema the published one, deferred.
+
+    It says ``strict: false`` itself: the library writes it on the functions at the top
+    of a request only, and one inside a namespace sent without the key is turned strict
+    by the API, every parameter required (measured 2026-12-23, ADR-404 amendment).
+    """
+    function = convert_to_openai_tool(tool, strict=False)["function"]
+    return {"type": "function", **function, "defer_loading": True}
 
 
-def _bind_anthropic(
-    llm: BaseChatModel, tools: Sequence[BaseTool], groups: Sequence[ToolGroup]
-) -> Runnable[LanguageModelInput, AIMessage]:
+def _anthropic_specs(
+    tools: Sequence[BaseTool], groups: Sequence[ToolGroup]
+) -> list[dict[str, Any]]:
     """The search tool first and never deferred, then every tool deferred and labelled."""
     from langchain_anthropic.chat_models import convert_to_anthropic_tool
 
@@ -164,14 +222,14 @@ def _bind_anthropic(
         spec["defer_loading"] = True
         deferred.append(spec)
     search = {"type": ANTHROPIC_TOOL_SEARCH_TYPE, "name": ANTHROPIC_TOOL_SEARCH_NAME}
-    return llm.bind_tools([search, *deferred])
+    return [search, *deferred]
 
 
 #: The providers LIA defers tool loading for, and how: the ONE declaration.
 DEFERRAL_MECHANISMS: Mapping[str, DeferralMechanism] = MappingProxyType(
     {
-        "openai": DeferralMechanism(bind=_bind_openai, announces_groups=False),
-        "anthropic": DeferralMechanism(bind=_bind_anthropic, announces_groups=True),
+        "openai": DeferralMechanism(specs=_openai_specs, announces_groups=False),
+        "anthropic": DeferralMechanism(specs=_anthropic_specs, announces_groups=True),
     }
 )
 

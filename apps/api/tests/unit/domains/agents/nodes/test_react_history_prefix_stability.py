@@ -17,10 +17,15 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 
 from src.core.config import settings
 from src.core.constants import DYNAMIC_CONTEXT_MARKER
@@ -28,6 +33,7 @@ from src.core.content_classification import EmailClassification
 from src.domains.agents.display.model_history import with_model_view
 from src.domains.agents.models import add_messages_with_truncate, count_messages_tokens_cached
 from src.domains.agents.nodes import react_nodes as rn
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = pytest.mark.unit
 
@@ -63,25 +69,19 @@ def _apply(state: dict[str, Any], update: dict[str, Any]) -> None:
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[BaseMessage]]:
     """What the node hands to the model, one list per call; the model always calls a tool."""
     captured: list[list[BaseMessage]] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
     monkeypatch.setattr(rn, "react_slot_provider", lambda: "deepseek")
     monkeypatch.setattr(settings, "react_agent_history_window_turns", 5)
     monkeypatch.setattr(settings, "react_cross_turn_history_block_fraction", 0.5)
     monkeypatch.setattr(settings, "max_messages_history", 10_000)
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         captured.append(list(messages))
         call = len(captured)
         return AIMessage(
             "", id=f"loop{call}", tool_calls=[{"id": f"x{call}", "name": "search", "args": {}}]
         )
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return captured
 
 
@@ -116,7 +116,15 @@ async def _run_loop(state: dict[str, Any], calls: int) -> None:
 
 
 def _shape(messages: list[BaseMessage]) -> list[tuple[str, str | None, str]]:
-    return [(type(m).__name__, m.id, str(m.content)[:40]) for m in messages]
+    """What a provider reads of each message, and the thread's own name for it.
+
+    A block the node composes for the call (the system prompt, the turn's context)
+    has no name in the thread: whatever id it is built with says nothing of it.
+    """
+    return [
+        (type(m).__name__, None if isinstance(m, SystemMessage) else m.id, str(m.content)[:40])
+        for m in messages
+    ]
 
 
 @pytest.mark.parametrize(("turn_id", "kept"), [(21, 5), (22, 6), (23, 7)])

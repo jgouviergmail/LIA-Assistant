@@ -14,7 +14,8 @@ Two invariants follow, and they are independent:
 
 - a message that still has ``tool_calls`` is mid-thought, never an answer;
 - when the loop stops early, the reason travels to the response synthesis so the
-  answer can say it — honestly, with what WAS found.
+  answer can say it — honestly, with what WAS found. It stops early too on a result
+  its model has not read (2026-12-22: the tool budget, spent by the last call).
 """
 
 from __future__ import annotations
@@ -24,7 +25,10 @@ from typing import Any
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from src.core.config import settings
+from src.domains.agents.constants import NODE_REACT_FINALIZE
 from src.domains.agents.nodes import react_nodes
+from src.domains.agents.nodes.routing import route_from_react_execute_tools
 from src.domains.agents.utils.react_budget import react_exit_reason
 
 pytestmark = [pytest.mark.unit]
@@ -94,6 +98,32 @@ class TestTheReasonTravels:
         )
 
         assert "truncation" not in result["react_agent_result"]
+
+
+class TestABudgetSpentByTheLastCall:
+    """Every call is answered and nothing is pending: the router stopped for a reason the
+    answer never mentioned, since the finalize node looked for calls nobody would run."""
+
+    @staticmethod
+    def _answered(tool_seconds: float) -> dict[str, Any]:
+        state = _state(ToolMessage("Half of the escales.", tool_call_id="c1"), budget=90)
+        state["messages"].insert(1, _mid_thought())
+        return {**state, "react_tool_seconds": tool_seconds}
+
+    async def test_the_answer_is_told_the_reason_the_router_stopped_for(self) -> None:
+        state: Any = self._answered(float(settings.react_tool_budget_seconds) + 1.0)
+        assert route_from_react_execute_tools(state) == NODE_REACT_FINALIZE
+
+        update = await react_nodes.react_finalize_node(state, {})
+
+        assert update["react_agent_result"]["truncation"]["reason"] == "tool_budget"
+        assert "messages" not in update, "nothing was abandoned: every call ran"
+
+    async def test_a_message_that_ends_on_its_results_by_design_is_no_cut(self) -> None:
+        """A resumed message out of calls (ADR-288): its results are the answer's to tell."""
+        update = await react_nodes.react_finalize_node(self._answered(1.0), {})  # type: ignore[arg-type]
+
+        assert "truncation" not in update["react_agent_result"]
 
 
 class TestOnePredicateForBothReaders:

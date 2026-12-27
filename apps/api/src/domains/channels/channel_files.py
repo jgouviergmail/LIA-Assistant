@@ -44,10 +44,10 @@ from src.domains.channels.abstractions import (
     ChannelFileKind,
     ChannelOutboundMessage,
 )
+from src.domains.channels.message_words import files_as_words
 from src.domains.document_generation.document_store import GENERATED_DOCUMENTS_METADATA_KEY
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.image_generation.image_store import GENERATED_IMAGES_METADATA_KEY
-from src.domains.shared.markdown_literal import markdown_literal
 from src.domains.users.conversation_authority import resolve_conversation_source
 from src.infrastructure.channels.telegram.bot import get_bot
 from src.infrastructure.channels.telegram.files import download_file
@@ -79,7 +79,9 @@ class FileRefusal(StrEnum):
     UNREADABLE = "unreadable"  # Telegram did not hand it over.
 
 
-class _Refused(Exception):
+class FileRefused(Exception):
+    """A file that cannot be received, with why: the message keeps none of its files."""
+
     def __init__(self, reason: FileRefusal) -> None:
         super().__init__(reason.value)
         self.reason = reason
@@ -119,9 +121,9 @@ async def receive_files(
                 bot, file.file_id, max_bytes=TELEGRAM_FILE_DOWNLOAD_MAX_BYTES
             )
             if content is None:
-                raise _Refused(FileRefusal.UNREADABLE)
-            stored.append(await _store(user_id, file, content))
-    except _Refused as refused:
+                raise FileRefused(FileRefusal.UNREADABLE)
+            stored.append(await store_file(user_id, filename=_storable_name(file), content=content))
+    except FileRefused as refused:
         await forget_files(stored, user_id=user_id)
         logger.info("channel_files_refused", user_id=str(user_id), reason=refused.reason.value)
         return refused.reason
@@ -132,31 +134,60 @@ async def receive_files(
     return tuple(stored)
 
 
-async def _store(user_id: UUID, file: ChannelFile, content: bytes) -> UUID:
-    """One file, through the chat's upload door, for the person's Main discussion."""
-    upload = UploadFile(BytesIO(content), filename=_storable_name(file))
+async def store_file(user_id: UUID, *, filename: str, content: bytes) -> UUID:
+    """One file, through the chat's upload door, for the person's Main discussion.
+
+    Shared by every surface that receives a file with a message (a channel, an e-mail
+    to LIA's own mailbox): what the file IS is decided from its bytes, under the
+    instance's limits.
+
+    Args:
+        user_id: The person it is stored for.
+        filename: Its name, as the door accepts one (:func:`storable_name`).
+        content: Its bytes.
+
+    Returns:
+        The stored attachment's id.
+
+    Raises:
+        FileRefused: The door refused it: too large, or of a type the instance does not read.
+        BaseAPIException: Any other answer of the door.
+    """
+    upload = UploadFile(BytesIO(content), filename=filename)
     async with get_db_context() as db:
         target = await resolve_conversation_source(db, user_id, ConversationSelection())
         try:
             attachment = await AttachmentService(db).upload(user_id, upload, target=target)
         except BaseAPIException as refused:
             if refused.status_code == _PAYLOAD_TOO_LARGE:
-                raise _Refused(FileRefusal.TOO_LARGE) from refused
+                raise FileRefused(FileRefusal.TOO_LARGE) from refused
             if refused.status_code == _UNSUPPORTED_MEDIA_TYPE:
-                raise _Refused(FileRefusal.REFUSED_TYPE) from refused
+                raise FileRefused(FileRefusal.REFUSED_TYPE) from refused
             raise
     return attachment.id
 
 
-def _storable_name(file: ChannelFile) -> str:
-    """The file's name as the upload door accepts it: no NUL, cut keeping its extension."""
-    name = (file.filename or _UNNAMED[file.kind]).replace("\x00", "")
+def storable_name(name: str) -> str:
+    """A file's name as the upload door accepts it: no NUL, cut keeping its extension.
+
+    Args:
+        name: The name its sender gave it.
+
+    Returns:
+        The name the file is stored under.
+    """
+    name = name.replace("\x00", "")
     if len(name) <= ATTACHMENTS_FILENAME_MAX_CHARS:
         return name
     extension = PurePath(name).suffix
     if len(extension) >= ATTACHMENTS_FILENAME_MAX_CHARS:
         extension = ""
     return name[: ATTACHMENTS_FILENAME_MAX_CHARS - len(extension)] + extension
+
+
+def _storable_name(file: ChannelFile) -> str:
+    """The name a channel's file is stored under; a file the channel names nothing has one."""
+    return storable_name(file.filename or _UNNAMED[file.kind])
 
 
 async def forget_files(attachment_ids: Sequence[UUID], *, user_id: UUID) -> None:
@@ -189,8 +220,7 @@ def file_words(files: Sequence[ChannelFile]) -> str:
     Returns:
         « 📎 » and the names, rendering as themselves in the app.
     """
-    names = (markdown_literal(file.filename or _UNNAMED[file.kind]) for file in files)
-    return f"📎 {', '.join(names)}"
+    return files_as_words(file.filename or _UNNAMED[file.kind] for file in files)
 
 
 def generated_files_of(metadata: Mapping[str, object]) -> tuple[UUID, ...]:
@@ -214,7 +244,9 @@ def generated_files_of(metadata: Mapping[str, object]) -> tuple[UUID, ...]:
 
 
 @dataclass(frozen=True, slots=True)
-class _MadeFile:
+class MadeFile:
+    """A file LIA made, as its row says it: where it is stored and what it is called."""
+
     path: Path
     filename: str
     mime_type: str
@@ -245,7 +277,7 @@ async def send_generated_files(
     if not attachment_ids:
         return
     try:
-        made = await _made_files(attachment_ids, user_id)
+        made = await made_files(attachment_ids, user_id)
     except Exception:
         logger.error("channel_made_files_unread", user_id=str(user_id), exc_info=True)
         return
@@ -253,21 +285,33 @@ async def send_generated_files(
         await _send_one(sender, channel_user_id, file, language=language, user_id=user_id)
 
 
-async def _made_files(attachment_ids: Sequence[UUID], user_id: UUID) -> list[_MadeFile]:
-    """The rows of the person's ready files, in the cards' order (one short session)."""
+async def made_files(attachment_ids: Sequence[UUID], user_id: UUID) -> list[MadeFile]:
+    """The rows of the person's ready files, in the order asked (one short session).
+
+    Shared by every surface that carries the files a turn made (a channel, an e-mail
+    from LIA's own mailbox). A file that is not the person's, or has no ready row, is
+    left out.
+
+    Args:
+        attachment_ids: The files the turn's cards show.
+        user_id: The person.
+
+    Returns:
+        What each file is and where it is stored.
+    """
     async with get_db_context() as db:
         rows = await AttachmentRepository(db).get_batch_for_user(list(attachment_ids), user_id)
     by_id = {row.id: row for row in rows}
     root = Path(settings.attachments_storage_path)
     return [
-        _MadeFile(root / row.file_path, row.original_filename, row.mime_type, row.file_size)
+        MadeFile(root / row.file_path, row.original_filename, row.mime_type, row.file_size)
         for attachment_id in attachment_ids
         if (row := by_id.get(attachment_id)) is not None
     ]
 
 
 async def _send_one(
-    sender: BaseChannelSender, chat: str, file: _MadeFile, *, language: str, user_id: UUID
+    sender: BaseChannelSender, chat: str, file: MadeFile, *, language: str, user_id: UUID
 ) -> None:
     if file.size > TELEGRAM_DOCUMENT_UPLOAD_MAX_BYTES:
         notice = get_bot_message("file_too_large_to_send", language).format(

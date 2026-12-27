@@ -5,9 +5,11 @@ whatever its rhythm (amendment 2026-12-12), and none weighs on the request until
 searches it: it starts with the GROUPS only. A group is one LIA domain
 (``DOMAIN_REGISTRY``, with its own description); a domain whose tools declare several
 binding units is one group per unit — a hosted search loads a group whole, and the
-settings alone hold 203 tools in 44 units (2026-12-07). A tool of no domain is grouped
-with its agent's, described by what its tools are for. Groups follow the tools' order, so
-the bytes repeat from one turn to the next and the cached prefix holds.
+settings alone hold 203 tools in 44 units (2026-12-07). A capability of no domain has a
+group of its own, described by what its tools are for. A domain's own words say what it is
+for, never each of its tools: its group says so, and those tools are named after them
+(``group_announcement``, amendment 2026-12-25). Groups follow the tools' order, so the
+bytes repeat from one turn to the next and the cached prefix holds.
 
 OpenAI reads each group as a namespace; Anthropic has no grouping of its own, so the
 groups are announced in the STATIC part of the system prompt (``ToolGroups``), where
@@ -35,16 +37,21 @@ from src.core.context import get_request_tool_manifests, user_mcp_tools_ctx
 from src.domains.agents.nodes.initiative_prompt_parts import tool_purpose
 from src.domains.agents.nodes.react_turn_layout import react_slot_provider
 from src.domains.agents.prompts import render_context_section
-from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
+from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY, home_domain
 from src.infrastructure.llm.tool_deferral import (
     ToolGroup,
     bind_deferred_tools,
     deferral_mechanism,
+    group_announcement,
 )
 
 logger = structlog.get_logger(__name__)
 
-__all__ = ["bind_turn_tools", "tool_groups", "with_tool_groups"]
+__all__ = ["bind_turn_tools", "tool_groups", "tool_groups_block", "with_tool_groups"]
+
+#: A tool on its way to a group: its name, its manifest (None when nobody declared it),
+#: its own description.
+_Member = tuple[str, Any, str]
 
 
 def _manifests_by_name() -> dict[str, Any]:
@@ -57,37 +64,37 @@ def _manifests_by_name() -> dict[str, Any]:
     return manifests
 
 
-def _purposes(members: Sequence[tuple[str, Any, str]]) -> str:
-    """What a set of tools is for: their first sentences, each once."""
+def _purposes_group(name: str, members: Sequence[_Member], lead: str = "") -> ToolGroup:
+    """A group said by what each of its tools is for: their first sentences, each once."""
     seen = dict.fromkeys(
         tool_purpose(getattr(manifest, "description", None) or description)
         for _name, manifest, description in members
     )
-    return " ".join(purpose for purpose in seen if purpose)
+    words = lead + " ".join(purpose for purpose in seen if purpose)
+    return ToolGroup(name, words, tuple(tool for tool, _m, _d in members), says_every_tool=True)
 
 
-def _domain_groups(key: str, members: Sequence[tuple[str, Any, str]]) -> list[ToolGroup]:
-    """One group for a domain, or one per binding unit when it declares several."""
+def _domain_group(key: str, members: Sequence[_Member]) -> ToolGroup:
+    """Tools under their domain's own words, or their purposes where no domain holds them."""
     config = DOMAIN_REGISTRY.get(key)
-    description = config.description if config is not None else _purposes(members)
+    if config is None:
+        return _purposes_group(key, members)
+    return ToolGroup(key, config.description, tuple(tool for tool, _m, _d in members))
+
+
+def _domain_groups(key: str, members: Sequence[_Member]) -> list[ToolGroup]:
+    """One group for a domain, or one per binding unit when it declares several."""
     units = sorted({unit for _n, m, _d in members if (unit := getattr(m, "binding_unit", None))})
     if len(units) < DEFERRED_TOOLS_UNIT_SPLIT_MIN:
-        return [ToolGroup(key, description, tuple(name for name, _m, _d in members))]
-    groups: list[ToolGroup] = []
-    loose = tuple(name for name, m, _d in members if not getattr(m, "binding_unit", None))
-    if loose:
-        groups.append(ToolGroup(key, description, loose))
+        return [_domain_group(key, members)]
+    loose = [member for member in members if not getattr(member[1], "binding_unit", None)]
+    groups = [_domain_group(key, loose)] if loose else []
     for unit in units:
         unit_members = [
             member for member in members if getattr(member[1], "binding_unit", None) == unit
         ]
-        groups.append(
-            ToolGroup(
-                f"{key}_{unit}",
-                f"{key} ({unit.replace('_', ' ')}): {_purposes(unit_members)}",
-                tuple(name for name, _m, _d in unit_members),
-            )
-        )
+        lead = f"{key} ({unit.replace('_', ' ')}): "
+        groups.append(_purposes_group(f"{key}_{unit}", unit_members, lead))
     return groups
 
 
@@ -103,16 +110,25 @@ def tool_groups(tools: Sequence[BaseTool]) -> tuple[ToolGroup, ...]:
         The groups, in the order their first tool comes.
     """
     manifests = _manifests_by_name()
-    domain_of = {
-        agent: key for key, config in DOMAIN_REGISTRY.items() for agent in config.agent_names
-    }
-    by_key: dict[str, list[tuple[str, Any, str]]] = {}
+    by_key: dict[str, list[_Member]] = {}
     for tool in tools:
         manifest = manifests.get(tool.name)
-        agent = str(getattr(manifest, "agent", "") or "")
-        key = domain_of.get(agent) or agent.removesuffix("_agent") or DEFERRED_TOOLS_UNOWNED_GROUP
+        key = home_domain(getattr(manifest, "agent", "") or "") or DEFERRED_TOOLS_UNOWNED_GROUP
         by_key.setdefault(key, []).append((tool.name, manifest, tool.description or ""))
     return tuple(group for key, members in by_key.items() for group in _domain_groups(key, members))
+
+
+def tool_groups_block(groups: Sequence[ToolGroup]) -> str:
+    """The groups announced to a model whose provider has no grouping of its own.
+
+    Args:
+        groups: The tools' groups (:func:`tool_groups`).
+
+    Returns:
+        The ``ToolGroups`` section, one line a group; empty when there is none.
+    """
+    lines = "\n".join(f"- {group.name}: {group_announcement(group)}" for group in groups)
+    return render_context_section("tool_groups", lines, "react_context_lines")
 
 
 def with_tool_groups(prompt: str, tools: Sequence[BaseTool], *, deferred: bool) -> str:
@@ -133,8 +149,7 @@ def with_tool_groups(prompt: str, tools: Sequence[BaseTool], *, deferred: bool) 
     mechanism = deferral_mechanism(react_slot_provider()) if deferred else None
     if mechanism is None or not mechanism.announces_groups or not tools:
         return prompt
-    lines = "\n".join(f"- {group.name}: {group.description}" for group in tool_groups(tools))
-    block = render_context_section("tool_groups", lines, "react_context_lines")
+    block = tool_groups_block(tool_groups(tools))
     if not block:
         return prompt
     at = prompt.find(DYNAMIC_CONTEXT_MARKER)

@@ -106,6 +106,12 @@ Proven by POC (2026-07): without a drain, uvicorn worker recycling
 (`--limit-max-requests`) kills in-flight producers (1/30 chunks survived);
 with the lifespan drain, uvicorn waits (30/30). Wiring:
 
+0. The worker says it is stopping the moment the stop is decided, before uvicorn
+   waits for the open connections (`infrastructure/startup/draining.py`): the stop
+   signal's handler is chained to uvicorn's own, and the production launcher's
+   `DrainingServer.shutdown` opens the same door, which also covers a worker recycled
+   by `--limit-max-requests`. The notification stream ends there instead of holding
+   the wait, and the scheduler's election pauses (ADR-117 amendment 2026-12-26).
 1. Lifespan shutdown FIRST drains the executions the worker holds — chat
    producers, out-of-turn runs, channel turns — through ONE door,
    `run_admission.drain_held_executions`
@@ -289,11 +295,13 @@ Delivered 2026-07-09 (same ADR, same flag).
   detector (`if not msg.tool_calls: continue`), so the conversation never
   recovered: OpenAI answered `400 No tool output found for function call …`,
   Anthropic rejects the same history, Gemini raises outright, and OpenAI Chat
-  Completions is the only path unaffected. Both shapes are purged now, in
-  `sanitize_stale_dangling_tool_calls` and in `enforce_tool_message_pairing`
-  (which feeds sub-agent calls through the message-history middleware).
-  `langgraph_history_repairs_total{shape,action}` counts every repair —
-  panel *History Repairs* in dashboard 07.
+  Completions is the only path unaffected. Both shapes are purged now, at the
+  turn start, in `sanitize_stale_dangling_tool_calls`. (A second helper purged
+  them on the compiled agents' calls alone; it left with them, ADR-107 amendment
+  2026-12-23.) `langgraph_history_repairs_total{shape,action}` counts every
+  repair — panel *History Repairs* in dashboard 07 — and the door that counts,
+  `record_history_repair`, offers each one to the debug panel as the
+  `history_repaired` correction.
 
 ## Hard-kill hardening (2026-07 audit)
 

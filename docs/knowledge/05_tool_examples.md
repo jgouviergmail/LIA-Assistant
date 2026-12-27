@@ -431,7 +431,7 @@ To permanently delete, you must do it directly in Gmail.
 4. The event is created after your confirmation
 
 **💡 Tip:**
-Set your default calendar in settings so you don't have to specify it each time.
+Set your default calendar in settings so you don't have to specify it each time. The card names the calendar the event goes in: to put it in another one, say so before confirming ("*put it in my own calendar*").
 
 ## How do I e-mail something to myself?
 Just ask:

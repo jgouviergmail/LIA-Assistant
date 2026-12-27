@@ -174,7 +174,12 @@ def _remote_clip() -> _FakeWebSocket:
 
 
 async def _run_remote(
-    fake_ws: _FakeWebSocket, rate_limiter: MagicMock, *, service: Any, statistics: AsyncMock
+    fake_ws: _FakeWebSocket,
+    rate_limiter: MagicMock,
+    *,
+    service: Any,
+    statistics: AsyncMock,
+    verdict: Any = None,
 ) -> MagicMock:
     from src.domains.llm_config.cache import LLMConfigOverrideCache
     from src.domains.usage_limits.service import UsageLimitService
@@ -192,7 +197,7 @@ async def _run_remote(
         "voice_transcription": {"provider": "fishaudio", "model": "transcribe-1"}
     }
     LLMConfigOverrideCache._loaded = True
-    allowed = MagicMock(allowed=True)
+    allowed = verdict if verdict is not None else MagicMock(allowed=True)
     with (
         patch("src.domains.voice.router.get_redis_session", AsyncMock()),
         patch("src.domains.voice.router.WebSocketTicketStore", return_value=store),
@@ -254,4 +259,75 @@ async def test_the_slots_kill_switch_closes_remote_and_anothers_does_not(
     service = MagicMock()
     await _run_remote(refused, _rate_limiter_allow, service=service, statistics=AsyncMock())
     assert any(call["reason"] == "remote_stt_disabled" for call in refused.close_calls)
+    service.transcribe_pcm_int16_async.assert_not_awaited()
+
+
+# ----------------------------------------------------------------------
+# A spend ceiling closes the dictation under its code (ADR-272)
+# ----------------------------------------------------------------------
+
+#: What a close frame holds beside its two-byte code (RFC 6455, 125-byte control frame).
+_CLOSE_REASON_MAX_BYTES = 123
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_account_s_dictation_closes_under_the_ceiling_s_code(
+    _rate_limiter_allow: MagicMock,
+) -> None:
+    """An administrator's reason is free text up to the column's length: sent as the
+    close reason it overflows the control frame and the close itself raises (measured
+    on the installed websockets). The close names the ceiling by its code."""
+    from src.core.constants import (
+        USAGE_LIMIT_BLOCKED_REASON_MAX_LENGTH,
+        USAGE_LIMIT_EXCEEDED_ERROR_CODE,
+    )
+    from src.domains.usage_limits.schemas import UsageLimitStatus
+    from src.domains.usage_limits.service import UsageLimitCheckResult
+
+    reason = "é" * USAGE_LIMIT_BLOCKED_REASON_MAX_LENGTH
+    blocked = UsageLimitCheckResult(
+        allowed=False,
+        status=UsageLimitStatus.BLOCKED_MANUAL,
+        blocked_reason=reason,
+        exceeded_limit="manual_block",
+    )
+    refused = _remote_clip()
+    service = MagicMock()
+
+    await _run_remote(
+        refused, _rate_limiter_allow, service=service, statistics=AsyncMock(), verdict=blocked
+    )
+
+    (closed,) = [call for call in refused.close_calls if call["code"] == 4029]
+    assert closed["reason"] == USAGE_LIMIT_EXCEEDED_ERROR_CODE
+    assert len(closed["reason"].encode()) <= _CLOSE_REASON_MAX_BYTES
+    service.transcribe_pcm_int16_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_instance_s_pause_closes_the_dictation_under_its_own_code(
+    _rate_limiter_allow: MagicMock,
+) -> None:
+    from src.core.constants import (
+        INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
+        INSTANCE_DAILY_BUDGET_LIMIT_NAME,
+    )
+    from src.domains.usage_limits.schemas import UsageLimitStatus
+    from src.domains.usage_limits.service import UsageLimitCheckResult
+
+    paused = UsageLimitCheckResult(
+        allowed=False,
+        status=UsageLimitStatus.BLOCKED_INSTANCE_BUDGET,
+        blocked_reason="Instance daily budget exhausted",
+        exceeded_limit=INSTANCE_DAILY_BUDGET_LIMIT_NAME,
+    )
+    refused = _remote_clip()
+    service = MagicMock()
+
+    await _run_remote(
+        refused, _rate_limiter_allow, service=service, statistics=AsyncMock(), verdict=paused
+    )
+
+    (closed,) = [call for call in refused.close_calls if call["code"] == 4029]
+    assert closed["reason"] == INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE
     service.transcribe_pcm_int16_async.assert_not_awaited()

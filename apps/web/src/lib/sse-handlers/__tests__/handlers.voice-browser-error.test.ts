@@ -190,24 +190,26 @@ describe('handleError', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it('shows a toast on usage_limit_exceeded (layer 1/2 enforcement)', () => {
+  it('words usage_limit_exceeded from its code, in the toast and the thread (layer 1/2 enforcement)', () => {
     const { context, dispatch } = buildHandlerContext();
 
     handleError(
       {
         type: 'error',
-        content: 'Daily limit reached',
-        metadata: { error_code: 'usage_limit_exceeded' },
+        content: 'Usage limit exceeded: cycle_messages',
+        metadata: { error_code: 'usage_limit_exceeded', limit: 'cycle_messages' },
       } as ChatStreamChunk,
       context
     );
 
-    expect(toast.error).toHaveBeenCalledWith('Daily limit reached');
-    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toEqual([{ error: 'Daily limit reached' }]);
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors.chat.usage_limit_exceeded');
+    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toEqual([
+      { error: 'errors.chat.usage_limit_exceeded' },
+    ]);
   });
 
-  it('falls back to a default toast label when the error content is empty', () => {
-    const { context } = buildHandlerContext();
+  it('words the limit the same way when the refusal carries no content', () => {
+    const { context, dispatch } = buildHandlerContext();
 
     handleError(
       {
@@ -218,6 +220,26 @@ describe('handleError', () => {
       context
     );
 
-    expect(toast.error).toHaveBeenCalledWith('Usage limit exceeded');
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('errors.chat.usage_limit_exceeded');
+    expect(dispatchedOfType(dispatch, 'STREAM_ERROR')).toEqual([
+      { error: 'errors.chat.usage_limit_exceeded' },
+    ]);
+  });
+
+  it('keeps the technical text of a ceiling for the log alone', () => {
+    const { context } = buildHandlerContext();
+
+    handleError(
+      {
+        type: 'error',
+        content: 'Usage limit exceeded: cycle_messages',
+        metadata: { error_code: 'usage_limit_exceeded', limit: 'cycle_messages' },
+      } as ChatStreamChunk,
+      context
+    );
+
+    const [, logged] = vi.mocked(logger.error).mock.calls[0];
+    expect(logged).toBeInstanceOf(Error);
+    expect((logged as Error).message).toBe('Usage limit exceeded: cycle_messages');
   });
 });

@@ -7,16 +7,21 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 
 from scripts.llm_families import (
+    Family,
     Priced,
     UsageCapture,
     cold_cost_eur,
     family_llm,
+    loop_model,
     named_families,
+    not_kept,
     parse_families,
     price_response,
 )
 from src.core.config import settings
+from src.core.llm_agent_config import LLMAgentConfig
 from src.core.llm_config_helper import get_llm_config_for_agent
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
 
@@ -65,6 +70,51 @@ def test_another_family_keeps_every_setting_of_the_slot_but_its_model(
     # Everything else is the slot's own.
     assert config.temperature == slot.temperature
     assert config.max_tokens == slot.max_tokens
+
+
+@pytest.mark.parametrize(
+    ("family", "asked"),
+    [
+        (("anthropic", "claude-haiku-5-5", "low"), False),
+        (("anthropic", "claude-haiku-5-5", "none"), True),
+        (("deepseek", "deepseek-flash", "low"), True),
+    ],
+    ids=["declines-and-thinks", "thinking-off", "declines-nothing"],
+)
+def test_the_loop_s_model_comes_with_what_its_prompt_may_ask(
+    monkeypatch: pytest.MonkeyPatch, family: Family, asked: bool
+) -> None:
+    """A bench rendering the loop's prompt without this answer measures another text."""
+    built: dict[str, object] = {}
+
+    def fake_get_llm(slot: str, config_override: object | None = None) -> str:
+        built.update(slot=slot, config=config_override)
+        return "llm"
+
+    monkeypatch.setattr("scripts.llm_families.get_llm", fake_get_llm)
+
+    assert loop_model(family, temperature=0.2, max_tokens=4000) == ("llm", asked)
+
+    config = built["config"]
+    assert isinstance(config, LLMAgentConfig)
+    assert (built["slot"], config.provider, config.model) == ("react_agent", *family[:2])
+    assert (config.temperature, config.max_tokens) == (0.2, 4000)
+    assert config.reasoning_effort is not None and config.reasoning_effort.level == family[2]
+
+
+@pytest.mark.parametrize(
+    ("reply", "why"),
+    [
+        (declined(), "declined: cyber"),
+        (cut(), "cut at the output budget"),
+        (in_blocks("Bonjour."), None),
+        (wordless(), None),
+    ],
+    ids=["declined", "cut", "whole", "wordless"],
+)
+def test_a_bench_reads_only_the_replies_the_loop_keeps(reply: AIMessage, why: str | None) -> None:
+    """The loop ends on the two first ones; it writes the last, which it answers for elsewhere."""
+    assert not_kept(reply) == why
 
 
 def test_a_judge_samples_greedily_on_the_slot_s_own_model(

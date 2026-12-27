@@ -4,15 +4,17 @@ Unit tests for fallback response service.
 Tests for the graceful fallback response generation when the pipeline fails.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from collections.abc import AsyncIterator
+from unittest.mock import MagicMock, patch
 
 import pytest
+from langchain_core.messages import AIMessageChunk
 
 from src.domains.agents.services.fallback_response import (
     generate_fallback_response,
-    generate_fallback_response_sync,
     get_simple_fallback_message,
 )
+from tests.helpers.model_answers import REASONING
 
 
 class TestSimpleFallbackMessage:
@@ -117,127 +119,54 @@ class TestGenerateFallbackResponse:
         assert len(results) == 1
         assert results[0][1] == get_simple_fallback_message()
 
+    @staticmethod
+    async def _shown(*chunks: AIMessageChunk) -> list[str]:
+        async def stream(*_args: object, **_kwargs: object) -> AsyncIterator[AIMessageChunk]:
+            for chunk in chunks:
+                yield chunk
 
-class TestGenerateFallbackResponseSync:
-    """Tests for generate_fallback_response_sync async function."""
+        with (
+            patch(
+                "src.domains.agents.services.fallback_response.load_prompt", return_value="prompt"
+            ),
+            patch("src.infrastructure.llm.get_llm", return_value=MagicMock(astream=stream)),
+        ):
+            return [
+                content
+                async for _chunk, content in generate_fallback_response(
+                    user_query="test", run_id="run_stream", format_chunk_fn=str, language="fr"
+                )
+            ]
 
-    @pytest.mark.asyncio
-    @patch("src.domains.agents.prompts.load_prompt")
-    @patch("src.infrastructure.llm.get_llm")
-    @patch("src.infrastructure.llm.invoke_helpers.enrich_config_with_node_metadata")
-    async def test_returns_complete_response(self, mock_enrich, mock_get_llm, mock_load_prompt):
-        """Test that sync version returns complete response."""
-        mock_load_prompt.return_value.format.return_value = "prompt text"
-        mock_enrich.return_value = {"config": "enriched"}
-
-        # Mock LLM response
-        mock_response = MagicMock()
-        mock_response.content = "Complete fallback response"
-        mock_llm = MagicMock()
-        mock_llm.ainvoke = AsyncMock(return_value=mock_response)
-        mock_get_llm.return_value = mock_llm
-
-        result = await generate_fallback_response_sync(
-            user_query="test query",
-            run_id="run_sync",
-            config={"callbacks": []},
+    async def test_the_words_are_shown_as_they_come(self):
+        shown = await self._shown(
+            AIMessageChunk([REASONING]), AIMessageChunk("Bon"), AIMessageChunk("jour")
         )
 
-        assert result == "Complete fallback response"
+        assert shown == ["Bon", "jour"]
 
-    @pytest.mark.asyncio
-    @patch("src.domains.agents.prompts.load_prompt")
-    @patch("src.infrastructure.llm.get_llm")
-    async def test_fallback_on_llm_error(self, mock_get_llm, mock_load_prompt):
-        """Test that simple fallback is returned when LLM fails."""
-        mock_load_prompt.return_value.format.return_value = "prompt text"
+    @pytest.mark.parametrize(
+        "chunks",
+        [
+            [],
+            [AIMessageChunk([REASONING])],
+            [AIMessageChunk(" "), AIMessageChunk("\n")],
+            [AIMessageChunk("", response_metadata={"stop_reason": "refusal"})],
+        ],
+        ids=["nothing", "reasoning-alone", "blanks", "declined"],
+    )
+    async def test_a_model_that_says_nothing_leaves_the_written_sentence(self, chunks):
+        """This is the last resort of a turn: behind it, the person reads an empty bubble."""
+        shown = await self._shown(*chunks)
 
-        mock_llm = MagicMock()
-        mock_llm.ainvoke = AsyncMock(side_effect=Exception("LLM error"))
-        mock_get_llm.return_value = mock_llm
+        assert shown[-1] == get_simple_fallback_message("fr")
+        assert not "".join(shown[:-1]).strip()
 
-        result = await generate_fallback_response_sync(
-            user_query="test",
-            run_id="run_sync_error",
+    async def test_words_that_stop_halfway_are_followed_by_the_written_sentence(self):
+        """What is on the screen stays there; the person is told that it ends there."""
+        shown = await self._shown(
+            AIMessageChunk("Je n'ai trouvé"),
+            AIMessageChunk("", response_metadata={"stop_reason": "max_tokens"}),
         )
 
-        assert result == get_simple_fallback_message()
-
-    @pytest.mark.asyncio
-    @patch("src.domains.agents.prompts.load_prompt")
-    @patch("src.infrastructure.llm.get_llm")
-    async def test_handles_response_without_content_attr(self, mock_get_llm, mock_load_prompt):
-        """Test handling when response doesn't have content attribute."""
-        mock_load_prompt.return_value.format.return_value = "prompt text"
-
-        # Mock response without content attribute
-        mock_response = "string response"
-        mock_llm = MagicMock()
-        mock_llm.ainvoke = AsyncMock(return_value=mock_response)
-        mock_get_llm.return_value = mock_llm
-
-        result = await generate_fallback_response_sync(
-            user_query="test",
-            run_id="run_sync_str",
-        )
-
-        assert result == "string response"
-
-    @pytest.mark.asyncio
-    @patch("src.domains.agents.prompts.load_prompt")
-    @patch("src.infrastructure.llm.get_llm")
-    async def test_handles_empty_query(self, mock_get_llm, mock_load_prompt):
-        """Test handling of empty query."""
-        mock_load_prompt.return_value.format.return_value = "prompt text"
-
-        mock_response = MagicMock()
-        mock_response.content = "Response for empty"
-        mock_llm = MagicMock()
-        mock_llm.ainvoke = AsyncMock(return_value=mock_response)
-        mock_get_llm.return_value = mock_llm
-
-        result = await generate_fallback_response_sync(
-            user_query="",
-            run_id="run_sync_empty",
-        )
-
-        assert result == "Response for empty"
-
-    @pytest.mark.asyncio
-    @patch("src.domains.agents.prompts.load_prompt")
-    @patch("src.infrastructure.llm.get_llm")
-    async def test_works_without_config(self, mock_get_llm, mock_load_prompt):
-        """Test that function works without config."""
-        mock_load_prompt.return_value.format.return_value = "prompt text"
-
-        mock_response = MagicMock()
-        mock_response.content = "No config response"
-        mock_llm = MagicMock()
-        mock_llm.ainvoke = AsyncMock(return_value=mock_response)
-        mock_get_llm.return_value = mock_llm
-
-        result = await generate_fallback_response_sync(
-            user_query="test",
-            run_id="run_sync_no_config",
-            config=None,
-        )
-
-        assert result == "No config response"
-
-    @pytest.mark.asyncio
-    @patch("src.domains.agents.prompts.load_prompt")
-    @patch("src.infrastructure.llm.get_llm")
-    async def test_handles_timeout(self, mock_get_llm, mock_load_prompt):
-        """Test that timeout is handled gracefully."""
-        mock_load_prompt.return_value.format.return_value = "prompt text"
-
-        mock_llm = MagicMock()
-        mock_llm.ainvoke = AsyncMock(side_effect=TimeoutError("Timeout"))
-        mock_get_llm.return_value = mock_llm
-
-        result = await generate_fallback_response_sync(
-            user_query="test",
-            run_id="run_sync_timeout",
-        )
-
-        assert result == get_simple_fallback_message()
+        assert "".join(shown) == f"Je n'ai trouvé\n\n{get_simple_fallback_message('fr')}"

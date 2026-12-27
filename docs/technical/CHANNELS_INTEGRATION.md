@@ -206,6 +206,8 @@ apps/web/src/
 
 **Déduplication `content_replacement`** : Le streaming LangGraph peut émettre le texte final de deux façons — incrémentalement via des chunks `token`, puis en bloc via un chunk `content_replacement` (texte post-traitement avec HTML cards). `InboundMessageHandler._stream_and_collect()` (qui lit le flux par `_ChannelTurn`) retient `content_replacement` comme source **autoritaire** : quand présent, il remplace les tokens collectés (après `strip_html_cards()` pour retirer le HTML). En fallback (réponses simples sans cards), les tokens collectés sont utilisés directement.
 
+**Un tour qui échoue le dit** (2026-12-22, ADR-303) : `_ChannelTurn.failure_key` nomme la phrase d'un échec que le flux a annoncé, envoyée après ce que le tour avait déjà écrit, comme le chat ajoute sa bulle d'erreur. Un plafond de dépense (`usage_limit_exceeded`, `instance_budget_exhausted`) est mis en mots par le canal lui-même (`usage_limit`, `instance_budget`, les mots du chat) : le texte qui accompagne ce code est technique et n'est jamais gardé. Tout autre échec part dans la phrase que le tour a écrite dans la langue de la personne, dessinée par la porte unique `telegram_answer_html`, ou dans la phrase générique `error` quand il n'en a écrit aucune. Un arrêt (`/stop`) et une décision périmée (`hitl_expired`) sont dits ailleurs. Jusqu'à ce jour, un tour en échec sans texte ne recevait aucune réponse : la personne voyait « écrit… », puis rien.
+
 **Session DB** : Background task utilise `async with get_db_context() as db:` (hors lifecycle requête FastAPI).
 
 ### 3. HITL via Telegram

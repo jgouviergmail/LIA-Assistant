@@ -53,6 +53,7 @@ class _SpyModifier:
         contact_context: Any = None,
         sender_name: str | None = None,
         config: RunnableConfig | None = None,
+        destinations: Any = (),
     ) -> dict[str, Any]:
         self.calls.append(instructions)
         self.configs.append(config)

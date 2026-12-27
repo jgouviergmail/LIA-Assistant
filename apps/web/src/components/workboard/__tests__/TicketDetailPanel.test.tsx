@@ -48,6 +48,7 @@ function detail(row: TicketRow): TicketDetail {
 const handlers = {
   onClose: vi.fn(),
   onPatch: vi.fn(async (_id: string, _body: unknown) => ({ ok: true })),
+  onFile: vi.fn(),
   onComment: vi.fn(async () => ({ ok: true })),
   onRunNow: vi.fn(async () => ({ ok: true })),
   onSetAfter: vi.fn(async (_id: string, _after: readonly string[]) => ({ ok: true })),
@@ -300,37 +301,38 @@ describe('the category of a ticket', () => {
     { id: 'home', owner_user_id: 'me', name: 'Maison', position: 0, ticket_count: 1 },
     { id: 'work', owner_user_id: 'me', name: 'Travail', position: 1, ticket_count: 0 },
   ];
-  const list = () => screen.queryByRole('combobox', { name: 'workboard.form.category' });
+  const list = () => screen.queryByRole('combobox', { name: 'workboard.form.lane' });
 
   it('lets the owner file the ticket under another of their categories', async () => {
     api.detail.mockResolvedValue(detail(ticket({ category_id: 'home' })));
     const { user } = render({ categories: CATEGORIES });
 
     await waitFor(() => expect(list()).toHaveTextContent('Maison'));
-    await user.click(screen.getByRole('combobox', { name: 'workboard.form.category' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.form.lane' }));
     await user.click(await screen.findByRole('option', { name: 'Travail' }));
 
-    expect(handlers.onPatch).toHaveBeenCalledWith('t1', { category_id: 'work' });
+    expect(handlers.onFile).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), 'work');
   });
 
-  it('un-files it explicitly: null and « unchanged » are one wire value', async () => {
+  it('un-files it by naming the unfiled lane, never by a null', async () => {
     api.detail.mockResolvedValue(detail(ticket({ category_id: 'home' })));
     const { user } = render({ categories: CATEGORIES });
 
     await waitFor(() => expect(list()).not.toBeNull());
-    await user.click(screen.getByRole('combobox', { name: 'workboard.form.category' }));
-    await user.click(await screen.findByRole('option', { name: 'workboard.categories.none' }));
+    await user.click(screen.getByRole('combobox', { name: 'workboard.form.lane' }));
+    await user.click(await screen.findByRole('option', { name: 'workboard.lanes.unfiled' }));
 
-    expect(handlers.onPatch).toHaveBeenCalledWith('t1', { clear_category: true });
+    expect(handlers.onFile).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), 'unfiled');
   });
 
-  it('asks nothing of an owner who has no category', async () => {
+  it('offers the lane to an owner who has no category: the built-in lanes are always there', async () => {
     api.detail.mockResolvedValue(detail(ticket()));
-    render();
+    const { user } = render();
 
     await screen.findByLabelText('workboard.form.due_at');
-    expect(list()).toBeNull();
     expect(screen.queryByTestId('category-badge')).toBeNull();
+    await user.click(list()!);
+    expect(await screen.findByRole('option', { name: 'workboard.lanes.bugs' })).toBeVisible();
   });
 
   it('shows a holder the owner’s lane, as a fact and not as a control', async () => {

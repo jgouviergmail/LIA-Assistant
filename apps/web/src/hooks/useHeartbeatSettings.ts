@@ -50,6 +50,13 @@ export interface HeartbeatSettings {
    * connector, which only the server can know.
    */
   moment_kind_dependencies?: Record<string, string[]>;
+  /**
+   * Kinds the reader left on that rest on a source they switched off, and which.
+   *
+   * No moment is served about a source switched off; narrowed by the server, which
+   * holds the rule the sweep applies.
+   */
+  moment_kind_switched_off?: Record<string, string[]>;
 }
 
 /**

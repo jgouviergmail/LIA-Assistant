@@ -44,25 +44,30 @@ export function splitCapabilities(
   };
 }
 
+/** The level of the two columns' titles: one below the heading they sit under. */
+type ColumnHeading = 'h3' | 'h4';
+
 function CapabilityColumn({
   id,
   title,
   items,
   icon: Icon,
   tone,
+  heading: Heading,
 }: {
   id: string;
   title: string;
   items: LabelledCapability[];
   icon: typeof CircleCheck;
   tone: 'on' | 'off';
+  heading: ColumnHeading;
 }) {
   return (
     <div>
-      <h4 id={id} className="flex items-center gap-2 text-sm font-semibold">
+      <Heading id={id} className="flex items-center gap-2 text-sm font-semibold">
         <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
         {title}
-      </h4>
+      </Heading>
       <ul aria-labelledby={id} className="mt-2 space-y-1.5">
         {items.map(item => (
           <li
@@ -111,8 +116,6 @@ export function DemoCapabilityLists({ capabilities }: DemoCapabilityListsProps) 
     );
   }
 
-  const { enabled, disabled } = splitCapabilities(capabilities, t);
-
   return (
     <section
       aria-labelledby="demo-capabilities-title"
@@ -123,6 +126,30 @@ export function DemoCapabilityLists({ capabilities }: DemoCapabilityListsProps) 
         <ListChecks className="h-5 w-5 text-primary" aria-hidden="true" />
         {t('showroom.live_invitation.capabilities.title')}
       </h3>
+      <DemoCapabilityColumns capabilities={capabilities} heading="h4" />
+    </section>
+  );
+}
+
+/**
+ * The two columns alone — what is on, what is off — and the sentence saying where they are
+ * read from, for a page that frames and titles them itself (the demo page folds them).
+ *
+ * @param props.capabilities - What the demonstrator answered.
+ * @param props.heading - The columns' title level, one below the heading they sit under.
+ */
+export function DemoCapabilityColumns({
+  capabilities,
+  heading,
+}: {
+  capabilities: PublicCapabilities;
+  heading: ColumnHeading;
+}) {
+  const { t } = useTranslation();
+  const { enabled, disabled } = splitCapabilities(capabilities, t);
+
+  return (
+    <>
       <p className="mt-1 text-xs text-muted-foreground">
         {t('showroom.live_invitation.capabilities.intro')}
       </p>
@@ -133,6 +160,7 @@ export function DemoCapabilityLists({ capabilities }: DemoCapabilityListsProps) 
           items={enabled}
           icon={CircleCheck}
           tone="on"
+          heading={heading}
         />
         <CapabilityColumn
           id="demo-capabilities-disabled"
@@ -140,8 +168,9 @@ export function DemoCapabilityLists({ capabilities }: DemoCapabilityListsProps) 
           items={disabled}
           icon={CircleOff}
           tone="off"
+          heading={heading}
         />
       </div>
-    </section>
+    </>
   );
 }

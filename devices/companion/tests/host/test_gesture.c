@@ -137,6 +137,59 @@ static void taps_further_apart_are_two_taps(void)
     CHECK(count_of(INPUTS_DOUBLE_TAP) == 0);
 }
 
+static void start_scaled(float scale)
+{
+    gesture_config_t cfg;
+    gesture_config_default(&cfg);
+    gesture_config_scale(&cfg, scale);
+    gesture_init(&s_gesture, &cfg);
+    memset(&s_heard, 0, sizeof(s_heard));
+}
+
+/* On another panel the same motion of a finger covers other pixels: its distances and speeds are
+ * scaled by its pixels' size against the 1.8's (board_display_touch_scale), its times are not. */
+static void the_same_motion_is_read_alike_on_larger_pixels(void)
+{
+    gesture_config_t base;
+    gesture_config_default(&base);
+    gesture_config_t same = base;
+    gesture_config_scale(&same, 1.0f);
+    CHECK(memcmp(&same, &base, sizeof(base)) == 0);
+    gesture_config_t scaled = base;
+    gesture_config_scale(&scaled, 0.8f);
+    CHECK_NEAR(scaled.tap_max_move_px, 0.8f * base.tap_max_move_px, 1e-4f);
+    CHECK_NEAR(scaled.stroke_min_move_px, 0.8f * base.stroke_min_move_px, 1e-4f);
+    CHECK_NEAR(scaled.stroke_max_speed_px_s, 0.8f * base.stroke_max_speed_px_s, 1e-3f);
+    CHECK_NEAR(scaled.circle_step_px, 0.8f * base.circle_step_px, 1e-4f);
+    CHECK_NEAR(scaled.circle_min_size_px, 0.8f * base.circle_min_size_px, 1e-4f);
+    CHECK_NEAR(scaled.flick_min_move_px, 0.8f * base.flick_min_move_px, 1e-4f);
+    gesture_config_t times = scaled;
+    times.tap_max_move_px = base.tap_max_move_px;
+    times.stroke_min_move_px = base.stroke_min_move_px;
+    times.stroke_max_speed_px_s = base.stroke_max_speed_px_s;
+    times.circle_step_px = base.circle_step_px;
+    times.circle_min_size_px = base.circle_min_size_px;
+    times.flick_min_move_px = base.flick_min_move_px;
+    CHECK(memcmp(&times, &base, sizeof(base)) == 0); /* nothing else moved */
+    /* A scale that is no size leaves the configuration as it was. */
+    const float odd[] = {0.0f, -0.5f, NAN, INFINITY};
+    for (unsigned i = 0; i < sizeof(odd) / sizeof(odd[0]); i++) {
+        gesture_config_t kept = base;
+        gesture_config_scale(&kept, odd[i]);
+        CHECK(memcmp(&kept, &base, sizeof(base)) == 0);
+    }
+    /* A caress of 62 pixels of the 1.8's is 51 of the 1.75C's: a caress on both, once scaled. */
+    start_scaled(1.0f);
+    touch_line(0, 500, 80.0f, 300.0f, 142.0f, 300.0f);
+    CHECK(count_of(INPUTS_STROKE) == 1);
+    start_scaled(1.0f);
+    touch_line(0, 500, 80.0f, 300.0f, 131.3f, 300.0f);
+    CHECK(count_of(INPUTS_STROKE) == 0); /* read with the 1.8's pixels, too short */
+    start_scaled(0.827f);
+    touch_line(0, 500, 80.0f, 300.0f, 131.3f, 300.0f);
+    CHECK(count_of(INPUTS_STROKE) == 1);
+}
+
 static void a_slow_caress_is_a_stroke(void)
 {
     start();
@@ -565,5 +618,6 @@ int main(void)
     RUN(a_lift_before_any_touch_says_nothing);
     RUN(positions_that_are_not_numbers_are_not_kept);
     RUN(every_kind_of_event_has_a_name_of_its_own);
+    RUN(the_same_motion_is_read_alike_on_larger_pixels);
     return test_summary("test_gesture");
 }

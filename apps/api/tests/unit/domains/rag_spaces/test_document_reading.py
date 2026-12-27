@@ -26,6 +26,7 @@ from src.domains.rag_spaces.document_reading import (
     _spans,
     read_document_bytes,
 )
+from tests.helpers.pdf_tables import CLOSING, WIDGET_ROW, ruled_table_pdf
 
 pytestmark = pytest.mark.unit
 
@@ -194,6 +195,24 @@ class TestWithoutOcr:
         reading = await _read(_png(), "image/png", None)
         assert reading.refusal is ReadingRefusal.OCR_DISABLED
         assert ocr.sent == []
+
+
+class TestPdfTables:
+    """Both readers of a PDF page read its ruled tables as rows (ADR-400 amendment 2026-12-21)."""
+
+    async def test_the_reading_door_without_ocr_keeps_the_rows(self) -> None:
+        with patch.object(document_reading.settings, "document_ocr_enabled", False):
+            reading = await read_document_bytes(
+                ruled_table_pdf(), PDF, max_inflated_mb=50, billing=None
+            )
+        assert WIDGET_ROW in reading.text
+        assert CLOSING in reading.text
+
+    async def test_the_format_reader_keeps_the_rows(self) -> None:
+        from src.domains.rag_spaces.bytes_text import extract_text_from_bytes
+
+        text = await extract_text_from_bytes(ruled_table_pdf(), PDF, max_inflated_mb=50)
+        assert "| Item | Qty | Price |" in text and "| Gadget | 2 | 8.00 |" in text
 
 
 class TestPictures:

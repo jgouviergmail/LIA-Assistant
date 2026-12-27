@@ -18,6 +18,24 @@ from starlette.responses import Response
 from starlette.routing import WebSocketRoute
 from starlette.types import ASGIApp, Scope
 
+from src.core.constants import (
+    SCHEDULER_JOB_ATTACHMENT_CLEANUP,
+    SCHEDULER_JOB_CHECKPOINT_PRUNE,
+    SCHEDULER_JOB_CONVERSATION_CLEANUP,
+    SCHEDULER_JOB_DEVOPS_RUN_RECOVERY,
+    SCHEDULER_JOB_ID_DIAGNOSTICS_SELF_CHECK,
+    SCHEDULER_JOB_INTEREST_CLEANUP,
+    SCHEDULER_JOB_LIA_MAILBOX_SWEEP,
+    SCHEDULER_JOB_MEMORY_CLEANUP,
+    SCHEDULER_JOB_MEMORY_CONSOLIDATION,
+    SCHEDULER_JOB_OAUTH_HEALTH,
+    SCHEDULER_JOB_PRODUCT_ROLLUP,
+    SCHEDULER_JOB_REMINDER_NOTIFICATION,
+    SCHEDULER_JOB_RESIDENT_SWEEP,
+    SCHEDULER_JOB_SCHEDULED_ACTION_EXECUTOR,
+    SCHEDULER_JOB_TOKEN_REFRESH,
+    SCHEDULER_JOB_UNVERIFIED_CLEANUP,
+)
 from src.core.field_names import FIELD_NODE_NAME
 from src.infrastructure.observability.series_at_zero import export_at_zero
 
@@ -286,29 +304,35 @@ background_job_errors_total = Counter(
     ["job_name"],
 )
 
-# ============================================================================
-# BM25 LEXICAL INDEX METRICS
-# ============================================================================
-# The memory hybrid-search counters that used to sit here were removed with
-# their only emitter (ADR-168). What remains is the BM25 index cache, still
-# exercised by RAG Spaces retrieval.
-
-bm25_cache_hits_total = Counter(
-    "memory_bm25_cache_hits_total",
-    "BM25 index cache hits",
+# The jobs that file both metrics above, by the name they file them under (the currency
+# job's differs from its scheduler id). BackgroundJobFailing divides one by the other over
+# increase(), which never counts the event a series is born with: both exist at zero from
+# boot, or a daily job's first failure after a restart would read as nothing. A job
+# absent from here files no error at all: held to the source by
+# tests/unit/infrastructure/scheduler/test_background_job_series_guard.py.
+BACKGROUND_JOBS_FILING_ERRORS: tuple[str, ...] = (
+    "currency_sync",
+    "proactive_heartbeat",
+    "proactive_interest",
+    SCHEDULER_JOB_ATTACHMENT_CLEANUP,
+    SCHEDULER_JOB_CHECKPOINT_PRUNE,
+    SCHEDULER_JOB_CONVERSATION_CLEANUP,
+    SCHEDULER_JOB_DEVOPS_RUN_RECOVERY,
+    SCHEDULER_JOB_ID_DIAGNOSTICS_SELF_CHECK,
+    SCHEDULER_JOB_INTEREST_CLEANUP,
+    SCHEDULER_JOB_LIA_MAILBOX_SWEEP,
+    SCHEDULER_JOB_MEMORY_CLEANUP,
+    SCHEDULER_JOB_MEMORY_CONSOLIDATION,
+    SCHEDULER_JOB_OAUTH_HEALTH,
+    SCHEDULER_JOB_PRODUCT_ROLLUP,
+    SCHEDULER_JOB_REMINDER_NOTIFICATION,
+    SCHEDULER_JOB_RESIDENT_SWEEP,
+    SCHEDULER_JOB_SCHEDULED_ACTION_EXECUTOR,
+    SCHEDULER_JOB_TOKEN_REFRESH,
+    SCHEDULER_JOB_UNVERIFIED_CLEANUP,
 )
-
-bm25_cache_misses_total = Counter(
-    "memory_bm25_cache_misses_total",
-    "BM25 index cache misses",
-)
-
-bm25_cache_size = Gauge(
-    "memory_bm25_cache_size",
-    "Current BM25 cache size (users)",
-    multiprocess_mode="livesum",
-)
-
+export_at_zero(background_job_errors_total, job_name=BACKGROUND_JOBS_FILING_ERRORS)
+export_at_zero(background_job_duration_seconds, job_name=BACKGROUND_JOBS_FILING_ERRORS)
 
 # Cardinality and privacy guard (F27, 2026-07; lot 9 review, 2026-10): an
 # endpoint label is a served route TEMPLATE or "unmatched", never a path. Path
@@ -468,6 +492,14 @@ def served_template_reader(app: Starlette) -> Callable[[str, str], str | None]:
     return template_of
 
 
+#: What the monitoring asks on its own clock, never a person's request: the
+#: scrape, and the readiness probe behind ApiNotReady. Counted, a failing probe
+#: would read as people's 5xx (HighErrorRate, the SLO budget) and a healthy one
+#: would lift a quiet night above the traffic floor that keeps those silent. The
+#: prober measures it better: ``probe_success`` and ``probe_duration_seconds``.
+_MONITORING_PATHS = frozenset({"/metrics", "/ready"})
+
+
 class PrometheusMiddleware(BaseHTTPMiddleware):
     """Middleware to collect Prometheus metrics for HTTP requests."""
 
@@ -493,8 +525,7 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        # Skip metrics endpoint
-        if request.url.path == "/metrics":
+        if request.url.path in _MONITORING_PATHS:
             return await call_next(request)
 
         method = request.method

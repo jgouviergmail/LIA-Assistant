@@ -13,6 +13,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests._repo_paths import repo_root_or_skip
 
@@ -57,6 +58,23 @@ def test_validator_detects_a_broken_dashboard(
     monkeypatch.setattr(validator, "DASHBOARD_DIR", dash_dir)
     monkeypatch.setattr(validator, "PROM_DIR", tmp_path / "none")
     assert validator.main() == 1
+
+
+def test_tempo_computes_traceql_metrics_on_every_span_and_past_the_recent_window() -> None:
+    """Grafana's Traces Drilldown reads TraceQL metrics, computed by ``local-blocks`` (ADR-333).
+
+    Without the processor every query fails (« localblocks processor not found »).
+    With its two defaults the query succeeds and misleads: only root and server
+    spans are counted, and nothing older than 30 minutes is.
+    """
+    tempo = REPO_ROOT / "infrastructure" / "observability" / "tempo" / "tempo.yml"
+    config = yaml.safe_load(tempo.read_text(encoding="utf-8"))
+    generator = config["metrics_generator"]
+
+    assert "local-blocks" in config["overrides"]["defaults"]["metrics_generator"]["processors"]
+    assert generator["traces_storage"]["path"]
+    assert generator["processor"]["local_blocks"]["filter_server_spans"] is False
+    assert generator["processor"]["local_blocks"]["flush_to_storage"] is True
 
 
 if __name__ == "__main__":  # pragma: no cover

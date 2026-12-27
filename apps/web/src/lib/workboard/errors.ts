@@ -68,6 +68,9 @@ export const WORKBOARD_ERROR_KEYS: Record<string, string> = {
   // « Terminé quand… » (lot 29b): the contract's two published bounds.
   workboard_done_when_too_long: 'workboard.errors.done_when_too_long',
   workboard_too_many_criteria: 'workboard.errors.too_many_criteria',
+  // A ticket of a built-in lane (Ideas, Bugs) is held by the administration:
+  // naming LIA or a person for it is refused until its owner takes it out.
+  workboard_lane_holder_fixed: 'workboard.errors.lane_holder_fixed',
 };
 
 /**

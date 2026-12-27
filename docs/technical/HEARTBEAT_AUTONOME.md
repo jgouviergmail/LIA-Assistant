@@ -84,8 +84,13 @@ departure advice below).
 | `LAST_KNOWN_LOCATION_TTL_HOURS` | `24` | TTL for persisted browser geoloc before fallback to home |
 | `LAST_KNOWN_LOCATION_MIN_DISTANCE_KM` | `50.0` | Min distance from home to prefer last-known over home |
 | `HEARTBEAT_INACTIVE_SKIP_DAYS` | `7` | Skip if user inactive > N days — inactivity is measured from the later of `last_login` and the last reading presence (app opening or thumb, ADR-214 amendment 2026-09-03), never from a sent notification |
+| `HEARTBEAT_WORK_ENABLED` | `false` | Work what the decision retained before telling it (§ The work, ADR-431) |
+| `HEARTBEAT_WORK_AHEAD_DAYS` | `7` | Days of agenda the decision sees ahead, to prepare for, while the work is on (1-14) |
+| `HEARTBEAT_WORK_MAX_ROUNDS` | `8` | Rounds of tool calls a work may make before it writes (1-20) |
+| `HEARTBEAT_WORK_TIMEOUT_SECONDS` | `180` | The longest a work may last; the slot lifts it when one of its calls needs longer (30-900) |
+| `HEARTBEAT_WORKED_MEMORY_HOURS` | `12` | How long a subject worked for nothing is shown to the next decisions as looked into (1-72) |
 
-The decision and the message are the `heartbeat_decision` and `heartbeat_message` slots (Settings > Administration > LLM Configuration); no environment variable configures them.
+The decision and the message are the `heartbeat_decision` and `heartbeat_message` slots (Settings > Administration > LLM Configuration); no environment variable configures them. The message slot is « Heartbeat Message (ReAct) »: with the work on, it runs the loop that works and writes, so its model must call tools.
 
 ## User Settings
 
@@ -106,9 +111,9 @@ The `ContextAggregator` fetches all sources in parallel via `asyncio.gather(retu
 | Calendar | Google/Apple/Microsoft Calendar API — `HEARTBEAT_CONTEXT_CALENDAR_HOURS` ahead, or through the pause when that horizon reaches the person's window close (`heartbeat/quiet_band.py`, see below) | Active connector | None |
 | Weather + Changes | Google Weather (provided by the instance) | GOOGLE_API_KEY + home_location | None |
 | Tasks | Google Tasks / Microsoft To Do API, EVERY list of the account (`tasks_context.fetch_tasks_context`): the most pressing first, each naming its list, under `HEARTBEAT_CONTEXT_TASKS_MAX`; a list that failed leaves the others to answer, nothing beside a failed list is a failed source | Active connector | None |
-| Emails | Gmail / Apple Email / Microsoft Outlook — UNREAD mail only, whichever road brought it (the search, the Gmail delta, a push wake): a delta lists every NEW inbox message, so each is kept only while the mailbox still marks it unread (`core.mail_vocabulary.is_unread`). Unread is not unanswered either: each candidate is situated in its conversation (`heartbeat/mail_context.py`, [reply state](./MAIL_REPLY_STATE.md)), one the person already answered is left out BEFORE the cap, and an answer drafted and never sent is marked on the mail's own line (`[REPLY DRAFTED, NOT SENT]`, explained in the decision prompt) | Active connector | None |
+| Emails | Gmail / Apple Email / Microsoft Outlook — the UNREAD mail of the INBOX only, whichever road brought it (the search, the Gmail delta, a push wake): a delta lists every NEW message, so each is kept only while the mailbox still marks it unread, in the inbox (`core.mail_vocabulary.is_unread`, `is_in_inbox`). Mail archived, filed, trashed or reported as spam without being opened is never announced and takes no place; the wake still shows it to the mail watches, whose own check then reads the inbox alone (ADR-261 amendment 2026-12-27 (b)). Unread is not unanswered either: each candidate is situated in its conversation (`heartbeat/mail_context.py`, [reply state](./MAIL_REPLY_STATE.md)), one the person already answered is left out BEFORE the cap, and an answer drafted and never sent is marked on the mail's own line (`[REPLY DRAFTED, NOT SENT]`, explained in the decision prompt) | Active connector | None |
 | Interests | InterestRepository + `pick_varied_sample` (ADR-135: one per subject, least-recently-served first) | Active interests | None |
-| Memories | LangGraph Store (semantic search, second-pass dynamic query — P8, symmetric with journals) | memory_enabled | None |
+| Memories | `memories` table (semantic search, second-pass dynamic query — P8, symmetric with journals) | memory_enabled | None |
 | Journals | JournalEntryRepository (semantic search, second-pass dynamic query) | journals_enabled | None |
 | User-model portrait | `build_journal_user_model_block(format='brief')` (compiled portrait, ADR-079) | journals_enabled | "" |
 | Health signals | `heartbeat/health_context.fetch_health_signals` → `health_metrics/heartbeat_signals.build_heartbeat_health_signals` (summary + baseline deltas + variations, ONE per-day rollup per kind — ADR-148) | health_metrics_enabled + per-user opt-in | None |
@@ -122,7 +127,7 @@ The `ContextAggregator` fetches all sources in parallel via `asyncio.gather(retu
 | Recent interest notifications | InterestNotification JOIN | Always available | [] |
 | Tonight on screens | `heartbeat/media_context.fetch_media_context` — tonight's picks of the Media section (TV, cinema, Stream) through the section's door for one person (`media/person_tonight.read_person_tonight`); titles, a channel and a start on the PERSON's clock; never a kept film's airing, which is the airing alert's to tell (ADR-401) — the airings door is not asked, so no read of the guide is noted (ADR-423) | `MEDIA_ENABLED` + the operator's switch, read at call time | None — a BACKGROUND source (see below) |
 | News feed | `heartbeat/news_context.fetch_news_context` — the unread articles the person's sources published in the last `HEARTBEAT_CONTEXT_NEWS_HOURS` hours, `HEARTBEAT_CONTEXT_NEWS_MAX` titles beside the window's exact count, through News' own window (`news/window.read_window`, shared with the feed: the person's curation and favourite categories) — ADR-423 | `NEWS_ENABLED` + the operator's switch, and a followed source | None — a BACKGROUND source (see below) |
-| Recent other proactive messages | The archived messages of every notification EVENT the window reads (`heartbeat/other_surfaces.py`: a fired reminder under the scheduler's own stamp, a discussion LIA opened, a weather alert, an airing alert, a call report, a board or meeting notice) + `ScheduledAction.last_executed_at` (extended anti-redundancy window — P10, the SURFACE OVERLAP rule of the decision prompt). Decided by event, complete against `NotificationEvent` at boot: read under its own name, or left out for a written reason (the heartbeats and the interests have their own windows, a peer's or an SMS's words are a third party's, an administration notice is out by the registry's own group) — ADR-423 | Always available | [] |
+| Recent other proactive messages | The archived messages of every notification EVENT the window reads (`heartbeat/other_surfaces.py`: a fired reminder under the scheduler's own stamp, a discussion LIA opened, a weather alert, an airing alert, a call report, a board or meeting notice) + `ScheduledAction.last_executed_at` (extended anti-redundancy window — P10, the SURFACE OVERLAP rule of the decision prompt). Decided by event, complete against `NotificationEvent` at boot: read under its own name, or left out for a written reason (the heartbeats and the interests have their own windows, a peer's or an SMS's words are a third party's, an administration notice is out by the registry's own group, or because it declares itself one: another account's Workboard report, told to an administrator) — ADR-423 | Always available | [] |
 | Time | Computed from timezone | Always available | Always OK |
 
 Both second-pass sources (journals AND memories) run after the parallel gather
@@ -326,6 +331,18 @@ Privacy: the persisted coordinates are encrypted (Fernet), non-historized (overw
 - **It opens from the conversation it lands in** (owner decision 2026-12-08, ADR-407 amendment (b), `heartbeat/opening.py`). A notification that is not urgent is shown the conversation's last exchanges (`HEARTBEAT_OPENING_EXCHANGES`, each cut to `HEARTBEAT_OPENING_EXCHANGE_CHARS`) under « CONVERSATION SO FAR », stamped in the person's zone: when the conversation was going on a moment ago it starts with a few plain words (« Autre chose : »), takes up the thread when the draft names what was just discussed, and starts on the substance when the conversation is older; never a constructed link (rule 7 of `heartbeat_message_prompt.txt`). An urgent alert — rated `high`, or a departure advice whatever its rating, the one notification let through while the person writes — reads nothing and starts on the substance, and so does a notification landing in an empty conversation
 - The exchanges come through the door the interest notification shares (`shared/conversation_opening.read_opening_exchanges`): read only once the message is about to be written, after the SMS gate, filed as `heartbeat:recent_exchanges` in the person's register; a conversation that could not be read is said to the writer (a few neutral words), never shown as empty. The generation log carries the facts (`exchanges_shown`, `conversation_unreadable`), never the words
 
+### The work (ADR-431, `HEARTBEAT_WORK_ENABLED`, off by default)
+
+With the work on, a decision that notifies hands its subject to a loop before anyone is told: the person receives the result of the work, never an offer to do it.
+
+- **The decision knows a work follows.** It is asked with `heartbeat_decision_work_prompt.txt` (the same triggering rules; every offer becomes a brief in `reason`, the draft is the fact as it stands) and `heartbeat_decision_work_user_prompt.txt`, which adds LOOKED INTO RECENTLY: the subjects a work found nothing worth telling about within `HEARTBEAT_WORKED_MEMORY_HOURS` (`heartbeat/worked_memory.py`, Redis family `heartbeat:worked`), so a pass every half hour does not work them again. Off, the decision is asked with today's two files, unchanged.
+- **The next days of the agenda.** `read_calendar_events(..., ahead_days=HEARTBEAT_WORK_AHEAD_DAYS)` reads them in the SAME one request (ADR-414); the events beyond the usual reach are marked `ahead`, shown apart under COMING UP « to prepare for, never to announce as imminent » (`context_prompt._section_calendar_events`), never a departure target (`departure.fetch_departure_advice`).
+- **The loop** (`heartbeat/work.py` → `domains/shared/proactive_work.py` → `agents/services/proactive_work.py`). The heartbeat builds the request: the subject (reason, draft, sources), what was read (the context, its SMS section left out), the recent notifications, and how the person is written to (personality, language, psyche, portrait, identity, the conversation it lands in). The agents run `ReactSubAgentRunner` on the slot `heartbeat_message` with `heartbeat_work_prompt.txt`, for the person (their context given explicitly), with every reading tool of their catalogue (`build_turn_catalogue(read_only=True)`) but the SMS carriers (`sms/schemas.SMS_EVIDENCE_TOOLS`), deferred where the slot's model defers them (`tools/react_runner_deferral.py`; groups announced for Anthropic), else ranked by relevance under the slot's eager ceiling. Rounds: `HEARTBEAT_WORK_MAX_ROUNDS`; clock: `run_bound_seconds(HEARTBEAT_WORK_TIMEOUT_SECONDS, "heartbeat_message")`.
+- **What the code holds.** No tool that acts, no third-party tool; an address opens only when it stands, as written, in what the loop was given or in a tool result, or is that page without its query (`tools/react_runner_provenance.py`, a refused call answered `status="error"`); the account's ceilings asked before each call (`spend_blocked`); the rules repeated inside each tool result (`work_reminder` of `heartbeat_prompt_lines.txt`). The source switches are not applied to the tools: they decide what may interrupt, never what may help (owner rule 2026-12-26).
+- **How it ends.** A message (`WorkOutcome.MESSAGE`) is sent as it is (`HeartbeatTarget.prepared_message`; `generate_content` writes nothing again). `<lia_nothing_new/>` (`NOTHING`) is a silence counted `nothing_prepared`, its subject remembered, its spend billed with the decision's. A failure (an error, a declined, cut or empty answer, the clock, a ceiling) tells the fact as it stands, written in one call as before. A departure advice, a pass admitted for it alone and a subject resting on an SMS are never worked.
+- **What it costs.** The loop's calls (and a tool's own model calls, on the loop's config) are captured and joined to the decision's counts (`HeartbeatTarget.decision_*`), so every path that bills a heartbeat bills the work; a work cancelled or past its clock bills what it spent itself (`capture_spend_on_failure`). The sweep commits its read transaction before the selection waits (`ProactiveTaskRunner._serve_user`, ADR-304).
+- **Proof.** `test_heartbeat_work_simulation.py` runs the whole chain on LangGraph's real loop with a scripted model: a worked message (memories, places, a page read, an address composed by the model refused unopened), nothing worth telling, a provider failure told in one call.
+
 ### What became of a decision
 
 Every way out of `HeartbeatProactiveTask.select_target` is one outcome of one
@@ -344,6 +361,7 @@ that notified is a ratio of the same series, by what woke them (`tick`, `push`,
 | `source_withdrawn` | the code | what the decision rested on changed, or was not the model's to use (SMS guard) |
 | `no_context`, `inactive` | the code | no model call: nothing to decide on, or an account away for too long |
 | `failed` | the code | the decision could not be taken |
+| `nothing_prepared` | the work | the decision notified, and its work (§ The work) found nothing worth telling: a silence, counted once, its subject remembered |
 
 A ground outside the list never costs the decision: it is repaired or read as
 `none`, like a source label. A decision that could **not** be taken is not a
@@ -530,9 +548,10 @@ there in one click — never through a heartbeat notification.
 
 What the decision sees: the aggregator receives the wake payload — the mail
 metadata the pre-filter already fetched (used instead of the delta fast-path,
-then the anchor is advanced; only the messages still unread are listed, the
-cap applied after that filter) or the changed calendar events (merged into the
-upcoming ones) — and `HeartbeatContext.wake_trigger` renders a FRESH line at
+then the anchor is advanced; only the messages still unread in the inbox are
+listed, the cap applied after that filter; a draft being saved is never named, and
+a message deleted or put away since takes no place, ADR-261 amendments 2026-12-27)
+or the changed calendar events (merged into the upcoming ones) — and `HeartbeatContext.wake_trigger` renders a FRESH line at
 the top of the prompt. The audit row persists `trigger = push`, published by
 the history API and shown as a badge in the notifications hub.
 

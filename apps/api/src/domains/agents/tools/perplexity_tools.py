@@ -104,7 +104,7 @@ class PerplexitySearchItem(BaseModel):
     query: str  # Original search query
     answer: str  # AI-synthesized answer
     citations: list[str] = []  # Source URLs
-    model: str = "sonar"  # Model used
+    model: str = ""  # The model the vendor says it ran, when it says
 
 
 # Register Perplexity context type for Data Registry support
@@ -162,7 +162,7 @@ class PerplexityBaseTool(APIKeyConnectorTool[PerplexityClient]):
         return PerplexityClient(
             api_key=credentials.api_key,
             user_id=user_id,
-            model=settings.perplexity_search_model,
+            effort=settings.perplexity_search_effort,
         )
 
 
@@ -204,7 +204,6 @@ class PerplexitySearchTool(PerplexityBaseTool):
             query=query,
             search_recency_filter=recency_filter,
             return_citations=include_citations,
-            return_related_questions=True,
             system_prompt=system_prompt,
         )
 
@@ -214,9 +213,8 @@ class PerplexitySearchTool(PerplexityBaseTool):
             "data": {
                 "answer": result.get("answer", ""),
                 "citations": result.get("citations", []),
-                "related_questions": result.get("related_questions", []),
                 "query": query,
-                "model": result.get("model", "sonar"),
+                "model": result.get("model", ""),
             },
         }
 
@@ -248,8 +246,7 @@ class PerplexitySearchTool(PerplexityBaseTool):
         query = data.get("query", "")
         answer = data.get("answer", "")
         citations = data.get("citations", [])
-        related_questions = data.get("related_questions", [])
-        model = data.get("model", "sonar")
+        model = data.get("model", "")
 
         # Generate unique ID based on query
         item_id = generate_registry_id(
@@ -265,7 +262,6 @@ class PerplexitySearchTool(PerplexityBaseTool):
                 "query": query,
                 "answer": answer,
                 "citations": citations,
-                "related_questions": related_questions,
                 "model": model,
                 "source": "perplexity",
                 "type": "web_search",
@@ -288,12 +284,6 @@ class PerplexitySearchTool(PerplexityBaseTool):
                 summary_parts.append(f"  [{i}] {citation}")
             if len(citations) > 5:
                 summary_parts.append(f"  ... and {len(citations) - 5} more sources")
-
-        # Add related questions if present
-        if related_questions:
-            summary_parts.append("\n\nRelated questions:")
-            for q in related_questions[:3]:
-                summary_parts.append(f"  - {q}")
 
         summary = "\n".join(summary_parts)
 
@@ -338,7 +328,7 @@ class PerplexityAskTool(PerplexityBaseTool):
                 "answer": result.get("answer", ""),
                 "citations": result.get("citations", []),
                 "question": question,
-                "model": result.get("model", "sonar"),
+                "model": result.get("model", ""),
             },
         }
 
@@ -370,7 +360,7 @@ class PerplexityAskTool(PerplexityBaseTool):
         answer = data.get("answer", "")
         citations = data.get("citations", [])
         context = data.get("context", "")
-        model = data.get("model", "sonar")
+        model = data.get("model", "")
 
         # Generate unique ID based on question
         item_id = generate_registry_id(

@@ -46,9 +46,8 @@ from src.domains.proactive_discussions.rule_controls import RuleCompilation
 from src.domains.proactive_discussions.schemas import DiscussionDecision
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import required_answer
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
-from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
@@ -337,8 +336,8 @@ class DiscussionLLM:
             The opening's text, at most ``DISCUSSION_OPENING_MAX_CHARS`` characters.
 
         Raises:
-            ValueError: The answer is not one complete assistant message: truncated,
-                a tool call, empty or too long.
+            NoFinishedAnswer: The answer was cut, declined or empty.
+            ValueError: It calls a tool, or is too long.
         """
         call = prepare_call("message", content, None, identity=self.identity)
         await self.authorize()
@@ -358,10 +357,10 @@ class DiscussionLLM:
             capture.ensure_response_record(
                 raw, model_name=call.config.model, started_at=started, snapshot=snapshot
             )
-            if not isinstance(raw, AIMessage) or raw.tool_calls or is_output_truncated(raw):
+            if not isinstance(raw, AIMessage) or raw.tool_calls:
                 raise ValueError("discussion wording is not a complete assistant message")
-            text = coerce_content_to_text(raw.content).strip()
-            if not text or len(text) > DISCUSSION_OPENING_MAX_CHARS:
+            text = required_answer(raw).strip()
+            if len(text) > DISCUSSION_OPENING_MAX_CHARS:
                 raise ValueError("discussion wording outside its message contract")
             await self.authorize()
             failed = False

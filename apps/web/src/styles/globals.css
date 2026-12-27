@@ -25,6 +25,11 @@
 /* API/type contracts define no UI utilities. Excluding these declarations
    removes 46 scan dependencies with byte-identical generated CSS. */
 @source not '../types';
+/* The 3D companions' engine (its theatre, shaders, scenes and casts) computes numbers and draws on a
+   canvas: it carries no class name. 66 files leave the scan, with a byte-identical stylesheet
+   (measured 2026-12-21: 3 006 files scanned before, over the guard's bound). The guard refuses a
+   class name written there. */
+@source not '../components/eyes/model/{theatre,shaders,scene,cast}/**';
 @plugin "@tailwindcss/typography";
 
 /* V3 Display Architecture: Modern HTML components */

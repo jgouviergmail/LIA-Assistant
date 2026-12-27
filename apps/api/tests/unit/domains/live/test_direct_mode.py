@@ -304,7 +304,7 @@ async def test_a_direct_session_with_nothing_to_say_relays_nothing() -> None:
         patch(f"{CLOSING}.aggregate_usage", AsyncMock(return_value=None)),
         patch(f"{CLOSING}.record_decision", AsyncMock()),
         patch(f"{CLOSING}.synthesize_relay", AsyncMock()) as synth,
-        patch(f"{CLOSING}.safe_fire_and_forget") as scheduled,
+        patch("src.infrastructure.scheduler.voice_reservation.safe_fire_and_forget") as scheduled,
     ):
         response = await service.end(USER, "s" * 32, LiveEndRequest(outcome="ended"), language="fr")
     synth.assert_not_awaited()

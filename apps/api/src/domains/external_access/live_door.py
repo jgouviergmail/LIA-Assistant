@@ -7,6 +7,11 @@ run unchanged (spec 2026-12-15 § 5.3). What the door adds: the session always r
 opens on the account's Live choice on a wire the device declared it speaks (design 2026-12-17;
 a firmware of before names its provider and is opened on that provider's own wire), remembers
 the key that opened it and is driven by that key alone; every duration it answers is relative.
+
+Owner rule 2026-12-22: a device's start takes the account's slot. The Live service reads it off
+the key this door names (``external_grant_id``): where a browser's start is refused beside an
+awake session, a device's closes it, wherever it runs, and opens its own (``session_start``,
+ADR-424 amendment 2026-12-22). A device has no page to offer « end this session » on.
 """
 
 from __future__ import annotations

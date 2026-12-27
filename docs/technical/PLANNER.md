@@ -145,7 +145,9 @@ graph TD
 > - **Savings: 89%**
 >
 > **PANIC MODE** : Si la planification échoue avec le catalogue filtré,
-> retry automatique avec catalogue étendu.
+> retry automatique avec catalogue étendu, une seule fois, et seulement quand l'issue est
+> connue : jamais après un appel que le fournisseur a pu exécuter (ADR-221, amendement du
+> 2026-10-28).
 >
 > **PATTERN LEARNING** : Injection de patterns validés dans le prompt planner.
 > Voir [PLAN_PATTERN_LEARNER.md](./PLAN_PATTERN_LEARNER.md) pour les détails.
@@ -367,7 +369,7 @@ async def planner_node(state: MessagesState, config: RunnableConfig) -> dict[str
         # ====================================================================
         # 5. Call LLM with messages directly (LangChain v1.0)
         # ====================================================================
-        from src.domains.agents.graphs.base_agent_builder import LLMConfig
+        from src.core.llm_agent_config import LLMConfig
         from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 
         # The planner slot's own configuration (LLM_DEFAULTS + admin overrides)
@@ -915,19 +917,16 @@ graph LR
 ### ExecutionStep avec FOR_EACH
 
 ```python
-# Fichier: apps/api/src/domains/agents/orchestration/schemas.py
+# Fichier: apps/api/src/domains/agents/orchestration/plan_schemas.py
 
 class ExecutionStep(BaseModel):
     # ... autres champs ...
 
-    for_each: str | None = Field(
-        default=None,
-        description="Reference FOR_EACH: $steps.<step_id>.<field_path>"
-    )
-    for_each_max: int | None = Field(
-        default=None,
-        description="Limite max d'itérations (protection contre boucles infinies)"
-    )
+    for_each: str | None              # $steps.<step_id>.<field_path>
+    for_each_max: int                 # settings.for_each_max_default ;
+                                      # borne : settings.for_each_max_hard_limit
+    on_item_error: Literal["continue", "stop", "collect_errors"]
+    delay_between_items_ms: int       # l'un après l'autre dès qu'il est non nul
 ```
 
 ### Syntaxe DSL
@@ -972,35 +971,30 @@ ExecutionStep(
 **Fichier** : `apps/api/src/domains/agents/orchestration/for_each_utils.py`
 
 ```python
-# Patterns regex partagés
-FOR_EACH_REF_PATTERN = re.compile(r"^\$steps\.([a-zA-Z_][a-zA-Z0-9_]*)\.(.+)$")
-ITEM_REF_PATTERN = re.compile(r"\$item(?:\.([a-zA-Z_][a-zA-Z0-9_.]*))?")
-
-def parse_for_each_reference(ref: str) -> tuple[str, str]:
+def parse_for_each_reference(for_each_ref: str) -> tuple[str | None, str | None]:
     """
     Parse une référence FOR_EACH.
 
     Args:
-        ref: "$steps.get_contacts.contacts"
+        for_each_ref: "$steps.get_contacts.contacts"
 
     Returns:
-        ("get_contacts", "contacts")
+        ("get_contacts", "contacts"), ou (None, None)
     """
     ...
 
-def get_for_each_provider_step_id(for_each_ref: str) -> str:
-    """Extrait uniquement step_id depuis la référence."""
+def items_walked(
+    for_each_ref: str, step_results: dict[str, dict[str, Any]]
+) -> list[Any] | None:
+    """Les éléments que la boucle parcourt, lus par le résolveur de références du plan.
+
+    Vide : la source n'a rien trouvé. None : il n'y a rien à lire (étape absente ou en
+    échec, champ qu'elle ne renvoie pas), ce qui n'est pas « rien trouvé ».
+    """
     ...
 
-def is_for_each_ready_for_expansion(
-    for_each_ref: str,
-    completed_steps: dict[str, Any]
-) -> bool:
-    """Vérifie si le provider step est complété."""
-    ...
-
-def count_items_at_path(data: Any, field_path: str) -> int:
-    """Compte les items à la path pour HITL pre-execution."""
+def steps_read_by(step: ExecutionStep) -> set[str]:
+    """Les étapes dont celle-ci lit le résultat : paramètres, condition, for_each."""
     ...
 ```
 
@@ -1061,26 +1055,34 @@ plan = ExecutionPlan(
 
 ### Expansion Runtime
 
-Le **Parallel Executor** détecte les steps FOR_EACH et les expand en runtime :
+L'exécuteur (`parallel_executor.py`) déplie une boucle **quand vient son tour**, une par
+passage (`_expand_and_execute_for_each_if_ready`), et joue ses éléments ; le graphe
+(`dependency_graph.expand_for_each_steps`) la remplace par une étape par élément.
 
-```python
-# apps/api/src/domains/agents/orchestration/parallel_executor.py
+- **Une boucle est une étape comme une autre.** Elle dépend de la source nommée dans
+  `for_each`, de tout ce que lisent ses paramètres et de ses `depends_on` : « supprime après
+  la sauvegarde » attend la sauvegarde, et la boucle d'une branche non prise ne tourne pas.
+- **Rien trouvé n'est pas un échec** : une liste vide ne lance rien et ne retient personne.
+  Une source en échec, un champ qu'elle ne renvoie pas ou une étape que le plan n'a pas font
+  échouer la boucle, et la réponse le dit.
+- **Côte à côte, sauf raison contraire.** Les éléments passent l'un après l'autre quand la
+  boucle les espace (`delay_between_items_ms`), quand elle doit s'arrêter au premier échec
+  (`on_item_error="stop"`) ou quand l'outil tient une ressource unique
+  (`step_scopes.exclusive_scope_of`, la page du navigateur) ; dans ce dernier cas, un élément
+  qui demande quelque chose à la personne clôt la boucle.
+- **Ce qu'une boucle laisse de sa liste est dit.** L'agrégat porte le nombre d'éléments
+  trouvés, le nombre laissé et la raison (`FIELD_FOR_EACH_LEFT_OUT`) ; le bloc d'honnêteté du
+  tour (`runtime_failure_directive.held_not_run_block`) le fait dire, sauf si la boucle a
+  traité exactement le nombre demandé.
+- **Le temps du plan est lu entre deux vagues et entre deux éléments joués l'un après
+  l'autre** (`settings.task_orchestrator_execution_timeout_seconds`) : une étape jamais
+  lancée est un échec `TIMEOUT` dit à la personne, ou part à la passe suivante quand une
+  réponse d'elle est attendue.
 
-async def _expand_for_each_step(
-    self,
-    step: ExecutionStep,
-    completed_steps: dict[str, Any]
-) -> list[ExecutionStep]:
-    """
-    Expand une step FOR_EACH en N steps concrètes.
-
-    1. Parse for_each reference
-    2. Récupère items du provider step
-    3. Génère N steps avec $item substitué
-    4. Retourne liste de steps expandées
-    """
-    ...
-```
+Avant l'exécution, `for_each_rules.validate_for_each_patterns` juge les boucles du plan sans
+modèle : un plafond sous le nombre demandé, une source que nulle autre étape ne renvoie, un
+paramètre qui lit toujours le même élément, une itération due ou recopiée à la main. Chaque
+règle ne demande que ce qu'un plan peut tenir (ADR-184).
 
 **Un FOR_EACH partiel garde ses réussites (ADR-347).** Quand une partie des éléments échoue,
 l'agrégat est construit à partir des éléments réussis et reste un succès qui porte ses
@@ -1217,6 +1219,24 @@ parameter is now structurally impossible, so `CONSTRAINT_VIOLATION` only ever
 carries a defect that is still real. Observability:
 `planner_parameter_bounds_corrections_total{bound}` — a sustained rate means a
 prompt instruction has outgrown a configured bound.
+
+**Three forms are repaired beside the bounds** (`planner/parameter_repairs.py`, 2026-12-24 and
+2026-12-25), because they are refused though nothing of the intent is in doubt:
+
+- a reference to an array **wrapped in an array** (`["$steps.step_1.document_ids"]`) is
+  passed as it is, where the parameter takes an array of plain values;
+- a **`null` for « not provided »** on an optional parameter of a native tool is left out, so
+  the tool applies its default. It stays on a required parameter (the validator reports it) and
+  on an MCP tool (the adapter knows the parameters its server reads a `null` on). A `null` a
+  *reference* resolves to is never left out: the plan counted on a value it did not get, and the
+  tool's default would answer about something else;
+- **a step's own field in another form** (`step_as_written`): `"depends_on": "step_1"`,
+  `"for_each_max": "all"`, a number for an id. One step refused is the whole plan lost. What says
+  a name, a number or an order in another form is read, and an optional number that says none is
+  left to its default. An order that cannot be read stays refused: run too early, a step that acts
+  would act before what it waits for.
+
+Observability: `planner_parameter_repairs_total{repair}`.
 
 > **A validation verdict is not a failure.** `route_from_planner` never reads
 > `is_valid`: a rejected plan executes unchanged and usually succeeds. Nothing

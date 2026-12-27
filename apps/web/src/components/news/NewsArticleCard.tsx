@@ -13,7 +13,8 @@
  * 2026-12-05: a line saved under the summary). An unread article is said by a dot and the
  * weight of its title, a read one by its muted title — and in words for a screen reader. The
  * picture is the publisher's or the one neutral cover, so the cards of a list always line up;
- * an article judged advertising says so with its other marks.
+ * an article judged advertising says so with its other marks, as does a translated title or
+ * lead holding a figure to check.
  */
 
 import Link from 'next/link';
@@ -24,6 +25,7 @@ import { newsArticleHref } from '@/lib/news/navigation';
 import { cn } from '@/lib/utils';
 import type { NewsItem } from '@/types/news';
 import { ArticleCategories, ArticleMeta } from './NewsArticleMeta';
+import { NewsFigureSign } from './NewsFigureSign';
 import { NewsIllustration } from './NewsIllustration';
 import { NewsKeepAction } from './NewsKeepAction';
 import { NewsSourceLink } from './NewsSourceLink';
@@ -111,15 +113,27 @@ export function ArticleTitle({
 
 /**
  * What the article's state adds: advertising, a correction since it was read, a text that
- * could not be read. A feed's excerpt is not marked: nearly every feed gives one, and the
- * mark told a reader nothing they could act on (owner, 2026-12-02).
+ * could not be read — and, first, a figure to check in the words the card shows. A feed's
+ * excerpt is not marked: nearly every feed gives one, and the mark told a reader nothing they
+ * could act on (owner, 2026-12-02).
  */
-export function ArticleMarks({ item, className }: { item: NewsItem; className?: string }) {
+export function ArticleMarks({
+  item,
+  withLead,
+  className,
+}: {
+  item: NewsItem;
+  /** Whether the card shows the article's lead: a figure to check there is said only then. */
+  withLead: boolean;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const unreadable = item.content_kind === 'unavailable';
-  if (!item.commercial && !item.updated_since_read && !unreadable) return null;
+  const doubtful = item.figures_to_check?.some(part => part === 'title' || withLead) ?? false;
+  if (!doubtful && !item.commercial && !item.updated_since_read && !unreadable) return null;
   return (
     <span className={cn('flex min-w-0 flex-wrap gap-1.5', className)}>
+      {doubtful ? <NewsFigureSign /> : null}
       {item.commercial ? (
         <Badge variant="warning" size="sm">
           {t('news.article.commercial')}
@@ -181,8 +195,9 @@ export function ArticlePreview({ item, className }: { item: NewsItem; className?
  * the list is read, not handled. From `sm` the picture stands as tall as the words beside it
  * (the source, the categories, two lines of title, two of the description), never shorter
  * than a frame a picture still reads in, and the acts close the row. What the article's state
- * adds (an advertisement, a correction, an unreadable text) lies under those words, beside no
- * picture: a mark never makes one taller than its row's standard (owner, 2026-12-05).
+ * adds (a figure to check, an advertisement, a correction, an unreadable text) lies under those
+ * words, beside no picture: a mark never makes one taller than its row's standard (owner,
+ * 2026-12-05).
  */
 export function NewsArticleRow({
   item,
@@ -226,7 +241,7 @@ export function NewsArticleRow({
           className="-mr-2 self-center sm:row-span-2"
         />
       )}
-      <ArticleMarks item={item} className="mt-1 sm:col-start-2" />
+      <ArticleMarks item={item} withLead={!phone} className="mt-1 sm:col-start-2" />
     </article>
   );
 }
@@ -255,7 +270,7 @@ export function NewsArticleTile({ item, lng, saveAllowed, eager, onOpen }: NewsA
         </div>
         <ArticleTitle item={item} lng={lng} onOpen={onOpen} className="line-clamp-3 text-base" />
         <ArticlePreview item={item} className="line-clamp-3" />
-        <ArticleMarks item={item} />
+        <ArticleMarks item={item} withLead />
       </div>
     </article>
   );

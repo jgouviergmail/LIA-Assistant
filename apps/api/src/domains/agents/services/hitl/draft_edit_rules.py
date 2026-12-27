@@ -41,6 +41,7 @@ from src.core.constants import (
     TELEPHONY_OBJECTIVE_MAX_LENGTH,
     WORKSPACE_DOC_APPEND_MAX_CHARS,
 )
+from src.core.i18n import resolve_language
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.recurrence import (
     RecurrenceError,
@@ -50,6 +51,7 @@ from src.core.recurrence import (
     recurrence_from_parameters,
 )
 from src.core.time_utils import now_utc
+from src.domains.agents.authority.disclosure import room_for_words
 from src.domains.agents.draft_source import SourceTargetChangedError, captured_source_provider
 from src.domains.agents.drive.write_checks import RANGE_TOO_SMALL, checked_write
 from src.domains.agents.emails.mailbox_filters import (
@@ -158,7 +160,8 @@ def _sms(original: Content, changes: dict[str, Any], language: str) -> dict[str,
     """The SMS's words, as the sending door accepts them (``sms_send_tools._words``)."""
     if "body" not in changes:
         return {}
-    body = _text(changes["body"], limit=settings.sms_send_max_body_chars)
+    limit = room_for_words(settings.sms_send_max_body_chars, language)
+    body = _text(changes["body"], limit=limit)
     if contains_access_secret(body):
         raise DraftEditRefused(EditRefusal.SECRET_LIKE)
     return {"body": body}
@@ -167,7 +170,9 @@ def _sms(original: Content, changes: dict[str, Any], language: str) -> dict[str,
 def _sms_context(original: Content) -> str:
     recipients = [item for item in original.get("recipients") or [] if isinstance(item, dict)]
     named = ", ".join(str(item.get("name") or item.get("line") or "") for item in recipients)
-    return _lines()["sms"].format(recipients=named or "?", limit=settings.sms_send_max_body_chars)
+    language = resolve_language(original.get("user_language"))
+    limit = room_for_words(settings.sms_send_max_body_chars, language)
+    return _lines()["sms"].format(recipients=named or "?", limit=limit)
 
 
 def _phone_call(original: Content, changes: dict[str, Any], language: str) -> dict[str, Any]:

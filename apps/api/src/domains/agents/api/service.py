@@ -25,10 +25,7 @@ from src.core.constants import (
 from src.core.conversation_execution import RunAdmission
 from src.core.conversation_target import ConversationRef
 from src.core.debug_observation import observe
-from src.core.field_names import (
-    FIELD_ERROR_TYPE,
-    FIELD_RUN_ID,
-)
+from src.core.field_names import FIELD_RUN_ID
 from src.core.i18n import normalize_language, resolve_language
 from src.core.time_utils import resolve_zone
 from src.domains.agents.api.archive_metadata import (
@@ -38,7 +35,6 @@ from src.domains.agents.api.archive_metadata import (
     with_injected_journal_versions,
 )
 from src.domains.agents.api.browser_screenshot_card import publish_browser_screenshot_card
-from src.domains.agents.api.error_messages import SSEErrorMessages
 from src.domains.agents.api.hitl_pending import (
     clear_completed_interrupt,
     extract_decision_type,
@@ -46,12 +42,14 @@ from src.domains.agents.api.hitl_pending import (
 )
 from src.domains.agents.api.message_embedding_prefetch import MessageEmbeddingPrefetch
 from src.domains.agents.api.mixins import GraphManagementMixin, StreamingMixin
+from src.domains.agents.api.resident_scope import account_holder_scope
 from src.domains.agents.api.schemas import (
     BrowserContext,
     ChatStreamChunk,
     composition_request,
     reply_request,
 )
+from src.domains.agents.api.stream_gates import failed_turn_chunk
 from src.domains.agents.api.stream_identity import with_invocation_identity
 from src.domains.agents.api.stream_pump import interleave_side_channel
 from src.domains.agents.api.turn_preparation import (
@@ -77,6 +75,10 @@ from src.domains.agents.services.orchestration.approval_decision import (
 )
 from src.domains.agents.services.reply_context_service import turn_reply
 from src.domains.agents.services.streaming.done_metadata import with_done_enrichments
+from src.domains.agents.services.streaming.followup_call import (
+    FollowupScope,
+    settle_followups,
+)
 from src.domains.agents.services.streaming.followup_metadata import pop_turn_extras
 from src.domains.agents.services.streaming.journey_timing import JourneyTiming
 from src.domains.agents.services.streaming.latency_sli import observe_pre_graph_phase
@@ -339,13 +341,16 @@ class AgentService(
         if limit_chunk is not None:
             yield limit_chunk
             return
-        async with execution_for_turn(
-            user_id,
-            target=target,
-            admission=admission,
-            run_id=run_id or original_run_id,
-            language=user_language,
-        ) as authority:
+        async with (
+            execution_for_turn(
+                user_id,
+                target=target,
+                admission=admission,
+                run_id=run_id or original_run_id,
+                language=user_language,
+            ) as authority,
+            account_holder_scope(user_id),
+        ):
             capture_location_fire_and_forget(user_id, browser_context)
 
             # === PHASE 3.3 - Service Architecture (Migration Complete Day 7) ===
@@ -668,6 +673,9 @@ class AgentService(
                     # mid-flight still publishes what it had to repair.
                     # Last in, first out: settled before the tracker files (lot 3).
                     embedding_prefetch,
+                    # The chips written beside the answer: closed on every exit the stream
+                    # did not settle, before the tracker files (ADR-062 amendment 2026-12-26).
+                    FollowupScope(run_id),
                 ):
                     # === Step 2: state, attachments and the archived request ===
                     # Everything the turn reads from the database comes first;
@@ -950,6 +958,18 @@ class AgentService(
                     duration = time.time() - start_time
                     ttft = first_token_time - start_time if first_token_time else None
 
+                    # Signal end-of-input to the chat-mode sentence streamer
+                    # so its trailing buffer (last sentence — likely without
+                    # a punctuation terminator) is flushed and the drain task
+                    # can finalise once every TTS call resolves. First: the
+                    # wait for the chips below must never delay the voice.
+                    voice_coordinator.close_input()
+
+                    # The chips written beside the answer, waited for at most
+                    # the setting's seconds now that the answer ended; late ones
+                    # are dropped (ADR-062 amendment 2026-12-26).
+                    await settle_followups(run_id)
+
                     # Pop this run's extras ONCE (the follow-up chips, the
                     # initiative's provenance line, the habit proposal card of
                     # ADR-375): consumed by both the archived metadata and the
@@ -958,12 +978,6 @@ class AgentService(
 
                     # NOTE (ADR-117): attachment metadata and STT kwargs are now
                     # built BEFORE graph execution (archive-first block above).
-
-                    # Signal end-of-input to the chat-mode sentence streamer
-                    # so its trailing buffer (last sentence — likely without
-                    # a punctuation terminator) is flushed and the drain task
-                    # can finalise once every TTS call resolves.
-                    voice_coordinator.close_input()
 
                     # === Finalize archived rows BEFORE exiting tracker context ===
                     # ADR-117 (archive-first): the user row was persisted BEFORE
@@ -1421,15 +1435,5 @@ class AgentService(
                     error_type=type(e).__name__,
                 )
 
-                # User-friendly error message (never expose raw API errors)
-                error_message = SSEErrorMessages.stream_error(
-                    e, language=normalize_language(user_language)
-                )
-                yield ChatStreamChunk(
-                    type="error",
-                    content=error_message,
-                    metadata={
-                        FIELD_ERROR_TYPE: "stream_error",
-                    },
-                )
+                yield failed_turn_chunk(e, normalize_language(user_language))
                 raise

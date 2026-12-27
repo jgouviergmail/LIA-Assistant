@@ -11,8 +11,12 @@ No network / no LLM call.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.tools import tool
+from pydantic import BaseModel
 
 from src.infrastructure.llm.providers.responses_adapter import (
     ChatOpenAICached,
@@ -21,6 +25,7 @@ from src.infrastructure.llm.providers.responses_adapter import (
     create_responses_llm,
     is_responses_api_eligible,
 )
+from tests.helpers.provider_wire import Wire, provider_answering
 
 
 class TestEligibility:
@@ -275,3 +280,87 @@ def _repo_root() -> str:
     from pathlib import Path
 
     return str(Path(__file__).resolve().parents[5])
+
+
+@tool
+def lookup_tool(query: str, limit: int = 5) -> str:
+    """Look something up.
+
+    Args:
+        query: What to look for.
+        limit: How many results at most.
+    """
+    return f"{query}:{limit}"
+
+
+class _Found(BaseModel):
+    """What a lookup found."""
+
+    title: str
+
+
+class TestABoundFunctionToolLeavesItsOptionalParametersOptional:
+    """The Responses API turns a function tool sent WITHOUT ``strict`` into a strict one.
+
+    Measured on 2026-12-23 (ADR-404 amendment of that day): with the key absent the API
+    resolved 352 of LIA's 379 registered tools strict and made every parameter required.
+    The model then wrote every optional parameter of every call — none left out, twice
+    the output tokens — and chose values nobody gave on tools that act (a calendar id, a
+    recurrence, a radius). With ``strict: false`` it sends what the request says, and
+    every call stayed valid; ``strict: true`` is refused for 24 tools, and one of them
+    refuses the whole request. So a tool LIA binds says ``strict: false`` unless it names
+    its mode. A SCHEMA answered through a function keeps the implicit mode, which checks
+    the answer against it: that is structured output, not a tool the model may call.
+    """
+
+    @staticmethod
+    async def _sent(**binding: Any) -> dict[str, Any]:
+        wire = Wire('{"query": "trains"}', "finished")
+        async with provider_answering("openai", "gpt-4.1-mini", wire) as exchange:
+            await exchange.llm.bind_tools([lookup_tool], **binding).ainvoke([HumanMessage("x")])
+        (request,) = exchange.requests
+        return request
+
+    async def test_a_bound_tool_says_it_is_not_strict(self) -> None:
+        request = await self._sent()
+
+        assert [tool["name"] for tool in request["tools"]] == ["lookup_tool"]
+        assert [tool["strict"] for tool in request["tools"]] == [False]
+
+    @pytest.mark.parametrize("strict", [True, False])
+    async def test_a_tool_bound_with_its_mode_keeps_it(self, strict: bool) -> None:
+        request = await self._sent(strict=strict)
+
+        assert [tool["strict"] for tool in request["tools"]] == [strict]
+
+    async def test_a_deferred_tool_says_it_too_inside_its_namespace(self) -> None:
+        """The library's default stops at the top of the list: LIA writes it where it builds."""
+        from src.infrastructure.llm.tool_deferral import ToolGroup, bind_deferred_tools
+
+        groups = (ToolGroup("lookups", "Look things up.", ("lookup_tool",)),)
+        wire = Wire('{"query": "trains"}', "finished")
+        async with provider_answering("openai", "gpt-4.1-mini", wire) as exchange:
+            bound = bind_deferred_tools(exchange.llm, "openai", [lookup_tool], groups)
+            assert bound is not None
+            await bound.ainvoke([HumanMessage("x")])
+        (request,) = exchange.requests
+
+        (namespace,) = [tool for tool in request["tools"] if tool["type"] == "namespace"]
+        assert [(tool["name"], tool["strict"]) for tool in namespace["tools"]] == [
+            ("lookup_tool", False)
+        ]
+
+    async def test_a_schema_answered_through_a_function_keeps_the_implicit_mode(self) -> None:
+        wire = Wire('{"title": "Trains"}', "finished")
+        async with provider_answering("openai", "gpt-4.1-mini", wire) as exchange:
+            asked = exchange.llm.with_structured_output(
+                _Found, method="function_calling", include_raw=True
+            )
+            await asked.ainvoke([HumanMessage("x")])
+        (request,) = exchange.requests
+
+        assert [tool["name"] for tool in request["tools"]] == ["_Found"]
+        assert all("strict" not in tool for tool in request["tools"])
+
+    async def test_the_library_s_switch_never_reaches_the_provider(self) -> None:
+        assert not [key for key in await self._sent() if key.startswith("_")]

@@ -166,3 +166,83 @@ analysis; and the client shaper still counts per minute, so it cannot see a
 per-second burst (ADR-254's trap): providers state their limits in different units
 and a static rate cannot match every account's plan, so the jittered 429 path is
 the adaptive one.
+
+## Amendment 2026-12-24 — the Perplexity client speaks the vendor's Agent API
+
+The Perplexity client was written against the Sonar chat-completions API, whose support
+the vendor ended on 2026-09-27: synchronous requests are still served, reformulated
+towards the Agent API model by model. Read on the vendor's migration guide on 2026-12-24,
+and migrated on the owner's decision the same day.
+
+- **One route, one typed answer.** The client posts to `v1/agent`
+  (`connectors/clients/perplexity_client.py`). The question is an input message, and so
+  is the caller's system prompt: sent as the top-level `instructions` it replaces the
+  effort level's own, and the answer comes back without the numbered markers that tie its
+  claims to its sources (measured on the real API that day: none with `instructions`,
+  present with a system message). The recency filter is a `filters` entry of the
+  `web_search` tool. The answer is read from the typed `output` items: every
+  text part of every `message`, and every `search_results` item. A `[n]` marker names the
+  result whose `id` is `n`, so the sources are handed back in the order of their ids, each
+  once. A card links that marker to the n-th address: a result that names no page is left
+  out, and the markers after it then take their source's new place (one whose source is not
+  handed back goes), so a claim never opens another page than its own. A response the
+  vendor did not complete is raised, never read as an answer.
+- **A depth, not a model.** The Agent API refuses a Sonar model id and takes an effort
+  level. The setting changed its meaning, so it changed its name:
+  `PERPLEXITY_SEARCH_EFFORT`, its vocabulary and its default being constants of
+  `core/constants.py`. The retired key `PERPLEXITY_SEARCH_MODEL` is still read, and a
+  Sonar model id runs as the level the vendor's own table maps it to
+  (`PERPLEXITY_SONAR_EFFORTS`): an instance configured before the migration keeps the
+  depth it chose with nothing to edit. A level the vendor does not serve refuses the boot.
+- **What callers receive did not change** — `answer`, `citations`, `search_results`,
+  `query`, `model` —, which the characterization tests pin; `model` is now the model the
+  vendor says it ran.
+- **What is lost, and removed.** The Agent API has no field for related questions: the
+  vendor's guide answers the retired `return_related_questions` with a prompt asking the
+  model to end on a few follow-up questions, optionally through a response schema. That is
+  another generation regime for the whole answer — and the same day's measurement showed
+  how much an instruction of ours moves it (the markers, above). The questions were a
+  secondary block under a search card; they are not asked for. Nothing was left that would
+  read « none » for ever: the client hands back no such key, the two search tools carry
+  none, the unified search's manifest declares no such output field, and the two cards, the
+  model's summary and the translated label that drew them are removed. An answer already
+  shown keeps what its message recorded.
+
+Left as found, and named here: Perplexity as a MODEL provider — the four catalogue rows a
+slot may be configured on — still goes through the chat-completions route. The vendor's
+guide says those requests « keep working », reformulated as Agent API requests, model by
+model, and announces no shutdown; both registries flag the four rows as deprecated with no
+date, so the catalogue keeps offering them (ADR-244: a flag alone never retires a model).
+Moving that door is not a change of route: the Agent API refuses a Sonar model id, so the
+provider's models would become effort levels or the third-party models the vendor resells,
+each with a tariff and a reasoning ladder to declare. No slot of the code's defaults runs
+on that provider. It is an owner's decision, taken when the vendor dates the end.
+
+## Amendment 2026-12-26 — a client paces its calls in the window its provider counts in
+
+**Measured** in production on 2026-12-26: eight 429s from Brave, two in the same second, each
+waited out and resent (amendment 2026-10-13). The client counted its « per second » setting over
+a 60-second window (`max_calls = rate × 60`): a setting of twenty per second admitted twelve
+hundred calls in the same instant, so it never shaped a burst, and a person's key on a plan of
+one call per second drew a 429 from every parallel search of a turn. A full window raised
+`RateLimitError` inside the very `try` that caught it, so nothing was refused either. Brave
+states each key's windows in `X-RateLimit-Policy` (`1;w=1, 15000;w=2592000` on that plan).
+
+**Decision** (`infrastructure/rate_limiting/client_shaping.py`, the shock-absorber doctrine of
+[ADR-254](ADR-254-Embedding-Convergence-And-Shock-Absorbers.md)).
+
+- **The window is the provider's**: the setting's rate over ONE second, or the shortest window
+  the provider states for this key (`RateLimit-Policy` or `X-RateLimit-Policy`, read on every
+  answer, a 429 included: `BaseAPIKeyClient._learn_window`), remembered per key in Redis for
+  `CLIENT_LEARNED_WINDOW_TTL_SECONDS`, so every worker paces the key alike.
+- **A call waits for the slot its window frees, never longer than its own HTTP timeout**
+  (`pace`): a shaper, never a gate, and our throttle is never why a request fails. The 429
+  handling of the amendment 2026-10-13 stays the net behind it. Redis failing, the client paces
+  locally on the setting's interval, as before.
+- It composes the one sliding window there is (`RedisRateLimiter.acquire_slot`).
+- A 429 waited out and resent is logged at INFO (`api_rate_limited_retrying`): handled
+  backpressure is no warning. One handed back to the caller stays a failure.
+
+**Guards.** `tests/unit/infrastructure/rate_limiting/test_client_shaping.py` (the policy read,
+the tighter window, the window learned per key, the bounded wait) and `TestRateLimiting`
+(`tests/unit/connectors/test_base_api_key_client.py`).

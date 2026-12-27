@@ -37,7 +37,8 @@ async def fetch_news_context(user_id: UUID, user: Any, settings: Any) -> dict[st
 
     Returns:
         ``unread`` (the window's exact count), ``hours`` (the window) and ``headlines``
-        (title, source, publication on the person's clock), or None with nothing new.
+        (title, source, publication on the person's clock, and ``figure_to_check`` when the
+        title holds a figure in doubt), or None with nothing new.
 
     Raises:
         SourceNotOpened: News are switched off (the operator's switch, read at call time —
@@ -72,6 +73,7 @@ async def fetch_news_context(user_id: UUID, user: Any, settings: Any) -> dict[st
             "source": item.source_label,
             # An undated article is placed by its first observation, as the window does.
             "published": format_utc_datetime(item.published_at or item.first_seen_at, zone),
+            **({"figure_to_check": True} if "title" in item.figures_to_check else {}),
         }
         for item in page.items
         if item.title

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 
+from src.domains.agents.registry.domain_taxonomy import home_domain
 from src.domains.agents.registry.semantic_schema_inventory import property_path
 from src.domains.agents.registry.value_contracts import accepted_value_types
 from src.domains.agents.semantic.card_entities import (
@@ -569,10 +570,7 @@ def _get_output_paths_by_semantic_type(
         all_manifests = get_request_tool_manifests() if manifests is None else manifests
 
         for manifest in all_manifests:
-            # Filter by domain - extract domain from agent name
-            # Pattern: "contacts_agent" → "contacts"
-            agent_domain = manifest.agent.removesuffix("_agent") if manifest.agent else ""
-            if agent_domain not in domains:
+            if home_domain(manifest.agent or "") not in domains:
                 continue
 
             # Search outputs for matching semantic_type
@@ -643,7 +641,7 @@ def collect_manifest_output_providers(manifests: list[Any]) -> dict[str, set[str
     """
     providers: dict[str, set[str]] = {}
     for manifest in manifests:
-        domain = (getattr(manifest, "agent", "") or "").removesuffix("_agent")
+        domain = home_domain(getattr(manifest, "agent", "") or "")
         if not domain:
             continue
         for output in getattr(manifest, "outputs", None) or []:
@@ -874,9 +872,7 @@ def _consumer_domains_for_manifests(manifests: list[ToolManifest]) -> dict[str, 
         for parameter in manifest.parameters:
             for type_name in parameter_semantic_types(parameter):
                 if is_semantic_pivot(type_name):
-                    consumer_domains.setdefault(type_name, set()).add(
-                        manifest.agent.removesuffix("_agent")
-                    )
+                    consumer_domains.setdefault(type_name, set()).add(home_domain(manifest.agent))
     return consumer_domains
 
 
@@ -914,7 +910,7 @@ def get_semantic_provider_tool_names(domains: list[str]) -> set[str]:
         manifests = [
             manifest
             for manifest in get_request_tool_manifests()
-            if manifest.agent.removesuffix("_agent") in active
+            if home_domain(manifest.agent) in active
         ]
         consumer_domains = _consumer_domains_for_manifests(manifests)
 
@@ -927,8 +923,7 @@ def get_semantic_provider_tool_names(domains: list[str]) -> set[str]:
             if is_read_only_tool(manifest)
             for output in manifest.outputs
             if output.semantic_type
-            and consumer_domains.get(output.semantic_type, set())
-            - {manifest.agent.removesuffix("_agent")}
+            and consumer_domains.get(output.semantic_type, set()) - {home_domain(manifest.agent)}
         }
 
         if provider_tools:

@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from src.core.constants import WORKBOARD_SUCCESSORS_SHOWN_MAX
-from src.domains.workboard.board_queries import visible_predicate
+from src.domains.workboard.board_queries import personal_predicate, visible_predicate
 from src.domains.workboard.comment_queries import latest_lia_comments
 from src.domains.workboard.constants import CLOSED_STATUSES
 from src.domains.workboard.models import WorkboardTicket, WorkboardTicketLink
@@ -255,7 +255,9 @@ async def read_handoff(
                 .where(
                     WorkboardTicketLink.successor_id == ticket_id,
                     WorkboardTicket.status.in_(CLOSED_STATUSES),
-                    visible_predicate(holder_id),
+                    # The holder's OWN tickets: a run never reads what its
+                    # account only sees as an administrator.
+                    personal_predicate(holder_id),
                 )
                 .order_by(WorkboardTicket.status_changed_at, WorkboardTicket.id)
             )

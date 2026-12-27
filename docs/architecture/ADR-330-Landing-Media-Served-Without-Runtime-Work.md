@@ -522,6 +522,49 @@ companion's sixty pictures a second would beat on a landing that measured its ow
 (nothing a reader can pause, and several times the weight of the same frames in VP9); the operator's
 playlist (it plays in the presentation's place, with its sound, not in the chapter).
 
+## Amendment 2026-12-20 — the avatars' film, one film for the six languages
+
+Owner requests: « Garde le petit film, on le mettra pour la landing en illustration d'un nouveau chapitre
+sur les animations dans LIA », then « faire une nouvelle version complète […] C'est cette nouvelle version
+qu'il faudra publier ».
+
+1. **A chapter of its own** (`avatars`, before the companion's): the film of the 3D companions
+   ([ADR-426](ADR-426-The-3D-Companions-Play-A-Theatre-Written-Once-For-Every-Body.md)), drawn by
+   `apps/web/e2e/capture/avatars-film/render.mjs` from the published models, picture by picture at a
+   fixed step: BIP's little theatre, each companion in a scene of its own, then the whole company, in
+   sixteen parts. The same sources give the same film.
+2. **No word is drawn in it, so ONE film serves the six languages.** The record the renderer writes
+   beside it (`avatars-film.json`) says when each part begins, and the page shows the title and the
+   line of the part being played, in the reader's language (`lib/landing/avatars-film.ts`,
+   `landing.chapters.c13.parts`). A button goes to the next part; every part begins on a key picture in
+   both encodings, so the jump shows at once.
+3. **The rules of the amendment of 2026-12-19 (b) hold**: muted, looped, played while a quarter of it is
+   in view, still under reduced motion, the reader's button first, `preload="none"`, each address
+   carrying its file's revision. The playing rule is now one hook for both films
+   (`useChapterFilm`). The H.264 file is level 4.0, which phones decode in hardware.
+4. **The WebM is made at constant quality, and no part is published below a measured quality.** At an
+   average rate of 380 kbit/s, libvpx had spent its budget before the end: the whole company, the
+   richest part, got 157 kbit/s and came out in blocks (owner: « vers la fin la qualité est
+   dégradée »), a mean SSIM of 0.885 against the lossless film where the MP4 kept 0.975. At constant
+   quality every part keeps 0.98 or more, in about 7 MB. The renderer now measures each part of both
+   encodings against the lossless film and publishes nothing when one falls under `LEAST_SSIM`
+   (`render.mjs`).
+5. **A crossing is read whole** (`lib/in-view.ts`). An `IntersectionObserver` may report several
+   crossings at once, the oldest first, and the page's readers took the first one: a reader who landed
+   in the middle of the page found a block left invisible, or a film still, in two visits of sixty
+   measured that day. Every reader now takes the last crossing (`isInView`), or any of them for what is
+   shown once (`wasSeen`): the landing's fades, counters, films and cards, the companion's visibility,
+   the chat's list and the connectors' settings. Afterwards: two hundred jumps, no failure.
+
+Evidence: `avatars-film.guard.test.ts` (each revision the hash of its file, nothing else in the folder,
+a weight a page can carry, a title and a line for every part in every language), `AvatarsFilm.test.tsx`,
+`EditorialChapters.test.tsx`, `in-view.test.ts` and the readers' own tests; the chapter looked at in
+French, English, German and Chinese, on a phone and a desktop, light and dark, its height the same over
+the sixteen parts.
+
+Not retained: one film per language (six times the weight, for pictures that say nothing in words);
+words drawn into the pictures (a translation would take a new film).
+
 ## Alternatives rejected
 
 - **Committing the renditions.** 150–220 MB per 1080p file, past GitHub's

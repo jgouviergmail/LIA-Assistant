@@ -1,0 +1,58 @@
+[
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "edges >= (uint32_t)BOARD_SYNC_EDGES_KEPT &&",
+    "mutant": "edges > 0u &&",
+    "test": "test_sync_watch",
+    "proves": "fewer edges than the store holds say nothing, however close together"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "(since_us <= 0 ||",
+    "mutant": "(since_us == 0 ||",
+    "test": "test_sync_watch",
+    "proves": "an instant that went back hides no storm"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "(uint64_t)edges * within_us > (uint64_t)BOARD_SYNC_EDGES_KEPT * (uint64_t)since_us);",
+    "mutant": "(uint64_t)edges * within_us >= (uint64_t)BOARD_SYNC_EDGES_KEPT * (uint64_t)since_us);",
+    "test": "test_sync_watch",
+    "proves": "a store's worth in exactly the bound's time is a panel's still"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "(uint64_t)edges * within_us > (uint64_t)BOARD_SYNC_EDGES_KEPT * (uint64_t)since_us);",
+    "mutant": "(uint64_t)edges * within_us > (uint64_t)since_us);",
+    "test": "test_sync_watch",
+    "proves": "a drawing task held up is no reason to leave a panel's line"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "const uint64_t within_us = (uint64_t)BOARD_SYNC_FULL_WITHIN_MS * 1000u;",
+    "mutant": "const uint64_t within_us = (uint64_t)BOARD_SYNC_FULL_WITHIN_MS * 100u;",
+    "test": "test_sync_watch",
+    "proves": "the bound is the setting's, in the instants' own unit"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "    if (!fast) {\n        watch->fast_takes = 0;",
+    "mutant": "    if (!fast) {\n        watch->fast_takes += 0;",
+    "test": "test_sync_watch",
+    "proves": "a burst that stops is forgotten"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "return watch->fast_takes >= BOARD_SYNC_FULL_TAKES_MAX;",
+    "mutant": "return watch->fast_takes >= BOARD_SYNC_FULL_TAKES_MAX - 1;",
+    "test": "test_sync_watch",
+    "proves": "the line is left alone after the setting's number of takes, not one before"
+  },
+  {
+    "file": "components/board/src/sync_watch.c",
+    "original": "    } else if (watch->fast_takes < BOARD_SYNC_FULL_TAKES_MAX) {\n        watch->fast_takes++;",
+    "mutant": "    } else if (watch->fast_takes < BOARD_SYNC_FULL_TAKES_MAX - 1) {\n        watch->fast_takes++;",
+    "test": "test_sync_watch",
+    "proves": "a line faster than any panel is left alone"
+  }
+]

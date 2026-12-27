@@ -26,3 +26,7 @@ class OrphanWork(StrEnum):
     FILE_WRITES = "file_writes"
     #: An operations run on a host, which its follower was to close and tell.
     DEVOPS_RUN = "devops_run"
+    #: A turn run from an e-mail the person sent to LIA's mailbox: run once, never again.
+    LIA_MAILBOX_TURN = "lia_mailbox_turn"
+    #: A session of a lived-in account's holder: closed abandoned, the account wakes again.
+    RESIDENT_SESSION = "resident_session"

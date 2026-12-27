@@ -3,9 +3,10 @@
 The DeepSeek API requires the ``reasoning_content`` field of every prior
 assistant message to be echoed back in subsequent requests when the
 model is in thinking mode (V4 family by default; V3 ``deepseek-reasoner``
-in tool-call flows). The pinned ``langchain-deepseek==1.1.0`` (verified
-against the tag source on 2026-08-16, during the ecosystem upgrade) still
-does NOT do this round-trip — its ``_get_request_payload`` only reformats
+in tool-call flows). The pinned ``langchain-deepseek`` (1.1.0 verified
+against the tag source on 2026-08-16, 1.2.1 against the installed source on
+2026-12-23: it reads the field from a response, never writes it to a request)
+still does NOT do this round-trip — its ``_get_request_payload`` only reformats
 tool/assistant content and ultimately delegates to the parent
 ``BaseChatOpenAI._get_request_payload`` which serialises messages via
 ``_convert_message_to_dict`` and drops ``additional_kwargs``.

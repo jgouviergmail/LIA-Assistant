@@ -188,7 +188,7 @@ class TestTheWindowIsTheReportDay:
 
 class TestAlertsAreReadAsEpisodes:
     def test_a_gap_splits_a_series_into_two_episodes(self) -> None:
-        labels = {"alertname": "SSELatencyP95High", "severity": "warning"}
+        labels = {"alertname": "ChatFirstAnswerSlow", "severity": "warning"}
         stamps = [T0, T0 + 60, T0 + 120, T0 + 3600, T0 + 3660]
 
         episodes = SUP.alert_episodes([_series(labels, stamps)], _window())
@@ -217,7 +217,7 @@ class TestAlertsAreReadAsEpisodes:
             [T0 + 600 + 60 * i for i in range(393)],
         )
         noisy = _series(
-            {"alertname": "SSELatencyP95High", "severity": "warning"},
+            {"alertname": "ChatFirstAnswerSlow", "severity": "warning"},
             [T0 + 3600 * h for h in range(8)],
         )
 
@@ -227,8 +227,18 @@ class TestAlertsAreReadAsEpisodes:
 
         assert "[CRITIQUE] ContainerRestartLoop  lia-x  *** ATTENTION ***" in text
         assert "(6 h 33 min)" in text
-        assert "[WARNING] SSELatencyP95High" in text
+        assert "[WARNING] ChatFirstAnswerSlow" in text
         assert "... et 2 autre(s) episode(s)" in text
+
+    def test_the_heartbeat_is_never_reported_as_an_alert(self) -> None:
+        """It fires all day, every day, when the chain is healthy: the report
+        would never say « no alert » again."""
+        heartbeat = _series(
+            {"alertname": "AlertingHeartbeat", "severity": "none"},
+            [T0 + 60 * i for i in range(FULL_DAY_MINUTES)],
+        )
+
+        assert SUP.alert_episodes([heartbeat], _window()) == []
 
     def test_no_alert_is_said(self) -> None:
         window = _window()
@@ -650,6 +660,21 @@ class TestASourceThatCannotBeReadIsNamed:
         text = "\n".join(SUP.render_active_alerts(sources.fetch, "http://127.0.0.1:9094"))
 
         assert f"[CRITIQUE] ServiceDown depuis {expected:%Y-%m-%d %H:%M}" in text
+
+    def test_the_heartbeat_alone_reads_as_no_active_alert(self) -> None:
+        sources = FakeSources()
+        sources.am_alerts = [
+            {
+                "labels": {"alertname": "AlertingHeartbeat", "severity": "none"},
+                "status": {"state": "active"},
+                "startsAt": "2026-12-26T10:00:00Z",
+            }
+        ]
+
+        text = "\n".join(SUP.render_active_alerts(sources.fetch, "http://127.0.0.1:9094"))
+
+        assert "Aucune." in text
+        assert "AlertingHeartbeat" not in text
 
 
 def test_fake_json_is_what_the_real_endpoints_return() -> None:

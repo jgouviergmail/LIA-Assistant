@@ -20,7 +20,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
-from src.domains.conversations.message_reads import visible_only
+from src.domains.conversations.message_reads import matching_content, visible_only
 from src.domains.conversations.models import ConversationMessage
 
 pytestmark = pytest.mark.unit
@@ -68,6 +68,26 @@ class TestThePredicate:
     def test_it_returns_the_caller_statement_untouched_when_asked(self) -> None:
         stmt = select(ConversationMessage)
         assert visible_only(stmt, include_hidden=True) is stmt
+
+
+class TestTheWordsNarrowing:
+    """The words a read is narrowed to are typed by a MODEL (the proactive discussions'
+    ``ResearchRequest.query``, one character at least): blanks alone are no word."""
+
+    @pytest.mark.parametrize("no_word", [None, "", "   ", "\u00a0\u3000"])
+    def test_a_search_holding_no_word_narrows_nothing_and_never_raises(
+        self, no_word: str | None
+    ) -> None:
+        stmt = select(ConversationMessage)
+        assert matching_content(stmt, no_word) is stmt
+
+    def test_words_narrow_to_the_messages_holding_every_one_of_them(self) -> None:
+        """The reading of every search over what was said (ADR-417 amendment 2026-12-24)."""
+        stmt = matching_content(select(ConversationMessage), "devis toiture")
+        _head, _separator, where = str(stmt.compile(dialect=postgresql.dialect())).partition(
+            "WHERE"
+        )
+        assert "ILIKE ALL" in where
 
 
 class TestEveryReadDecides:

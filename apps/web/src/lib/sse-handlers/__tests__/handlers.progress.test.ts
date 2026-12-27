@@ -3,8 +3,8 @@
  *
  * Covers getProgressMessage (all event types and fallbacks),
  * handleRouterDecision and the generic handleExecutionStep accumulator
- * (step dedup, live-reasoning buffer with HTML escaping, MAX_VISIBLE_STEPS
- * cap). Compaction interception is covered by compaction-handler.test.ts.
+ * (step dedup, MAX_VISIBLE_STEPS cap). Compaction interception is covered by
+ * compaction-handler.test.ts.
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -275,95 +275,5 @@ describe('handleExecutionStep — generic accumulator', () => {
     expect(lines).toHaveLength(11);
     expect(lines[0]).toContain('2 execution.steps.previous_steps');
     expect(lines[10]).toBe('*⚙️ execution.steps.final_step*');
-  });
-});
-
-describe('handleExecutionStep — live reasoning (💭)', () => {
-  it('accumulates reasoning deltas into the dedicated buffer, not the steps', () => {
-    const { context } = buildHandlerContext({ progressMessageId: 'assistant-1' });
-
-    handleExecutionStep(
-      executionStepChunk({ step_type: 'reasoning', delta: 'First thought. ' }),
-      context
-    );
-    handleExecutionStep(
-      executionStepChunk({ step_type: 'reasoning', delta: 'Second thought.' }),
-      context
-    );
-
-    expect(context.reasoningBufRef.current).toBe('First thought. Second thought.');
-    expect(context.executionStepsRef.current).toEqual([]);
-  });
-
-  it('renders the reasoning block under the steps with a title header', () => {
-    const { context, dispatch } = buildHandlerContext({ progressMessageId: 'assistant-1' });
-    context.executionStepsRef.current = ['*step*'];
-
-    handleExecutionStep(
-      executionStepChunk({ step_type: 'reasoning', delta: 'Considering options.' }),
-      context
-    );
-
-    const replaces = dispatchedOfType(dispatch, 'STREAM_REPLACE') as Array<{ content: string }>;
-    const content = replaces[0].content;
-    expect(content).toContain('*step*');
-    expect(content).toContain('<div class="lia-reasoning">');
-    expect(content).toContain('💭 execution.reasoning.title');
-    expect(content).toContain('<p>Considering options.</p>');
-  });
-
-  it('HTML-escapes reasoning text so the model cannot inject markup', () => {
-    const { context, dispatch } = buildHandlerContext({ progressMessageId: 'assistant-1' });
-
-    handleExecutionStep(
-      executionStepChunk({
-        step_type: 'reasoning',
-        delta: 'Use <script>alert("x")</script> & "quotes"',
-      }),
-      context
-    );
-
-    const replaces = dispatchedOfType(dispatch, 'STREAM_REPLACE') as Array<{ content: string }>;
-    expect(replaces[0].content).toContain(
-      '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &quot;quotes&quot;'
-    );
-    expect(replaces[0].content).not.toContain('<script>');
-  });
-
-  it('splits reasoning on blank lines into paragraphs and flattens inner newlines', () => {
-    const { context, dispatch } = buildHandlerContext({ progressMessageId: 'assistant-1' });
-
-    handleExecutionStep(
-      executionStepChunk({
-        step_type: 'reasoning',
-        delta: 'First paragraph\nsame sentence.\n\nSecond paragraph.',
-      }),
-      context
-    );
-
-    const replaces = dispatchedOfType(dispatch, 'STREAM_REPLACE') as Array<{ content: string }>;
-    expect(replaces[0].content).toContain('<p>First paragraph same sentence.</p>');
-    expect(replaces[0].content).toContain('<p>Second paragraph.</p>');
-  });
-
-  it('re-renders without appending when a reasoning event has no delta', () => {
-    const { context, dispatch } = buildHandlerContext({ progressMessageId: 'assistant-1' });
-    context.reasoningBufRef.current = 'existing';
-
-    handleExecutionStep(executionStepChunk({ step_type: 'reasoning' }), context);
-
-    expect(context.reasoningBufRef.current).toBe('existing');
-    expect(dispatchedOfType(dispatch, 'STREAM_REPLACE')).toHaveLength(1);
-  });
-
-  it('renders steps alone when the reasoning buffer is blank', () => {
-    const { context, dispatch } = buildHandlerContext({ progressMessageId: 'assistant-1' });
-    context.reasoningBufRef.current = '   ';
-
-    handleExecutionStep(executionStepChunk({ emoji: '🧠', i18n_key: 'k1' }), context);
-
-    const replaces = dispatchedOfType(dispatch, 'STREAM_REPLACE') as Array<{ content: string }>;
-    expect(replaces[0].content).toBe('*🧠 execution.steps.k1*');
-    expect(replaces[0].content).not.toContain('lia-reasoning');
   });
 });

@@ -1,277 +1,160 @@
-"""
-Unit tests for asyncio.gather return_exceptions handling (CORRECTION 2).
+"""An exception that escapes a step is that step's failure, and its alone.
 
-Tests coverage:
-- One step failure does not cancel other parallel steps
-- Exception converted to failed StepResult with correct fields
-- Step ordering via sorted(next_wave) ensures correct mapping
-- FOR_EACH exception isolation
-
-Target: parallel_executor.py wave execution (~line 830) and
-        FOR_EACH execution (~line 3347)
+A step turns the errors it knows into a failed result. One it does not know (a connector's
+expired session, a library's own class) used to have three fates: an ordinary wave made it a
+failure and offered the « Reconnect » notice, a loop's items run side by side lost both the
+notice and the timeout's name, and a loop's items run one after the other brought the whole
+plan down.
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any
+from collections.abc import Awaitable, Callable
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from pydantic import ValidationError
+from structlog.testing import capture_logs
 
-from src.domains.agents.orchestration.plan_schemas import StepType
+from src.domains.agents.orchestration import parallel_executor as pe
+from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
 from src.domains.agents.tools.common import ToolErrorCode
 
-# =============================================================================
-# Helpers: Simulated step execution
-# =============================================================================
+pytestmark = pytest.mark.unit
 
 
-class MockStepType(str, Enum):
-    """Mirror of StepType for testing."""
-
-    TOOL = "tool"
+class _SessionExpired(Exception):
+    """An error no step knows how to turn into a failure."""
 
 
-@dataclass
-class MockStep:
-    """Minimal ExecutionStep for testing."""
-
-    step_id: str
-    tool_name: str
-    step_type: StepType = StepType.TOOL
-    parameters: dict[str, Any] = field(default_factory=dict)
-    depends_on: list[str] = field(default_factory=list)
-
-
-async def _simulate_step_success(step_id: str, delay: float = 0.01) -> dict:
-    """Simulate a successful step execution."""
-    await asyncio.sleep(delay)
-    return {
-        "step_id": step_id,
-        "success": True,
-        "result": {"data": f"result_{step_id}"},
-    }
-
-
-async def _simulate_step_failure(step_id: str) -> dict:
-    """Simulate a step that raises an exception."""
-    raise RuntimeError(f"Step {step_id} failed unexpectedly")
-
-
-# =============================================================================
-# Tests: Exception isolation in asyncio.gather
-# =============================================================================
-
-
-class TestGatherExceptionIsolation:
-    """CORRECTION 2: return_exceptions=True isolates step failures."""
-
-    @pytest.mark.asyncio
-    async def test_one_exception_does_not_cancel_others(self) -> None:
-        """One failing coroutine should not cancel successful ones."""
-
-        async def success() -> str:
-            await asyncio.sleep(0.01)
-            return "ok"
-
-        async def failure() -> str:
-            raise ValueError("boom")
-
-        results = await asyncio.gather(
-            success(),
-            failure(),
-            success(),
-            return_exceptions=True,
-        )
-
-        assert results[0] == "ok"
-        assert isinstance(results[1], ValueError)
-        assert results[2] == "ok"
-
-    @pytest.mark.asyncio
-    async def test_exception_to_stepresult_conversion(self) -> None:
-        """Exceptions should be convertible to StepResult-like dicts."""
-        from src.domains.agents.orchestration.parallel_executor import StepResult
-
-        step_ids_ordered = ["step_a", "step_b", "step_c"]
-        steps_by_id = {
-            "step_a": MockStep(step_id="step_a", tool_name="tool_a"),
-            "step_b": MockStep(step_id="step_b", tool_name="tool_b"),
-            "step_c": MockStep(step_id="step_c", tool_name="tool_c"),
+def _step(step_id: str, **fields: object) -> ExecutionStep:
+    return ExecutionStep.model_validate(
+        {
+            "step_id": step_id,
+            "step_type": StepType.TOOL,
+            "agent_name": "mail_agent",
+            "tool_name": "send_tool",
+            **fields,
         }
+    )
 
-        # Simulate: step_b raises
-        async def ok_a() -> StepResult:
-            return StepResult(
-                step_id="step_a",
-                step_type=StepType.TOOL,
-                tool_name="tool_a",
-                success=True,
-                execution_time_ms=10,
-                wave_id=0,
-            )
 
-        async def fail_b() -> StepResult:
-            raise RuntimeError("Connection timeout")
+STEPS = [_step(f"mails_item_{position}") for position in range(3)]
 
-        async def ok_c() -> StepResult:
-            return StepResult(
-                step_id="step_c",
-                step_type=StepType.TOOL,
-                tool_name="tool_c",
-                success=True,
-                execution_time_ms=15,
-                wave_id=0,
-            )
 
-        raw_results = await asyncio.gather(ok_a(), fail_b(), ok_c(), return_exceptions=True)
-
-        # Convert exceptions (same logic as parallel_executor)
-        step_results: list[StepResult] = []
-        for i, result in enumerate(raw_results):
-            if isinstance(result, Exception):
-                step_id = step_ids_ordered[i]
-                step = steps_by_id[step_id]
-                step_results.append(
-                    StepResult(
-                        step_id=step_id,
-                        step_type=step.step_type,
-                        tool_name=step.tool_name,
-                        success=False,
-                        error=f"{type(result).__name__}: {result}",
-                        error_code=ToolErrorCode.INTERNAL_ERROR,
-                        execution_time_ms=0,
-                        wave_id=0,
-                    )
-                )
-            else:
-                step_results.append(result)
-
-        # Verify results
-        assert len(step_results) == 3
-        assert step_results[0].success is True
-        assert step_results[0].step_id == "step_a"
-        assert step_results[1].success is False
-        assert step_results[1].step_id == "step_b"
-        assert step_results[1].error == "RuntimeError: Connection timeout"
-        assert step_results[1].error_code == ToolErrorCode.INTERNAL_ERROR
-        assert step_results[1].step_type == StepType.TOOL
-        assert step_results[2].success is True
-        assert step_results[2].step_id == "step_c"
-
-    @pytest.mark.asyncio
-    async def test_sorted_set_ordering_consistency(self) -> None:
-        """sorted(next_wave) should produce consistent ordering for result mapping."""
-        next_wave = {"step_c", "step_a", "step_b"}
-
-        step_ids_ordered = sorted(next_wave)
-        assert step_ids_ordered == ["step_a", "step_b", "step_c"]
-
-        # Verify multiple calls produce same order
-        for _ in range(10):
-            assert sorted(next_wave) == ["step_a", "step_b", "step_c"]
-
-    @pytest.mark.asyncio
-    async def test_stepresult_immutable_after_creation(self) -> None:
-        """StepResult with frozen=True should be immutable."""
-        from src.domains.agents.orchestration.parallel_executor import StepResult
-
-        result = StepResult(
-            step_id="test",
-            step_type=StepType.TOOL,
-            tool_name="test_tool",
-            success=False,
-            error="test error",
-            error_code=ToolErrorCode.INTERNAL_ERROR,
-            execution_time_ms=0,
-            wave_id=0,
+async def _in_a_wave() -> list[pe.StepResult]:
+    plan = ExecutionPlan(plan_id="p", user_id="u", session_id="s", steps=STEPS)
+    with patch.object(pe, "_auto_save_wave_contexts", new=AsyncMock()):
+        return await pe._execute_wave_parallel(
+            next_wave={step.step_id for step in STEPS},
+            steps_by_id={step.step_id: step for step in STEPS},
+            completed_steps={},
+            execution_plan=plan,
+            config={},
+            store=None,
+            context={},
+            current_wave_id=0,
+            run_id="r",
         )
 
-        with pytest.raises(Exception):  # ValidationError for frozen model
-            result.success = True
+
+async def _in_a_loop(delay_ms: int) -> list[pe.StepResult]:
+    results = await pe._execute_for_each_wave(
+        expanded_steps=STEPS,
+        original_step=_step(
+            "mails", for_each="$steps.people.contacts", delay_between_items_ms=delay_ms
+        ),
+        completed_steps={},
+        config={},
+        store=None,
+        context={},
+        wave_id=0,
+        run_id="r",
+    )
+    return results
 
 
-# =============================================================================
-# Tests: FOR_EACH exception isolation
-# =============================================================================
+async def _side_by_side() -> list[pe.StepResult]:
+    return await _in_a_loop(0)
 
 
-class TestForEachExceptionIsolation:
-    """CORRECTION 2: FOR_EACH parallel execution exception isolation."""
+async def _one_after_the_other() -> list[pe.StepResult]:
+    return await _in_a_loop(1)
 
-    @pytest.mark.asyncio
-    async def test_for_each_one_item_failure_others_succeed(self) -> None:
-        """In FOR_EACH, one item failure should not cancel other items."""
-        expanded_steps = [
-            MockStep(step_id="send_email_0", tool_name="send_email_tool"),
-            MockStep(step_id="send_email_1", tool_name="send_email_tool"),
-            MockStep(step_id="send_email_2", tool_name="send_email_tool"),
-        ]
 
-        async def execute_step(step: MockStep) -> dict:
-            if step.step_id == "send_email_1":
-                raise ConnectionError("SMTP timeout")
-            return {"step_id": step.step_id, "success": True}
+Play = Callable[[], Awaitable[list[pe.StepResult]]]
 
-        tasks = [execute_step(step) for step in expanded_steps]
-        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+EVERY_WAY = pytest.mark.parametrize("play", [_in_a_wave, _side_by_side, _one_after_the_other])
 
-        assert raw_results[0] == {"step_id": "send_email_0", "success": True}
-        assert isinstance(raw_results[1], ConnectionError)
-        assert raw_results[2] == {"step_id": "send_email_2", "success": True}
 
-    @pytest.mark.asyncio
-    async def test_for_each_expanded_steps_order_preserved(self) -> None:
-        """expanded_steps is a list so order is guaranteed (no sorted() needed)."""
-        steps = [MockStep(step_id=f"step_{i}", tool_name="tool") for i in range(5)]
+def _done(step: ExecutionStep) -> pe.StepResult:
+    return pe.StepResult(
+        step_id=step.step_id,
+        step_type=StepType.TOOL,
+        tool_name=step.tool_name,
+        success=True,
+        execution_time_ms=1,
+        wave_id=0,
+    )
 
-        # List order is preserved
-        assert [s.step_id for s in steps] == [
-            "step_0",
-            "step_1",
-            "step_2",
-            "step_3",
-            "step_4",
-        ]
 
-    @pytest.mark.asyncio
-    async def test_all_exceptions_collected(self) -> None:
-        """When all items fail, all exceptions should be collected."""
-        from src.domains.agents.orchestration.parallel_executor import StepResult
+def _second_one_raises(error: BaseException, finished: list[str]) -> Callable[..., object]:
+    async def _run(*, step: ExecutionStep, **_: object) -> pe.StepResult:
+        if step.step_id.endswith("_1"):
+            raise error
+        await asyncio.sleep(0.01)
+        finished.append(step.step_id)
+        return _done(step)
 
-        expanded_steps = [
-            MockStep(step_id="step_0", tool_name="tool"),
-            MockStep(step_id="step_1", tool_name="tool"),
-        ]
+    return _run
 
-        async def always_fail(step: MockStep) -> StepResult:
-            raise TimeoutError(f"Timeout for {step.step_id}")
 
-        tasks = [always_fail(step) for step in expanded_steps]
-        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+@EVERY_WAY
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (_SessionExpired("camille@example.org"), ToolErrorCode.INTERNAL_ERROR),
+        (TimeoutError("too long"), ToolErrorCode.TIMEOUT),
+    ],
+)
+async def test_the_others_run_and_the_failure_is_named(
+    play: Play, error: Exception, code: ToolErrorCode
+) -> None:
+    with (
+        patch.object(pe, "_execute_single_step_async", new=_second_one_raises(error, [])),
+        patch.object(pe, "emit_connector_notice_for_exception") as notice,
+        capture_logs() as logs,
+    ):
+        results = await play()
 
-        results: list[StepResult] = []
-        for i, result in enumerate(raw_results):
-            if isinstance(result, Exception):
-                step = expanded_steps[i]
-                results.append(
-                    StepResult(
-                        step_id=step.step_id,
-                        step_type=step.step_type,
-                        tool_name=step.tool_name,
-                        success=False,
-                        error=f"{type(result).__name__}: {result}",
-                        error_code=ToolErrorCode.INTERNAL_ERROR,
-                        execution_time_ms=0,
-                        wave_id=0,
-                    )
-                )
-            else:
-                results.append(result)
+    assert [result.success for result in results] == [True, False, True]
+    assert results[1].step_id == "mails_item_1"
+    assert results[1].error_code == code
+    # The person is offered to reconnect, however the step was run (ADR-134).
+    notice.assert_called_once_with(error, tool_name="send_tool")
+    # ADR-317: its class and its code, never its words.
+    told = next(line for line in logs if line["event"] == "step_execution_exception")
+    assert told["error_type"] == type(error).__name__
+    assert told["error_code"] == code.value
+    assert str(error) not in str(told)
 
-        assert len(results) == 2
-        assert all(not r.success for r in results)
-        assert "TimeoutError" in results[0].error
-        assert "TimeoutError" in results[1].error
+
+@EVERY_WAY
+async def test_a_cancellation_is_no_failure(play: Play) -> None:
+    finished: list[str] = []
+    cancelled = _second_one_raises(asyncio.CancelledError(), finished)
+    with patch.object(pe, "_execute_single_step_async", new=cancelled):
+        with pytest.raises(asyncio.CancelledError):
+            await play()
+
+    # Side by side, none of the others is left running behind the turn's back.
+    assert finished in (["mails_item_0"], ["mails_item_0", "mails_item_2"])
+    assert play is _one_after_the_other or len(finished) == 2
+
+
+def test_a_result_is_never_rewritten() -> None:
+    result = _done(STEPS[0])
+
+    with pytest.raises(ValidationError):
+        result.success = False  # type: ignore[misc]

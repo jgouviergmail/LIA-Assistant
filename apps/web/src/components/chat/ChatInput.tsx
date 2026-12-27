@@ -17,6 +17,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useVoiceInput } from '@/hooks/useVoiceInput';
+import { refusalKey } from '@/lib/voice-input-service';
 import { useVoiceModeStore } from '@/stores/voiceModeStore';
 import { useFileUpload } from '@/hooks/useFileUpload';
 import { useAttachDeepLink } from '@/hooks/useAttachDeepLink';
@@ -621,6 +622,9 @@ const ChatInputBody: React.FC<
    */
   const getErrorMessage = useCallback(
     (err: Error): string => {
+      // A refusal the server worded (a spend ceiling) reads its own sentence.
+      const refused = refusalKey(err);
+      if (refused) return t(refused);
       if (err.message.includes('permission denied') || err.message.includes('Permission denied')) {
         return t('chat.voice.error_permission');
       }

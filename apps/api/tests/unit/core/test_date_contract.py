@@ -10,23 +10,28 @@ and promoting every value to midnight would answer the first with the second.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta, timezone
+from itertools import product
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from src.core import date_contract
 from src.core.date_contract import (
     ISO_MOMENT_DESCRIPTION,
     InvertedPeriodError,
+    PastMomentError,
     UnreadableDateError,
     local_day_bounds,
     period_bounds,
     read_moment,
+    require_ahead,
     unreadable_date_message,
 )
 
 pytestmark = pytest.mark.unit
 
 PARIS = ZoneInfo("Europe/Paris")
+NEW_YORK = ZoneInfo("America/New_York")
 
 
 class TestWhatIsRead:
@@ -84,6 +89,35 @@ def test_the_published_description_names_the_format() -> None:
 NOW = datetime(2026, 9, 24, 12, 0, tzinfo=UTC)
 
 
+class TestAMomentThatMustBeAhead:
+    """Refused once it has passed, with what the model needs to write the right one."""
+
+    @pytest.fixture(autouse=True)
+    def _their_present(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def now(zone: str) -> datetime:
+            return NOW.astimezone(ZoneInfo(zone))
+
+        monkeypatch.setattr(date_contract, "now_in_timezone", now)
+
+    def test_the_moment_and_the_present_are_said_on_the_persons_clock(self) -> None:
+        with pytest.raises(PastMomentError) as refused:
+            require_ahead(datetime(2025, 9, 25, tzinfo=UTC), "Asia/Tokyo")
+
+        assert str(refused.value) == (
+            "2025-09-25T09:00:00 has already passed: it is 2026-09-24T21:00:00 now (Asia/Tokyo)"
+        )
+
+    def test_this_very_instant_is_not_ahead(self) -> None:
+        with pytest.raises(PastMomentError):
+            require_ahead(NOW, "Europe/Paris")
+
+    def test_the_next_second_is(self) -> None:
+        require_ahead(NOW + timedelta(seconds=1), "Europe/Paris")
+
+    def test_a_reader_of_value_errors_still_catches_it(self) -> None:
+        assert issubclass(PastMomentError, ValueError)
+
+
 class TestAPeriod:
     """Two optional ISO values become two instants; a day is a WHOLE day."""
 
@@ -96,6 +130,7 @@ class TestAPeriod:
     def test_one_day_is_that_day(self) -> None:
         since, until = period_bounds("2026-09-21", "2026-09-21", PARIS, now=NOW, default_days=7)
 
+        assert since is not None and until is not None
         assert until - since == timedelta(days=1)
 
     def test_nothing_given_is_the_default_window_ending_now(self) -> None:
@@ -138,6 +173,52 @@ class TestAPeriod:
         with pytest.raises(UnreadableDateError):
             period_bounds("last week", None, PARIS, now=NOW, default_days=7)
 
+    @pytest.mark.parametrize("zone", [PARIS, NEW_YORK], ids=["east", "west"])
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [
+            ("0001-01-01", "9999-12-31"),
+            ("0001-01-01T00:00:00", "9999-12-31T23:59:59"),
+        ],
+    )
+    def test_a_bound_at_the_edge_of_the_calendar_leaves_that_side_open(
+        self, start: str, end: str, zone: ZoneInfo
+    ) -> None:
+        """A model writes « no end » 9999-12-31, a provider « never » 0001-01-01: the day
+        after the one, or that hour in another zone, is an instant no ``datetime`` holds."""
+        since, until = period_bounds(start, end, zone, now=NOW, default_days=None)
+
+        assert since is not None and until is not None
+        # In UTC, where the database's driver reads them.
+        assert since.astimezone(UTC).year == 1
+        assert until.astimezone(UTC).year == 9999
+
+    @pytest.mark.parametrize("zone", [PARIS, NEW_YORK], ids=["east", "west"])
+    @pytest.mark.parametrize("default_days", [None, 7, 366])
+    def test_no_pair_of_values_leaves_the_contract(
+        self, default_days: int | None, zone: ZoneInfo
+    ) -> None:
+        """Two instants the database's driver can read, or a period said to be inverted."""
+        values = [
+            None,
+            "0001-01-01",
+            "0001-01-02",
+            "0001-01-08",
+            "0001-01-01T00:00:00",
+            "0001-01-01T00:00:00+05:00",
+            "2026-09-21",
+            "9999-12-31",
+            "9999-12-31T23:59:59",
+            "9999-12-31T23:59:59-05:00",
+        ]
+        for start, end in product(values, repeat=2):
+            try:
+                bounds = period_bounds(start, end, zone, now=NOW, default_days=default_days)
+            except InvertedPeriodError:
+                continue
+            for bound in bounds:
+                assert bound is None or bound.astimezone(UTC)
+
 
 class TestTheLocalDayOfAValue:
     """« Do I have a reminder that day? », the day being a ticket's deadline (ADR-390
@@ -169,6 +250,19 @@ class TestTheLocalDayOfAValue:
 
         assert until.astimezone(UTC) - since.astimezone(UTC) == timedelta(hours=25)
 
-    def test_an_unreadable_value_is_the_contract_s_refusal(self) -> None:
+    @pytest.mark.parametrize("zone", [PARIS, NEW_YORK], ids=["east", "west"])
+    @pytest.mark.parametrize("day", ["0001-01-01", "9999-12-31"])
+    def test_the_calendar_s_first_and_last_days_are_days_too(
+        self, day: str, zone: ZoneInfo
+    ) -> None:
+        since, until = local_day_bounds(day, zone)
+
+        # In UTC, where the database's driver reads them.
+        assert since.astimezone(UTC) < until.astimezone(UTC)
+        noon = datetime.fromisoformat(f"{day}T12:00").replace(tzinfo=zone)
+        assert since <= noon < until
+
+    @pytest.mark.parametrize("reference", ["le jour de l'échéance", "0001-01-01T00:00:00+05:00"])
+    def test_an_unreadable_value_is_the_contract_s_refusal(self, reference: str) -> None:
         with pytest.raises(UnreadableDateError):
-            local_day_bounds("le jour de l'échéance", PARIS)
+            local_day_bounds(reference, PARIS)

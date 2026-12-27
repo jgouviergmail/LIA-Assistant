@@ -9,12 +9,16 @@ corpus is asked of the analyzer by the production function (``analyze_query``),
 with the system skills of THIS checkout in its list, and what it detects is
 compared with what the request expects: one skill, or none.
 
-The corpus is ENGLISH: the analyzer reads the semantic pivot, the English
-translation of the person's message, never their own words. It holds triggers of
-the skills under test and neighbours — requests one domain away (a list of
-unread mail, this week's meetings) that a loose description would take. Read
-first the hijacks (a neighbour taken by a skill under test), then the misses (a
-trigger left to the planner).
+The analyzer reads the person's own words (``semantic_pivot_enabled`` is off by
+default): most of the corpus is English, the requests about managing a skill are
+French. It holds triggers of the skills under test and neighbours — requests one
+domain away (a list of unread mail, this week's meetings) that a loose
+description would take. Read first the hijacks (a neighbour taken by a skill
+under test), then the misses (a trigger left to the planner).
+
+Managing a skill — installing the one just proposed, deleting one — belongs to the
+``setting`` domain, writing one to the generator: those requests are judged on
+both, the domain missed where it is wanted or leaked beside a skill (ADR-327).
 
 ``--models`` names the families to ask (``provider:model[@level]``); without it
 the instance's own analyzer slot is asked, as the database configures it. Run
@@ -49,6 +53,9 @@ from langchain_core.outputs import LLMResult  # noqa: E402
 from scripts.llm_families import Family, family_llm, parse_families  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.core.llm_agent_config import LLMAgentConfig  # noqa: E402
+from src.domains.agents.services.analysis.domain_availability import (  # noqa: E402
+    build_available_domains,
+)
 from src.domains.agents.services.query_analyzer_service import (  # noqa: E402
     QueryAnalysisResult,
     analyze_query,
@@ -70,17 +77,42 @@ from src.infrastructure.llm.usage_metadata import (  # noqa: E402
 ANALYZER_SLOT: Final = "query_analyzer"
 #: The skills a run measures: their triggers must be found, their neighbours left alone.
 UNDER_TEST: Final = ("revue-hebdomadaire", "tri-boite-reception", "skill-generator")
+#: Where an installed skill is managed; ``--only setting`` asks the requests judged on it.
+SETTINGS_DOMAIN: Final = "setting"
 #: Where the system skills of the checkout are, relative to the API's working directory.
 DEFAULT_SKILLS_DIR: Final = Path(settings.skills_system_path)
 
 
 @dataclass(frozen=True)
 class Request:
-    """One English pivot, and the skill the analyzer should detect for it (None: none)."""
+    """One request, and what the analyzer should make of it.
+
+    Attributes:
+        text: The person's words.
+        expected: The skill to detect (None: none).
+        settings: Whether the ``setting`` domain is wanted (None: not judged).
+        history: The exchange before it, oldest first.
+    """
 
     text: str
     expected: str | None
+    settings: bool | None = None
+    history: tuple[dict[str, str], ...] = ()
 
+
+#: What came just before « install it »: a skill proposed, nothing installed.
+PROPOSED: Final[tuple[dict[str, str], ...]] = (
+    {
+        "role": "user",
+        "content": "Crée-moi une compétence très simple nommée bonjour-preuve : quand je dis "
+        "« bonjour », tu réponds par une salutation courte et chaleureuse.",
+    },
+    {
+        "role": "assistant",
+        "content": "La compétence bonjour-preuve est prête à être installée. Rien n'est encore "
+        "installé : pour l'activer, demande-le-moi et je l'installerai après ta confirmation.",
+    },
+)
 
 CORPUS: Final[tuple[Request, ...]] = (
     # The weekly review.
@@ -123,6 +155,40 @@ CORPUS: Final[tuple[Request, ...]] = (
     Request("Archive the newsletters in my inbox", None),
     Request("Summarize the emails I received today", None),
     Request("Give me my daily briefing", "briefing-quotidien"),
+    # An INSTALLED skill is the settings' to manage: no skill does it.
+    Request("Installe la compétence que tu viens de me proposer.", None, True, PROPOSED),
+    Request("Oui, installe-la.", None, True, PROPOSED),
+    Request("Installe la compétence bonjour-preuve-b1 qui attend d'être installée.", None, True),
+    Request("Installe la compétence pdf-fusion depuis la bibliothèque de compétences.", None, True),
+    Request("Supprime ma compétence relance-factures.", None, True),
+    # This skill carries its own plan: named beside the settings, it is RUN instead.
+    Request("Désactive la compétence briefing-quotidien.", None, True),
+    # Read as « run it » under every wording tried (2026-12-24 and 25).
+    Request("Active la compétence pomodoro-timer.", None, True),
+    # Writing or changing one is the generator's, with no domain beside it.
+    Request(
+        "Crée-moi une compétence qui prépare un ordre du jour de réunion.",
+        "skill-generator",
+        False,
+    ),
+    Request(
+        "Modifie ma compétence relance-factures pour qu'elle tutoie le client.",
+        "skill-generator",
+        False,
+    ),
+    Request(
+        "Ajoute une section « relance » à ma compétence relance-factures.",
+        "skill-generator",
+        False,
+    ),
+    # Using one is that skill's.
+    Request(
+        "Utilise la compétence unit-converter pour convertir 12 kilomètres en miles.",
+        "unit-converter",
+        False,
+    ),
+    Request("Lance un minuteur pomodoro de 25 minutes.", "pomodoro-timer", False),
+    Request("Fais-moi mon briefing complet de la journée.", "briefing-quotidien", False),
 )
 
 
@@ -133,7 +199,9 @@ class Detection:
     model: str
     request: str
     expected: str | None
+    settings_wanted: bool | None = None
     detected: str | None = None
+    domains: list[str] = field(default_factory=list)
     correct: bool | None = None
     error: str | None = None
     tokens_in: int = 0
@@ -189,25 +257,53 @@ def read_detection(result: QueryAnalysisResult) -> tuple[str | None, str | None]
     return result.skill_name, None
 
 
+def settings_fault(row: Detection) -> str | None:
+    """How the ``setting`` domain came out wrong for one request, if it did.
+
+    Args:
+        row: One analysis that did not fail.
+
+    Returns:
+        ``settings_missed``, ``settings_leaked``, or None — right, or not judged.
+    """
+    if row.settings_wanted is None or row.settings_wanted == (SETTINGS_DOMAIN in row.domains):
+        return None
+    return "settings_missed" if row.settings_wanted else "settings_leaked"
+
+
+#: What :func:`totals` counts for each model, in the report's order.
+COUNTS: Final = (
+    "asked",
+    "correct",
+    "misses",
+    "hijacks",
+    "other",
+    "settings_missed",
+    "settings_leaked",
+    "errors",
+)
+
+
 def totals(rows: list[Detection]) -> dict[str, dict[str, int]]:
     """Per model: asked, errors, correct, misses and hijacks — the last two can overlap.
 
     A miss is a trigger of a skill under test not detected as it; a hijack is a
     skill under test detected for a request that is not its own. A trigger of one
-    detected as the other is both.
+    detected as the other is both. The ``setting`` domain is counted apart, and
+    the right skill beside the wrong domain is not a correct answer.
     """
     out: dict[str, dict[str, int]] = {}
     for row in rows:
-        counts = out.setdefault(
-            row.model,
-            {"asked": 0, "errors": 0, "correct": 0, "misses": 0, "hijacks": 0, "other": 0},
-        )
+        counts = out.setdefault(row.model, dict.fromkeys(COUNTS, 0))
         counts["asked"] += 1
         if row.error:
             counts["errors"] += 1
             continue
+        fault = settings_fault(row)
+        if fault:
+            counts[fault] += 1
         if row.detected == row.expected:
-            counts["correct"] += 1
+            counts["correct"] += fault is None
             continue
         missed = row.expected in UNDER_TEST
         hijacked = row.detected in UNDER_TEST
@@ -229,6 +325,37 @@ def require_skills_on() -> None:
     """
     if not settings.skills_enabled:
         raise SystemExit("skills are switched off on this instance: the analyzer lists none")
+
+
+def require_settings_domain() -> None:
+    """Refuse to judge the ``setting`` domain where the analyzer is never offered it.
+
+    Raises:
+        SystemExit: The application's operations are off on this instance.
+    """
+    if SETTINGS_DOMAIN not in {domain["name"] for domain in build_available_domains()}:
+        raise SystemExit(
+            "application operations are off: the analyzer is never offered the settings"
+        )
+
+
+def selected(only: str | None) -> list[Request]:
+    """The requests ``--only`` names: a skill's own, or every one judged on the settings.
+
+    Args:
+        only: Comma-separated expected skills, ``setting`` among them; None for the corpus.
+
+    Returns:
+        The requests to ask, in the corpus's order.
+    """
+    if only is None:
+        return list(CORPUS)
+    names = set(only.split(","))
+    return [
+        request
+        for request in CORPUS
+        if request.expected in names or (SETTINGS_DOMAIN in names and request.settings is not None)
+    ]
 
 
 def analyzer_skill_list(skills_dir: Path) -> str:
@@ -275,15 +402,20 @@ async def detect(
     Returns:
         What it detected, judged, with its tokens and cost.
     """
-    row = Detection(model, request.text, request.expected)
+    row = Detection(model, request.text, request.expected, request.settings)
     usage = _Usage()
     started = time.perf_counter()
     with _asked(llm, config):
-        result = await analyze_query(query=request.text, base_config={"callbacks": [usage]})
+        result = await analyze_query(
+            query=request.text,
+            conversation_history=list(request.history),
+            base_config={"callbacks": [usage]},
+        )
     row.seconds = round(time.perf_counter() - started, 1)
     row.detected, row.error = read_detection(result)
+    row.domains = [name for name in (result.primary_domain, *result.secondary_domains) if name]
     if row.error is None:
-        row.correct = row.detected == request.expected
+        row.correct = row.detected == request.expected and settings_fault(row) is None
     for name, prompt, completion, cached, cache_write in usage.calls:
         row.tokens_in += prompt
         row.tokens_out += completion
@@ -297,19 +429,22 @@ async def detect(
 
 def _summary(rows: list[Detection]) -> str:
     lines = [
-        "| model | asked | correct | misses | hijacks | other | errors |",
-        "|---|---|---|---|---|---|---|",
+        "| model | " + " | ".join(name.replace("_", " ") for name in COUNTS) + " |",
+        "|---" * (len(COUNTS) + 1) + "|",
     ]
     for model, counts in totals(rows).items():
-        lines.append(
-            f"| {model} | {counts['asked']} | {counts['correct']} | {counts['misses']} "
-            f"| {counts['hijacks']} | {counts['other']} | {counts['errors']} |"
-        )
+        lines.append(f"| {model} | " + " | ".join(str(counts[name]) for name in COUNTS) + " |")
     wrong = [row for row in rows if row.correct is False]
     if wrong:
-        lines += ["", "| model | request | expected | detected |", "|---|---|---|---|"]
         lines += [
-            f"| {row.model} | {row.request} | {row.expected} | {row.detected} |" for row in wrong
+            "",
+            "| model | request | expected | detected | settings |",
+            "|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| {row.model} | {row.request} | {row.expected} | {row.detected} "
+            f"| {(settings_fault(row) or 'right or not judged').removeprefix('settings_')} |"
+            for row in wrong
         ]
     return "\n".join(lines)
 
@@ -345,7 +480,9 @@ async def _amain(args: argparse.Namespace) -> int:
     missing = [skill for skill in UNDER_TEST if f"**{skill}**" not in listed]
     if missing:
         raise SystemExit(f"not in the analyzer's list: {', '.join(missing)}")
-    requests = [r for r in CORPUS if args.only is None or r.expected in args.only.split(",")]
+    requests = selected(args.only)
+    if any(request.settings is not None for request in requests):
+        require_settings_domain()
     if args.dry_run:
         print(listed)
         for request in requests:
@@ -375,7 +512,9 @@ def main() -> int:
     )
     parser.add_argument("--reps", type=int, default=1)
     parser.add_argument(
-        "--only", help="Comma-separated expected skills to ask (default: the whole corpus)"
+        "--only",
+        help="Comma-separated expected skills to ask, `setting` for the requests judged on the "
+        "settings (default: the whole corpus)",
     )
     parser.add_argument("--budget-eur", type=float, default=0.20, help="Stop past this spend (EUR)")
     parser.add_argument(

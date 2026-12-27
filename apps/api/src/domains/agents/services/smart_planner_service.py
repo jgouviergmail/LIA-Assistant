@@ -55,10 +55,15 @@ from src.domains.agents.services.planner.mcp_reference import build_mcp_referenc
 from src.domains.agents.services.planner.parameter_bounds import (
     clamp_parameters_to_manifest,
 )
+from src.domains.agents.services.planner.parameter_repairs import (
+    repair_parameters,
+    step_as_written,
+)
 from src.domains.agents.services.planner.parameter_restoration import (
     preserved_parameters_for_prompt,
     restore_and_report,
 )
+from src.domains.agents.services.planner.plan_answer import failed_planning, read_plan
 from src.domains.agents.services.planner.plan_skill import resolve_plan_skill_name
 from src.domains.agents.services.planner.planning_result import PlanningResult
 from src.domains.agents.services.smart_catalogue_service import (
@@ -66,7 +71,6 @@ from src.domains.agents.services.smart_catalogue_service import (
     get_smart_catalogue_service,
 )
 from src.domains.agents.tools.react_runner_budget import model_calls_for
-from src.infrastructure.llm.client_retries import may_send_in_another_form
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import (
     planner_for_each_auto_corrections,
@@ -288,8 +292,8 @@ class SmartPlannerService:
         # Attach filtered catalogue to result for debug panel
         result.filtered_catalogue = filtered
 
-        # Step 3: PANIC MODE if planning failed
-        if not result.success and not panic_mode_attempted.get():
+        # Step 3: PANIC MODE if planning failed, on an outcome that is known
+        if result.calls_for_widening and not panic_mode_attempted.get():
             logger.warning(
                 "smart_planner_panic_mode",
                 original_error=result.error,
@@ -365,7 +369,8 @@ class SmartPlannerService:
         PANIC MODE: Retry with expanded catalogue.
 
         Called when:
-        1. Planning failed with filtered catalogue
+        1. Planning failed with filtered catalogue, on an answer nobody could use or a call
+           that generated nothing (``PlanningResult.calls_for_widening``)
         2. Panic mode not already attempted
 
         Purpose:
@@ -451,7 +456,6 @@ class SmartPlannerService:
 
         Uses filtered catalogue (~200-500 tokens instead of ~5500).
         """
-        from src.domains.agents.utils.json_parser import extract_json_from_llm_response
         from src.infrastructure.llm import get_llm
 
         # Build prompt with temporal context (async for learned patterns)
@@ -492,19 +496,11 @@ class SmartPlannerService:
             )
 
             config = enrich_config_with_node_metadata(config, "planner")
-            response = await self._invoke_planner_streaming_reasoning(llm, messages, config)
-            response_text = response.text.strip()
-
+            response = await llm.ainvoke(messages, config=config)
+            parse_result = read_plan(response)
             logger.debug(
                 "planner_response_debug",
-                response_length=len(response_text),
-            )
-
-            # Parse plan
-            parse_result = extract_json_from_llm_response(
-                response_text=response_text,
-                expected_type=dict,
-                required_fields=["steps"],
+                response_length=len(parse_result.raw_text or ""),
             )
 
             if not parse_result.success:
@@ -546,19 +542,11 @@ class SmartPlannerService:
                 error_type=type(e).__name__,
                 domain=intelligence.primary_domain,
             )
-            return PlanningResult(
-                plan=None,
-                success=False,
-                error=f"Plan validation failed: {e}",
-            )
+            return failed_planning(llm, e, f"Plan validation failed: {e}")
 
         except Exception as e:
             logger.exception("smart_planner_single_domain_error")
-            return PlanningResult(
-                plan=None,
-                success=False,
-                error=str(e),
-            )
+            return failed_planning(llm, e, str(e))
 
     async def _plan_multi_domain(
         self,
@@ -621,7 +609,6 @@ class SmartPlannerService:
         Token cost: ~1500-2000 (vs ~500 for template)
         But covers the 20% of cases templates don't handle.
         """
-        from src.domains.agents.utils.json_parser import extract_json_from_llm_response
         from src.infrastructure.llm import get_llm
 
         # Build multi-domain prompt with temporal context (async for learned patterns)
@@ -657,16 +644,8 @@ class SmartPlannerService:
             )
 
             config = enrich_config_with_node_metadata(config, "planner_multi_domain")
-            response = await self._invoke_planner_streaming_reasoning(
-                llm, messages, config, node_name="planner_multi_domain"
-            )
-            response_text = response.text.strip()
-
-            parse_result = extract_json_from_llm_response(
-                response_text=response_text,
-                expected_type=dict,
-                required_fields=["steps"],
-            )
+            response = await llm.ainvoke(messages, config=config)
+            parse_result = read_plan(response)
 
             if not parse_result.success:
                 return PlanningResult(
@@ -699,82 +678,11 @@ class SmartPlannerService:
                 error_type=type(e).__name__,
                 domains=intelligence.domains,
             )
-            return PlanningResult(
-                plan=None,
-                success=False,
-                error=f"Plan validation failed: {e}",
-            )
+            return failed_planning(llm, e, f"Plan validation failed: {e}")
 
         except Exception as e:
             logger.exception("smart_planner_generative_error")
-            return PlanningResult(
-                plan=None,
-                success=False,
-                error=f"Generative planning exception: {e}",
-            )
-
-    @staticmethod
-    async def _invoke_planner_streaming_reasoning(
-        llm: Any,
-        messages: list[Any],
-        config: RunnableConfig,
-        node_name: str = "planner",
-    ) -> Any:
-        """Invoke the planner LLM, streaming its reasoning live to the progress UI.
-
-        Drop-in replacement for ``await llm.ainvoke(messages, config=config)``:
-        returns the same aggregated message (``.text`` exposes the JSON plan,
-        proven byte-identical to ``ainvoke``), while pushing the model's
-        chain-of-thought through the custom SSE channel. An empty result, or a
-        failure that generated nothing, falls back to ``ainvoke``; a provider failure
-        that may have generated is raised — never a second generation (Q3 (a)).
-
-        Args:
-            llm: The planner ``BaseChatModel`` (from ``get_llm("planner")``).
-            messages: The system + human messages for the planner call.
-            config: Enriched ``RunnableConfig`` (callbacks/metadata) to propagate.
-            node_name: Logical node label for the reasoning UI block.
-
-        Returns:
-            The model's aggregated response (same contract as ``ainvoke``).
-        """
-        from src.infrastructure.llm.reasoning_stream import (
-            make_reasoning_emit,
-            stream_reasoning_events,
-        )
-
-        response: Any = None
-        try:
-            response = await stream_reasoning_events(
-                llm,
-                messages,
-                emit=make_reasoning_emit(node_name),
-                config=config,
-            )
-        except Exception as exc:  # a capture defect falls back; a provider failure does not
-            # Q3 (a): the buffered call is a second generation — never after an
-            # unknown outcome, never past the relaunch budget the client spent.
-            if not may_send_in_another_form(llm, exc):
-                raise
-            logger.warning(
-                "planner_reasoning_stream_failed",
-                node=node_name,
-                error=str(exc),
-                error_type=type(exc).__name__,
-            )
-        if response is None:
-            # Silent-double-call guard: the stream completed without a terminal
-            # output, so this ainvoke is a SECOND full LLM call. This path is
-            # healthy today (raw LLM, proven capture) — if this warning ever
-            # fires, a provider/model/langchain change broke the capture.
-            logger.warning(
-                "planner_reasoning_stream_no_output_double_call",
-                node=node_name,
-                msg="Reasoning stream yielded no terminal output — falling back "
-                "to a second full LLM call (double cost/latency)",
-            )
-            response = await llm.ainvoke(messages, config=config)
-        return response
+            return failed_planning(llm, e, f"Generative planning exception: {e}")
 
     def _build_context_with_clarification(
         self,
@@ -1290,7 +1198,8 @@ class SmartPlannerService:
         settings = get_settings()
 
         steps = []
-        for step_data in plan_data.get("steps", []):
+        for place, written in enumerate(plan_data.get("steps", []), start=1):
+            step_data = step_as_written(written)
             # Normalize tool name to ensure _tool suffix
             raw_tool_name = step_data.get("tool_name", "")
             normalized_tool_name = self._normalize_tool_name(
@@ -1300,33 +1209,11 @@ class SmartPlannerService:
             )
 
             # ================================================================
-            # FOR_EACH auto-correction (defensive programming)
-            # LLMs may generate for_each_max values exceeding schema limits.
-            # Instead of failing validation, auto-correct with warning log.
-            # ================================================================
-            raw_for_each_max = step_data.get("for_each_max", settings.for_each_max_default)
-            for_each_max = raw_for_each_max
-
-            if raw_for_each_max > settings.for_each_max_hard_limit:
-                if settings.planner_auto_correct_for_each_max:
-                    for_each_max = settings.for_each_max_hard_limit
-                    logger.warning(
-                        "planner_for_each_max_auto_corrected",
-                        original_value=raw_for_each_max,
-                        corrected_value=for_each_max,
-                        step_id=step_data.get("id"),
-                        tool_name=normalized_tool_name,
-                    )
-                    planner_for_each_auto_corrections.labels(correction_type="max_exceeded").inc()
-                # If auto-correction disabled, let Pydantic validation fail
-
-            # ================================================================
             # FOR_EACH MISPLACEMENT FIX (defensive programming - always enabled)
             # LLMs may incorrectly put for_each inside parameters instead of
             # as a step attribute. Extract and auto-correct with warning.
             # ================================================================
-            raw_parameters = step_data.get("parameters", {})
-            parameters = dict(raw_parameters)  # Copy to avoid mutation
+            parameters = dict(step_data["parameters"])  # Copy to avoid mutation
 
             # Extract misplaced step attributes from parameters (DRY: use dict)
             extracted_attrs: dict[str, Any] = {}
@@ -1344,35 +1231,45 @@ class SmartPlannerService:
                         correction_type="misplaced_attribute"
                     ).inc()
 
-            # Resolve final values: step-level takes precedence over extracted
-            # IMPORTANT: Use 'is not None' to handle empty strings correctly
-            for_each_candidate = (
-                step_data.get("for_each")
-                if step_data.get("for_each") is not None
-                else extracted_attrs.get("for_each")
-            )
+            # The step level wins over what was extracted. A field the model wrote to
+            # leave it empty (null, "", 0) says nothing, on either side.
+            misplaced = step_as_written(extracted_attrs)
+            loop = {
+                key: step_data.get(key) or misplaced.get(key) for key in FOR_EACH_STEP_ATTRIBUTES
+            }
 
             # Validate for_each type: must be string reference, not list/dict
-            if for_each_candidate is not None and not isinstance(for_each_candidate, str):
+            for_each_value = loop["for_each"]
+            if for_each_value is not None and not isinstance(for_each_value, str):
                 logger.warning(
                     "planner_for_each_invalid_type",
                     step_id=step_data.get("id"),
                     tool_name=normalized_tool_name,
-                    value_type=type(for_each_candidate).__name__,
+                    value_type=type(for_each_value).__name__,
                 )
                 planner_for_each_auto_corrections.labels(correction_type="invalid_type").inc()
                 for_each_value = None
-            else:
-                for_each_value = for_each_candidate
 
-            # Resolve other for_each attributes with proper precedence
-            extracted_max = extracted_attrs.get("for_each_max")
-            if extracted_max is not None and step_data.get("for_each_max") is None:
-                for_each_max = min(extracted_max, settings.for_each_max_hard_limit)
+            # ================================================================
+            # FOR_EACH auto-correction (defensive programming)
+            # LLMs may generate for_each_max values exceeding schema limits.
+            # Instead of failing validation, auto-correct with warning log.
+            # If auto-correction disabled, let Pydantic validation fail.
+            # ================================================================
+            for_each_max = loop["for_each_max"] or settings.for_each_max_default
+            hard_limit = settings.for_each_max_hard_limit
+            if for_each_max > hard_limit and settings.planner_auto_correct_for_each_max:
+                logger.warning(
+                    "planner_for_each_max_auto_corrected",
+                    original_value=for_each_max,
+                    corrected_value=hard_limit,
+                    step_id=step_data.get("id"),
+                    tool_name=normalized_tool_name,
+                )
+                planner_for_each_auto_corrections.labels(correction_type="max_exceeded").inc()
+                for_each_max = hard_limit
 
-            on_item_error_raw = (
-                step_data.get("on_item_error") or extracted_attrs.get("on_item_error") or "continue"
-            )
+            on_item_error_raw = loop["on_item_error"] or "continue"
             # Cast to Literal type for MyPy compatibility
             on_item_error_value: Literal["continue", "stop", "collect_errors"] = cast(
                 Literal["continue", "stop", "collect_errors"],
@@ -1381,11 +1278,6 @@ class SmartPlannerService:
                     if on_item_error_raw in ("continue", "stop", "collect_errors")
                     else "continue"
                 ),
-            )
-            delay_value = (
-                step_data.get("delay_between_items_ms")
-                or extracted_attrs.get("delay_between_items_ms")
-                or 0
             )
 
             step_timeout = step_data.get("timeout_seconds")
@@ -1424,7 +1316,7 @@ class SmartPlannerService:
             )
 
             step = ExecutionStep(
-                step_id=step_data.get("id") or "step_1",
+                step_id=step_data.get("id") or f"step_{place}",
                 step_type=StepType.TOOL,
                 # `or`, not `.get(k, default)`: a default only applies to an ABSENT
                 # key, and a model that emits `"agent_name": null` would slip a None
@@ -1434,15 +1326,19 @@ class SmartPlannerService:
                 agent_name=step_data.get("agent_name") or f"{intelligence.primary_domain}_agent",
                 tool_name=normalized_tool_name,
                 parameters=parameters,
-                depends_on=step_data.get("depends_on", []),
+                depends_on=step_data["depends_on"],
                 timeout_seconds=step_timeout,
                 # FOR_EACH pattern support (plan_planner.md Section 10)
                 for_each=for_each_value,
                 for_each_max=for_each_max,
                 on_item_error=on_item_error_value,
-                delay_between_items_ms=delay_value,
+                delay_between_items_ms=loop["delay_between_items_ms"],
             )
             steps.append(step)
+
+        # Same doctrine as the bounds above (ADR-184): an array reference wrapped in an
+        # array, a null for « not provided », would each be refused by the step's tool.
+        repair_parameters(steps, TURN_MANIFESTS)
 
         # Extract execution_mode from LLM output (default: sequential for safety)
         execution_mode = plan_data.get("execution_mode", "sequential")

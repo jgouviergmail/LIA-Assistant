@@ -110,6 +110,15 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         # instance, through the operator's relay when the person has no
         # mailbox, so an operator must be able to close it.
         "email_share",
+        # Spec 2026-12-23 — a mailbox of LIA's own: a sweep reading it for every
+        # person who connected one, turns run from their e-mails and e-mails LIA
+        # sends them, so an operator must be able to stop all three while the
+        # connector and what was exchanged stay.
+        "lia_mailbox",
+        # Spec 2026-12-22 — an account lived in by a model: a sweep starts sessions
+        # that spend as the account, so an operator must be able to stop every one of
+        # them while the declarations, the journal and the notebooks stay.
+        "resident",
         # ADR-324 — the personal radio: model calls and voices billed per
         # listener, and a newsroom reading public sites for the instance, so
         # an operator must be able to close both without a deployment.

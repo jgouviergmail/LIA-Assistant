@@ -113,7 +113,7 @@ def test_the_chain_starts_at_a_fallback_never_at_the_primary_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The primary's client already spent its relaunch budget: one layer of retries only."""
-    from src.infrastructure.llm import middleware_config
+    from src.infrastructure.llm import fallback_policy
 
     built: list[tuple[object, ...]] = []
 
@@ -121,24 +121,24 @@ def test_the_chain_starts_at_a_fallback_never_at_the_primary_again(
         def __init__(self, *models: object) -> None:
             built.append(models)
 
-    monkeypatch.setattr(middleware_config, "KnownOutcomeFallbackMiddleware", Recorder)
+    monkeypatch.setattr(fallback_policy, "KnownOutcomeFallbackMiddleware", Recorder)
     monkeypatch.setattr(
         "src.infrastructure.llm.failover.usable_fallback_models",
         lambda configured: ["primary-model", "second-model", "third-model"],
     )
 
-    assert isinstance(middleware_config._create_fallback_middleware("primary-model"), Recorder)
+    assert isinstance(fallback_policy.create_fallback_middleware("primary-model"), Recorder)
     assert built == [("second-model", "third-model")]
 
 
 def test_a_chain_that_only_names_the_primary_is_not_mounted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from src.infrastructure.llm import middleware_config
+    from src.infrastructure.llm import fallback_policy
 
     monkeypatch.setattr(
         "src.infrastructure.llm.failover.usable_fallback_models",
         lambda configured: ["primary-model"],
     )
 
-    assert middleware_config._create_fallback_middleware("primary-model") is None
+    assert fallback_policy.create_fallback_middleware("primary-model") is None

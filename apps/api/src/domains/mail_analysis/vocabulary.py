@@ -127,8 +127,9 @@ class MailAnalysisStatus(StrEnum):
     - ``failed``: the due call failed past its attempts — a retry makes it due again;
     - ``dismissed``: the person removed it; it keeps no words and is never analysed again
       while its mail stays in the inbox;
-    - ``set_aside``: one of LIA's own SMS command e-mails (``shared/sms_command_mail``):
-      never shown, never read by a model, kept wordless so it is not read again.
+    - ``set_aside``: one of LIA's own e-mails (``shared/lia_own_mail``: an SMS command
+      e-mail, or one LIA sent from its own mailbox): never shown, never read by a model,
+      kept wordless so it is not read again.
     """
 
     PENDING = "pending"

@@ -63,6 +63,14 @@ REMINDER_AGENT_MANIFEST = AgentManifest(
 # Tool Manifest: create_reminder_tool
 # =============================================================================
 
+#: What the planner (manifest) and the ReAct loop (``@tool`` schema) are told of the instant.
+#: The format alone. Measured 2026-12-25: a planner copies the YEAR of an example, and a warning
+#: about the year a request names for something else draws it there more often than silence.
+TRIGGER_DATETIME_DESCRIPTION = (
+    "ISO date/time of the reminder in user's LOCAL time (YYYY-MM-DDTHH:MM:SS). "
+    "Use for FIXED time reminders. Mutually exclusive with relative_trigger and repeat."
+)
+
 create_reminder_catalogue_manifest = ToolManifest(
     name="create_reminder_tool",
     # Compatibility temporal parsing produces the same exact native HITL draft.
@@ -95,11 +103,7 @@ create_reminder_catalogue_manifest = ToolManifest(
             name="trigger_datetime",
             type="string",
             required=False,
-            description=(
-                "ISO date/time of the reminder in user's LOCAL time "
-                "(e.g., 2025-12-29T10:00:00). Use for FIXED time reminders. "
-                "Mutually exclusive with relative_trigger."
-            ),
+            description=TRIGGER_DATETIME_DESCRIPTION,
             constraints=[
                 ParameterConstraint(
                     kind="pattern", value=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$"

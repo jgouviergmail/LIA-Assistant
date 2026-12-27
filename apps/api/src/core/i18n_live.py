@@ -27,6 +27,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "en": {
         "connector_missing": "Activate a Live connector before starting a voice session.",
         "session_in_progress": "A live session is already open on this account.",
+        "session_closing": (
+            "The previous live session is still closing; try again in a few seconds."
+        ),
         "phone_call_in_progress": (
             "A phone call is under way on this account: a live session can start once it ends."
         ),
@@ -87,6 +90,10 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "fr": {
         "connector_missing": "Active un connecteur Live avant d'ouvrir une session vocale.",
         "session_in_progress": "Une session live est déjà ouverte sur ce compte.",
+        "session_closing": (
+            "La session live précédente est encore en train de se terminer ; "
+            "réessaie dans quelques secondes."
+        ),
         "phone_call_in_progress": (
             "Un appel téléphonique est en cours sur ce compte : une session live pourra "
             "démarrer une fois qu'il sera terminé."
@@ -114,7 +121,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "model_unpriced": "Le modèle {model} n'a pas de tarif live déclaré dans la tarification LLM (tarifs texte ET audio, ou un prix à la minute) ; un administrateur le déclare, ou choisis un autre modèle dans les réglages Live.",
         "mode_unsupported": "Ce modèle ne peut pas tenir une session directe ; ouvre une session live, ou choisis dans les réglages Live un modèle qui le peut.",
         "device_wire_unsupported": "Ce modèle ne s'ouvre pas depuis un appareil : sa connexion est réservée au navigateur. Choisis, dans les réglages du connecteur, un modèle que l'appareil sait ouvrir.",
-        "rehearsal_agent_description": "Agent vide que LIA garde pour les répétitions vocales du Théâtre. Il ne reprend que la voix et le modèle de ton propre agent : aucun prompt, aucun outil, aucune connaissance, aucun enregistrement. LIA le met à jour seule, et en reconstruit un si tu le supprimes.",
+        "rehearsal_agent_description": "Agent vide que LIA garde pour les répétitions vocales du Théâtre. Il ne reprend que la voix et le modèle de ton propre agent : aucun prompt, aucun outil, aucune connaissance, aucun enregistrement. LIA le met à jour automatiquement, et en reconstruit un si tu le supprimes.",
         "agent_unpublished": "Cet agent n'a jamais été publié ; publie-le sur le portail du fournisseur, puis relance.",
         "agent_draft_pending": "Cet agent porte des modifications non publiées sur le portail du fournisseur. Publie-les ou annule-les là-bas, puis relance : LIA ne publie jamais tes modifications à ta place.",
         "thinking_level_unknown": "Le niveau de réflexion {level} n'est pas proposé par ce modèle ; choisis-en un dans la liste.",
@@ -152,6 +159,10 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
             "Aktiviere einen Live-Connector, bevor du eine Sprachsitzung startest."
         ),
         "session_in_progress": "Auf diesem Konto ist bereits eine Live-Sitzung geöffnet.",
+        "session_closing": (
+            "Die vorherige Live-Sitzung wird noch abgeschlossen; versuche es in ein paar "
+            "Sekunden noch einmal."
+        ),
         "phone_call_in_progress": (
             "Auf diesem Konto läuft gerade ein Telefonanruf: Eine Live-Sitzung kann starten, "
             "sobald er beendet ist."
@@ -215,6 +226,10 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "es": {
         "connector_missing": "Activa un conector Live antes de abrir una sesión de voz.",
         "session_in_progress": "Ya hay una sesión live abierta en esta cuenta.",
+        "session_closing": (
+            "La sesión live anterior todavía se está cerrando; inténtalo de nuevo en unos "
+            "segundos."
+        ),
         "phone_call_in_progress": (
             "Hay una llamada telefónica en curso en esta cuenta: una sesión live podrá "
             "empezar cuando termine."
@@ -242,7 +257,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "model_unpriced": "El modelo {model} no tiene tarifa live declarada en la tarificación LLM (tarifas de texto Y de audio, o un precio por minuto); un administrador la declara, o elige otro modelo en los ajustes Live.",
         "mode_unsupported": "Este modelo no puede mantener una sesión directa; inicia una sesión live, o elige en los ajustes Live un modelo que sí pueda.",
         "device_wire_unsupported": "Este modelo no se puede abrir desde un dispositivo: su conexión es solo del navegador. Elige, en los ajustes del conector, un modelo que el dispositivo pueda abrir.",
-        "rehearsal_agent_description": "Agente vacío que LIA mantiene para los ensayos de voz del Teatro. Solo copia la voz y el modelo de tu propio agente: sin prompt, sin herramientas, sin conocimiento, sin grabación. LIA lo actualiza por sí sola y crea otro si lo eliminas.",
+        "rehearsal_agent_description": "Agente vacío que LIA mantiene para los ensayos de voz del Teatro. Solo copia la voz y el modelo de tu propio agente: sin prompt, sin herramientas, sin conocimiento, sin grabación. LIA lo actualiza automáticamente y crea otro si lo eliminas.",
         "agent_unpublished": "Este agente nunca se ha publicado; publícalo en el portal del proveedor y vuelve a empezar.",
         "agent_draft_pending": "Este agente tiene cambios sin publicar en el portal del proveedor. Publícalos o descártalos allí y vuelve a empezar: LIA nunca publica tus cambios por ti.",
         "thinking_level_unknown": "El nivel de razonamiento {level} no lo ofrece este modelo; elige uno de la lista.",
@@ -278,6 +293,9 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "it": {
         "connector_missing": "Attiva un connettore Live prima di aprire una sessione vocale.",
         "session_in_progress": "Una sessione live è già aperta su questo account.",
+        "session_closing": (
+            "La sessione live precedente si sta ancora chiudendo; riprova tra qualche secondo."
+        ),
         "phone_call_in_progress": (
             "È in corso una telefonata su questo account: una sessione live potrà iniziare "
             "quando sarà terminata."
@@ -305,7 +323,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "model_unpriced": "Il modello {model} non ha una tariffa live dichiarata nella tariffazione LLM (tariffe testo E audio, oppure un prezzo al minuto); un amministratore la dichiara, oppure scegli un altro modello nelle impostazioni Live.",
         "mode_unsupported": "Questo modello non può tenere una sessione diretta; avvia una sessione live, oppure scegli nelle impostazioni Live un modello che lo possa.",
         "device_wire_unsupported": "Questo modello non si apre da un dispositivo: la sua connessione è riservata al browser. Scegli, nelle impostazioni del connettore, un modello che il dispositivo sa aprire.",
-        "rehearsal_agent_description": "Agente vuoto che LIA tiene per le prove vocali del Teatro. Copia solo la voce e il modello del tuo agente: nessun prompt, nessuno strumento, nessuna conoscenza, nessuna registrazione. LIA lo aggiorna da sola e ne crea un altro se lo elimini.",
+        "rehearsal_agent_description": "Agente vuoto che LIA tiene per le prove vocali del Teatro. Copia solo la voce e il modello del tuo agente: nessun prompt, nessuno strumento, nessuna conoscenza, nessuna registrazione. LIA lo aggiorna in automatico e ne crea un altro se lo elimini.",
         "agent_unpublished": "Questo agente non è mai stato pubblicato; pubblicalo sul portale del fornitore, poi riavvia.",
         "agent_draft_pending": "Questo agente ha modifiche non pubblicate sul portale del fornitore. Pubblicale o annullale lì, poi riavvia: LIA non pubblica mai le tue modifiche al posto tuo.",
         "thinking_level_unknown": "Il livello di ragionamento {level} non è offerto da questo modello; scegline uno dall'elenco.",
@@ -341,6 +359,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "zh-CN": {
         "connector_missing": "请先激活一个 Live 连接器，再开始语音会话。",
         "session_in_progress": "此账户已有一个正在进行的实时会话。",
+        "session_closing": "上一个实时会话仍在结束中，请过几秒再试。",
         "phone_call_in_progress": "此账户正在进行一通电话：通话结束后才能开始实时会话。",
         "opening_unsettled": (
             "之前的一次实时会话开启没有收到服务商的回应，仍在核查中：在它被释放之前不会开始新的会话（重启服务器即可释放）。"

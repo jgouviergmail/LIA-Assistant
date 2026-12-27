@@ -84,7 +84,86 @@ class TestReadHistory:
         assert kwargs["start_history_id"] == "400"
 
 
+def _labelled(record_id: str, message_id: str, labels: list[str]) -> dict[str, Any]:
+    return {
+        "id": record_id,
+        "messagesAdded": [{"message": {"id": message_id, "labelIds": labels}}],
+    }
+
+
 class TestAddedMessageIds:
     def test_deduplicated_in_chronological_order(self) -> None:
         read = HistoryRead(records=[_added("1", "m1", "m2"), _added("2", "m1"), {"id": "3"}])
         assert read.added_message_ids() == ["m1", "m2"]
+
+    async def test_only_what_carries_the_label_the_read_was_asked_for(self) -> None:
+        """Asked for the inbox, Gmail lists every message added to one of its threads,
+        under the label it does carry: a reply SENT there (measured 2026-12-24), and each
+        save of a DRAFT, whose message the next save deletes (measured 2026-12-26: 65 of
+        250 ids answered 404, all of them drafts)."""
+        client = AsyncMock()
+        client.get_history = AsyncMock(
+            return_value=_page(
+                [
+                    _labelled("1", "arrived", ["UNREAD", "INBOX"]),
+                    _labelled("2", "sent", ["SENT"]),
+                    _labelled("3", "draft", ["DRAFT"]),
+                    _labelled("4", "to oneself", ["UNREAD", "SENT", "INBOX"]),
+                    _added("5", "unstated"),
+                ]
+            )
+        )
+
+        read = await read_history(client, "400", pages_max=1)
+
+        # A record that states no label is kept: a message is never dropped on a silence.
+        assert read.added_message_ids() == ["arrived", "to oneself", "unstated"]
+        # What is left out was read all the same: the next read starts after it.
+        assert read.resume_from == "900"
+
+    async def test_a_read_of_another_label_keeps_what_carries_that_one(self) -> None:
+        client = AsyncMock()
+        client.get_history = AsyncMock(
+            return_value=_page(
+                [_labelled("1", "filed", ["Label_7"]), _labelled("2", "inbox", ["INBOX"])]
+            )
+        )
+
+        read = await read_history(client, "400", pages_max=1, label_id="Label_7")
+
+        assert read.added_message_ids() == ["filed"]
+
+
+class TestReceivedMessageIds:
+    """What reached the mailbox, wherever it was put since: a mail watch reads this."""
+
+    async def test_mail_put_away_is_named_and_what_nobody_received_is_not(self) -> None:
+        client = AsyncMock()
+        client.get_history = AsyncMock(
+            return_value=_page(
+                [
+                    _labelled("1", "arrived", ["UNREAD", "INBOX"]),
+                    _labelled("2", "archived", ["UNREAD"]),
+                    _labelled("3", "filed", ["UNREAD", "Label_7"]),
+                    _labelled("4", "trashed", ["UNREAD", "TRASH"]),
+                    _labelled("5", "no label left", []),
+                    _labelled("6", "sent", ["SENT"]),
+                    _labelled("7", "draft", ["DRAFT"]),
+                    _labelled("8", "draft put in the trash", ["DRAFT", "TRASH"]),
+                    _labelled("9", "to oneself", ["UNREAD", "SENT", "INBOX"]),
+                    _added("10", "unstated", "arrived"),
+                ]
+            )
+        )
+
+        read = await read_history(client, "400", pages_max=1)
+
+        assert read.received_message_ids() == [
+            "arrived",
+            "archived",
+            "filed",
+            "trashed",
+            "no label left",
+            "to oneself",
+            "unstated",
+        ]

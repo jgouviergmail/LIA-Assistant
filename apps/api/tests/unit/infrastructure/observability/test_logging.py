@@ -8,6 +8,7 @@ Target: 69% → 80%+ coverage
 """
 
 import logging
+from enum import Enum
 from unittest.mock import Mock, patch
 
 import pytest
@@ -15,6 +16,7 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanContext, TraceFlags
 
 from src.infrastructure.observability.logging import (
+    UnreachableTraceStoreFilter,
     add_opentelemetry_context,
     configure_logging,
     get_logger,
@@ -466,3 +468,65 @@ class TestGetRouterDebugLogger:
         # Verify handler added and log level set
         mock_stdlib_logger.addHandler.assert_called_once_with(mock_handler)
         mock_stdlib_logger.setLevel.assert_called_once_with(logging.DEBUG)
+
+
+class _StatusCode(Enum):
+    """Stands in for ``grpc.StatusCode``: what the filter reads is the member's name."""
+
+    UNAVAILABLE = (14, "unavailable")
+    DEADLINE_EXCEEDED = (4, "deadline exceeded")
+    INVALID_ARGUMENT = (3, "invalid argument")
+
+
+_StatusCode.__name__ = "StatusCode"
+
+
+def _exporter_record(message: str, *args: object) -> logging.LogRecord:
+    return logging.LogRecord(
+        "opentelemetry.exporter.otlp.proto.grpc.exporter",
+        logging.ERROR,
+        __file__,
+        1,
+        message,
+        args,
+        None,
+    )
+
+
+class TestAnUnreachableTraceStore:
+    """Tempo still starting is Tempo's alert's fact, not 88 lines of the API's (2026-12-26)."""
+
+    @pytest.mark.parametrize("code", [_StatusCode.UNAVAILABLE, _StatusCode.DEADLINE_EXCEEDED])
+    def test_an_unreachable_verdict_is_withheld(self, code: _StatusCode) -> None:
+        record = _exporter_record(
+            "Failed to export %s to %s, error code: %s, error details: %s",
+            "traces",
+            "tempo:4317",
+            code,
+            "connection refused",
+        )
+
+        assert UnreachableTraceStoreFilter().filter(record) is False
+
+    def test_a_refusal_still_reaches_the_log(self) -> None:
+        record = _exporter_record(
+            "Failed to export %s to %s, error code: %s, error details: %s",
+            "traces",
+            "tempo:4317",
+            _StatusCode.INVALID_ARGUMENT,
+            "bad payload",
+        )
+
+        assert UnreachableTraceStoreFilter().filter(record) is True
+
+    def test_a_record_without_a_code_is_kept(self) -> None:
+        record = _exporter_record("Exporter already shutdown, ignoring batch")
+
+        assert UnreachableTraceStoreFilter().filter(record) is True
+
+    def test_configuring_twice_installs_it_once(self) -> None:
+        configure_logging()
+        configure_logging()
+
+        exporter = logging.getLogger("opentelemetry.exporter.otlp.proto.grpc.exporter")
+        assert sum(isinstance(f, UnreachableTraceStoreFilter) for f in exporter.filters) == 1

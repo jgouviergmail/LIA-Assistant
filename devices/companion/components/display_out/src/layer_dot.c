@@ -24,18 +24,41 @@ void layer_dot_config_default(layer_dot_config_t *cfg)
         .wander_px = DISPLAY_DOT_WANDER_PX,
         .move_ms = (float)DISPLAY_DOT_MOVE_MS,
         .breath_ms = (float)DISPLAY_DOT_BREATH_MS,
+        .blink_ms = (float)DISPLAY_DOT_BLINK_MS,
         .level_low = DISPLAY_DOT_LEVEL_LOW,
         .level_high = DISPLAY_DOT_LEVEL_HIGH,
     };
 }
 
-/* What the next frame shows, from the dot's place and breath. */
+void layer_dot_config_round(layer_dot_config_t *cfg)
+{
+    cfg->top = true;
+}
+
+/* The middle of its walk: the top right corner, or the top of a round screen. */
+static int centre_x_of(const layer_dot_t *dot)
+{
+    return dot->cfg.top ? dot->screen_w / 2 : dot->screen_w - dot->cfg.margin_px;
+}
+
+/* Its light now, a share of the full colour: red and asked to, it blinks; otherwise it breathes. */
+static float light_of(const layer_dot_t *dot)
+{
+    const layer_dot_config_t *cfg = &dot->cfg;
+    if (dot->blinking && !dot->next.listening) {
+        return dot->blink_phase < 0.5f ? cfg->level_high : 0.0f;
+    }
+    const float breath = 0.5f - 0.5f * cosf(TWO_PI * dot->breath_phase);
+    return cfg->level_low + (cfg->level_high - cfg->level_low) * breath;
+}
+
+/* What the next frame shows, from the dot's place and light. */
 static void compose(layer_dot_t *dot)
 {
     const layer_dot_config_t *cfg = &dot->cfg;
-    const float breath = 0.5f - 0.5f * cosf(TWO_PI * dot->breath_phase);
-    const float share = cfg->level_low + (cfg->level_high - cfg->level_low) * breath;
-    dot->next.cx = (int16_t)(dot->screen_w - cfg->margin_px + k_walk[dot->place][0] * cfg->wander_px);
+    const float share = light_of(dot);
+    dot->next.dx = (int16_t)(k_walk[dot->place][0] * cfg->wander_px);
+    dot->next.cx = (int16_t)(centre_x_of(dot) + dot->next.dx);
     dot->next.cy = (int16_t)(cfg->margin_px + k_walk[dot->place][1] * cfg->wander_px);
     dot->next.level = (uint8_t)lroundf(255.0f * fminf(fmaxf(share, 0.0f), 1.0f));
 }
@@ -50,6 +73,9 @@ void layer_dot_init(layer_dot_t *dot, const layer_dot_config_t *cfg, int screen_
     }
     if (!(dot->cfg.breath_ms >= 1.0f)) {
         dot->cfg.breath_ms = 1.0f;
+    }
+    if (!(dot->cfg.blink_ms >= 1.0f)) {
+        dot->cfg.blink_ms = 1.0f;
     }
     dot->screen_w = screen_w;
     dot->screen_h = screen_h;
@@ -68,6 +94,21 @@ void layer_dot_set(layer_dot_t *dot, bool shown, bool listening)
     dot->next.listening = listening;
 }
 
+void layer_dot_blink(layer_dot_t *dot, bool blinking)
+{
+    if (blinking && !dot->blinking) {
+        dot->blink_phase = 0.0f; /* lit first */
+    }
+    dot->blinking = blinking;
+}
+
+/* A phase moved on by the time elapsed, back in [0, 1). */
+static float moved_on(float phase, float dt_ms, float period_ms)
+{
+    const float now = phase + dt_ms / period_ms;
+    return now - floorf(now);
+}
+
 void layer_dot_update(layer_dot_t *dot, float dt_ms)
 {
     if (!(dt_ms > 0.0f)) {
@@ -79,8 +120,8 @@ void layer_dot_update(layer_dot_t *dot, float dt_ms)
         dot->place = (uint8_t)((dot->place + 1u) % WALK_LENGTH);
         dot->since_move_ms = fmodf(dot->since_move_ms, dot->cfg.move_ms);
     }
-    dot->breath_phase += dt_ms / dot->cfg.breath_ms;
-    dot->breath_phase -= floorf(dot->breath_phase);
+    dot->breath_phase = moved_on(dot->breath_phase, dt_ms, dot->cfg.breath_ms);
+    dot->blink_phase = moved_on(dot->blink_phase, dt_ms, dot->cfg.blink_ms);
     compose(dot);
 }
 
@@ -115,7 +156,7 @@ bool layer_dot_reach(const layer_dot_t *dot, eyes_rect_t *box)
         return false;
     }
     /* Its boxes at the two ends of its walk, together. */
-    const int centre_x = dot->screen_w - dot->cfg.margin_px;
+    const int centre_x = centre_x_of(dot);
     const int centre_y = dot->cfg.margin_px;
     const layer_dot_look_t first = {.cx = (int16_t)(centre_x - dot->cfg.wander_px),
                                     .cy = (int16_t)(centre_y - dot->cfg.wander_px)};

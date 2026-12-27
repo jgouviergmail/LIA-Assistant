@@ -146,3 +146,60 @@ downgrade/upgrade de la migration sur la base dev : 0/1 puis 1/1 tarif actif.
   instance.
 - Le tarif de l'alias retiré `deepseek-v4-flash` : le vendeur le sert au tarif
   de `deepseek-flash`, la graine garde l'ancien.
+
+## Amendement 2026-12-22 — les mots d'une réponse passent par une seule porte
+
+**Le défaut.** La décision 2 ne valait que pour le rappel. Une sortie structurée a un schéma sur
+lequel échouer ; un texte n'a rien. Un fournisseur peut décliner une demande dans une réponse
+HTTP 200, s'arrêter à une limite, ou rendre la main sans un mot ; un modèle qui réfléchit toujours
+répond en blocs, sa réflexion comptée dans le plafond. Recensé le 2026-12-22 : 26 modules lisaient
+les mots d'une réponse sans jamais demander comment elle s'était terminée, 12 autres ne lisaient que
+la coupe. Rejoué avec de vrais messages de fournisseurs :
+
+| Ce que le modèle rendait | Ce que LIA en faisait |
+|---|---|
+| une fusion de résumés sans un mot | un résumé vide à la place de la conversation (50 000 jetons, puis 1) |
+| un courriel décliné ou coupé en route | le début, gardé comme corps du message |
+| un prénom coupé | un nom, retenu |
+| un JSON entier, puis un refus | un souvenir, un intérêt, un plan exécuté |
+| une réponse en blocs lue par `str()` | la signature du raisonnement au milieu du texte |
+
+**La règle.** `infrastructure/llm/answer_text.py` est la porte. Elle lit le verdict du fournisseur
+(`output_refusal`, `output_truncation`) avant un seul mot, et ne juge jamais la forme du texte : une
+réponse qui ne dit rien de sa fin est lue.
+
+| Porte | Pour qui | Une réponse non finie |
+|---|---|---|
+| `answered_text` | qui montre, garde ou envoie les mots | `""` : l'appelant fait ce qu'il fait déjà quand un modèle échoue |
+| `required_answer` | qui échoue par une exception | lève `NoFinishedAnswer` |
+| `parsable_text` | qui analyse STRICTEMENT un JSON écrit à la main | une réponse coupée passe (elle ne s'analyse que si elle était entière, ADR-275), une réponse déclinée jamais |
+| `streamed_answer` | qui montre les mots à mesure | les rend, puis lève à la fin |
+| `unanswered_reason` | la ligne de journal | dit pourquoi : un refus se corrige dans la consigne, une coupe dans le budget du créneau |
+
+Un lecteur qui RÉPARE ce qu'il analyse demande `answered_text` : une réparation referme une coupe et
+la fait passer pour une réponse. La boucle ReAct et la réponse du tour ont leur propre porte
+(`react_output_guard.model_call_update`, `unanswered.settled_answer`), la sortie structurée la
+sienne (ADR-275).
+
+Le résumeur que LangChain fournit aux agents génériques écrit ce qu'il a lu à la place de
+l'historique : le modèle qu'il reçoit se termine par `required_answer`
+(`llm/slot_summarization.py`), et un résumé non fini laisse l'historique tel quel.
+
+**Le garde.** `tests/unit/infrastructure/llm/test_answer_text_door_guard.py` lit l'arbre
+syntaxique de `src/` : une réponse est suivie, d'un module à l'autre, jusqu'à une porte ; ce qui la
+lit à la main, ce qui la perd de vue et ce qui redemande après un échec sans règle (ADR-221) est
+refusé, sauf une exception nommée avec sa raison, et une exception devenue inutile est refusée
+aussi. Passé sur le code de la veille, il nomme 48 lectures à la main dans 41 modules et les deux
+relances corrigées ce jour-là.
+
+Les bancs de mesure passent par la même porte : un banc qui lit `response.content` à la main
+compte une réponse déclinée ou coupée comme une réponse, et son chiffre décrit alors ce que la
+production ne fait plus. `tests/unit/scripts/test_benches_read_a_reply_through_a_door.py` lit
+chaque script : onze lisaient à la main, dix sont alignés, deux restent déclarés avec leur
+raison (tenus par un changement en cours).
+
+**Ce qui reste.** Un texte déjà affiché ne se reprend pas : la phrase de repli le suit, et le
+commentaire vocal prononce la dernière phrase inachevée de son tampon. Une synthèse d'accueil non
+finie est au registre des dépenses, sans section où afficher son coût.
+
+**Preuves.** Rejoué par les clients installés sur un transport factice, jamais sur les API réelles.

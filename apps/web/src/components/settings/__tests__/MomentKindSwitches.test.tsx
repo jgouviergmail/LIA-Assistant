@@ -217,6 +217,46 @@ describe('what a missing requirement actually SAYS', () => {
     expect(screen.queryByText(/heartbeat\.source_requires/)).toBeNull();
   });
 
+  /**
+   * The other way a kind yields nothing: its connector is there, and the reader
+   * switched its source off among the heartbeat's sources. The sweep serves no
+   * moment about a source switched off, so the kind says it — with the source
+   * switches' own sentence, which is true here.
+   */
+  it('names a source the reader switched off as switched off', () => {
+    renderWithProviders(
+      <MomentKindSwitches
+        allKinds={KINDS}
+        disabledKinds={[]}
+        kindsSwitchedOff={{ event_followup: ['calendar'] }}
+        updating={false}
+        onChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/heartbeat\.source_requires/)).toBeInTheDocument();
+    expect(screen.queryByText(/moments\.requires_connector/)).toBeNull();
+    expect(followupSwitch().getAttribute('aria-describedby')).toContain(
+      'moment-kind-event_followup-requires'
+    );
+  });
+
+  it('says the absent connector first when both hold', () => {
+    renderWithProviders(
+      <MomentKindSwitches
+        allKinds={KINDS}
+        disabledKinds={[]}
+        kindDependencies={{ event_followup: ['calendar'] }}
+        kindsSwitchedOff={{ event_followup: ['calendar'] }}
+        updating={false}
+        onChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/moments\.requires_connector/)).toBeInTheDocument();
+    expect(screen.queryByText(/heartbeat\.source_requires/)).toBeNull();
+  });
+
   it.each<[string, Record<string, Record<string, unknown>>]>([
     ['en', enDict as never],
     ['fr', frDict as never],

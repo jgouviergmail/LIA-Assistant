@@ -62,7 +62,6 @@ from src.core.constants import (
     WRITING_STYLE_MIN_SENT_MAILS,
     WRITING_STYLE_PROFILE_MAX_CHARS,
     WRITING_STYLE_READ_CONCURRENCY,
-    WRITING_STYLE_SENT_PAGES_MAX,
 )
 from src.core.field_names import FIELD_BODY
 from src.core.llm_config_helper import get_llm_config_for_agent, run_bound_seconds
@@ -73,7 +72,8 @@ from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.connectors.active_client import ActiveClient, ClientUnavailable, open_active_client
 from src.domains.connectors.clients.protocols import EmailClientProtocol
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.connectors.readable_mail import search_readable_mail
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.domains.writing_style.repository import StoredStyle, WritingStyleRepository
 from src.infrastructure.database import get_db_context
 from src.infrastructure.llm import get_llm
@@ -299,34 +299,21 @@ async def _read_sent(
         if not isinstance(opened, ActiveClient):
             return opened
         client: EmailClientProtocol = opened.client
+        # Which mailbox is LIA's own, read before the mailbox's read is filed.
+        lia_addresses = await lia_addresses_of(user_id)
         async with _filed(reading):
-            hits = await _sent_hits(client, count)
+            # Page after page: one search answers at most the agents' per-request ceiling,
+            # and a style configured on 50 mails was learned on 25 (measured 2026-11-15,
+            # ADR-185 amendment). LIA's own traffic sits in the Sent folder too and teaches
+            # no style: its SMS command e-mails (spec 2026-11-18) and what the person wrote
+            # to LIA's mailbox alone (spec 2026-12-23: a note to one's assistant is not how
+            # one writes to people).
+            sent = await search_readable_mail(
+                client, _SENT_QUERY, count=count, lia_addresses=lia_addresses, use_cache=False
+            )
             if client.SEARCH_HITS_ARE_WHOLE:
-                return hits
-            return await _read_whole(client, [str(hit["id"]) for hit in hits if hit.get("id")])
-
-
-async def _sent_hits(client: EmailClientProtocol, count: int) -> list[Mapping[str, Any]]:
-    """The latest ``count`` sent e-mails as the search lists them, page after page.
-
-    One search answers at most the agents' per-request ceiling: a style configured
-    on 50 mails was learned on 25 (measured 2026-11-15, ADR-185 amendment). LIA's own
-    SMS command e-mails sit in the Sent folder too and teach no style (spec 2026-11-18):
-    the read pages past them, ``WRITING_STYLE_SENT_PAGES_MAX`` pages at most.
-    """
-    hits: list[Mapping[str, Any]] = []
-    token: str | None = None
-    for _page in range(WRITING_STYLE_SENT_PAGES_MAX):
-        found = await client.search_emails(
-            _SENT_QUERY, max_results=count - len(hits), use_cache=False, page_token=token
-        )
-        page = [hit for hit in found.get("messages") or [] if isinstance(hit, Mapping)]
-        written, _commands = without_sms_commands(page)
-        hits.extend(written)
-        token = found.get("next_page_token") or found.get("nextPageToken") or None
-        if not page or token is None or len(hits) >= count:
-            break
-    return hits[:count]
+                return list(sent.messages)
+            return await _read_whole(client, [str(hit["id"]) for hit in sent.messages])
 
 
 async def _read_whole(

@@ -194,9 +194,9 @@ scanned clean by axe.
   check, 48 a day per weather routine at the default hour, attributed to its
   owner.
 - **Limits, stated**: a check reads its source as the briefing projects it,
-  rather than through a search of its own. A mail watch sees the
-  `BRIEFING_MAX_MAILS_ITEMS` most recent unread messages (subject and sender
-  only), a document watch the `BRIEFING_MAX_DOCUMENTS_ITEMS` most recently
+  rather than through a search of its own — a mail watch apart, which has read
+  the unread mail of every folder since the amendment of 2026-12-27 below. A
+  document watch sees the `BRIEFING_MAX_DOCUMENTS_ITEMS` most recently
   modified files, a calendar watch the first `BRIEFING_MAX_AGENDA_ITEMS` events
   of its window, its title filter applied after the read — so more new facts
   than that between two checks are not all seen. A task watch reads the
@@ -427,3 +427,83 @@ completeness assert over `CONDITION_TYPES`, a level told once a day, a ticket to
 `test_sms_summary.py` (a word past the excerpt), `news/test_routine_watch.py` (the feed's own
 statement, the two refusals), `routine-studio-condition.spec.ts` (the studio's two journeys, a
 phone included).
+
+## Amendment 2026-12-27 — a mail watch reads past the inbox
+
+**Finding.** The push wake ([ADR-281](ADR-281-Anticipated-Moments-And-Mail-Watches.md)) reads every
+message that ARRIVED and brings a watch's check forward for one; the check read the ten newest
+unread messages of the INBOX. So « tell me when Marie replies » stayed silent, for good, about a
+reply that a rule of the person's had filed or archived as it arrived: the wake armed the watch for
+it, the check answered « not met » and consumed the arming. A reply behind ten newer unread
+messages was not seen either. Both were reproduced on the real evaluator before anything changed.
+
+**Decision.** The check has a reader of its own, `briefing/awaited_mail.fetch_awaited_mail`, which
+opens the mailbox once and reads it twice:
+
+1. **The inbox, as before**: the card's own query and number (`briefing/fetchers.search_unread_inbox`),
+   whatever the age of a message. Nothing seen until now is lost, and on Gmail the card and the
+   check share one cached page.
+2. **Every folder but the trash and the spam**, for the last `ROUTINE_MAIL_WATCH_WINDOW_DAYS`:
+   unread mail the person RECEIVED (`received_by`), a note they sent themself included, what they
+   wrote to others and their drafts passed over. The window is wider than the distance between two
+   checks because a fact may wait: a daily cap reached, a question pending, a provider down. It is
+   short because a folder of old unread mail must not fire whole the day a watch is posted.
+
+The heartbeat and the card still tell the inbox alone ([ADR-261](ADR-261-Push-Driven-Heartbeat-Wake-And-Incremental-Drive-Sync.md),
+amendment 2026-12-27 (b)): they decide on their own what is worth saying, and what the person put
+away is not. A watch names the very mail it waits for.
+
+- **One predicate.** The wake and the check ask `mail_watches.is_awaited` of the same two things, the
+  subject and the `From` header. The check used to match the card's projection, where a mail with no
+  subject reads « (no subject) »: it answered a watch on « subject ».
+- **The search narrows, the predicate decides.** Where each hit is a request
+  (`SEARCH_HITS_ARE_WHOLE`), the second reading carries the longest PLAIN word of the query and asks
+  `ROUTINE_WATCH_MAX_ITEMS` messages. The word is a run of unaccented letters and digits standing
+  alone: never an operator, a quote or a field (« in:trash » searches « trash »), never a piece of a
+  word (« union » of « réunion » would exclude the mail awaited). Plain, because an accented word
+  asks an IMAP server for a search in UTF-8, which iCloud was never seen to serve
+  ([ADR-287](ADR-287-Email-Content-First-Detail-Levels-Digests-And-Neutral-Message.md), amendment
+  2026-12-27): a watch must not start failing on it. A query with no such word is not narrowed. Where one request lists a page whatever its size, no word is sent: Graph takes no date
+  nor read state beside a word, and the window is read whole, as many pages as one reading may.
+- **A fact is the mail, wherever it is filed since.** A mail announced in the inbox and filed
+  afterwards must not be announced again. `EmailClientProtocol.MESSAGE_ID_SURVIVES_A_MOVE` says
+  whether a client's id outlives a move: on Gmail it does, and every key already in a ledger stands;
+  Graph gives a moved message another id and an IMAP id names a place in a folder, so there the key
+  is the `Message-ID` header.
+- **Half a mailbox read is no « not met ».** The second reading fails: a match already found in the
+  inbox is served and the failure logged by its type; with none, the check is `unavailable`.
+
+**Cost in provider calls, per check** (counted on the real clients over scripted mailboxes):
+
+| Provider | Before | Now |
+|---|---|---|
+| Gmail | one search, one read per inbox message listed (`BRIEFING_MAX_MAILS_ITEMS` at most), the unread figure | the same search and reads, one more search, one read (headers alone) per message it finds, `ROUTINE_WATCH_MAX_ITEMS` at most; the unread figure is no longer read |
+| Outlook | one listing, the unread figure | one listing, three folder ids, then one listing per page of the window (four listings in all for 60 unread messages) |
+| iCloud | two IMAP sessions: the listing, the unread figure | two IMAP sessions: the two readings, `ROUTINE_WATCH_MAX_ITEMS` headers at most in the second |
+
+A message found by both Gmail readings is read twice in a check, once whole and once by its headers.
+The second search is never served from the cache: its bound is an instant.
+
+**Limits, stated.**
+
+- **iCloud reads the inbox alone.** IMAP searches one folder at a time and the client reads one
+  ([ADR-287](ADR-287-Email-Content-First-Detail-Levels-Digests-And-Neutral-Message.md)): a mail a rule
+  filed there is still not seen. The second reading looks further into the inbox than the first.
+- **On Gmail, a part of a word is found in the inbox and not in filed mail**: « factur » misses a
+  filed « factures ». The search is by whole words.
+- **On Gmail and iCloud, a query with no plain word** (« réunion ») looks at the
+  `ROUTINE_WATCH_MAX_ITEMS` newest unread messages of the window. A reading that leaves some behind
+  logs how many it read (`awaited_mail_window_cut`).
+- **At the upgrade, once**: on Outlook and iCloud the key of an unread mail already announced changes
+  from its id to its `Message-ID`, so a watch still open tells it a second time. Accepted.
+
+**Not measured.** No real mailbox was opened. That Gmail searches by whole words, and how it splits an
+address or a hyphenated word, is what the scripted mailbox assumes, not what a probe showed.
+
+**Guards.** `briefing/test_awaited_mail.py` (the three real clients: where a reply is kept, what hides
+it, the word searched, the cost, each failure, a mail moved once announced),
+`scheduled_actions/test_mail_match_agreement.py` (the wake and the check over one mailbox, in the
+inbox and filed; the three differences of DATA written down),
+`connectors/test_readers_past_lia_mail.py` (LIA's own mail set aside),
+`connectors/clients/test_provider_parity_contract.py` (every client states the new fact),
+`test_condition_ticks_pg.py` (the ledger's life on PostgreSQL).

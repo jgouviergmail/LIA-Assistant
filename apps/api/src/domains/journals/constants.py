@@ -30,6 +30,23 @@ JOURNAL_RECURRENCE_REFS_MAX = 10
 # counts once for a version of a rule, whichever pass cites it.
 JOURNAL_RECURRENCE_EVENT_PREFIX = "exchange:"
 
+# Confidence (ADR-079 amendment 2026-12-22): how many certified confirmations of its
+# current words carry an observation or a directive to « high ». ONE figure, for the
+# clamp of a confidence somebody asks for and for the confidence an update's own
+# evidence carries when nobody asks.
+JOURNAL_HIGH_CONFIDENCE_EVIDENCE_MIN = 2
+
+# Cold review (ADR-079 amendment 2026-12-22): the most lines of the person one
+# observation of the consolidation may cite. Published in the prompt; the tail past it is
+# cut, never the action refused.
+JOURNAL_COLD_REVIEW_REFS_MAX = 10
+
+# Promotion (ADR-079 amendment 2026-12-22 b): how many certified confirmations of its
+# current words an observation holds before the consolidation may promote it to a
+# directive. Published in the prompt; a promotion it does not carry is held, level and
+# words kept.
+JOURNAL_PROMOTION_EVIDENCE_MIN = 1
+
 # J4 (ADR-088 amendment 2026-12-10): the most patterns (L2) a turn reads whatever its
 # message, beside the directives chosen by relevance. The journal holds a handful (two in
 # production on 2026-12-10); the bound keeps a turn's prompt bounded if that grows. The

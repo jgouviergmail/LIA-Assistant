@@ -19,6 +19,14 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
+    RAG_DATASET_CONCURRENCY_DEFAULT,
+    RAG_DATASET_INLINE_CHARS_DEFAULT,
+    RAG_DATASET_TOOL_TIMEOUT_SECONDS_DEFAULT,
+    RAG_DATASET_TTL_SECONDS_DEFAULT,
+    RAG_DATASET_TYPE_EXTRACT_CHARS_DEFAULT,
+    RAG_DATASET_TYPE_EXTRACTS_DEFAULT,
+    RAG_DATASET_WINDOW_CHARS_DEFAULT,
+    RAG_DATASET_WINDOW_MIN_CHARS,
     RAG_DRIVE_CHANGES_PAGE_SIZE_DEFAULT,
     RAG_DRIVE_CHANGES_PAGE_SIZE_MAX,
     RAG_DRIVE_MAX_SOURCES_PER_SPACE_DEFAULT,
@@ -42,6 +50,8 @@ from src.core.constants import (
     RAG_SPACES_BM25_BONUS_WEIGHT_DEFAULT,
     RAG_SPACES_CHUNK_OVERLAP_DEFAULT,
     RAG_SPACES_CHUNK_SIZE_DEFAULT,
+    RAG_SPACES_DOCUMENT_OPENING_CHARS_DEFAULT,
+    RAG_SPACES_DOCUMENT_PAGE_MAX_DEFAULT,
     RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT,
     RAG_SPACES_EMBEDDING_MODEL_DEFAULT,
     RAG_SPACES_MAX_CHUNKS_PER_DOCUMENT_DEFAULT,
@@ -291,9 +301,96 @@ class RAGSpacesSettings(BaseSettings):
         ge=0.0,
         le=1.0,
         description=(
-            "Maximum bonus BM25 may add on top of the semantic score, to "
-            "re-order the chunks that already passed the threshold. 0.0 "
-            "disables lexical re-ordering entirely (ADR-242)."
+            "Maximum bonus the question's rare words, counted in the database, "
+            "may add on top of the semantic score, to re-order the chunks that "
+            "already passed the threshold. 0.0 disables lexical re-ordering and "
+            "its database counts entirely (ADR-242)."
+        ),
+    )
+
+    rag_spaces_document_page_max: int = Field(
+        default=RAG_SPACES_DOCUMENT_PAGE_MAX_DEFAULT,
+        ge=1,
+        le=200,
+        description=(
+            "How many documents one call of the documents tools lists, or reads "
+            "whole: a page of a listing is what one whole read takes. The tools "
+            "publish this bound and enforce it."
+        ),
+    )
+
+    rag_spaces_document_opening_chars: int = Field(
+        default=RAG_SPACES_DOCUMENT_OPENING_CHARS_DEFAULT,
+        ge=0,
+        le=1000,
+        description=(
+            "How many of its opening characters a listed document comes with, to "
+            "tell apart documents no file name distinguishes. 0 lists none."
+        ),
+    )
+
+    # ========================================================================
+    # Datasets transcribed from documents (the document_extraction slot)
+    # ========================================================================
+
+    rag_dataset_concurrency: int = Field(
+        default=RAG_DATASET_CONCURRENCY_DEFAULT,
+        ge=1,
+        le=16,
+        description="Documents of one set transcribed at once by the document_extraction slot.",
+    )
+
+    rag_dataset_window_chars: int = Field(
+        default=RAG_DATASET_WINDOW_CHARS_DEFAULT,
+        ge=RAG_DATASET_WINDOW_MIN_CHARS,
+        le=200_000,
+        description=(
+            "Most characters of a document one transcription call reads; a longer "
+            "document is transcribed window by window. The slot's output budget may "
+            "hold a window lower."
+        ),
+    )
+
+    rag_dataset_type_extracts: int = Field(
+        default=RAG_DATASET_TYPE_EXTRACTS_DEFAULT,
+        ge=1,
+        le=50,
+        description=("Most documents of a set whose opening the decision of the record type sees."),
+    )
+
+    rag_dataset_type_extract_chars: int = Field(
+        default=RAG_DATASET_TYPE_EXTRACT_CHARS_DEFAULT,
+        ge=200,
+        le=20_000,
+        description="Opening characters of each document the record type is decided on.",
+    )
+
+    rag_dataset_inline_chars: int = Field(
+        default=RAG_DATASET_INLINE_CHARS_DEFAULT,
+        ge=0,
+        le=200_000,
+        description=(
+            "A dataset up to this size (characters of its JSON) is returned whole in "
+            "the tool's result; larger, the result carries its reference, its counts "
+            "and a sample."
+        ),
+    )
+
+    rag_dataset_ttl_seconds: int = Field(
+        default=RAG_DATASET_TTL_SECONDS_DEFAULT,
+        ge=60,
+        le=86_400,
+        description="How long a dataset is kept for the artefacts of its turn to read.",
+    )
+
+    rag_dataset_tool_timeout_seconds: float = Field(
+        default=RAG_DATASET_TOOL_TIMEOUT_SECONDS_DEFAULT,
+        ge=60.0,
+        le=1800.0,
+        description=(
+            "What the step of the transcription tool waits, floor and ceiling; two "
+            "whole calls of the document_extraction slot lift it. The tool reads the "
+            "same bound to stop starting calls it could not finish."
         ),
     )
 

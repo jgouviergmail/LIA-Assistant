@@ -19,6 +19,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from langchain_core.messages import AIMessageChunk
 from structlog.testing import capture_logs
 
 from src.domains.llm_config.cache import LLMConfigOverrideCache
@@ -92,10 +93,15 @@ async def _progressive(service: VoiceCommentService, text: str) -> list[VoiceAud
 
 
 async def _comment(
-    service: VoiceCommentService, text: str, *, speaks_of_records: bool = True
+    service: VoiceCommentService,
+    text: str,
+    *,
+    speaks_of_records: bool = True,
+    stop_reason: str = "end_turn",
 ) -> list[VoiceAudioChunk]:
-    async def astream(prompt: str, config: object = None) -> AsyncIterator[SimpleNamespace]:
-        yield SimpleNamespace(content=text)
+    async def astream(prompt: str, config: object = None) -> AsyncIterator[AIMessageChunk]:
+        yield AIMessageChunk(text)
+        yield AIMessageChunk("", response_metadata={"stop_reason": stop_reason})
 
     llm = SimpleNamespace(astream=astream)
     service._build_voice_llm_invocation = AsyncMock(  # type: ignore[method-assign]
@@ -165,6 +171,19 @@ async def test_each_served_sentence_is_recorded_once_and_a_refused_one_never(pat
     assert [c.phrase_text for c in chunks] == ["Served one.", "Served three."]
     assert sorted(call["characters"] for call in ledger.calls) == [11, 13]
     assert {(call["provider"], call["model"]) for call in ledger.calls} == {("openai", "tts-model")}
+
+
+async def test_a_comment_the_model_did_not_finish_is_said_in_the_log() -> None:
+    """Its first sentences are spoken already: nothing else tells that the rest is missing."""
+    service = _service(_client(AsyncMock(return_value=b"audio")))
+
+    with capture_logs() as logs:
+        chunks = await _comment(service, "First one. ", stop_reason="refusal")
+
+    assert [chunk.phrase_text for chunk in chunks] == ["First one."]
+    assert [
+        entry["error"] for entry in logs if entry["event"] == "voice_comment_llm_stream_error"
+    ] == ["no finished answer: refusal"]
 
 
 def _refusal() -> TTSProviderError:

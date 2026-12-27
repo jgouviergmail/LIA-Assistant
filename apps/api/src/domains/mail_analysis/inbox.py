@@ -5,10 +5,11 @@ ids come from the client's listing of ids alone (``list_message_refs``: one requ
 of the provider's own size, no message read), drained newest first up to the analysis' bound
 — a cut is said, never hidden. Only a mail the rows do not know yet is read, at the metadata
 level, fresh, a few at a time: one that cannot be read is counted and left for the next read,
-an undated one is dated when it was seen. LIA's own SMS command e-mails are recognised by
-their shape (``shared/sms_command_mail``), so no model ever reads them. Whether a new mail was
-answered already is read through the one door (``connectors.mail_reply_states``, fail-open):
-a mail the person answered is never sent to a model.
+an undated one is dated when it was seen. LIA's own e-mails are recognised by their shape
+(``shared/lia_own_mail``: its SMS command e-mails, and what it sent from its own mailbox), so
+no model ever reads them. Whether a new mail was answered already is read through the one
+door (``connectors.mail_reply_states``, fail-open): a mail the person answered is never sent
+to a model.
 """
 
 from __future__ import annotations
@@ -34,8 +35,8 @@ from src.core.mail_reply_state import ReplyState
 from src.core.mail_vocabulary import instant_of
 from src.domains.connectors.clients.mail_conversation import Conversation
 from src.domains.connectors.clients.mail_refs import MessageRefsPage
-from src.domains.connectors.mail_reply_states import reply_states_of
-from src.domains.shared.sms_command_mail import is_sms_command_message
+from src.domains.connectors.mail_reply_states import ANSWERED_ALONE, reply_states_of
+from src.domains.shared.lia_own_mail import is_lia_traffic
 
 logger = structlog.get_logger(__name__)
 
@@ -92,7 +93,9 @@ class InboxMail:
         sender_name: The sender's display name ("" when none was sent).
         sender_address: The sender's address ("" when none could be read).
         subject: Its subject, held to ``MAIL_ANALYSIS_SUBJECT_MAX_CHARS``.
-        command: One of LIA's own SMS command e-mails: never shown, never read by a model.
+        lia_traffic: One of LIA's own e-mails — an SMS command e-mail, or one it exchanged
+            with the person from its own mailbox (``shared/lia_own_mail``): never shown,
+            never read by a model.
     """
 
     message_id: str
@@ -101,7 +104,7 @@ class InboxMail:
     sender_name: str
     sender_address: str
     subject: str
-    command: bool
+    lia_traffic: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +159,7 @@ async def read_new_mails(
     ids: Sequence[str],
     *,
     now: datetime,
+    lia_addresses: frozenset[str],
     concurrency: int = MAIL_ANALYSIS_HEADER_READS_CONCURRENCY,
 ) -> NewMails:
     """Each of ``ids`` read at the metadata level, fresh, ``concurrency`` at a time.
@@ -164,6 +168,8 @@ async def read_new_mails(
         client: The mailbox's client.
         ids: The mails the rows do not know yet, newest first.
         now: When they were seen (the date of a mail that has none).
+        lia_addresses: The addresses of the account's mailbox for LIA
+            (``lia_own_mail.lia_addresses_of``); empty when it has none.
         concurrency: The reads in flight at once.
 
     Returns:
@@ -180,7 +186,7 @@ async def read_new_mails(
             except Exception as error:  # noqa: BLE001 — one mail unread is read again next time
                 logger.warning("mail_analysis_mail_unreadable", error_type=type(error).__name__)
                 return None
-        return _mail(message_id, raw, now)
+        return _mail(message_id, raw, now, lia_addresses)
 
     read = await asyncio.gather(*(_one(message_id) for message_id in ids))
     mails = tuple(mail for mail in read if mail is not None)
@@ -197,13 +203,13 @@ async def read_answers(
 
     Args:
         client: The mailbox's client.
-        mails: The new mails, LIA's command e-mails apart.
+        mails: The new mails, LIA's own e-mails apart.
         zone: The person's zone (every instant a state carries).
 
     Returns:
         The instant each answered mail was answered, by provider id.
     """
-    refs = [(mail.message_id, mail.thread_id) for mail in mails if not mail.command]
+    refs = [(mail.message_id, mail.thread_id) for mail in mails if not mail.lia_traffic]
     return await answered_of(client, refs, zone=zone)
 
 
@@ -230,7 +236,11 @@ async def answered_of(
     states: dict[str, ReplyState] = {}
     for start in range(0, len(asked), bound):
         page = asked[start : start + bound]
-        states.update(await reply_states_of(client, page, user_timezone=zone.key))
+        states.update(
+            await reply_states_of(
+                client, page, lia_addresses=ANSWERED_ALONE, user_timezone=zone.key
+            )
+        )
     return {
         message_id: _answered_at(state)
         for message_id, state in states.items()
@@ -245,7 +255,9 @@ def _answered_at(state: ReplyState) -> datetime:
     return state.marked_at or state.observed_at
 
 
-def _mail(message_id: str, raw: Mapping[str, Any], now: datetime) -> InboxMail:
+def _mail(
+    message_id: str, raw: Mapping[str, Any], now: datetime, lia_addresses: frozenset[str]
+) -> InboxMail:
     name, address = _sender(raw.get("from"))
     thread = raw.get("threadId")
     return InboxMail(
@@ -255,7 +267,7 @@ def _mail(message_id: str, raw: Mapping[str, Any], now: datetime) -> InboxMail:
         sender_name=name,
         sender_address=address,
         subject=str(raw.get("subject") or "")[:MAIL_ANALYSIS_SUBJECT_MAX_CHARS],
-        command=is_sms_command_message(raw),
+        lia_traffic=is_lia_traffic(raw, lia_addresses),
     )
 
 

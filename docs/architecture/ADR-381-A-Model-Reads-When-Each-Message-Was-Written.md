@@ -3,7 +3,8 @@
 **Status**: Accepted, 2026-11-13.
 **Amended**: 2026-11-13 — the four background extractions read the person's time (see the
 amendment at the end); 2026-12-11 — the person's message also carries the message of LIA's
-it answers (second amendment).
+it answers (second amendment); 2026-12-25 — every prompt reads the person's clock (third
+amendment).
 **Date**: 2026-11-13
 
 **Relates to**:
@@ -191,3 +192,37 @@ heartbeat still reads the row a new message follows by position (ADR-375 amendme
 - `apps/api/src/domains/agents/services/reply_context_service.py`
 - `apps/api/src/domains/agents/services/orchestration/person_message.py`
 - `apps/web/src/lib/reply-context.ts`, `apps/web/src/components/chat/reply-thread.tsx`
+
+## Amendment 2026-12-25 — every prompt reads the person's clock
+
+On the owner's go. In a trial, one of LIA's answers gave the hour an hour late. The ReAct loop
+was told the present on the deployment's clock (`2026-12-25 14:38 UTC`), while the stamps, the
+tools' answers and the response beside it spoke the person's time, and the model converted in
+its head. The code already had the right line; six readers did not ask for it.
+
+1. **One present, on the person's clock.** The ReAct loop, the initiative, every sub-loop
+   (`tools/react_runner.py`), the reader of an answer to a confirmation
+   (`services/hitl_classifier.py`: « tomorrow at nine » counts from that hour), another
+   account's message as it is relayed (`scheduler/peer_message_delivery.py`: the recipient's
+   clock) and the journal's consolidation read either the line the other steps read
+   (`prompts.get_current_datetime_context`) or, beside stamped exchanges, `present_label`.
+2. **The deployment's clock is gone.** `get_prompt_datetime_formatted`, `PROMPT_TIMEZONE` and
+   `PROMPT_DATETIME_FORMAT` told everybody one hour, the server's. A line left in an
+   environment file is ignored.
+3. **The zone is required** by both clocks, by `HitlResponseClassifier.classify` and by
+   `parse_approval_decision`: a default is how the hour was wrong without a word.
+4. **Two tests hold it.** `tests/unit/test_prompt_clock_guard.py` reads every
+   `current_datetime` the source writes and refuses an hour that no declared clock gave, or
+   gave without a zone. `test_every_step_reads_the_persons_clock.py` reads each step's prompt
+   at one instant in Auckland, already on the next day there.
+5. **The season that line names is their place's.** It was the northern one for everybody.
+   `core/zone_places.py` is the one reader of the IANA place table, for two uses: the side of
+   the equator, and the country whose phone numbers a person writes (`browser/stakes.py`),
+   which had none for the older names browsers still report (`Asia/Calcutta`).
+
+The loop's system message is built once per turn, so its calls still send the same bytes. No
+model was called to measure this: it removes a second clock, it tunes no instruction.
+
+- `apps/api/src/domains/agents/prompts/__init__.py`, `apps/api/src/core/zone_places.py`
+- `apps/api/tests/unit/test_prompt_clock_guard.py`
+- `apps/api/tests/unit/domains/agents/prompts/test_every_step_reads_the_persons_clock.py`

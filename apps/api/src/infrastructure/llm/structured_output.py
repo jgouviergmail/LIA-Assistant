@@ -3,9 +3,12 @@ Generic Structured Output Helper with Multi-Provider Support.
 
 Provides a unified interface for obtaining structured (Pydantic) outputs from LLMs,
 automatically handling provider-specific capabilities:
-- Native structured output (OpenAI, Anthropic, DeepSeek) via .with_structured_output()
-- JSON mode fallback (Ollama, Perplexity) via manual prompt engineering + parsing
+- Native structured output via .with_structured_output()
+- JSON asked for in the prompt, where no native form carries the request
 - Strict mode for OpenAI (json_schema with strict=True) for compatible schemas
+
+A door sends ONE request (ADR-221) and hands what came back to ``structured_output_results``,
+which reads, repairs or refuses it in the same order whichever door asked.
 
 This abstraction ensures that all nodes (router, planner, etc.) can work seamlessly
 with any LLM provider without knowing the underlying implementation details.
@@ -47,8 +50,7 @@ Usage:
 """
 
 import json
-from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any
 from uuid import UUID
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -60,13 +62,11 @@ from pydantic import BaseModel, ValidationError
 from src.core.claude_surface import claude_surface, requests_thinking
 from src.core.config import settings
 from src.domains.agents.prompts.prompt_loader import load_prompt
-from src.infrastructure.llm.client_retries import caller_may_relaunch, may_send_in_another_form
+from src.infrastructure.llm.client_retries import may_be_asked_again
 from src.infrastructure.llm.invoke_helpers import (
-    enrich_config_preserving_callbacks,
     enrich_config_with_node_metadata,
     langgraph_node_from_config,
 )
-from src.infrastructure.llm.message_text import coerce_content_to_text
 
 # Which native request a schema takes lives in its own module; re-exported here.
 from src.infrastructure.llm.native_form import (  # noqa: F401  (re-export)
@@ -75,7 +75,6 @@ from src.infrastructure.llm.native_form import (  # noqa: F401  (re-export)
     resolve_strict_mode,
 )
 from src.infrastructure.llm.output_schema import request_form, require_fixed_shape
-from src.infrastructure.llm.output_truncation import is_output_truncated, raise_truncated
 from src.infrastructure.llm.reasoning.profiles import is_deepseek_thinking_model
 
 # Strict-mode schema analysis lives in its own module; re-exported here so
@@ -92,6 +91,7 @@ from src.infrastructure.llm.strict_schema import (  # noqa: F401  (re-export)
 # here so every caller keeps one import surface.
 from src.infrastructure.llm.structured_output_errors import (  # noqa: F401  (re-export)
     StructuredOutputCallError,
+    StructuredOutputDeclinedError,
     StructuredOutputError,
     StructuredOutputRefusedError,
     StructuredOutputTruncatedError,
@@ -103,82 +103,31 @@ from src.infrastructure.llm.structured_output_results import (
     count_outcome as _count_outcome,
 )
 from src.infrastructure.llm.structured_output_results import (
-    read_streamed,
-    refuse_if_cut_in_call,
+    read_call,
+    read_json,
+    refuse_if_stopped_in_call,
     rejected_output,
+    settle_answer,
     settle_native_result,
 )
-from src.infrastructure.llm.tool_call_rescue import (
-    log_absent_values_dropped,
-    refusal_verdict,
-    repair_refused_answer,
-    rescue_payload,
-)
+from src.infrastructure.llm.tool_call_rescue import refusal_verdict
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.observability.metrics_langgraph import (
-    llm_reasoning_stream_double_call_total,
-)
 
 logger = get_logger(__name__)
 
-# Generic type variable for Pydantic schema
-T = TypeVar("T", bound=BaseModel)
-
-
-# =============================================================================
-# REASONING-STREAM NEGATIVE CACHE (double-call protection)
-# =============================================================================
-# On the BUFFERED structured-output paths (native with_structured_output and
-# JSON-mode), a reasoning stream that yields no terminal output forces a
-# SECOND full LLM call — the first call is paid and thrown away. Whether the
-# stream capture works depends on the (provider, model, wrapper) combination
-# and on the langchain-core version, so instead of a hardcoded capability
-# matrix (which would rot), broken combinations are learned at runtime:
-# after the first observed failure the stream attempt is skipped for that
-# combination (at most ONE double call per combination per worker process).
-#
-# Fail-safe direction: a spurious entry only disables live reasoning for the
-# combination until restart (degraded UX) — it can never add cost.
-#
-# NOTE: auto-tool misses (model declines the tool) are per-request variability,
-# NOT structural — they must never enter this cache.
-
-_reasoning_stream_broken_combos: set[tuple[str, str, str]] = set()
-
 
 def _llm_model_id(llm: BaseChatModel) -> str:
-    """Best-effort model identifier for cache keys and metrics labels."""
+    """Best-effort model identifier, for the form declared for it and the log lines."""
     model = getattr(llm, "model_name", None) or getattr(llm, "model", None)
     return str(model) if model else "unknown"
 
 
-def _reasoning_stream_disabled(provider: str, model: str, path: str) -> bool:
-    """True when the (provider, model, path) combination is known-broken."""
-    return (provider, model, path) in _reasoning_stream_broken_combos
-
-
-def _mark_reasoning_stream_broken(provider: str, model: str, path: str, schema_name: str) -> None:
-    """Record a broken combination: warn, count, and negative-cache it."""
-    _reasoning_stream_broken_combos.add((provider, model, path))
-    llm_reasoning_stream_double_call_total.labels(provider=provider, model=model, path=path).inc()
-    logger.warning(
-        "structured_reasoning_stream_double_call",
-        provider=provider,
-        model=model,
-        path=path,
-        schema=schema_name,
-        msg=(
-            "Reasoning stream yielded no terminal output — a second full LLM "
-            "call was made (double cost/latency). Live reasoning is now "
-            "disabled for this (provider, model, path) combination."
-        ),
-    )
-
-
-def reset_reasoning_stream_negative_cache() -> None:
-    """Clear the negative cache (test isolation)."""
-    _reasoning_stream_broken_combos.clear()
+def _in_one_piece(llm: BaseChatModel) -> BaseChatModel:
+    """The client, kept from streaming by itself: nobody watches a structure being written."""
+    if getattr(llm, "streaming", None) is not True:
+        return llm
+    return llm.model_copy(update={"streaming": False})
 
 
 def _is_v4_thinking_enabled(llm: BaseChatModel) -> bool:
@@ -213,7 +162,6 @@ async def get_structured_output[T: BaseModel](
     provider: str,
     node_name: str | None = None,
     config: RunnableConfig | None = None,
-    reasoning_emit: Callable[[str], None] | None = None,
     user_id: str | UUID | None = None,
     **invoke_kwargs: Any,
 ) -> T:
@@ -223,13 +171,12 @@ async def get_structured_output[T: BaseModel](
     This is the main entry point for obtaining Pydantic-typed responses from any LLM.
     It automatically selects the optimal approach based on provider capabilities:
 
-    - **Native Structured Output (OpenAI, Anthropic, DeepSeek)**:
+    - **Native Structured Output**:
       Uses `.with_structured_output()` which directly parses Pydantic schemas
       via the provider's native API (e.g., OpenAI's /v1/chat/completions/parse)
 
-    - **JSON Mode Fallback (Ollama, Perplexity)**:
-      Augments the prompt with JSON schema instructions, uses `response_format="json_mode"`,
-      then manually parses the JSON output into the Pydantic schema
+    - **JSON Mode Fallback** (a provider or a request no native form serves):
+      Augments the prompt with JSON schema instructions, then parses the text of the answer
 
     **Phase 2.1 - Token Tracking Alignment**:
     This function automatically enriches the config with node metadata to ensure
@@ -250,8 +197,7 @@ async def get_structured_output[T: BaseModel](
         T: Instance of the Pydantic schema with validated data
 
     Raises:
-        StructuredOutputError: If output generation or parsing fails
-        ValidationError: If JSON output doesn't match Pydantic schema
+        StructuredOutputError: If the call fails, or its answer is cut, declined or unusable
 
     Examples:
         >>> # Example 1: Native structured output (OpenAI) with node_name
@@ -320,17 +266,8 @@ async def get_structured_output[T: BaseModel](
 
     # Enrich config to ensure callbacks receive node_name.
     # This is CRITICAL for token tracking - without it, all metrics show node_name="unknown".
-    #
-    # When live reasoning is requested, the call is consumed via ``astream_events``
-    # (see ``stream_reasoning_events``). The standard enrichment flattens
-    # ``config["callbacks"]`` into a list, which severs the inherited CallbackManager's
-    # parent linkage and makes ``astream_events`` over a tool-bound model double-fire
-    # ``on_llm_end`` (double token/cost accounting). The manager-preserving variant keeps
-    # a single firing while still setting node metadata + the per-node MetricsCallbackHandler.
-    if reasoning_emit is not None:
-        enriched_config = enrich_config_preserving_callbacks(config, node_name)
-    else:
-        enriched_config = enrich_config_with_node_metadata(config, node_name)
+    enriched_config = enrich_config_with_node_metadata(config, node_name)
+    llm = _in_one_piece(llm)
 
     # Merge enriched config into invoke_kwargs
     # This ensures the config is passed to ALL downstream LLM calls
@@ -380,7 +317,7 @@ async def get_structured_output[T: BaseModel](
             return await native_or_tolerant(
                 _get_native_structured_output,
                 _get_json_mode_fallback,
-                DoorRequest(llm, final_messages, schema, provider, reasoning_emit, invoke_kwargs),
+                DoorRequest(llm, final_messages, schema, provider, invoke_kwargs),
                 model=_llm_model_id(llm),
             )
         else:
@@ -390,7 +327,6 @@ async def get_structured_output[T: BaseModel](
                 messages=final_messages,
                 schema=schema,
                 provider=provider,
-                reasoning_emit=reasoning_emit,
                 **invoke_kwargs,  # Now includes enriched config
             )
 
@@ -423,56 +359,39 @@ async def _structured_via_auto_tool[T: BaseModel](
     llm: BaseChatModel,
     messages: list[BaseMessage],
     schema: type[T],
-    reasoning_emit: Callable[[str], None] | None,
     provider: str = "unknown",
-    *,
-    last_door: bool = False,
     **invoke_kwargs: Any,
-) -> T | None:
+) -> T:
     """Structured output via ``tool_choice="auto"`` instead of a forced tool.
 
-    Used for two provider constraints that both break the normal
-    ``with_structured_output`` (forced ``tool_choice``) path:
+    Claude outside native JSON: a forced tool would drop the configured thinking, or
+    the generation refuses forcing outright (``_anthropic_needs_auto_tool``). Auto
+    choice is accepted but guarantees no call, and no other request shape keeps the
+    contract: this door is the last one. A provider refusal is final, a failed call
+    is raised as itself, and a reply with no usable call is refused with its observed
+    validation reason.
 
-    - **OpenAI** (Responses API): a forced tool suppresses the streamed reasoning
-      summary, and the streaming ``json_schema`` path rejects non-strict schemas
-      (400). With ``auto`` the reasoning model thinks out loud (streamed live when
-      ``reasoning_emit`` is set) and then emits the schema as a tool call.
-    - **Anthropic**, outside native JSON: preserve thinking or avoid a forced
-      tool the generation rejects. Auto choice is accepted but may end without
-      a tool call; a final miss is raised with its observed validation reason.
-
-    A short directive asks the model to call the tool under ``auto`` without a
-    protocol guarantee. When ``reasoning_emit`` is set the call is streamed (live reasoning);
-    otherwise it is a plain ``ainvoke``. An answer that does not validate goes
-    through the native door's mechanical repairs (``repair_refused_answer``);
-    every settled call is counted on ``llm_structured_output_outcomes_total``.
-    Returns ``None`` (the caller decides how to fall back, and counts the miss)
-    when nothing could be settled.
+    A short directive asks the model to call the tool. The answer is settled as on
+    every door (``settle_answer``): read, repaired or refused, and counted.
 
     Args:
-        llm: The chat model (OpenAI ChatOpenAI or Anthropic ChatAnthropic).
+        llm: The chat model.
         messages: The structured-output prompt messages.
         schema: Target Pydantic schema.
-        reasoning_emit: Coalesced-reasoning callback, or ``None`` to skip streaming.
-        provider: Provider name, for the truncation refusal below.
-        last_door: True when no other request shape can preserve the contract
-            (Claude's thinking or forced-tool restriction). A provider refusal
-            is then final and a failed call is raised as itself; otherwise the caller's buffered
-            request is a DIFFERENT request (no streaming, no reasoning summary)
-            that a failure of this one does not condemn.
+        provider: Provider name, for the outcome counted and the refusals.
         **invoke_kwargs: Carries ``config`` for token tracking / tracing.
 
     Returns:
-        A validated ``schema`` instance, or ``None`` to trigger the fallback.
+        A validated ``schema`` instance.
 
     Raises:
         StructuredOutputTruncatedError: When the provider reports the answer
             cut at its output budget (ADR-275).
-        StructuredOutputRefusedError: On a deterministic provider refusal when
-            ``last_door``: neither failure may retry the unchanged request.
-        StructuredOutputCallError: When ``last_door`` and the call itself raised
-            (a provider or transport failure), chained to what it raised.
+        StructuredOutputError: When it declined the answer, or wrote no usable call.
+        StructuredOutputRefusedError: On a deterministic provider refusal: the
+            unchanged request meets the same end.
+        StructuredOutputCallError: When the call itself raised (a provider or
+            transport failure), chained to what it raised.
     """
     schema_name = schema.__name__
     # NOTE (prompt impact): unlike the forced-tool path (``with_structured_output``,
@@ -489,73 +408,34 @@ async def _structured_via_auto_tool[T: BaseModel](
         )
     )
     bound = llm.bind_tools([request_form(schema, compiled=False)], tool_choice="auto")
-    payload = [directive, *messages]
     try:
-        if reasoning_emit is not None:
-            from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
-
-            ai_msg = await stream_reasoning_events(
-                bound,
-                payload,
-                emit=reasoning_emit,
-                config=invoke_kwargs.get("config"),
-            )
-        else:
-            ai_msg = await bound.ainvoke(payload, **invoke_kwargs)
-    except Exception as exc:  # defensive: must never break the node
+        ai_msg = await bound.ainvoke([directive, *messages], **invoke_kwargs)
+    except Exception as exc:  # said as itself, never as « nothing usable »
         logger.warning(
             "structured_auto_tool_failed",
             schema=schema_name,
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        if last_door or not may_send_in_another_form(llm, exc):
-            # No other door follows, or the next one would be a second generation
-            # (Q3 (a)): the call's own failure is the answer. Returned as « nothing
-            # usable », a 503 read as « produced no valid tool call », lost its cause
-            # and was counted the model's rejection (2026-10-22).
-            failure = call_failure(exc, provider, schema_name, "Auto-tool structured output")
-            _count_outcome(provider, schema_name, "call_failed")
-            raise failure from exc
-        return None
+        # No other door follows: the call's own failure is the answer. Returned as
+        # « nothing usable », a 503 read as « produced no valid tool call », lost its
+        # cause and was counted the model's rejection (2026-10-22).
+        failure = call_failure(exc, provider, schema_name, "Auto-tool structured output")
+        _count_outcome(provider, schema_name, "call_failed")
+        raise failure from exc
 
-    tool_calls = getattr(ai_msg, "tool_calls", None) or []
-    parsing_error: ValidationError | None = None
-    if tool_calls:
-        try:
-            # A tool call that validates is complete, whatever the stop reason.
-            parsed = schema(**(tool_calls[0].get("args") or {}))
-        except ValidationError as exc:
-            parsing_error = exc
-        else:
-            _count_outcome(provider, schema_name, "parsed")
-            return parsed
-
-    # Nothing complete came back. A cut answer is not a « miss »: the buffered
-    # fallback would buy the same cut a second time, and a repair would close
-    # it into a shorter object announced as complete (ADR-275).
-    if is_output_truncated(ai_msg):
-        _count_outcome(provider, schema_name, "truncated")
-        raise_truncated(ai_msg, provider, schema_name)
-    # The native door's repairs: this door carries most structured calls of a
-    # Claude that refuses a forced tool, and it validated them raw (2026-10-22).
-    repaired, outcome = repair_refused_answer(ai_msg, schema, provider, schema_name)
-    if repaired is not None:
-        _count_outcome(provider, schema_name, outcome)
-        return repaired
-    # A miss is settled by the caller (a fallback that counts its own outcome,
-    # or a refusal counted once), so nothing is counted here.
-    reason = refusal_verdict(ai_msg, parsing_error)
+    whole, parsing_error = read_call(ai_msg, schema)
+    answer = settle_answer(ai_msg, whole, schema, provider)
+    if answer is not None:
+        return answer
     logger.warning(
         "structured_auto_tool_parse_failed",
         provider=provider,
         model=_llm_model_id(llm),
         schema=schema_name,
-        reason=reason,
+        reason=refusal_verdict(ai_msg, parsing_error),
     )
-    if last_door:
-        raise rejected_output(ai_msg, parsing_error, provider, schema_name)
-    return None
+    raise rejected_output(ai_msg, parsing_error, provider, schema_name)
 
 
 async def _get_native_structured_output[T: BaseModel](
@@ -563,7 +443,6 @@ async def _get_native_structured_output[T: BaseModel](
     messages: list[BaseMessage],
     schema: type[T],
     provider: str,
-    reasoning_emit: Callable[[str], None] | None = None,
     allow_constrained: bool = True,
     **invoke_kwargs: Any,
 ) -> T:
@@ -577,7 +456,12 @@ async def _get_native_structured_output[T: BaseModel](
     Uses LangChain's .with_structured_output() which leverages:
     - OpenAI: json_schema with strict=True (100% conformance) OR function_calling (flexible)
     - Anthropic: Native JSON for admitted schemas, otherwise tool-based output
-    - DeepSeek: Pydantic schema support (deepseek-chat only)
+    - Ollama: json_schema, its native ``format``
+    - Everyone else: function_calling
+
+    The answer comes with its raw message (``include_raw``), whichever way it came: what the
+    provider said of it is read there, and a text written instead of the forced call too
+    (prompt conflict — audit D5).
 
     **Strict Mode (OpenAI only)**:
     When schema is strict-compatible (no dict[str, Any], <100 props, <5 nesting),
@@ -595,7 +479,7 @@ async def _get_native_structured_output[T: BaseModel](
         T: Validated Pydantic model instance
 
     Raises:
-        StructuredOutputError: If LLM call or parsing fails
+        StructuredOutputError: If the call fails, or its answer is cut, declined or unusable
     """
     schema_name = schema.__name__
 
@@ -606,35 +490,15 @@ async def _get_native_structured_output[T: BaseModel](
     if anthropic_json:
         messages = [SystemMessage(load_prompt("structured_output_json_directive")), *messages]
 
-    # Auto-tool path (tool_choice="auto" instead of a forced tool):
-    # - OpenAI + reasoning requested: a forced tool suppresses the streamed
-    #   reasoning summary and the streaming json_schema path rejects non-strict
-    #   schemas (400). Auto-tool preserves live reasoning; on miss we fall back to
-    #   the buffered (non-streaming) path below.
-    # - Anthropic schemas outside native JSON: keep thinking, or avoid a forced
-    #   tool the generation refuses. A miss is final, never a second generation.
-    anthropic_thinking = (
-        provider == "anthropic" and not anthropic_json and _anthropic_needs_auto_tool(llm)
-    )
-    if (provider == "openai" and reasoning_emit is not None) or anthropic_thinking:
-        auto_result = await _structured_via_auto_tool(
-            llm=llm,
-            messages=messages,
-            schema=schema,
-            reasoning_emit=reasoning_emit,
-            provider=provider,
-            last_door=anthropic_thinking,
-            **invoke_kwargs,
+    # Auto-tool path (tool_choice="auto" instead of a forced tool): Claude schemas
+    # outside native JSON, to keep the configured thinking or to avoid a forced tool
+    # the generation refuses. A miss is final, never a second generation.
+    if provider == "anthropic" and not anthropic_json and _anthropic_needs_auto_tool(llm):
+        answer = await _structured_via_auto_tool(
+            llm=llm, messages=messages, schema=schema, provider=provider, **invoke_kwargs
         )
-        if auto_result is not None:
-            logger.info("structured_auto_tool_success", provider=provider, schema=schema_name)
-            return auto_result
-        logger.info(
-            "openai_auto_tool_stream_fell_back",
-            schema=schema_name,
-            msg="Model declined the tool or args invalid; using buffered structured output",
-        )
-        reasoning_emit = None  # buffered fallback must not re-enter streaming
+        logger.info("structured_auto_tool_success", provider=provider, schema=schema_name)
+        return answer
 
     # Strict mode compatibility (OpenAI only), decided with the form above.
     use_strict_mode = form.use_strict_mode
@@ -679,81 +543,20 @@ async def _get_native_structured_output[T: BaseModel](
                 reason=form.strict_reason,
             )
 
-        # Invoke LLM with messages (use async).
-        # When a reasoning emitter is provided, consume the structured runnable
-        # via astream_events so the model's chain-of-thought streams live to the
-        # progress UI; the returned (root) output is the same parsed Pydantic
-        # instance as ``ainvoke``. If streaming yields no terminal output the
-        # call falls back to ``ainvoke`` — a SECOND full LLM call — so the
-        # combination is negative-cached and the stream attempt is skipped on
-        # subsequent calls (see _reasoning_stream_broken_combos).
-        model_id = _llm_model_id(llm)
-        if reasoning_emit is not None and _reasoning_stream_disabled(
-            provider, model_id, "native_structured"
-        ):
-            reasoning_emit = None
-
-        # Buffered invocations and Claude native JSON retain the raw answer so that when
-        # the model answers in text instead of calling the forced tool (prompt
-        # conflict — audit D5), the raw AIMessage is available for the
-        # text-JSON rescue below instead of an opaque ``None``.
-        method_kwargs = form.method_kwargs(provider)
         # A json_schema request is compiled into a grammar; a function call is only declared.
-        request = form.request(schema, provider)
-
-        async def _buffered_invoke() -> Any:
-            raw_structured_llm = llm.with_structured_output(
-                request, include_raw=True, **method_kwargs
-            )
-            if anthropic_json and reasoning_emit is not None:
-                from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
-
-                bundle = await stream_reasoning_events(
-                    raw_structured_llm,
-                    messages,
-                    emit=reasoning_emit,
-                    config=invoke_kwargs.get("config"),
-                )
-            else:
-                bundle = await raw_structured_llm.ainvoke(messages, **invoke_kwargs)
-            return settle_native_result(bundle, schema, provider, json_output=anthropic_json)
-
-        result: Any
-        if reasoning_emit is not None and not anthropic_json:
-            from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
-
-            # Parsed-only wrapper for the streaming path (astream_events).
-            structured_llm = llm.with_structured_output(request, **method_kwargs)
-            result = await stream_reasoning_events(
-                structured_llm,
-                messages,
-                emit=reasoning_emit,
-                config=invoke_kwargs.get("config"),
-            )
-            if result is None:
-                _mark_reasoning_stream_broken(provider, model_id, "native_structured", schema_name)
-                result = await _buffered_invoke()
-            else:
-                result = read_streamed(result, schema)
-                _count_outcome(provider, schema_name, "parsed")
-        else:
-            result = await _buffered_invoke()
-
-        # Both paths above guarantee a validated Pydantic instance
-        if not isinstance(result, schema):
-            raise StructuredOutputError(
-                f"Native structured output returned unexpected type: {type(result)}",
-                provider=provider,
-                schema_name=schema_name,
-            )
-
+        structured_llm = llm.with_structured_output(
+            form.request(schema, provider), include_raw=True, **form.method_kwargs(provider)
+        )
+        bundle = await structured_llm.ainvoke(messages, **invoke_kwargs)
+        result = settle_native_result(
+            bundle, schema, provider, json_output=form.answered_in_text(provider)
+        )
         logger.info(
             "native_structured_output_success",
             provider=provider,
             schema=schema_name,
             strict_mode=use_strict_mode,
         )
-
         return result
 
     except StructuredOutputError:
@@ -762,9 +565,10 @@ async def _get_native_structured_output[T: BaseModel](
         raise
 
     except ValidationError as e:
-        # The SDK's own parse inside the call (OpenAI strict) may have met a cut answer.
-        refuse_if_cut_in_call(e, provider, schema_name)
+        # The SDK's own parse inside the call (OpenAI strict) may have met a stopped answer.
+        refuse_if_stopped_in_call(e, provider, schema_name)
         # Pydantic validation failed (LLM output didn't match schema)
+        _count_outcome(provider, schema_name, "rejected")
         raise StructuredOutputError(
             f"Pydantic validation failed for {schema_name}: {e}",
             provider=provider,
@@ -773,7 +577,7 @@ async def _get_native_structured_output[T: BaseModel](
         ) from e
 
     except Exception as e:
-        refuse_if_cut_in_call(e, provider, schema_name)
+        refuse_if_stopped_in_call(e, provider, schema_name)
         # The model call itself failed: a provider or transport error, said as itself.
         failure = call_failure(
             e,
@@ -791,17 +595,17 @@ async def _get_json_mode_fallback[T: BaseModel](
     messages: list[BaseMessage],
     schema: type[T],
     provider: str,
-    reasoning_emit: Callable[[str], None] | None = None,
     **invoke_kwargs: Any,
 ) -> T:
     """
-    Get structured output using JSON mode + manual parsing (fallback for Ollama, Perplexity).
+    Get structured output as a text the prompt asks to be JSON, where no native form serves.
 
-    This approach:
-    1. Augments the prompt with JSON schema instructions
-    2. Configures LLM to use JSON mode (response_format="json")
-    3. Manually parses the JSON string response
-    4. Validates against the Pydantic schema
+    The schema and its instructions travel in one more system message. The answer is read,
+    repaired and counted as on every other door (``structured_output_results``).
+
+    No ``response_format`` is bound, on purpose: LangChain's ChatOpenAI then calls
+    ``/v1/chat/completions/parse``, which a provider with a basic OpenAI compatibility
+    does not serve. The instructions alone ask for JSON, and work everywhere.
 
     Args:
         llm: LangChain BaseChatModel instance
@@ -814,153 +618,30 @@ async def _get_json_mode_fallback[T: BaseModel](
         T: Validated Pydantic model instance
 
     Raises:
-        StructuredOutputError: If JSON parsing or Pydantic validation fails
+        StructuredOutputError: If the call fails, or its answer is cut, declined or unusable
     """
     schema_name = schema.__name__
-    logger.debug(
-        "using_json_mode_fallback",
-        provider=provider,
-        schema=schema_name,
-    )
-
-    # Generate JSON schema from Pydantic model
-    # This uses Pydantic v2's model_json_schema() method
-    json_schema = schema.model_json_schema()
-
-    # Create augmented prompt with JSON instructions
+    logger.debug("using_json_mode_fallback", provider=provider, schema=schema_name)
     augmented_messages = _augment_messages_with_json_instructions(
         messages=messages,
         schema_name=schema_name,
-        json_schema=json_schema,
+        json_schema=schema.model_json_schema(),
     )
-
     try:
-        # JSON Mode Fallback Strategy:
-        # For providers that don't support native structured output, we use prompt engineering
-        # to guide the LLM to produce JSON output.
-        #
-        # CRITICAL: Do NOT use response_format with these providers
-        # LangChain's ChatOpenAI detects response_format and automatically tries to call
-        # the /v1/chat/completions/parse endpoint (for OpenAI-style structured output),
-        # which doesn't exist on providers that only implement basic OpenAI compatibility.
-        #
-        # Instead, we rely SOLELY on prompt engineering (the augmented system message
-        # with explicit JSON schema instructions) to enforce JSON output.
-        # This approach works universally across all providers.
-
-        # Invoke LLM directly without response_format binding.
-        # The augmented prompt is explicit enough to enforce JSON output.
-        # When a reasoning emitter is provided, stream the model's live
-        # chain-of-thought via astream_events (this is the proven DeepSeek-V4
-        # thinking path — raw LLM, 336 reasoning deltas + parsable content). The
-        # returned aggregated message exposes the same ``.content`` as ``ainvoke``.
-        # If streaming yields no terminal output the call falls back to
-        # ``ainvoke`` — a SECOND full LLM call — so the combination is
-        # negative-cached and the stream attempt is skipped on subsequent calls.
-        model_id = _llm_model_id(llm)
-        if reasoning_emit is not None and _reasoning_stream_disabled(
-            provider, model_id, "json_mode"
-        ):
-            reasoning_emit = None
-
-        if reasoning_emit is not None:
-            from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
-
-            response = await stream_reasoning_events(
-                llm,
-                augmented_messages,
-                emit=reasoning_emit,
-                config=invoke_kwargs.get("config"),
-            )
-            if response is None:
-                _mark_reasoning_stream_broken(provider, model_id, "json_mode", schema_name)
-                response = await llm.ainvoke(augmented_messages, **invoke_kwargs)
-        else:
-            response = await llm.ainvoke(augmented_messages, **invoke_kwargs)
-
-        # Extract text content. Gemini 3.x returns content as list[dict] blocks;
-        # coerce to text so len()/slicing/json.loads below stay str-safe.
-        raw_output = (
-            coerce_content_to_text(response.content)
-            if hasattr(response, "content")
-            else str(response)
-        )
-
-        logger.debug(
-            "json_mode_raw_output",
-            provider=provider,
-            schema=schema_name,
-            output_length=len(raw_output),
-            output_preview=raw_output[:200],
-        )
-
-        # Parse JSON — bare loads first (fast path), then the shared recovery
-        # (ADR-220): prompt-engineered JSON routinely arrives fenced, wrapped
-        # in prose, truncated or with a trailing comma, and this path used to
-        # give up on all of them while the tool-call rescue recovered some.
-        try:
-            parsed_json = json.loads(raw_output)
-        except json.JSONDecodeError as e:
-            # Bare JSON failed, so nothing complete came back. The provider's
-            # verdict is consulted BEFORE the recovery below, whose own comment
-            # names truncation as a case it "handles": closing a cut payload
-            # yields a shorter object with no parsing error left for anyone
-            # downstream to notice (ADR-275).
-            if is_output_truncated(response):
-                raise_truncated(response, provider, schema_name)
-
-            from src.infrastructure.llm.json_recovery import extract_json_payload
-
-            recovered = extract_json_payload(raw_output)
-            if recovered is None:
-                raise StructuredOutputError(
-                    f"Failed to parse JSON from {provider}: {e}",
-                    provider=provider,
-                    schema_name=schema_name,
-                    raw_output=raw_output,
-                    original_error=e,
-                ) from e
-            logger.warning(
-                "json_mode_payload_recovered",
-                provider=provider,
-                schema=schema_name,
-                msg="JSON-mode output was not bare JSON — payload recovered by "
-                "json_recovery (fences/prose/truncation/trailing comma)",
-            )
-            parsed_json = json.loads(recovered)
-
-        # Validate with Pydantic schema; values that only spell « absent » are
-        # repaired as on the other doors (ADR-184).
-        try:
-            result = schema.model_validate(parsed_json)
-        except ValidationError as e:
-            rescued, absent = rescue_payload(schema, parsed_json)
-            if rescued is None:
-                raise StructuredOutputError(
-                    f"Pydantic validation failed for {schema_name}: {e}",
-                    provider=provider,
-                    schema_name=schema_name,
-                    raw_output=raw_output,
-                    original_error=e,
-                ) from e
-            log_absent_values_dropped(provider, schema_name, absent)
-            result = rescued
-
-        logger.info(
-            "json_mode_fallback_success",
-            provider=provider,
-            schema=schema_name,
-        )
-
+        response = await llm.ainvoke(augmented_messages, **invoke_kwargs)
+        whole, unread = read_json(response, schema)
+        result = settle_answer(response, whole, schema, provider)
+        if result is None:
+            raise rejected_output(response, unread, provider, schema_name)
+        logger.info("json_mode_fallback_success", provider=provider, schema=schema_name)
         return result
-
     except StructuredOutputError:
-        # Re-raise our custom errors
         raise
-
     except Exception as e:
         # The model call itself failed: a provider or transport error, said as itself.
-        raise call_failure(e, provider, schema_name, "JSON mode fallback") from e
+        failure = call_failure(e, provider, schema_name, "JSON mode fallback")
+        _count_outcome(provider, schema_name, "call_failed")
+        raise failure from e
 
 
 def _augment_messages_with_json_instructions(
@@ -1049,7 +730,8 @@ async def get_structured_output_with_retry[T: BaseModel](
     client that owns its retries (the vendor SDK already spent the budget the
     relaunch policy gave it, zero included), and never once the request may have
     reached the provider — a timeout's generation may be running and billed (Q3).
-    An unusable ANSWER is retried here whatever the client.
+    An unusable ANSWER is retried here whatever the client, unless its provider cut
+    or declined it: the same request meets the same end (``may_be_asked_again``).
 
     Args:
         llm: LangChain BaseChatModel instance
@@ -1087,16 +769,8 @@ async def get_structured_output_with_retry[T: BaseModel](
                 user_id=user_id,
                 **invoke_kwargs,
             )
-        except StructuredOutputTruncatedError, StructuredOutputRefusedError:
-            # Deterministic: resending the unchanged request cannot repair a
-            # refused budget or complete a cut answer (ADR-275).
-            raise
         except StructuredOutputError as e:
-            if isinstance(e, StructuredOutputCallError) and not caller_may_relaunch(
-                llm, e, attempt - 1
-            ):
-                # Its client already retried this very failure (nine requests for one
-                # 503, 2026-10-22, ADR-100), or the call may have run (Q3, ADR-221).
+            if not may_be_asked_again(llm, e, attempt - 1):
                 raise
             last_error = e
             if attempt == max_retries:

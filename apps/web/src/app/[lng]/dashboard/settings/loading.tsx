@@ -6,8 +6,9 @@ import { Skeleton } from '@/components/ui/skeleton';
  *
  * A skeleton is a promise about what is coming, so it draws the master-detail
  * geometry every user actually gets: header, then the rail (search field +
- * grouped entries) beside the overview cards. Below `lg` the rail is the whole
- * landing screen, exactly like the real page. No superuser-only shapes.
+ * its group bands, which arrive folded) beside the overview cards. Below `lg`
+ * the rail is the whole landing screen, exactly like the real page. No
+ * superuser-only shapes.
  */
 export default function Loading() {
   return (
@@ -21,7 +22,8 @@ export default function Loading() {
       </div>
 
       <div className="lg:flex lg:items-start lg:gap-8">
-        {/* Rail: search field, then grouped entries */}
+        {/* Rail: search field, then a bar per group band — the rail lands
+            folded, so its bands are what the reader first sees */}
         <div className="space-y-4 lg:w-64 lg:shrink-0">
           <Skeleton className="h-9 w-full rounded-lg" />
           <div className="space-y-2">

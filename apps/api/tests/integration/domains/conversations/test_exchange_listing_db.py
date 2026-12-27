@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domains.conversations.exchange_history_models import ExchangeAuthor, ExchangeRecord
 from src.domains.conversations.exchange_listing import (
     ListedExchange,
+    count_exchanges,
     list_exchanges,
     read_exchange,
 )
@@ -184,6 +185,29 @@ class TestSearching:
             ["A discount of 50% today"]
         ]
 
+    async def test_every_word_is_found_wherever_it_stands_and_the_count_agrees(
+        self, async_session: AsyncSession
+    ) -> None:
+        """Every word of the search, in any order: the page and its count read ONE filter."""
+        user = await _account(async_session, "listing-every-word")
+        _said(async_session, user, "The quote for the roof came in", minutes=1)
+        _said(
+            async_session,
+            user,
+            "The ROOF first, the quote later",
+            minutes=2,
+            author=ExchangeAuthor.LIA,
+        )
+        _said(async_session, user, "A quote for the hotel", minutes=3)
+        await async_session.commit()
+
+        assert await _every_page(async_session, user.id, limit=10, search="quote roof") == [
+            ["The ROOF first, the quote later", "The quote for the roof came in"]
+        ]
+        assert await count_exchanges(async_session, user.id, "quote roof") == 2
+        assert await count_exchanges(async_session, user.id, "roof, quote!") == 2
+        assert await count_exchanges(async_session, user.id, "roof quote hotel") == 0
+
     async def test_the_search_pages_like_the_list(self, async_session: AsyncSession) -> None:
         user = await _account(async_session, "listing-search-pages")
         for minute in range(1, 6):
@@ -238,6 +262,32 @@ class TestLongWords:
         assert (at_the_end.cut_before, at_the_end.cut_after) == (True, False)
         # A window is a piece of the text itself, never a rewording of it.
         assert in_the_middle.words in long_answer
+
+    async def test_a_search_of_several_words_lists_a_long_text_around_the_first_one_found(
+        self, async_session: AsyncSession
+    ) -> None:
+        """The words stand far apart: the piece shows the first of them the text holds,
+        whichever word of the search it is — placed as the search found it, whatever the
+        case and the accents on either side."""
+        user = await _account(async_session, "listing-window-words")
+        long_answer = (
+            "filler " * 60
+            + "the Cópper kettle "
+            + "filler " * 60
+            + "and the Lantern at last "
+            + "filler " * 60
+        )
+        _said(async_session, user, long_answer, minutes=1, author=ExchangeAuthor.LIA)
+        await async_session.commit()
+
+        page = await list_exchanges(
+            async_session, user.id, limit=10, width=60, search="lantèrn cöpper"
+        )
+
+        (item,) = page.items
+        assert "Cópper" in item.words and "Lantern" not in item.words
+        assert (item.cut_before, item.cut_after) == (True, True)
+        assert item.words in long_answer
 
 
 class TestOneExchange:

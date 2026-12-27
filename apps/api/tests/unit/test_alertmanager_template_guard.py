@@ -42,16 +42,12 @@ READ_BY_THE_ENTRYPOINT = {
 _PLACEHOLDER = re.compile(r"\$\{(ALERTMANAGER_[A-Z0-9_]+)\}")
 _MARKER = re.compile(r"^\s*# @(begin|end) ([a-z-]+)$")
 LOADED_ALERTS = REPO_ROOT / "infrastructure" / "observability" / "prometheus" / "alerts-core.yml"
-#: The urgency routes: every loaded alert is critical or warning, they see them all.
+#: The urgency routes: every loaded alert but the heartbeat is critical or
+#: warning, they see them all.
 SEVERITY_RECEIVERS = frozenset({"critical", "warning"})
-#: Audience routes no loaded alert reaches, each with why it stays rendered.
-DORMANT_AUDIENCES = {
-    "security-team": (
-        "no loaded alert carries component oauth, and the dormant catalogue's OAuth alerts "
-        "carry component auth; security is outside the A07 audit, so the route stays as it "
-        "was, reported to the owner on 2026-10-23"
-    ),
-}
+#: Audience routes no loaded alert reaches, each with why it stays rendered. The
+#: security route left on 2026-12-26: it waited for a component no rule carries.
+DORMANT_AUDIENCES: dict[str, str] = {}
 
 
 def _service(compose: str) -> dict[str, Any]:
@@ -145,7 +141,9 @@ def _route_matches(route: dict[str, Any], labels: dict[str, str]) -> bool:
 def test_every_audience_route_is_reached_by_a_loaded_alert_or_declared_dormant() -> None:
     """An audience no alert can reach is a promise nothing keeps: wire it or remove it."""
     routes = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))["route"]["routes"]
-    audiences = [route for route in routes if route["receiver"] not in SEVERITY_RECEIVERS]
+    audiences = [
+        route for route in routes if route["receiver"] not in {*SEVERITY_RECEIVERS, "heartbeat"}
+    ]
     alerts = _loaded_alert_labels()
     unreached = {
         route["receiver"]
@@ -158,6 +156,39 @@ def test_every_audience_route_is_reached_by_a_loaded_alert_or_declared_dormant()
         f"reached by no loaded alert, undeclared: {sorted(unreached - set(DORMANT_AUDIENCES))}; "
         f"declared dormant but reached: {sorted(set(DORMANT_AUDIENCES) - unreached)}"
     )
+
+
+def test_the_heartbeat_reaches_its_receiver_alone_and_is_sent_on_time() -> None:
+    """The heartbeat always fires: a second route would mail it for ever.
+
+    Its route comes first and stops there, and its receiver exists even with no
+    monitor configured (a receiver with no notifier swallows). The pace is the
+    one the monitor is told to expect: a tick every ``group_interval``, a ping
+    at the first tick past ``repeat_interval``.
+    """
+    document = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
+    routes = document["route"]["routes"]
+    (heartbeat,) = [labels for labels in _loaded_alert_labels() if labels.get("severity") == "none"]
+    reached = [route for route in routes if _route_matches(route, heartbeat)]
+
+    assert reached == [routes[0]]
+    assert routes[0]["receiver"] == "heartbeat"
+    assert not routes[0].get("continue", False)
+    assert (routes[0]["group_interval"], routes[0]["repeat_interval"]) == ("1m", "5m")
+    others = [labels for labels in _loaded_alert_labels() if labels != heartbeat]
+    assert not any(_route_matches(routes[0], labels) for labels in others)
+
+
+def test_the_heartbeat_tells_the_outside_nothing_but_that_it_beats() -> None:
+    """The default webhook body names the host, the rules and the internal URLs."""
+    document = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
+    (receiver,) = [r for r in document["receivers"] if r["name"] == "heartbeat"]
+    (webhook,) = receiver["webhook_configs"]
+
+    assert webhook["url"] == "${ALERTMANAGER_HEARTBEAT_URL}"
+    assert webhook["payload"] == {"status": "alive"}
+    # A resolution is Prometheus gone silent: exactly when no ping may leave.
+    assert webhook["send_resolved"] is False
 
 
 def test_every_matrix_case_uses_only_variables_production_passes() -> None:
@@ -194,7 +225,7 @@ def test_the_webhook_receiver_carries_bearer_auth_and_resolved() -> None:
 #: What the entrypoint may name but never print (ADR-317): an address, a
 #: credential, a webhook, a routing key. Its log lines reach Loki like any other.
 _UNPRINTABLE_VARIABLE = re.compile(
-    r"_(?:EMAIL|FROM|USERNAME|PASSWORD|SECRET|ROUTING_KEY)$|_SLACK_WEBHOOK_"
+    r"_(?:EMAIL|FROM|USERNAME|PASSWORD|SECRET|ROUTING_KEY|HEARTBEAT_URL)$|_SLACK_WEBHOOK_"
 )
 
 

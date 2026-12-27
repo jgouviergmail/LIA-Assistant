@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -84,7 +84,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Alerts Prometheus holds as firing right now (`ALERTS{alertstate=\"firing\"}`). 0 is the healthy state; the table beside names each one. The same alerts reach Alertmanager.",
+      "description": "Alerts Prometheus holds as firing right now (`ALERTS{alertstate=\"firing\"}`), without the heartbeat, which fires for as long as the alerting chain works. 0 is the healthy state; the table beside names each one. The same alerts reach Alertmanager.",
       "fieldConfig": {
         "defaults": {
           "decimals": 0,
@@ -133,7 +133,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(ALERTS{alertstate=\"firing\"}) or on() vector(0)",
+          "expr": "count(ALERTS{alertstate=\"firing\", severity!=\"none\"}) or on() vector(0)",
           "instant": true,
           "legendFormat": " ",
           "range": false,
@@ -535,7 +535,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "ALERTS",
+          "expr": "ALERTS{severity!=\"none\"}",
           "format": "table",
           "instant": true,
           "legendFormat": " ",
@@ -1922,7 +1922,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum(db_connection_pool_checkedout) / sum(db_connection_pool_size) * 100",
+              "expr": "sum(db_connection_pool_checkedout) / (max(db_connection_pool_size) * count(lia_worker_memory_bytes{kind=\"anon\"})) * 100",
               "instant": true,
               "legendFormat": " ",
               "range": false,

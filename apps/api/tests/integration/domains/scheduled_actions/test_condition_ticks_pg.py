@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.local_day import local_today
 from src.core.time_utils import now_utc
+from src.domains.briefing.awaited_mail import AwaitedMail
 from src.domains.briefing.exceptions import ConnectorAccessError
 from src.domains.briefing.schemas import (
     AgendaData,
@@ -49,12 +50,11 @@ from src.domains.briefing.schemas import (
     ForecastAlertKind,
     HealthData,
     HealthSummaryItem,
-    MailItem,
-    MailsData,
     TaskItem,
     TasksData,
 )
 from src.domains.connectors.birthdays import BirthdayItem
+from src.domains.news.read_schemas import NewsPage
 from src.domains.scheduled_actions.models import (
     CONDITION_TYPES,
     ScheduledActionRun,
@@ -68,6 +68,7 @@ from src.domains.users.models import User
 from src.domains.workboard.summary_queries import TicketNeed
 from src.infrastructure.scheduler.page_reading import PageReading
 from src.infrastructure.scheduler.scheduled_action_executor import _condition_gate, _next_trigger
+from tests.helpers.news_lists import listed_article, listed_page
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -104,13 +105,6 @@ def _task(title: str, task_id: str) -> TaskItem:
     )
 
 
-def _mail(subject: str, mail_id: str) -> MailItem:
-    return MailItem(
-        sender_name="Alice", sender_email="alice@example.com", subject=subject,
-        received_local="09:12", id=mail_id,
-    )  # fmt: skip
-
-
 def _event(title: str, event_id: str, in_hours: int) -> AgendaEventItem:
     return AgendaEventItem(
         title=title, start_local="14:00", end_local=None, location=None, id=event_id,
@@ -129,11 +123,11 @@ def _alert(kind: ForecastAlertKind, in_hours: int) -> ForecastAlert:
     )  # fmt: skip
 
 
-def _articles(*titles: str) -> SimpleNamespace:
+def _articles(*titles: str) -> NewsPage:
     """The News door's page: each article by its place in the feed."""
-    return SimpleNamespace(
-        items=tuple(
-            SimpleNamespace(id=UUID(int=index), title=title, source_label="Le Monde")
+    return listed_page(
+        *(
+            listed_article(title, "Le Monde", identity=UUID(int=index))
             for index, title in enumerate(titles, start=1)
         )
     )
@@ -194,11 +188,10 @@ TRIGGERS: dict[str, _Trigger] = {
     ),
     "mail_match": _Trigger(
         config=ConditionConfig(type="mail_match", query="quote"),
-        fetcher="fetch_mails",
-        first=lambda: MailsData(items=[_mail("Quote 1", "m1")], total_unread_today=1),
-        second=lambda: MailsData(
-            items=[_mail("Quote 1", "m1"), _mail("Quote 2", "m2")], total_unread_today=2
-        ),
+        fetcher="fetch_awaited_mail",
+        target="src.domains.briefing.awaited_mail.fetch_awaited_mail",
+        first=lambda: [AwaitedMail("m1", "Quote 1")],
+        second=lambda: [AwaitedMail("m1", "Quote 1"), AwaitedMail("m2", "Quote 2")],
         old_label="Quote 1",
         new_label="Quote 2",
     ),

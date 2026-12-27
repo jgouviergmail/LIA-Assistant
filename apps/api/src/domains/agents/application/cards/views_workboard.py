@@ -2,11 +2,13 @@
 
 A ticket reads in its own form's words and order (« Colonne », « Détenu par »,
 « Terminé quand… »). Who holds it is said from the reader's side — « Moi »,
-« LIA », the peer the request names, the person who created it, or somebody the
-draft cannot name — and its lane by the name the request files it under. An
-action the ticket waits on is shown when the change answers or drops it. What no
-row shows is said: what LIA may now spend, who is told, a run a deletion may not
-stop.
+« LIA », the administration, the peer the request names, the person who created
+it, or somebody the draft cannot name — and its lane by the name the request
+files it under: a category of the account, or one of the board's two built-in
+lanes under a word of its own (« Couloir »). An action the ticket waits on is
+shown when the change answers or drops it. What no row shows is said: what LIA
+may now spend, who is told, who will read a ticket filed in a built-in lane, a
+run a deletion may not stop.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ __all__ = [
     "filed_words",
     "follow_words",
     "held_by_words",
+    "lane_words",
     "lia_mode_words",
     "previews_words",
     "waiting_action_words",
@@ -45,8 +48,12 @@ __all__ = [
 
 _FAMILY: Final = "ticket"
 _LIA: Final = "lia"
+#: The holder kind of a ticket filed in a built-in lane (``AssigneeKind.ADMIN``).
+_ADMIN: Final = "admin"
 #: The interface's words for who holds a ticket (``workboard.party``).
 _PARTY: Final = "workboard.party"
+#: The interface's words for the lanes that are no category: unfiled, ideas, bugs.
+_LANE: Final = "workboard.lane"
 
 _CREATE: Final = "workboard_create"
 _CONFIGURED: Final = f"{_CREATE}.configuration"
@@ -63,10 +70,13 @@ def _record(value: object) -> Mapping[str, object]:
 
 
 def created_holder_words(value: object, context: CardContext) -> str:
-    """Who will hold a ticket being created: its creator — the reader —, LIA, or a peer."""
+    """Who will hold a ticket being created: its creator — the reader —, LIA, the
+    administration (a built-in lane), or a peer."""
     created = _record(value)
     if created.get("assignee_kind") == _LIA:
         return choice_words(_PARTY, "lia", context)
+    if created.get("assignee_kind") == _ADMIN:
+        return choice_words(_PARTY, _ADMIN, context)
     if created.get("holder_id") is None:
         return choice_words(_PARTY, "me", context)
     name = created.get("holder_name")
@@ -86,6 +96,9 @@ def held_by_words(value: object, context: CardContext) -> str:
         return ""  # a side that does not say who holds it
     if ticket["assignee_kind"] == _LIA:
         return choice_words(_PARTY, "lia", context)
+    if ticket["assignee_kind"] == _ADMIN:
+        # A role, never an account: the row names no holder to compare.
+        return choice_words(_PARTY, _ADMIN, context)
     holder = ticket.get("effective_assignee_id")
     if holder is not None and holder == context.reader:
         return choice_words(_PARTY, "me", context)
@@ -136,8 +149,17 @@ def filed_words(value: object, context: CardContext) -> str:
             raise ValueError("A lane the draft does not name")
         return name
     if request.get("clear_category") is True or drop.get("clear_category") is True:
-        return choice_words("workboard.lane", "unfiled", context)
+        return choice_words(_LANE, "unfiled", context)
     return ""
+
+
+def lane_words(value: object, context: CardContext) -> str:
+    """The built-in lane a change files the ticket in, as the request names it; nothing otherwise."""
+    request = _record(_record(value).get("request"))
+    moved = request.get("move")
+    drop = moved if isinstance(moved, Mapping) else {}
+    lane = request.get("feedback_lane") or drop.get("feedback_lane")
+    return choice_words(_LANE, lane, context) if lane else ""
 
 
 def previews_words(value: object, context: CardContext) -> str:
@@ -194,6 +216,12 @@ WORKBOARD_VIEWS: Final[Mapping[str, View]] = {
         facts=(
             *_words(_CONFIGURED, Show.ALWAYS),
             Fact(f"{_CREATE}.category_name", "card.label.category"),
+            Fact(
+                f"{_CONFIGURED}.feedback_lane",
+                "card.label.feedback_lane",
+                Kind.CHOICE,
+                choices=_LANE,
+            ),
             _column(_CONFIGURED, Show.ALWAYS),
             Fact(
                 _CREATE,
@@ -218,6 +246,11 @@ WORKBOARD_VIEWS: Final[Mapping[str, View]] = {
             Consequence(
                 "card.note.lia_may_run_ticket", f"{_CREATE}.lia_may_run_later", said_when_true
             ),
+            Consequence(
+                "card.note.administrators_read_ticket",
+                f"{_CONFIGURED}.feedback_lane",
+                said_when_set,
+            ),
         ),
     ),
     "workboard_ticket.update": View(
@@ -227,6 +260,13 @@ WORKBOARD_VIEWS: Final[Mapping[str, View]] = {
             *_words(_TICKET, Show.CHANGED),
             Fact(
                 _UPDATE, "card.label.category", Kind.OWN, words=filed_words, source=Source.COMMAND
+            ),
+            Fact(
+                _UPDATE,
+                "card.label.feedback_lane",
+                Kind.OWN,
+                words=lane_words,
+                source=Source.COMMAND,
             ),
             _column(_TICKET, Show.CHANGED),
             Fact(
@@ -272,6 +312,7 @@ WORKBOARD_VIEWS: Final[Mapping[str, View]] = {
             f"{_TICKET}.position": "its place in its column: the board shows it",
             f"{_TICKET}.contract_verdict": "the last check, which putting the ticket back to work clears",
             f"{_TICKET}.category_id": "its lane, named by the category row as the request files it",
+            f"{_TICKET}.feedback_lane": "its built-in lane, named by the lane row — or by the category row that takes it out — as the request files it",
             f"{_UPDATE}.lia_may_run_later": "said by the note on what LIA may now spend",
             f"{_UPDATE}.pending_action_present": "said by the answer, or the note on a dropped action",
             f"{_UPDATE}.pending_action_approved": "said by the answer row",
@@ -282,6 +323,14 @@ WORKBOARD_VIEWS: Final[Mapping[str, View]] = {
                 "card.note.lia_may_run_ticket",
                 f"{_TICKET}.assignee_kind",
                 said_when_it_is(_LIA),
+                changed_only=True,
+            ),
+            # Said when the administration BECOMES the holder: the ticket enters
+            # a built-in lane. From one such lane to the other, nothing new.
+            Consequence(
+                "card.note.administrators_read_ticket",
+                f"{_TICKET}.assignee_kind",
+                said_when_it_is(_ADMIN),
                 changed_only=True,
             ),
             Consequence("card.note.ticket_runs_now", f"{_UPDATE}.run_requested", said_when_true),

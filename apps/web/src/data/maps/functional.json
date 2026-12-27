@@ -436,7 +436,7 @@
       "id": "f.notifications",
       "group": "g.initiative",
       "icon": "bell",
-      "domains": ["notifications", "channels", "push_relay"],
+      "domains": ["notifications", "channels", "push_relay", "lia_mailbox"],
       "surfaces": ["/dashboard/notifications"],
       "deps": ["f.chat", "f.privacy"]
     },
@@ -639,6 +639,14 @@
       "domains": ["training"],
       "surfaces": ["/dashboard/theatre"],
       "deps": ["f.costs", "f.privacy"]
+    },
+    {
+      "id": "f.resident",
+      "group": "g.trust",
+      "icon": "bot",
+      "domains": ["resident"],
+      "surfaces": ["/dashboard/settings"],
+      "deps": ["f.chat", "f.hitl", "f.costs", "f.admin", "f.workboard"]
     }
   ],
   "flows": [

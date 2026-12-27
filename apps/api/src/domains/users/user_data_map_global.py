@@ -72,8 +72,8 @@ GLOBAL_TABLE_RULES: dict[str, TableRule] = {
         for table in (
             "jev_judgement_daily",
             "jev_outcome_daily",
-            "jev_observer_agreement_daily",
             "jev_fallback_agreement_daily",
+            "jev_tally_daily",
         )
     },
     "personalities": TableRule(

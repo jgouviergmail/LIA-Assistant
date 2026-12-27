@@ -282,7 +282,7 @@ des plus structurants, pas un inventaire) :
 20. **peers** - Connexions entre utilisateurs de l'instance (ADR-180) : découverte opt-in par nom exact, cycle de vie demande/acceptation/blocage silencieux, relais de messages assistant-à-assistant (draft HITL, coût imputé à l'émetteur), partages lecture seule par connexion (calendrier, tâches) avec journal d'accès — moteur de livraison dans `infrastructure/scheduler/` (frontière F009)
 21. **feature_switches** - Capacités de plateforme administrables (ADR-217) : registre déclaratif des capacités non connecteur (`PlatformCapability`), deux bornes composées (déploiement ∧ opérateur, la plus petite gagne) et trois modes d'application déclarés — `agents` (exclusion du catalogue offert au planificateur), `route_enforced` (dépendance de routeur, code stable), `service_enforced` (point d'étranglement interne, pour les capacités sans route). Deux gardes de démarrage recalculent la déclaration contre le catalogue et les routeurs réels
 22. **live** - Le mode Live vocal (ADR-299, ADR-300) : une session parole à parole sur la clé de la personne (Gemini Live, GPT-Live, ElevenLabs Agents — catégorie de connecteur `live`, additive), la voix déléguant chaque demande au moteur du chat par une fonction déclarée, une session par compte, la carte de clôture aux chiffres exacts, une session directe qui tient les outils de lecture derrière une porte unique, la facture du fournisseur montrée et jamais enregistrée
-23. **voice_sessions** - Ce que les deux lignes vocales partagent (ADR-301) : `VoiceSession` à clé neutre au porteur, la transcription (échanges délégués marqués en entier), la projection vocale épinglée par un corpus partagé avec le navigateur, les requêtes de résumé et le bloc de délégation de chaque mandat — une politique par MODE (Live / Live direct), une clôture pour le téléphone et le navigateur (`infrastructure/scheduler/voice_session_closing.py`)
+23. **voice_sessions** - Ce que les deux lignes vocales partagent (ADR-301) : `VoiceSession` à clé neutre au porteur, la transcription (échanges délégués marqués en entier), la projection vocale épinglée par un corpus partagé avec le navigateur, les requêtes de résumé et le bloc de délégation de chaque mandat — une politique par MODE (Live / Live direct), une clôture pour le téléphone et le navigateur (`infrastructure/scheduler/voice_session_closing.py`), qui apprend de chaque chose dite dans la session (`infrastructure/scheduler/voice_learning.py`)
 
 ### 2. Async-First
 
@@ -2736,8 +2736,8 @@ class SmartPlannerService:
             intelligence, filtered, config, validation_feedback
         )
 
-        # Step 3: PANIC MODE if planning failed
-        if not result.success and not self._panic_mode_attempted:
+        # Step 3: PANIC MODE if planning failed, on an outcome that is known
+        if not result.success and result.may_widen and not panic_mode_attempted.get():
             return await self._retry_with_panic_mode(intelligence, config, result.error)
 
         return result
@@ -2767,10 +2767,11 @@ result = await planner.plan(intelligence, config)
 ```python
 # Normal flow: Filtered catalogue (~200 tokens/domain)
 # If planning fails → PANIC MODE: Expanded catalogue (all tools)
-# ONE-TIME ONLY per request (prevents infinite loops)
+# ONE-TIME ONLY per request (prevents infinite loops), and never after a call the
+# provider may have run (`may_widen`, ADR-221 amendment 2026-10-28)
 
-if not result.success and not self._panic_mode_attempted:
-    self._panic_mode_attempted = True
+if not result.success and result.may_widen and not panic_mode_attempted.get():
+    panic_mode_attempted.set(True)
     panic_catalogue = self.catalogue_service.filter_for_intelligence(
         intelligence, panic_mode=True  # All tools for domain
     )
@@ -3559,7 +3560,8 @@ Le job de refresh proactif renouvelle les tokens proches de l'expiration, une
 fois par grant partagé Google/Microsoft ou par connecteur historique. Un échec
 temporaire ne force pas le statut `ERROR`. Le job distinct
 `check_oauth_health_all_users` surveille **seulement** les connecteurs déjà en
-`ERROR`, déduplique les alertes avec un cooldown Redis, publie un événement SSE
+`ERROR`, envoie un seul rappel par autorisation à redonner (les services d'un même
+compte sont nommés ensemble, sous un seul cooldown Redis), publie un événement SSE
 et envoie une notification FCM si la personne n'est pas connectée. Depuis les
 réglages, plusieurs services en erreur du même fournisseur et du même compte
 peuvent être réautorisés en un parcours (ADR-302). Les métriques de durée et
@@ -3571,6 +3573,13 @@ n'existe pas de métrique `oauth_health_check_total`.
 > [OAUTH.md](./technical/OAUTH.md) pour les détails.
 
 ### Hybrid Memory Search
+
+> **Statut : historique.** Cette recherche hybride des mémoires a été supprimée en v1.25.30
+> ([ADR-168](architecture/ADR-168-Removal-Of-Dead-Hybrid-Memory-Search.md)) ; l'index BM25
+> en mémoire qui servait encore les espaces de connaissances a été supprimé le 2026-12-21 :
+> leur route lexicale compte les mots des passages en base
+> ([ADR-242](architecture/ADR-242-RAG-Hybrid-Fusion-Semantic-Gate.md), amendement du 2026-12-21).
+> La section est gardée comme trace de conception.
 
 **Architecture BM25 + Sémantique** : Recherche combinée pour améliorer le recall des mémoires long-terme.
 
@@ -3592,7 +3601,7 @@ Query → ┬─── BM25 Index (lexical) ────────────
 **Composants** :
 
 ```python
-# src/infrastructure/store/bm25_index.py
+# src/infrastructure/store/bm25_index.py — supprimé le 2026-12-21, n'existe plus
 class BM25Index:
     """
     In-memory BM25 index with LRU cache per user.
@@ -3826,7 +3835,7 @@ async with TrackingContext(user_id, run_id) as tracker:
 | Tasks | Google Tasks connector | None |
 | Emails | Gmail / Apple Email / Microsoft Outlook | None |
 | Interests | Au moins 1 intérêt ACTIVE | None |
-| Memories | LangGraph Store | None |
+| Memories | Table `memories` (recherche sémantique) | None |
 | Activity | Dernière interaction | None |
 | Recent heartbeats | `heartbeat_notifications` table | [] |
 | Recent interest notifications | `interest_notifications` JOIN | [] |
@@ -3839,7 +3848,7 @@ async with TrackingContext(user_id, run_id) as tracker:
 - **Pas de quota quotidien** ([ADR-328](architecture/ADR-328-Heartbeat-Without-A-Daily-Quota.md)) : le modèle de décision juge la pertinence de chaque passage ; la plage horaire et les cooldowns bornent seuls le rythme.
 - **Plages horaires dédiées** : `heartbeat_notify_start_hour` / `heartbeat_notify_end_hour` (indépendantes des intérêts)
 - **Early-exit** : skip si utilisateur inactif > N jours (économie tokens)
-- **Continuité conversationnelle** : résumé stocké dans LangGraph Store (write-only v1)
+- **Continuité conversationnelle** : la notification est archivée dans la discussion, où le tour suivant la lit, et la décision suivante relit ses notifications récentes (`heartbeat_notifications`). Le résumé autrefois écrit dans le LangGraph Store, que rien ne relisait, n'est plus écrit ([ADR-357](architecture/ADR-357-Phone-Ingestion-And-Personal-SMS-Archive.md), amendement 2026-12-22).
 
 **Infrastructure réutilisée** : `ProactiveTask` Protocol, `EligibilityChecker`, `ProactiveTaskRunner`, `NotificationDispatcher`, `SchedulerLock`, `SchedulerLeaderElector`, `get_structured_output()`, `PersonalityService`.
 
@@ -3865,7 +3874,7 @@ async with TrackingContext(user_id, run_id) as tracker:
 **Fonctionnalités** :
 
 - **Table dédiée `rag_chunks`** : colonne pgvector `Vector(1536)` avec index HNSW — séparée de `store_vectors` pour isolation des espaces vectoriels
-- **Recherche hybride** : `final_score = alpha * semantic + (1 - alpha) * bm25`, BM25 via `BM25IndexManager` existant
+- **Recherche hybride** : seuil sur le score sémantique, puis un bonus borné des mots de la question qui sont rares dans les espaces interrogés, comptés en base dans le même instantané (`rag_chunks.lexemes`, `domains/rag_spaces/lexical.py` ; [ADR-242](architecture/ADR-242-RAG-Hybrid-Fusion-Semantic-Gate.md) et son amendement du 2026-12-21)
 - **Tracking coûts** : intégré dans `TokenUsageLog`, `MessageTokenSummary`, `UserStatistics` via `EmbeddingTrackingContext`
 - **Ré-indexation admin** : `POST /rag-spaces/admin/reindex`, cible durable par espace (modèle et dimension), générations coexistantes et bascule atomique après validation ; Redis coordonne les workers sans remplacer l'autorité SQL. La découverte des générations utilise un index compact, sans relire chaque vecteur ([ADR-150](architecture/ADR-150-RAG-Generational-Continuity.md)).
 - **Feature flag** : `RAG_SPACES_ENABLED=true` (default: true)

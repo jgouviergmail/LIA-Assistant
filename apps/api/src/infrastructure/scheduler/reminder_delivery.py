@@ -1,4 +1,7 @@
-"""How a fired reminder reaches the person: push, channels, real time.
+"""How a fired reminder reaches the person: push, channels, e-mail, real time.
+
+What it says is one value (:class:`ReminderNotice`) handed to every sender. An e-mail
+from LIA's own mailbox is the fourth channel (spec 2026-12-23), switched on its own.
 
 Split from ``reminder_notification``, which keeps the claim, the message and the
 settlement, when the snooze (ADR-268 amendment 2026-11-16) gave every surface
@@ -16,6 +19,7 @@ before, with nothing to press: the record is never a gate.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -25,6 +29,7 @@ from src.core.field_names import FIELD_TOAST
 from src.core.i18n_proactive import ProactiveMessages
 from src.core.i18n_reminder_snooze import snooze_delay_label
 from src.infrastructure.cache.user_channel import ChannelNotice, user_notifications_channel
+from src.infrastructure.proactive.notification_email import email_if_switched
 
 if TYPE_CHECKING:
     from src.domains.reminders.firings import FiringOffer
@@ -95,32 +100,65 @@ def snooze_push_data(offer: FiringOffer | None, language: str) -> dict[str, str]
     }
 
 
-async def deliver_reminder(
-    reminder: Reminder,
-    *,
-    title: str,
-    message: str,
-    language: str,
-    offer: FiringOffer | None,
-    channels: NotificationChannels,
-) -> Any | None:
-    """Push the reminder to the person's devices and external channels, if switched on.
+@dataclass(frozen=True, slots=True)
+class ReminderNotice:
+    """What a reminder says when it rings, the same for every way it leaves.
 
-    Args:
-        reminder: The claimed reminder.
+    Attributes:
         title: The localized title.
         message: The full message, as the chat shows it.
         language: The reader's language.
+        run_id: The run that wrote the message: an e-mail states what it cost.
+    """
+
+    title: str
+    message: str
+    language: str
+    run_id: str
+
+
+async def deliver_reminder(
+    reminder: Reminder,
+    notice: ReminderNotice,
+    *,
+    offer: FiringOffer | None,
+    channels: NotificationChannels,
+) -> Any | None:
+    """Send the reminder outside the app, through what its owner switched on (ADR-406).
+
+    The push (devices, then the external channels) with the push on; then an e-mail
+    from LIA's own mailbox with the e-mail on — after the push, so a push that raises
+    and is settled as a failure never leaves an e-mail a later attempt would repeat.
+
+    Args:
+        reminder: The claimed reminder.
+        notice: What it says.
         offer: The recorded occurrence, or None (delivered with nothing to press).
-        channels: The person's switches for a reminder (ADR-406): no push leaves
-            with the push off, and the push carries the toast choice.
+        channels: The person's switches for a reminder: no push leaves with the push
+            off, the push carries the toast choice, no e-mail leaves with it off.
 
     Returns:
         The push batch result, or None when the push is switched off (raised
         failures are the caller's to settle).
     """
-    if not channels.push_allowed():
-        return None
+    pushed = None
+    if channels.push_allowed():
+        pushed = await _push_reminder(reminder, notice, offer, channels.toast)
+    await email_if_switched(
+        channels,
+        reminder.user_id,
+        title=notice.title,
+        body=notice.message,
+        run_id=notice.run_id,
+        language=notice.language,
+    )
+    return pushed
+
+
+async def _push_reminder(
+    reminder: Reminder, notice: ReminderNotice, offer: FiringOffer | None, toast: bool
+) -> Any:
+    """The devices, then the external channels (their failure said, never raised)."""
     from src.domains.notifications.service import FCMNotificationService
     from src.infrastructure.channels.telegram.reminder_keyboard import build_reminder_keyboard
     from src.infrastructure.database.session import get_db_context
@@ -128,11 +166,11 @@ async def deliver_reminder(
     async with get_db_context() as db:
         fcm_result = await FCMNotificationService(db).send_reminder_notification(
             user_id=reminder.user_id,
-            title=title,
-            body=truncate_for_notification(message),
+            title=notice.title,
+            body=truncate_for_notification(notice.message),
             reminder_id=str(reminder.id),
-            snooze=snooze_push_data(offer, language),
-            toast=channels.toast,
+            snooze=snooze_push_data(offer, notice.language),
+            toast=toast,
         )
     if getattr(settings, "channels_enabled", False):
         keyboard = (
@@ -141,7 +179,7 @@ async def deliver_reminder(
                 stoppable=offer.stoppable,
                 short_minutes=settings.reminder_snooze_short_minutes,
                 long_minutes=settings.reminder_snooze_long_minutes,
-                language=language,
+                language=notice.language,
             )
             if offer is not None
             else None
@@ -151,11 +189,11 @@ async def deliver_reminder(
 
             await send_notification_to_channels(
                 user_id=reminder.user_id,
-                title=title,
-                body=message,
+                title=notice.title,
+                body=notice.message,
                 task_type="reminder",
                 target_id=str(reminder.id),
-                language=language,
+                language=notice.language,
                 reply_markup=keyboard,
             )
         except Exception as ch_error:
@@ -169,9 +207,8 @@ async def deliver_reminder(
 
 async def publish_reminder(
     reminder: Reminder,
+    notice: ReminderNotice,
     *,
-    title: str,
-    message: str,
     offer: FiringOffer | None,
     toast: bool = True,
 ) -> None:
@@ -179,8 +216,7 @@ async def publish_reminder(
 
     Args:
         reminder: The claimed reminder.
-        title: The localized title.
-        message: The full message.
+        notice: What it says.
         offer: The recorded occurrence, which the toast offers to postpone.
         toast: Whether an open app shows it as a toast (ADR-406).
     """
@@ -188,9 +224,9 @@ async def publish_reminder(
 
     event: dict[str, Any] = {
         "type": ChannelNotice.REMINDER,
-        "content": message,
+        "content": notice.message,
         "reminder_id": str(reminder.id),
-        "title": title,
+        "title": notice.title,
         FIELD_TOAST: toast,
     }
     if offer is not None:

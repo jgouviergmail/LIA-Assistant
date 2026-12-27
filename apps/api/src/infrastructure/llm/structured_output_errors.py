@@ -6,13 +6,13 @@ keeps importing it from ``structured_output``, which re-exports it.
 
 The classes share one hierarchy: callers of ``StructuredOutputError`` keep
 handling every failure, while a retry owner can distinguish an unusable answer
-from a truncated answer, a deterministic provider refusal or a call that failed
-before any answer came back.
+from a truncated or a declined one, a deterministic provider refusal or a call that
+failed before any answer came back (``client_retries.may_be_asked_again``).
 """
 
 from __future__ import annotations
 
-import httpx
+from src.infrastructure.utils.request_outcome import answered_status
 
 
 class StructuredOutputError(Exception):
@@ -34,11 +34,21 @@ class StructuredOutputError(Exception):
 
 
 class StructuredOutputTruncatedError(StructuredOutputError):
-    """The provider stopped at its output budget (ADR-275).
+    """The provider stopped at its output budget, or with the context window full (ADR-275).
 
     The payload is incomplete by the provider's own account, and the same
     prompt cannot complete it — so nothing retries this one, and no rescue may
     close it into a shorter, valid-looking object.
+    """
+
+
+class StructuredOutputDeclinedError(StructuredOutputError):
+    """The provider declined to answer: nothing it wrote may be used (ADR-303).
+
+    An HTTP success that holds no answer. « Sending the same request to the same model
+    usually returns another refusal » (Claude's documentation, 2026-12-22), so nothing
+    sends it again unchanged. An answer the provider could not match to the schema is
+    not one of them: it may match the next time (ADR-306).
     """
 
 
@@ -89,19 +99,16 @@ def _provider_status(error: BaseException) -> tuple[int | None, str | None]:
     Walks ``__cause__`` because langchain re-raises a provider failure wrapped
     (``ChatGoogleGenerativeAIError`` around google-genai's ``ClientError``, whose
     status is its ``code``): the outermost status found decides, as in
-    ``embedding_retry_reason``.
+    ``embedding_retry_reason``. What ONE exception says of its status is read by
+    ``request_outcome.answered_status``, shared with the reader of a failure's kind.
     """
     seen: set[int] = set()
     current: BaseException | None = error
     while current is not None and id(current) not in seen:
         seen.add(id(current))
-        response = getattr(current, "response", None)
-        if isinstance(response, httpx.Response):
-            return response.status_code, response.headers.get("x-should-retry")
-        for attribute in ("status_code", "code"):
-            status = getattr(current, attribute, None)
-            if isinstance(status, int) and not isinstance(status, bool):
-                return status, None
+        status, hint = answered_status(current)
+        if status is not None:
+            return status, hint
         current = current.__cause__
     return None, None
 

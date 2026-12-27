@@ -223,6 +223,7 @@ async def for_each_confirm_node(
                 item_previews=identity_snapshot["item_previews"],
                 exclude_criteria=exclude_criteria,
                 run_id=run_id,
+                config=config,
             )
             if not selection_matches_snapshot(
                 indices_to_keep, len(item_previews), identity_snapshot, ctx

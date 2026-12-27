@@ -44,7 +44,7 @@ class TestLLMDefaults:
     def test_default_count(self) -> None:
         """A newly exposed configuration slot must be an intentional addition."""
         assert (
-            len(LLM_DEFAULTS) == 92
+            len(LLM_DEFAULTS) == 91
         )  # Includes discussion stages and the private World translator; ADR-374 retired 9;
         # ADR-390 added the automatic execution engine's decision slot. Since then: the
         # focus coach, the Theatre's research, actor and feedback slots, and the World
@@ -58,7 +58,15 @@ class TestLLMDefaults:
         # (2026-12-04, ADR-107 amendment b). ADR-415 adds the decision slot that judges
         # whether a new memory is lasting or passing (2026-12-10). ADR-325 adds the one
         # that observes whether a story was already told, and the one that holds the
-        # psyche self-report against an independent reading (2026-12-15).
+        # psyche self-report against an independent reading (2026-12-15). The passage
+        # reranking of the knowledge spaces adds one slot its two usages share (2026-12-21).
+        # ``query_agent`` left with the compiled agent that alone asked for it and that
+        # nothing ever ran (2026-12-22, ADR-107 amendment b). The selection of the
+        # memories a turn should have in mind adds one slot (2026-12-22). The four
+        # extraction observers left with their slots (2026-12-23, ADR-325 amendment (b)).
+        # The transcription of a set of documents into a checked dataset adds one slot
+        # (2026-12-24). The model that lives in an autonomous account adds one, mirrored
+        # from the loop's (2026-12-24).
 
     def test_the_radio_verifier_has_the_writers_room(self) -> None:
         """A verdict over a whole analysis, its reasoning included, fits in the cap

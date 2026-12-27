@@ -4,8 +4,9 @@ ONE registry for three readers: the settings grid lists its events in this order
 group, every delivery chain asks it which event it is speaking for, and the web mirrors
 it (``test_notification_events_frontend_sync``). An event is what a person chooses
 channels for — Push (devices, the iOS relay, ntfy, Telegram), Toast (in the open app),
-Banner (the persistent strip under the header) — never the record itself: the chat
-archive and the « Alertes » hub keep everything, whatever the switches say.
+Banner (the persistent strip under the header), E-mail (from LIA's own mailbox, while
+the account has one) — never the record itself: the chat archive and the « Alertes » hub
+keep everything, whatever the switches say.
 
 The dispatcher receives a ``task_type`` (a bounded word its producers already carry),
 so the registry maps every one of them to its event, or declares it OUTSIDE the grid
@@ -31,6 +32,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Final
 
+from src.core.constants import NOTIFICATION_CHANNEL_DEFAULTS
 from src.infrastructure.startup.errors import StartupCompletenessError
 
 
@@ -62,6 +64,9 @@ class NotificationChannel(str, Enum):
     TOAST = "toast"
     #: Inside the app: the banner under the header, until read.
     BANNER = "banner"
+    #: Outside the app: an e-mail from LIA's own mailbox to the account's verified
+    #: address — offered only while that mailbox is active, and off until switched on.
+    EMAIL = "email"
 
 
 class NotificationGroup(str, Enum):
@@ -197,10 +202,12 @@ def is_administration_notice(event: NotificationEvent | None) -> bool:
 
 
 def assert_notification_registry_completeness() -> None:
-    """Refuse a registry that leaves an event without a place or a task type twice declared.
+    """Refuse a registry that leaves an event without a place, a task type twice declared
+    or a channel without its default.
 
     Read at boot (ADR-085 pattern): the grid draws ``EVENT_SPECS`` and the dispatcher
-    reads both task type maps, so a gap there is a notification nobody governs.
+    reads both task type maps, so a gap there is a notification nobody governs; a channel
+    nobody stated a default for would be on or off by accident.
 
     Raises:
         StartupCompletenessError: Naming every defect found.
@@ -218,6 +225,11 @@ def assert_notification_registry_completeness() -> None:
         f"task type outside the grid without a reason: {task_type}"
         for task_type, reason in TASK_TYPES_OUTSIDE_GRID.items()
         if not reason.strip()
+    )
+    channels = {channel.value for channel in NotificationChannel}
+    defects.extend(
+        f"channel without a default, or default of no channel: {name}"
+        for name in channels ^ set(NOTIFICATION_CHANNEL_DEFAULTS)
     )
     if defects:
         raise StartupCompletenessError("; ".join(sorted(defects)))

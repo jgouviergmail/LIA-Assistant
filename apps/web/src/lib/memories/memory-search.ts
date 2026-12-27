@@ -5,7 +5,8 @@
  * facts that pass, what was said, LIA's journal — a page of its matches, the newest first,
  * beside the EXACT count of them all (ADR-185); a part is paged further on its own route.
  * The words are read by the server as every search over the person's records reads them
- * (case- and accent-insensitive, wildcards literal), and marked on screen the same way.
+ * (every word, in any order, case- and accent-insensitive, wildcards literal), and marked
+ * on screen the same way, each word where it stands.
  */
 import { MEMORY_CATEGORIES } from '@/hooks/useMemories';
 import { exchangeItemSchema } from '@/lib/memories/exchange-history';

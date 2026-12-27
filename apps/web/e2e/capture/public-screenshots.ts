@@ -436,6 +436,9 @@ async function capture(
   const rail = page.getByRole('navigation', { name: 'Settings sections' });
   await page.locator('#settings-section-personality').waitFor({ state: 'visible' });
   await save('settings-features');
+  // The rail folds its groups: only the open section's is unfolded, so the administration
+  // row is reached by its band first (inlined: this program imports no fixture helper).
+  await rail.locator('summary').filter({ hasText: 'Users & Access' }).click();
   await rail.getByRole('button', { name: 'User admin', exact: true }).click();
   await page.locator('#settings-section-admin-users').waitFor({ state: 'visible' });
   await save('settings-administration');

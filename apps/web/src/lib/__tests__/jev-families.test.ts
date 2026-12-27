@@ -24,7 +24,7 @@ function status(usage: JevUsage, over: Partial<JevUsageStatus> = {}): JevUsageSt
 describe('groupByFamily', () => {
   it('lists the families in the screen’s order and keeps the server’s order inside one', () => {
     const groups = groupByFamily([
-      status('observe_memory'),
+      status('story_repeat'),
       status('memory_pin'),
       status('consultation_path'),
       status('hitl_rejection'),
@@ -41,7 +41,7 @@ describe('groupByFamily', () => {
   });
 
   it('leaves out a family that holds nothing', () => {
-    const groups = groupByFamily([status('memory_pin'), status('observe_journal')]);
+    const groups = groupByFamily([status('memory_pin'), status('psyche_appraisal')]);
 
     expect(groups.map(group => group.family)).toEqual(['memory', 'observation']);
   });
@@ -61,10 +61,6 @@ describe('groupByFamily', () => {
       'radio_verification',
       'consultation_path',
       'consultation_bounded',
-      'observe_memory',
-      'observe_interests',
-      'observe_journal',
-      'observe_open_loops',
       'hitl_exclusion',
       'memory_reference_presence',
       'hitl_rejection',

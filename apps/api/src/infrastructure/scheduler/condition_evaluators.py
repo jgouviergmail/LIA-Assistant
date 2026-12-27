@@ -24,9 +24,9 @@ holds every gate — a capability switched off, a consent not given, a feature
 the person never set up — and answers « not configured » for each.
 
 What this module used to claim and did not do: « their Redis caches bound the
-provider-API cost ». Only the Gmail search is cached; every other source is a
-live read. That is why a check is now paced by the system (``trigger.py``) and
-never faster than the one cache there is.
+provider-API cost ». Only the Gmail search of the inbox is cached; every other
+source is a live read. That is why a check is now paced by the system
+(``trigger.py``) and never faster than the one cache there is.
 
 :func:`evaluate_condition` wraps every read the same way (ADR-322):
 
@@ -103,6 +103,7 @@ from src.infrastructure.proactive.tracking import out_of_turn_spend
 from src.infrastructure.scheduler.page_reading import PageUnreadableError, page_note, read_page
 
 if TYPE_CHECKING:
+    from src.domains.news.read_schemas import NewsItem
     from src.domains.workboard.summary_queries import TicketNeed
 
 logger = structlog.get_logger(__name__)
@@ -314,31 +315,18 @@ async def _eval_weather_change(user: User, params: dict[str, Any]) -> ConditionV
 
 
 async def _eval_mail_match(user: User, params: dict[str, Any]) -> ConditionVerdict:
-    """Each unread inbox mail whose subject or sender contains the query."""
-    from src.domains.briefing.fetchers import fetch_mails
+    """Each unread mail whose subject or sender contains the query, filed ones too.
+
+    A watch is told that a mail ARRIVED: nothing is situated nor qualified.
+    """
+    from src.domains.briefing.awaited_mail import fetch_awaited_mail
 
     query = str(params.get("query") or "").strip()
     if not query:  # defensive — the API schema already refuses this
         return ConditionVerdict(note_prefix="Matching mails: ")
-    data = await fetch_mails(
-        user=user,
-        user_tz=_user_tz(user),
-        language=normalize_language(user.language),
-        qualify_items=False,
-        # A watch is told that a mail ARRIVED, answered since or not: nothing to situate.
-        situate_items=False,
-    )
     facts = tuple(
-        # With no id, the sender and the subject — never ``received_local``,
-        # which reads « yesterday 09:12 » the next day.
-        ConditionFact(
-            key=_key("mail", mail.id or f"{mail.sender_email}|{mail.subject}"),
-            label=mail.subject,
-        )
-        for mail in data.items
-        if _contains(mail.subject, query)
-        or _contains(mail.sender_name, query)
-        or _contains(mail.sender_email, query)
+        ConditionFact(key=_key("mail", mail.identity), label=mail.subject)
+        for mail in await fetch_awaited_mail(user=user, query=query)
     )
     return ConditionVerdict(facts=facts, note_prefix="Matching mails: ")
 
@@ -420,6 +408,14 @@ async def _eval_page_change(user: User, params: dict[str, Any]) -> ConditionVerd
     )
 
 
+def _article_name(item: NewsItem) -> str:
+    """How the note names an article: its title, or its publication while it has none."""
+    if not item.title:
+        return item.source_label
+    doubtful = "title" in item.figures_to_check
+    return f"{item.title} (a figure in this title is not verified)" if doubtful else item.title
+
+
 async def _eval_news_match(user: User, params: dict[str, Any]) -> ConditionVerdict:
     """Each article LIA keeps for the person's News whose title or preview holds the query.
 
@@ -439,8 +435,7 @@ async def _eval_news_match(user: User, params: dict[str, Any]) -> ConditionVerdi
         limit=ROUTINE_WATCH_MAX_ITEMS,
     )
     facts = tuple(
-        ConditionFact(key=_key("news", item.id), label=item.title or item.source_label)
-        for item in page.items
+        ConditionFact(key=_key("news", item.id), label=_article_name(item)) for item in page.items
     )
     return ConditionVerdict(facts=facts, note_prefix=note)
 

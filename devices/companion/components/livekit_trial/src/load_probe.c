@@ -300,7 +300,15 @@ static void run_phase(const char *name, eyes_state_t state, bool person, bool ag
     display_out_set_state(state);
     atomic_store(&s_person_speaks, person);
     atomic_store(&s_agent_speaks, agent);
-    vTaskDelay(pdMS_TO_TICKS(PHASE_MS));
+    /* As the application does at each of its ticks (companion_app.c): while the canceller
+     * works, the face is held at its slow rate. */
+    for (int waited = 0; waited < PHASE_MS; waited += COMPANION_APP_TICK_MS) {
+        display_out_hold_slow_rate(
+            voice_capture_full_duplex() &&
+            !turn_gate_mic_open(&s_gate, (uint32_t)(esp_timer_get_time() / 1000)));
+        vTaskDelay(pdMS_TO_TICKS(COMPANION_APP_TICK_MS));
+    }
+    display_out_hold_slow_rate(false);
     atomic_store(&s_person_speaks, false);
     atomic_store(&s_agent_speaks, false);
     ESP_LOGI(TAG,
@@ -362,7 +370,9 @@ static void load_probe(void *arg)
         xTaskCreatePinnedToCoreWithCaps(agent_task, "t12_agent", TASK_STACK, NULL, 18, NULL,
                                         VOICE_SDK_AUDIO_CORE, MALLOC_CAP_SPIRAM) != pdPASS ||
         xTaskCreatePinnedToCoreWithCaps(person_task, "t12_person", ENCODING_STACK, person,
-                                        VOICE_SDK_ENCODER_PRIORITY, NULL, VOICE_SDK_ENCODER_CORE,
+                                        VOICE_SDK_ENCODER_PRIORITY, NULL,
+                                        voice_capture_keeps_open() ? VOICE_SDK_ENCODER_OPEN_CORE
+                                                                   : VOICE_SDK_ENCODER_CORE,
                                         MALLOC_CAP_SPIRAM) != pdPASS ||
         xTaskCreatePinnedToCoreWithCaps(pull_task, "t12_pull", TASK_STACK, NULL, 15, NULL,
                                         VOICE_SDK_AUDIO_CORE, MALLOC_CAP_SPIRAM) != pdPASS) {
@@ -389,7 +399,7 @@ static void load_probe(void *arg)
     run_phase("the agent speaks", EYES_SPEAKING, false, true);
     atomic_store(&s_capturing, false);
     esp_capture_stop(s_media.capture); /* the feeding logs its own share as it ends */
-    av_render_reset(s_media.render);
+    voice_media_rest(&s_media);        /* as the link does when a session is over */
     display_out_set_state(EYES_IDLE);
     (void)display_out_set_level_source(ears);
     ESP_LOGI(TAG, "done");

@@ -30,6 +30,13 @@ Three shapes are load-bearing and are asserted by ``test_models.py``:
   re-checked at execution time, never trusted from a stored row.
 - **The event log carries no ``updated_at``.** A ledger row is never updated
   (the ``peer_access_log`` precedent).
+- **A built-in lane is a mark on the ticket, with no constraint of its own**
+  (2026-12-23). ``feedback_lane`` says « Idées » or « Bugs »; a ticket filed
+  there has no category and is held by the administration
+  (``assignee_kind = 'admin'``, a role: ``assignee_user_id`` stays NULL, so the
+  NULL convention above is read AFTER the kind). Those three facts are tied by
+  the service alone, for the reason the second shape gives: a foreign-key
+  action touches two of the columns.
 
 Status columns are ``String(20)`` + lowercase ``str``-Enum values (the
 ``open_loops`` / ``peers`` pattern), never ``Enum(native_enum=False)``.
@@ -60,9 +67,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.constants import OUT_OF_TURN_EXECUTION_MODE_DEFAULT
 from src.domains.workboard.constants import (
+    RUN_ID_MAX_CHARS,
     STATUS_ORDER,
     ActorKind,
     AssigneeKind,
+    FeedbackLane,
     RunOutcome,
     TicketEventKind,
     TicketPriority,
@@ -71,7 +80,7 @@ from src.domains.workboard.constants import (
 from src.infrastructure.database.models import BaseModel, UUIDMixin
 from src.infrastructure.database.session import Base
 
-#: What the psql prompt tells a DBA the two vocabulary columns hold.
+#: What the psql prompt tells a DBA the vocabulary columns hold.
 #: DERIVED, because a comment is documentation the database itself carries and
 #: a hand-written copy drifts in silence: it still listed ``cancelled`` — gone
 #: at lot 8 — and had never learnt ``confirming``, added at lot 7. Deriving it
@@ -79,6 +88,9 @@ from src.infrastructure.database.session import Base
 _STATUS_VOCABULARY: str = " | ".join(STATUS_ORDER)
 _OUTCOME_VOCABULARY: str = " | ".join(outcome.value for outcome in RunOutcome)
 _EVENT_VOCABULARY: str = " | ".join(kind.value for kind in TicketEventKind)
+_HOLDER_VOCABULARY: str = " | ".join(kind.value for kind in AssigneeKind)
+_ACTOR_VOCABULARY: str = " | ".join(kind.value for kind in ActorKind)
+_LANE_VOCABULARY: str = " | ".join(lane.value for lane in FeedbackLane)
 
 
 class WorkboardTicket(BaseModel):
@@ -157,7 +169,7 @@ class WorkboardTicket(BaseModel):
         String(10),
         nullable=False,
         default=AssigneeKind.HUMAN.value,
-        comment="human | lia — whose hands, or whose assistant.",
+        comment=f"{_HOLDER_VOCABULARY} — whose hands, whose assistant, or the administration.",
     )
     assignee_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -189,7 +201,7 @@ class WorkboardTicket(BaseModel):
         String(10),
         nullable=False,
         default=ActorKind.USER.value,
-        comment="user | lia | peer — who created it.",
+        comment=f"{_ACTOR_VOCABULARY} — who created it.",
     )
     status_changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -230,7 +242,7 @@ class WorkboardTicket(BaseModel):
         comment="Runs in the ticket's life (bounds the hidden transcripts).",
     )
     last_run_id: Mapped[str | None] = mapped_column(
-        String(100),
+        String(RUN_ID_MAX_CHARS),
         nullable=True,
         comment="run_id of the last run (registers join key).",
     )
@@ -337,6 +349,22 @@ class WorkboardTicket(BaseModel):
             "not filed; SET NULL when the category goes, never the ticket."
         ),
     )
+    feedback_lane: Mapped[str | None] = mapped_column(
+        String(10),
+        nullable=True,
+        comment=(
+            f"{_LANE_VOCABULARY} — the built-in lane it is filed in, held by the "
+            "administration; NULL for none."
+        ),
+    )
+    created_run_id: Mapped[str | None] = mapped_column(
+        String(RUN_ID_MAX_CHARS),
+        nullable=True,
+        comment=(
+            "run_id of the chat turn that created it (registers join key); "
+            "NULL when made on the board."
+        ),
+    )
 
     # NOTE: no ORM relationship to User — the two FKs + the purge handle
     # deletion, and an unused relationship creates mapper import-order
@@ -354,6 +382,16 @@ class WorkboardTicket(BaseModel):
                 "assignee_kind = 'lia' AND status = 'todo' AND run_claimed_at IS NULL"
             ),
         ),
+        # The administration's arm of the board's predicate names no account
+        # (« held by the administration », for whoever administers): without an
+        # index of its own it would make every board read a scan of the table.
+        # Partial, like the sweep's: almost no ticket is a feedback ticket.
+        Index(
+            "ix_workboard_tickets_admin_held",
+            "feedback_lane",
+            "status",
+            postgresql_where=text(f"assignee_kind = '{AssigneeKind.ADMIN.value}'"),
+        ),
     )
 
     @property
@@ -365,8 +403,13 @@ class WorkboardTicket(BaseModel):
         goes through this property rather than repeating the convention, so
         « who holds it » has one implementation.
 
+        The administration is no account: for a ticket it holds
+        (``assignee_kind = 'admin'``) this answers the owner too — the one
+        account the row can name — and whoever needs « who holds it » reads the
+        kind first.
+
         Returns:
-            The assignee's id, or the owner's when nobody else holds it.
+            The assignee's id, or the owner's when no other account holds it.
         """
         return self.assignee_user_id or self.owner_user_id
 
@@ -442,7 +485,7 @@ class WorkboardComment(BaseModel):
     author_kind: Mapped[str] = mapped_column(
         String(10),
         nullable=False,
-        comment="user | lia | peer",
+        comment=_ACTOR_VOCABULARY,
     )
     author_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -455,7 +498,7 @@ class WorkboardComment(BaseModel):
         comment="Plain text.",
     )
     run_id: Mapped[str | None] = mapped_column(
-        String(100),
+        String(RUN_ID_MAX_CHARS),
         nullable=True,
         comment="The run that wrote it, when LIA did.",
     )
@@ -482,7 +525,7 @@ class WorkboardTicketEvent(Base, UUIDMixin):
     actor_kind: Mapped[str] = mapped_column(
         String(10),
         nullable=False,
-        comment="user | lia | peer",
+        comment=_ACTOR_VOCABULARY,
     )
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),

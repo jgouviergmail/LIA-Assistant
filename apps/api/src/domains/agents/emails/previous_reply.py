@@ -18,7 +18,7 @@ import structlog
 
 from src.core.field_names import FIELD_BODY
 from src.domains.connectors.clients.protocols import EmailClientProtocol
-from src.domains.connectors.mail_reply_states import reply_states_of
+from src.domains.connectors.mail_reply_states import ANSWERED_ALONE, reply_states_of
 
 logger = structlog.get_logger(__name__)
 
@@ -69,7 +69,9 @@ async def previous_reply_of(
     Returns:
         The earlier answer; None when the message is not known to be answered.
     """
-    states = await reply_states_of(client, [original], user_timezone=user_timezone)
+    states = await reply_states_of(
+        client, [original], lia_addresses=ANSWERED_ALONE, user_timezone=user_timezone
+    )
     state = states.get(str(original.get("id") or ""))
     if state is None or state.status != "answered":
         return None

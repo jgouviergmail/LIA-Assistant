@@ -8,20 +8,24 @@ Phase: evolution — RAG Spaces (User Knowledge Documents)
 Created: 2026-03-14
 """
 
-from collections.abc import Sequence
+import asyncio
+from collections.abc import Collection, Sequence
 from uuid import UUID
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import case, cast, delete, func, literal_column, or_, select, update
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, selectinload
 
 from src.core.repository import BaseRepository
 from src.core.sql_search import LIKE_ESCAPE, escape_like
+from src.domains.rag_spaces.lexical_terms import lexeme_literals
+from src.domains.rag_spaces.mail_provenance import HEADER_OPENING_SQL
 from src.domains.rag_spaces.models import (
     RAGChunk,
     RAGDocument,
+    RAGDocumentSourceType,
     RAGDocumentStatus,
     RAGDriveSource,
     RAGMailSource,
@@ -597,6 +601,57 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
     def __init__(self, db: AsyncSession) -> None:
         super().__init__(db, RAGChunk)
 
+    async def mail_document_ids(self, document_ids: Collection[UUID]) -> set[UUID]:
+        """Which of these documents are followed mail threads (ADR-262).
+
+        Args:
+            document_ids: The documents of the search's candidate passages.
+
+        Returns:
+            Those whose source is a mail label.
+        """
+        if not document_ids:
+            return set()
+        rows = await self.db.scalars(
+            select(RAGDocument.id).where(
+                RAGDocument.id.in_(list(document_ids)),
+                RAGDocument.source_type == RAGDocumentSourceType.MAIL,
+            )
+        )
+        return set(rows.all())
+
+    async def header_passages(
+        self, document_ids: Collection[UUID], embedding_model: str
+    ) -> dict[UUID, list[tuple[int, str]]]:
+        """The passages of these threads that carry a message header, in document order.
+
+        Selected by the header's opening (``mail_provenance.HEADER_OPENING_SQL``); the
+        provenance of a passage is derived from them at reading
+        (``mail_provenance.governing_header``, ADR-262 amendment 2026-12-21).
+
+        Args:
+            document_ids: Followed mail threads.
+            embedding_model: The generation the candidate passages belong to.
+
+        Returns:
+            Per document, its header-carrying passages as ``(chunk_index, content)``.
+        """
+        if not document_ids:
+            return {}
+        rows = await self.db.execute(
+            select(RAGChunk.document_id, RAGChunk.chunk_index, RAGChunk.content)
+            .where(
+                RAGChunk.document_id.in_(list(document_ids)),
+                RAGChunk.embedding_model == embedding_model,
+                RAGChunk.content.regexp_match(HEADER_OPENING_SQL),
+            )
+            .order_by(RAGChunk.document_id, RAGChunk.chunk_index)
+        )
+        found: dict[UUID, list[tuple[int, str]]] = {}
+        for document_id, index, content in rows.all():
+            found.setdefault(document_id, []).append((index, content))
+        return found
+
     async def search_by_similarity(
         self,
         user_id: UUID | None,
@@ -610,6 +665,9 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
 
         Returns chunks with their similarity score (higher = more similar, range [0, 1]).
         Internally converts cosine distance (lower = closer) to similarity (1 - distance).
+        A chunk comes back without its vector: a search reads its words and its place,
+        and parsing 1,536 numbers a row was more than half of this read (measured
+        2026-12-24: thirty chunks in 43 ms with them, 19 without).
 
         Args:
             user_id: User ID for user-owned chunks, or None for system chunks.
@@ -639,6 +697,7 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
             conditions.append(RAGChunk.embedding_model == embedding_model)
         stmt = (
             select(RAGChunk, cosine_distance.label("distance"))
+            .options(defer(RAGChunk.embedding, raiseload=True))
             .where(*conditions)
             .order_by(cosine_distance)
             .limit(limit)
@@ -652,6 +711,40 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
             exact = stmt.order_by(None).order_by(cosine_distance + 0, RAGChunk.id)
             rows = (await self.db.execute(exact)).all()
         # Convert distance to similarity score: 1 - distance (clamped to [0, 1])
+        return [(row[0], max(0.0, 1.0 - float(row[1]))) for row in rows]
+
+    async def similarity_of(
+        self, chunk_ids: Sequence[UUID], query_embedding: list[float], embedding_model: str
+    ) -> list[tuple[RAGChunk, float]]:
+        """These passages of one generation with their cosine similarity to a query.
+
+        The lexical candidates of a reranked search (``rag_spaces/jev_rerank``): passages
+        the lexical road found that the semantic one did not admit, scored as it scores.
+
+        Args:
+            chunk_ids: The passages, already scoped to the searcher's spaces.
+            query_embedding: The query vector of that generation.
+            embedding_model: The generation's model (the vector is comparable only there).
+
+        Returns:
+            Each passage found, without its vector (``search_by_similarity``), with its
+            similarity in [0, 1], in no particular order.
+        """
+        if not chunk_ids:
+            return []
+        dimensions = len(query_embedding)
+        distance = cast(RAGChunk.embedding, Vector(dimensions)).cosine_distance(query_embedding)
+        rows = (
+            await self.db.execute(
+                select(RAGChunk, distance.label("distance"))
+                .options(defer(RAGChunk.embedding, raiseload=True))
+                .where(
+                    RAGChunk.id.in_(list(chunk_ids)),
+                    RAGChunk.embedding_model == embedding_model,
+                    func.vector_dims(RAGChunk.embedding) == literal_column(str(dimensions)),
+                )
+            )
+        ).all()
         return [(row[0], max(0.0, 1.0 - float(row[1]))) for row in rows]
 
     async def delete_by_document(self, document_id: UUID) -> int:
@@ -781,42 +874,6 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
         result = await self.db.execute(stmt)
         return int(result.scalar_one())
 
-    async def get_corpus_for_spaces(
-        self,
-        user_id: UUID | None,
-        space_ids: list[UUID],
-        embedding_model: str | None = None,
-        embedding_dimensions: int | None = None,
-    ) -> list[tuple[UUID, str]]:
-        """
-        Get all chunk IDs and content for BM25 indexing.
-
-        Args:
-            user_id: User ID for user-owned chunks, or None for system chunks.
-            space_ids: Space IDs to retrieve corpus from.
-            embedding_model: When set, restrict to chunks of this embedding
-                generation so the BM25 corpus stays aligned with the semantic
-                candidates (AC-001) — a chunk_id that never appears among the
-                semantic results would score nothing anyway, but keeping both
-                sides on the same generation avoids building a corpus over
-                soon-to-be-deleted chunks. None = every generation (steady state).
-
-        Returns:
-            List of (chunk_id, content) tuples.
-        """
-        if not space_ids:
-            return []
-
-        user_filter = RAGChunk.user_id.is_(None) if user_id is None else RAGChunk.user_id == user_id
-        conditions = [user_filter, RAGChunk.space_id.in_(space_ids)]
-        if embedding_model is not None:
-            conditions.append(RAGChunk.embedding_model == embedding_model)
-        if embedding_dimensions is not None:
-            conditions.append(func.vector_dims(RAGChunk.embedding) == embedding_dimensions)
-        stmt = select(RAGChunk.id, RAGChunk.content).where(*conditions).order_by(RAGChunk.id)
-        result = await self.db.execute(stmt)
-        return [(row[0], row[1]) for row in result.all()]
-
     async def count_for_space(self, space_id: UUID) -> int:
         """Count total chunks in a space."""
         stmt = select(func.count(RAGChunk.id)).where(RAGChunk.space_id == space_id)
@@ -824,10 +881,26 @@ class RAGChunkRepository(BaseRepository[RAGChunk]):
         return result.scalar_one()
 
     async def bulk_create_chunks(self, chunks: list[RAGChunk]) -> int:
-        """Bulk insert chunks. Returns count inserted."""
+        """Bulk insert chunks, each with the words the lexical road reads.
+
+        The one door a passage enters the table through: its words are written
+        here, from its content, so no new passage is ever stored pending
+        (ADR-242 amendment 2026-12-21). Tokenizing is CPU work, run in a thread
+        once for the whole lot (measured 43 ms for 500 passages of 1,000
+        characters on the workstation, 2026-12-21).
+
+        Args:
+            chunks: The passages to store, their words not set.
+
+        Returns:
+            The number of passages inserted.
+        """
         if not chunks:
             return 0
 
+        literals = await asyncio.to_thread(lexeme_literals, [chunk.content for chunk in chunks])
+        for chunk, literal in zip(chunks, literals, strict=True):
+            chunk.lexemes = literal
         self.db.add_all(chunks)
         await self.db.flush()
 

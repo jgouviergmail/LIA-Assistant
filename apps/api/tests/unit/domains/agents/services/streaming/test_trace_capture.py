@@ -5,8 +5,7 @@ turns into the live ⚙ trace, under the same rules (reset on ``router_decision`
 i18n-key-only labels, category whitelist, tail-keeping cap) so a reloaded trace
 matches what the user saw during the run. The PII guard is structural: a step is
 persisted ONLY as ``{emoji, i18n_key, category}`` plus, since 2026-10-24, the
-integers of what it did under ``outcome`` — ``detail`` and reasoning deltas never
-reach storage.
+integers of what it did under ``outcome`` — a ``detail`` never reaches storage.
 """
 
 from __future__ import annotations
@@ -120,10 +119,9 @@ class TestTraceCaptureAccumulation:
 
         assert capture.snapshot() == []
 
-    def test_skips_reasoning_and_tool_error_sub_events(self) -> None:
+    def test_skips_tool_error_sub_events(self) -> None:
         capture = TraceCapture(max_steps=100)
 
-        capture.observe("execution_step", _step_metadata(step_type="reasoning", delta="thinking"))
         capture.observe(
             "execution_step",
             _step_metadata(step_type="tool_error", connector_type="google_gmail"),

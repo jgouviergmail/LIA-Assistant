@@ -8,7 +8,7 @@ Two things, from your own activity:
 
 **🔁 Your recurring needs** — what you keep asking me for, whatever the hour: “Search · Emails — Monday to Friday”, with the number of days you asked and the part of the day you ask most. The hour describes the need, it never conditions it: asking for the weather at 7 am one day and at 1 pm the next is still the same need.
 
-**📥 What counts:** the messages you write — in the app or on Telegram — your app openings and your thumbs on notifications. The routines LIA runs on schedule and the notifications she sends never count: her own activity is not yours.
+**📥 What counts:** the messages you write — in the app or on Telegram — your app openings and your thumbs on notifications. The routines LIA runs on schedule and the notifications it sends never count: its own activity is not yours.
 
 When your administrator has enabled the feature, it appears in **Settings › Features › Habits**, where the **Learn my habits** switch — on by default — lets you turn it off. Everything is recomputed every night on your instance, by plain statistics: no AI model is called.
 
@@ -64,16 +64,16 @@ In **Settings › Features › Habits**. Every learned habit is a row that says 
 
 With restraint, and only active habits — never a paused or blocked one:
 
-• **In her answers and your briefing**, LIA knows your usual hours. At an hour unusual for you she may adapt the format, and after an absence unusual *for you* — measured against your own rhythm — she may greet you and offer a short catch-up
-• **Proposals**: from what she learns, LIA proposes — in **Alerts › Proposals**, and at most once a day under one of her chat answers — to automate a need, move a routine, look at a failing routine, adjust your notification hours or connect a source — see “Will LIA suggest automating a request I make regularly?”
-• **Notification timing**, where your instance enables it: before a proactive or interest notification, LIA may wait for a later moment of the same day that falls in one of your usual windows — but she **never widens the hours you configured**
+• **In its answers and your briefing**, LIA knows your usual hours. At an hour unusual for you it may adapt the format, and after an absence unusual *for you* — measured against your own rhythm — it may greet you and offer a short catch-up
+• **Proposals**: from what it learns, LIA proposes — in **Alerts › Proposals**, and at most once a day under one of its chat answers — to automate a need, move a routine, look at a failing routine, adjust your notification hours or connect a source — see “Will LIA suggest automating a request I make regularly?”
+• **Notification timing**, where your instance enables it: before a proactive or interest notification, LIA may wait for a later moment of the same day that falls in one of your usual windows — but it **never widens the hours you configured**
 • **Your portrait** in the journals can draw on your active windows and your recurring needs
 
 With learning switched off, none of these uses remains.
 
 ## Will LIA suggest automating a request I make regularly?
 
-Yes, as a proposal — never by acting on her own. It waits in **Alerts › Proposals**, and LIA may also show it under one of her chat answers, typically when you have just asked for that very thing; the card offers the same three answers. When you ask for the same thing on a good share of your days of use (your weather on 14 of 22 days, say), LIA proposes to have it ready *before* you ask: the routine would be ready at the time you usually start asking — every day, Monday to Friday, or on the day you ask for it each week.
+Yes, as a proposal — never by acting on its own. It waits in **Alerts › Proposals**, and LIA may also show it under one of its chat answers, typically when you have just asked for that very thing; the card offers the same three answers. When you ask for the same thing on a good share of your days of use (your weather on 14 of 22 days, say), LIA proposes to have it ready *before* you ask: the routine would be ready at the time you usually start asking — every day, Monday to Friday, or on the day you ask for it each week.
 
 **Three answers:**
 • **Create the routine** — LIA creates an ordinary routine, with a title and an instruction in your language, which you edit like any other

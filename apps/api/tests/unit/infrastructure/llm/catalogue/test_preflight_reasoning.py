@@ -144,18 +144,23 @@ def test_a_model_pinned_only_by_the_environment_counts_as_referenced(
     """A deployment may pin a model through the environment alone.
 
     Enumerating the domains that may pin one is how the list goes stale; every
-    ``*_MODEL`` variable is read instead, and a value matching no catalogue row
-    merely widens a set used for membership.
+    variable that names a model is read instead, and a value matching no
+    catalogue row merely widens a set used for membership. The report reads
+    them through the door the correction migrations ask
+    (``catalogue/references.py``): what it announces is what they write.
     """
+    from src.infrastructure.llm.catalogue import references
+
     module = _load()
-    monkeypatch.setenv("SOME_ASSISTANT_LLM_MODEL", "gpt-5.4-mini")
-    monkeypatch.setenv("SOME_EMBEDDING_MODEL", "  models/gemini-embedding-001  ")
-    monkeypatch.setenv("NOT_A_MODEL_SETTING", "gpt-4.1-nano")
+    assert module.models_an_instance_references is references.models_an_instance_references
+    monkeypatch.setenv("SOME_ASSISTANT_LLM_MODEL", "pinned-for-an-assistant")
+    monkeypatch.setenv("SOME_EMBEDDING_MODEL", "  models/pinned-for-embeddings  ")
+    monkeypatch.setenv("NOT_A_MODEL_SETTING", "named-under-another-name")
     monkeypatch.setenv("EMPTY_MODEL", "   ")
 
-    found = module._models_named_in_the_environment()
+    found = module.models_an_instance_references([])
 
-    assert "gpt-5.4-mini" in found
-    assert "models/gemini-embedding-001" in found  # stripped
-    assert "gpt-4.1-nano" not in found  # the name does not end in _MODEL
+    assert "pinned-for-an-assistant" in found
+    assert "pinned-for-embeddings" in found  # stripped, and as the catalogue spells it
+    assert "named-under-another-name" not in found  # the name does not say it holds a model
     assert "" not in found and "   " not in found

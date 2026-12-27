@@ -66,6 +66,54 @@ class TestVisibility:
             assert f"assignee_user_id = '{USER}'" in sql
 
 
+class TestTheAdministrationsArm:
+    """The board also shows an administrator what the administration holds (2026-12-24)."""
+
+    def test_the_board_reads_the_role_from_users_at_every_read(self) -> None:
+        sql = _sql(_repo()._board_stmt(USER, BoardFilters()))
+        assert "assignee_kind = 'admin' AND (EXISTS (SELECT" in sql
+        # An alias of its own: the clause is never correlated with a statement
+        # that reads `users` itself.
+        assert "FROM users AS administrator" in sql
+        assert f"administrator.id = '{USER}'" in sql
+        for condition in ("is_superuser IS true", "is_active IS true", "deleted_at IS NULL"):
+            assert f"administrator.{condition}" in sql
+
+    def test_the_kind_is_a_literal_of_the_statement_never_a_parameter(self) -> None:
+        """PostgreSQL serves the arm from its partial index only when it can prove
+        the index's predicate from the query's own text: a bound kind hides it
+        from a generic plan. Compiled as the driver receives it, the reader is a
+        parameter and the kind is not."""
+        compiled = (
+            _repo()
+            ._board_stmt(USER, BoardFilters())
+            .compile(dialect=postgresql.dialect(), compile_kwargs={"render_postcompile": True})
+        )
+        sql = str(compiled)
+        assert "workboard_tickets.assignee_kind = 'admin'" in sql
+        assert "workboard_tickets.owner_user_id = %(owner_user_id_1)s" in sql
+
+    def test_the_persons_own_tickets_never_carry_the_arm(self) -> None:
+        """What speaks to the person unasked reads their own tickets alone."""
+        repo = _repo()
+        for statement in (
+            repo.filtered_stmt(USER, BoardFilters(), personal=True),
+            needs_me_stmt(USER, datetime.now(UTC)),
+        ):
+            sql = _sql(statement)
+            assert f"owner_user_id = '{USER}'" in sql
+            assert "administrator" not in sql
+
+    def test_somebody_else_holds_it_unless_the_reader_administers(self) -> None:
+        sql = _sql(_repo()._board_stmt(USER, BoardFilters(assignee="peer")))
+        assert "assignee_kind = 'admin' AND NOT (EXISTS (SELECT" in sql
+
+    def test_a_ticket_the_administration_holds_never_waits_on_its_author(self) -> None:
+        """The NULL that means « the owner holds it » is read after the kind."""
+        sql = _sql(needs_me_stmt(USER, datetime.now(UTC)))
+        assert "assignee_user_id IS NULL" in sql and "assignee_kind != 'admin'" in sql
+
+
 class TestFilters:
     def test_assignee_me_means_a_human_holder_who_is_me(self) -> None:
         sql = _sql(_repo()._board_stmt(USER, BoardFilters(assignee="me")))
@@ -359,7 +407,12 @@ class TestLaneCounts:
     def test_it_groups_by_lane_and_column_over_the_page_filter(self) -> None:
         filtered = _repo().filtered_stmt(USER, BoardFilters(overdue=True))
         sql = _sql(WorkboardCategoryRepository(AsyncMock()).lane_counts_stmt(filtered))
-        assert "GROUP BY workboard_tickets.category_id, workboard_tickets.status" in sql
+        # A lane is a category OR a built-in lane: both key the count, so a
+        # ticket of « Bugs » is never counted with what is filed nowhere.
+        assert (
+            "GROUP BY workboard_tickets.category_id, workboard_tickets.feedback_lane, "
+            "workboard_tickets.status"
+        ) in sql
         assert "due_at <" in sql, "the lane counts must carry the page's own filter"
         assert "owner_user_id = " in sql
         assert "assignee_user_id = " in sql

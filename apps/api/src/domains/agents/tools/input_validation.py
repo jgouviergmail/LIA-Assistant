@@ -216,7 +216,9 @@ def validated_schema_input(
                 message=_validation_message(error, schema),
                 error_code=ToolErrorCode.INVALID_INPUT,
             )
-        logger.warning(
+        # A mechanical repair of the model's call (a parameter the tool never declared is
+        # left out, the rest admitted strictly): logged, never reported as a defect.
+        logger.info(
             "tool_hallucinated_params_stripped",
             tool_name=invented_by,
             stripped_params=sorted(_spelled_position(position) for position in invented),

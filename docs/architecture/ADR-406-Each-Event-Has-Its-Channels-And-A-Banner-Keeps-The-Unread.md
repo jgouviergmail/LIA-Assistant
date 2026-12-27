@@ -93,3 +93,23 @@ lost when a toast passes unseen.
   production ceiling is five per account; the existing channel carries the signal.
 - **Notices holding a copy of the text.** Refused: a pointer follows the record (a deleted
   discussion takes its notices with it) and keeps one source for the words.
+
+## Amendment 2026-12-24 — a fourth channel, e-mail, and a default per channel
+
+Owner request (2026-12-23,
+[ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md)): « e-mail »
+beside push, toast and banner, off by default, shown only while LIA's own mailbox is connected.
+
+- **A default per channel.** The decision gave every switch one default, on. Each channel now has
+  its own (`NOTIFICATION_CHANNEL_DEFAULTS`, held to the channel vocabulary at boot by
+  `shared/notification_events.py`): push, toast and banner stay on, e-mail is off — a channel
+  that writes to a mailbox is chosen, never inherited.
+- **Offered by what exists.** The grid says whether the channel is offered
+  (`lia_mailbox/accounts.email_channel_available`: the capability on, the mailbox active) to the
+  page, which then shows the column, and to the assistant's operations; switching it on for an
+  account that has no mailbox is refused where the request is prepared, not at the write.
+- **One delivery door.** Every chain that decides a push asks
+  `infrastructure/proactive/notification_email.py` at the same place; an e-mail that left is a
+  durable delivery, and it ends with what its message cost when a figure is known.
+- **A phone shows four switches on two rows.** Measured at 320 px, four cells in one row left each
+  42 px and their names overlapped; three channels keep their single row.

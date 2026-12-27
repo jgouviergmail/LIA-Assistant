@@ -7,11 +7,14 @@ import { renderWithProviders } from '@/__tests__/test-utils';
 import { assistPhase } from '@/lib/news/assist';
 import { factGapsOf, factSourceOf } from '@/lib/news/fact-check';
 import { NewsArticleAssist } from '../NewsArticleAssist';
+import { NewsFactClaims, NewsFactVerdicts } from '../NewsFactCheck';
 import { article } from './fixtures';
 import type {
   NewsAssistHistory,
   NewsAssistView,
+  NewsEvidenceArticle,
   NewsFactClaim,
+  NewsFactSignal,
   NewsFactVerdict,
   NewsJob,
 } from '@/types/news';
@@ -275,6 +278,71 @@ describe('checking the facts of an article', () => {
     // The refusal is said and the check is not asked again by itself.
     expect(await screen.findByRole('button', { name: 'news.fact.verify' })).toBeInTheDocument();
     expect(acts(fetch).filter(act => act.action === 'fact_check')).toHaveLength(1);
+  });
+});
+
+describe('a figure the translation of the article could not vouch for', () => {
+  const SIGN = 'news.article.figures_to_check';
+  /** The article a check reads, with a figure to check in its block `b1`. */
+  const read: NewsEvidenceArticle = {
+    id: 1,
+    ref: article.ref,
+    title: 'Les prix de novembre',
+    source_label: 'Public Science',
+    published_at: null,
+    scope: 'full',
+    blocks: [],
+    marks: [{ kind: 'figures', block_id: 'b1', original: '1200人' }],
+  };
+  const flagged = (block: string, quote: string): NewsFactSignal => ({
+    kind: 'imprecision',
+    block,
+    quote,
+    why: 'Aucune période n’est donnée.',
+  });
+  const signals = [flagged('b1', 'des hausses de 2,1 %'), flagged('b2', 'une forte hausse')];
+  const beside = (words: string) =>
+    within(screen.getByText(words).closest('li')!).queryByText(SIGN) !== null;
+
+  it('is said beside the article’s words that hold it, in the claims and in what is flagged', () => {
+    const other: NewsFactClaim = { ...claim, id: 2, block: 'b2', quote: 'Les loyers sont stables' };
+    renderWithProviders(
+      <NewsFactClaims
+        value={{
+          ...listed,
+          sources: [read],
+          claims: { ...listed.claims!, claims: [claim, other], signals },
+        }}
+        lng="fr"
+      />
+    );
+    expect(beside(ARTICLE_WORDS)).toBe(true);
+    expect(beside('Les loyers sont stables')).toBe(false);
+    expect(beside('des hausses de 2,1 %')).toBe(true);
+    expect(beside('une forte hausse')).toBe(false);
+  });
+
+  it('is said again beside the verdict of that claim, and never of a reference source', () => {
+    renderWithProviders(
+      <NewsFactVerdicts
+        value={{ ...checked, sources: [read], fact: { ...checked.fact!, signals } }}
+        lng="fr"
+      />
+    );
+    const verdict = screen.getByRole('listitem', { name: 'news.fact.claim_number' });
+    // One sign: the article's words. The passage below it is the reference source's own.
+    expect(within(verdict).getAllByText(SIGN)).toHaveLength(1);
+    expect(within(verdict).getByText(SIGN).closest('p')).toHaveTextContent(ARTICLE_WORDS);
+    expect(beside('des hausses de 2,1 %')).toBe(true);
+    expect(beside('une forte hausse')).toBe(false);
+  });
+
+  it('is not said of an article whose figures were all found', () => {
+    renderWithProviders(
+      <NewsFactVerdicts value={{ ...checked, sources: [{ ...read, marks: undefined }] }} lng="fr" />
+    );
+    expect(screen.getByText(ARTICLE_WORDS)).toBeInTheDocument();
+    expect(screen.queryByText(SIGN)).not.toBeInTheDocument();
   });
 });
 

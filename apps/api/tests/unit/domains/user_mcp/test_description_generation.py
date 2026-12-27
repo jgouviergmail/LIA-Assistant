@@ -23,11 +23,14 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from src.domains.user_mcp.description_generation import (
     _account_description_spend,
+    _algorithmic_description,
     generate_domain_description,
 )
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 
 pytestmark = pytest.mark.unit
 
@@ -43,9 +46,10 @@ class _Response:
         self.usage_metadata = {"input_tokens": 30, "output_tokens": 7}
 
 
-def _llm(text: str = "Answers questions about repositories.") -> Any:
+def _llm(answer: str | AIMessage = "Answers questions about repositories.") -> Any:
     client = AsyncMock()
-    client.ainvoke = AsyncMock(return_value=_Response(text))
+    reply = answer if isinstance(answer, AIMessage) else _Response(answer)
+    client.ainvoke = AsyncMock(return_value=reply)
     client.model_name = "gpt-test"
     return client
 
@@ -140,9 +144,9 @@ class TestWhatTheModelIsTold:
 class TestWhatComesBack:
     """A description is routing material: quotes and blanks are not answers."""
 
-    async def _generate(self, text: str) -> str:
+    async def _generate(self, answer: str | AIMessage) -> str:
         with (
-            patch("src.infrastructure.llm.get_llm", return_value=_llm(text)),
+            patch("src.infrastructure.llm.get_llm", return_value=_llm(answer)),
             patch("src.domains.agents.prompts.load_prompt", return_value="system"),
             patch(
                 "src.domains.user_mcp.description_generation._account_description_spend",
@@ -159,6 +163,18 @@ class TestWhatComesBack:
     @pytest.mark.parametrize("quoted", ['"Repos."', "'Repos.'"])
     async def test_surrounding_quotes_are_removed(self, quoted: str) -> None:
         assert await self._generate(quoted) == "Repos."
+
+    async def test_the_words_of_a_model_that_thinks_first_are_the_description(self) -> None:
+        assert await self._generate(in_blocks("Answers questions about repos.")) == (
+            "Answers questions about repos."
+        )
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    async def test_an_unfinished_answer_is_no_description(self, reply: AIMessage) -> None:
+        """Stored for good, and read by the router at every turn: half of one misleads it."""
+        assert await self._generate(reply) == _algorithmic_description(
+            server_name="github", tool_list=_TOOLS
+        )
 
     async def test_an_empty_answer_falls_back_rather_than_returning_nothing(self) -> None:
         """A server with an empty description is a server the router skips."""

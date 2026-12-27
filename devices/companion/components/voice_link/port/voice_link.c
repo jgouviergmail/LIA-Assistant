@@ -18,6 +18,7 @@
 #include "voice_link/voice_capture.h"
 #include "voice_link/voice_media.h"
 #include "voice_link/voice_speaker.h"
+#include "voice_socket.h"
 #include "voice_wire.h"
 
 static const char *TAG = "voice_link";
@@ -32,9 +33,13 @@ static const voice_wire_t *const WIRES[] = {
 #define WIRE_COUNT (sizeof(WIRES) / sizeof(WIRES[0]))
 _Static_assert(WIRE_COUNT <= LIA_DEVICE_WIRES_MAX, "the door takes this many wires at most");
 
+/** The log tag of ESP-IDF's WebSocket transport (its TAG in tcp_transport/transport_ws.c). */
+#define TRANSPORT_WS_LOG_TAG "transport_ws"
+
 static struct {
     voice_link_callbacks_t cb;
     QueueHandle_t queue;
+    atomic_size_t unread; /* the bytes the queue's messages carry, the one being read included */
     voice_media_t media;
     voice_link_state_t state;
     const voice_wire_t *wire; /* the session's, or the last one's: its messages alone are read */
@@ -44,9 +49,11 @@ static struct {
     atomic_bool interrupt_asked; /* read at each tick, likewise: the person cut the voice short */
     int watch;                   /* the task's entry in the busy watch */
     bool made;
-    portMUX_TYPE conversation_lock;
+    /* Read by the application, from its tasks. */
+    portMUX_TYPE text_lock;
     char conversation[LIA_CONVERSATION_ID_MAX + 1]; /* the provider's id, "" when none */
-} s_link = {.conversation_lock = portMUX_INITIALIZER_UNLOCKED};
+    char how[LIA_END_DETAIL_MAX + 1];               /* how the last session ended, in words */
+} s_link = {.text_lock = portMUX_INITIALIZER_UNLOCKED};
 
 static turn_gate_t s_turn; /* half duplex: whose turn it is (turn_gate.h) */
 
@@ -142,12 +149,44 @@ char *voice_core_copy(const void *bytes, size_t len)
     return text;
 }
 
+/* The one way into the link's queue: a message's bytes are counted from here to where it was read
+ * (handle). false: no room there. */
+static bool enqueue(const voice_msg_t *msg)
+{
+    atomic_fetch_add(&s_link.unread, msg->len); /* before: the link may read it at once */
+    if (xQueueSend(s_link.queue, msg, 0) == pdTRUE) {
+        return true;
+    }
+    atomic_fetch_sub(&s_link.unread, msg->len);
+    return false;
+}
+
 void voice_core_post(voice_msg_t *msg)
 {
-    if (xQueueSend(s_link.queue, msg, 0) != pdTRUE) {
+    if (!enqueue(msg)) {
         ESP_LOGW(TAG, "queue full: event %d dropped", msg->kind);
         heap_caps_free(msg->text);
     }
+}
+
+bool voice_core_offer(const voice_msg_t *msg, const void *bytes, size_t len)
+{
+    if (uxQueueSpacesAvailable(s_link.queue) <= VOICE_LINK_QUEUE_KEPT) {
+        return false;
+    }
+    voice_msg_t offered = *msg;
+    offered.text = voice_core_copy(bytes, len);
+    offered.len = len;
+    if (offered.text == NULL || !enqueue(&offered)) {
+        heap_caps_free(offered.text);
+        return false;
+    }
+    return true;
+}
+
+size_t voice_core_unread(void)
+{
+    return atomic_load(&s_link.unread);
 }
 
 void voice_core_state(voice_link_state_t state)
@@ -163,12 +202,25 @@ voice_link_state_t voice_core_state_now(void)
     return s_link.state;
 }
 
-void voice_core_ended(voice_link_end_t why)
+/* A text the application may be reading: kept whole. */
+static void keep_text(char *kept, size_t size, const char *text)
+{
+    taskENTER_CRITICAL(&s_link.text_lock);
+    strlcpy(kept, text != NULL ? text : "", size);
+    taskEXIT_CRITICAL(&s_link.text_lock);
+}
+
+void voice_core_ended(voice_link_end_t why, const char *how)
 {
     voice_speaker_quiet();
+    /* The renderer and the speaker's device are let go with the session, never before
+     * (voice_media.h): the sound port is left as after a start, and the next session's
+     * microphone finds its clock. */
+    voice_media_rest(&s_link.media);
     voice_core_state(VOICE_LINK_IDLE);
-    ESP_LOGI(TAG, "session over on %s: %d", s_link.wire != NULL ? s_link.wire->name : "-",
-             (int)why);
+    keep_text(s_link.how, sizeof(s_link.how), how);
+    ESP_LOGI(TAG, "session over on %s: %d %s", s_link.wire != NULL ? s_link.wire->name : "-",
+             (int)why, how);
     atomic_store(&s_link.leave_asked, false);
     atomic_store(&s_link.interrupt_asked, false);
     atomic_store(&s_link.busy, false);
@@ -207,9 +259,7 @@ void voice_core_words(size_t len)
 
 void voice_core_conversation(const char *id)
 {
-    taskENTER_CRITICAL(&s_link.conversation_lock);
-    strlcpy(s_link.conversation, id != NULL ? id : "", sizeof(s_link.conversation));
-    taskEXIT_CRITICAL(&s_link.conversation_lock);
+    keep_text(s_link.conversation, sizeof(s_link.conversation), id);
 }
 
 void voice_core_reconnect(void)
@@ -233,9 +283,9 @@ static void join(voice_msg_t *msg)
 {
     voice_core_conversation("");
     turn_gate_init(&s_turn, now_ms32()); /* a new session: the microphone open */
+    (void)voice_capture_failed();        /* ... and nothing kept of a microphone before it */
     if (msg->value < 0 || (size_t)msg->value >= WIRE_COUNT) {
-        ESP_LOGW(TAG, "a wire this link does not speak");
-        voice_core_ended(VOICE_LINK_END_REFUSED);
+        voice_core_ended(VOICE_LINK_END_REFUSED, "a wire this link does not speak");
         return;
     }
     s_link.wire = WIRES[msg->value];
@@ -243,7 +293,7 @@ static void join(voice_msg_t *msg)
     const char *setup = msg->text + credential_len + 1;
     const size_t setup_len = msg->len - credential_len - 1;
     if (!s_link.wire->join(msg->text, credential_len, setup, setup_len)) {
-        voice_core_ended(VOICE_LINK_END_REFUSED);
+        voice_core_ended(VOICE_LINK_END_REFUSED, "nothing this device can join");
     }
 }
 
@@ -287,6 +337,7 @@ static void handle(voice_msg_t *msg)
         break;
     }
     heap_caps_free(msg->text);
+    atomic_fetch_sub(&s_link.unread, msg->len);
 }
 
 /* The person touched the screen: a voice heard is cut short (the gate knows: a greeting may sound
@@ -316,6 +367,24 @@ static void tick(void)
     if (cut) {
         cut_short();
     }
+    /* A microphone that did not start, or that the record device gives nothing to, hears nobody:
+     * the session is ended and says so, where it once stayed open, a green dot before someone it
+     * could not hear (2026-12-22 and 23). */
+    if (voice_capture_failed()) {
+        ESP_LOGE(TAG, "the microphone failed: the session is ended");
+        s_link.wire->leave(VOICE_LINK_END_NO_MICROPHONE);
+        return;
+    }
+#if VOICE_FULL_DUPLEX_TRIAL
+    /* A trial's log times the agent's voice (its tail included, as the gate counts it): with who
+     * opens each turn, it says how long a voice takes to cut the agent. */
+    static bool s_heard;
+    const bool heard = turn_gate_heard(&s_turn, now_ms32());
+    if (heard != s_heard) {
+        s_heard = heard;
+        ESP_LOGI(TAG, "the agent's voice: %s", heard ? "heard" : "over");
+    }
+#endif
     s_link.wire->tick();
 }
 
@@ -359,6 +428,13 @@ esp_err_t voice_link_init(const voice_link_callbacks_t *callbacks)
         return ESP_ERR_NO_MEM;
     }
     turn_gate_init(&s_turn, now_ms32());
+    /* The LiveKit SDK opens its room through ESP-IDF's WebSocket transport, which writes an
+     * opening request it could not send WHOLE at its error level (tcp_transport/transport_ws.c,
+     * « Error write Upgrade header », read in ESP-IDF 5.5.6): that request carries the room's
+     * token. A level cannot drop one line and keep the others, so the tag says nothing: what
+     * failed is said by the wire (the room's failure reason). The WebSocket wires' own socket
+     * (voice_socket.c) writes nothing of what it sends. */
+    esp_log_level_set(TRANSPORT_WS_LOG_TAG, ESP_LOG_NONE);
     const esp_err_t media = voice_media_make(&s_link.media, &s_turn);
     if (media != ESP_OK) {
         return media;
@@ -418,7 +494,7 @@ bool voice_link_join(const voice_join_t *join)
         }
         msg.text[msg.len] = '\0';
     }
-    if (msg.text == NULL || xQueueSend(s_link.queue, &msg, 0) != pdTRUE) {
+    if (msg.text == NULL || !enqueue(&msg)) {
         if (msg.text != NULL) {
             memset(msg.text, 0, msg.len); /* the credential leaves no copy behind */
         }
@@ -437,7 +513,7 @@ bool voice_link_rejoin(const char *credential)
     voice_msg_t msg = {.kind = VOICE_MSG_REJOIN,
                        .text = voice_core_copy(credential, strlen(credential)),
                        .len = strlen(credential)};
-    if (msg.text == NULL || xQueueSend(s_link.queue, &msg, 0) != pdTRUE) {
+    if (msg.text == NULL || !enqueue(&msg)) {
         if (msg.text != NULL) {
             memset(msg.text, 0, msg.len);
         }
@@ -455,7 +531,7 @@ bool voice_link_leave(void)
     /* The flag is the request; the message only wakes the task sooner. */
     atomic_store(&s_link.leave_asked, true);
     voice_msg_t msg = {.kind = VOICE_MSG_LEAVE};
-    (void)xQueueSend(s_link.queue, &msg, 0);
+    (void)enqueue(&msg);
     return true;
 }
 
@@ -467,8 +543,20 @@ bool voice_link_interrupt(void)
     /* As a leave: the flag is the request; the message only wakes the task sooner. */
     atomic_store(&s_link.interrupt_asked, true);
     voice_msg_t msg = {.kind = VOICE_MSG_INTERRUPT};
-    (void)xQueueSend(s_link.queue, &msg, 0);
+    (void)enqueue(&msg);
     return true;
+}
+
+bool voice_link_cancelling(void)
+{
+    /* The capture's own reading of the gate, chunk by chunk (voice_capture.c): one fact for the
+     * canceller and for whoever makes room for it. */
+    return voice_capture_full_duplex() && !turn_gate_mic_open(&s_turn, now_ms32());
+}
+
+bool voice_link_stalled(void)
+{
+    return voice_socket_stalled(); /* a LiveKit room says nothing of its own network */
 }
 
 bool voice_link_tool_result(const char *call_id, const char *text)
@@ -489,21 +577,31 @@ bool voice_link_tool_result(const char *call_id, const char *text)
         memcpy(msg.text + id_len + 1, text, text_len);
     }
     msg.text[msg.len] = '\0';
-    if (xQueueSend(s_link.queue, &msg, 0) != pdTRUE) {
+    if (!enqueue(&msg)) {
         heap_caps_free(msg.text);
         return false;
     }
     return true;
 }
 
-void voice_link_conversation_id(char *out, size_t out_size)
+static void read_text(const char *kept, char *out, size_t out_size)
 {
     if (out == NULL || out_size == 0) {
         return;
     }
-    taskENTER_CRITICAL(&s_link.conversation_lock);
-    strlcpy(out, s_link.conversation, out_size);
-    taskEXIT_CRITICAL(&s_link.conversation_lock);
+    taskENTER_CRITICAL(&s_link.text_lock);
+    strlcpy(out, kept, out_size);
+    taskEXIT_CRITICAL(&s_link.text_lock);
+}
+
+void voice_link_conversation_id(char *out, size_t out_size)
+{
+    read_text(s_link.conversation, out, out_size);
+}
+
+void voice_link_how_it_ended(char *out, size_t out_size)
+{
+    read_text(s_link.how, out, out_size);
 }
 
 /* From any task. The codec library keeps the value and applies it again at each stream's opening

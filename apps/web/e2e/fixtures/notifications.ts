@@ -165,6 +165,7 @@ const ticket: TicketRow = {
   owner_user_id: id(91),
   parent_id: null,
   category_id: null,
+  feedback_lane: null,
   title: 'Confirmer la proposition et les responsabilités avec les partenaires internationaux',
   description: null,
   done_when: null,

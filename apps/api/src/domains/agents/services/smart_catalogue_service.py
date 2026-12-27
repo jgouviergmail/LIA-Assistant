@@ -28,6 +28,7 @@ from src.core.constants import (
 )
 from src.core.context import catalogue_metrics, panic_mode_used
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence
+from src.domains.agents.registry.domain_taxonomy import get_result_key, home_domain
 from src.domains.agents.registry.input_requirements import input_requirement_metadata
 from src.domains.agents.registry.schema_projection import model_schema
 from src.domains.agents.registry.value_contracts import semantic_role_dict
@@ -239,7 +240,7 @@ class SmartCatalogueService:
         """Extract domain from tool manifest."""
         # Try agent field first
         if hasattr(manifest, "agent") and manifest.agent:
-            return manifest.agent.removesuffix("_agent")
+            return home_domain(manifest.agent)
 
         # Fallback to name prefix
         name = manifest.name.lower()
@@ -304,8 +305,6 @@ class SmartCatalogueService:
         # This handles tools like get_current_location_tool where:
         # - domain = "place" (from place_agent) → taxonomy result_key = "places"
         # - But actual data is under context_key = "locations"
-        from src.domains.agents.registry.domain_taxonomy import get_result_key
-
         domain = self._extract_domain(manifest)
         result_key = manifest.context_key or get_result_key(domain)
 

@@ -1041,8 +1041,10 @@ bruit / rappel / volume / tokens. Une seconde batterie *held-out* porte les
 memes classes sur des sujets absents des prompts.
 
 ```bash
-docker exec lia-api-dev python scripts/measure_extraction_selectivity.py --reps 6
-docker exec lia-api-dev python scripts/measure_extraction_selectivity.py   --set holdout --interest-prompt /tmp/candidat.txt
+docker exec lia-api-dev python -m scripts.measure_extraction_selectivity \
+  --battery interests --reps 6
+docker exec lia-api-dev python -m scripts.measure_extraction_selectivity \
+  --battery interests --set holdout --interest-prompt /tmp/candidat.txt
 ```
 
 Mesure du 2026-07-27 (configuration prod, deepseek-v4-flash) :

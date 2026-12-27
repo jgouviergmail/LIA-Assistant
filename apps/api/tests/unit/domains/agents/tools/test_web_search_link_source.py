@@ -236,7 +236,7 @@ def _wire_tool(monkeypatch: pytest.MonkeyPatch, failed: frozenset[str]) -> None:
     async def perplexity(**_kwargs: object) -> dict[str, Any]:
         if WEB_SEARCH_SOURCE_PERPLEXITY in failed:
             raise RuntimeError("down")
-        return {"answer": "An answer.", "citations": [], "related_questions": []}
+        return {"answer": "An answer.", "citations": []}
 
     async def links(**_kwargs: object) -> Any:
         if WEB_SEARCH_SOURCE_SEARXNG in failed:
@@ -400,7 +400,7 @@ async def test_perplexity_answers_with_its_synthesis_and_closes_its_client(
 
     found = await module._search_perplexity("q", USER, "UTC", "en", "week")
 
-    assert found == {"answer": "A.", "citations": ["https://c.example"], "related_questions": []}
+    assert found == {"answer": "A.", "citations": ["https://c.example"]}
     assert client.asked["query"] == "q" and client.asked["search_recency_filter"] == "week"
     assert client.closed
 

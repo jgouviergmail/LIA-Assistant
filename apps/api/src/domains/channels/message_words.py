@@ -4,13 +4,16 @@ A message is more than its words. A shared POSITION is where the person is: the
 turn's consented geolocation, stated in words too, so the model and the
 discussion's history read it. A shared PLACE names somewhere, never where the
 person is. A REPLY points at an earlier message, whose words travel above it as
-a quote, cut at :data:`CHANNEL_QUOTE_MAX_CHARS`.
+a quote, cut at :data:`CHANNEL_QUOTE_MAX_CHARS`. FILES sent with no word are said
+by their names.
 
 These words are what the app shows as the person's message: a name or a quote
 somebody else may have written renders as itself (ADR-316), never as markup.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterable
 
 from src.core.constants import CHANNEL_QUOTE_MAX_CHARS
 from src.core.i18n_drafts import label_separator
@@ -43,6 +46,21 @@ def located_words(location: ChannelLocation, language: str) -> str:
         return f"📍 {get_bot_message('shared_place', language)}{separator}{named} ({coordinates})"
     measured = "" if location.accuracy_m is None else f" (± {round(location.accuracy_m)} m)"
     return f"📍 {get_bot_message('shared_position', language)}{separator}{coordinates}{measured}"
+
+
+def files_as_words(names: Iterable[str]) -> str:
+    """The words of a message that sent files and said nothing: their names.
+
+    One form for every surface a person sends files on (a channel, an e-mail to LIA's
+    own mailbox).
+
+    Args:
+        names: The files' names, in the message's order.
+
+    Returns:
+        « 📎 » and the names, rendering as themselves in the app.
+    """
+    return f"📎 {', '.join(markdown_literal(name) for name in names)}"
 
 
 def with_quote(words: str, quoted: str | None) -> str:

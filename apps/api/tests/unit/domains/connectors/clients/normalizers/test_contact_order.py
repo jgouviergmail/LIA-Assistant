@@ -43,11 +43,11 @@ def _shown(people: list[dict[str, Any]]) -> list[str]:
 
 
 def test_by_family_name_then_given_name() -> None:
-    people = [_person("Mathéo", "Garnet"), _person("Anne", "Martin"), _person("Hua", "Garnet")]
+    people = [_person("Léo", "Garnet"), _person("Anne", "Martin"), _person("Hua", "Garnet")]
 
     assert _shown(sorted(people, key=contact_order_key)) == [
         "Hua Garnet",
-        "Mathéo Garnet",
+        "Léo Garnet",
         "Anne Martin",
     ]
 

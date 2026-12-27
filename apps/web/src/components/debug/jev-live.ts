@@ -29,7 +29,7 @@ export const JevLiveCall = z.object({
   question_count: count.nullish(),
   context,
   observed_result: context.nullish(),
-  observed_result_origin: z.enum(['extraction_proposal', 'classification']).nullish(),
+  observed_result_origin: z.enum(['classification']).nullish(),
   response: choice.nullable(),
   responses: z.record(z.string(), choice).optional(),
   omitted_responses: count.optional(),

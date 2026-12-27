@@ -1,0 +1,36 @@
+/* The short home page's own pieces. Everything else wears the cosmos skin (globals.css). */
+
+/* BIP in the hero: the companion is em-based, so its font-size is its whole scale
+   (`styles/eyes.css`). Larger than the floating widget's xl, smaller on a phone. */
+.companion {
+  display: flex;
+  justify-content: center;
+  min-height: 9.5rem;
+}
+.companion :global(.lia-eyes) {
+  font-size: clamp(52px, 12vw, 84px);
+}
+.still {
+  width: clamp(7.5rem, 26vw, 11rem);
+  height: auto;
+}
+
+/* The title's turning word rises in once per change; never under reduced motion or the
+   site's pause (WCAG 2.2.2), where the word does not change anyway. */
+.word {
+  animation: hero-word-in 450ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes hero-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25em);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word {
+    animation: none;
+  }
+}
+:global(html[data-motion='paused']) .word {
+  animation: none;
+}

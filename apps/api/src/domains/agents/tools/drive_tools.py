@@ -242,7 +242,9 @@ class SearchFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         # Cap at the domain setting (settings.drive_tool_default_max_results)
         security_cap = settings.drive_tool_default_max_results
         if max_results > security_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "drive_search_limit_capped",
                 requested_max_results=raw_max_results,
                 capped_max_results=security_cap,
@@ -394,7 +396,9 @@ class ListFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         # Cap at the domain setting (settings.drive_tool_default_max_results)
         security_cap = settings.drive_tool_default_max_results
         if max_results > security_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "drive_list_limit_capped",
                 requested_max_results=raw_max_results,
                 capped_max_results=security_cap,
@@ -1129,7 +1133,7 @@ async def get_files_tool(
         file_id: Single file ID for direct fetch.
         file_ids: Multiple file IDs for batch fetch.
         folder_id: Folder ID to list contents.
-        max_results: Maximum results (default 10, max 50).
+        max_results: How many results; the published maximum is also the default.
         include_content: Include a text preview in ID/batch mode only (default False).
         force_refresh: Bypass this ReAct turn's read reuse (default False).
         content_type: Filter by content type (files_only, folders_only, all).

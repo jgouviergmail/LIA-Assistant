@@ -24,7 +24,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
@@ -41,6 +41,7 @@ from src.domains.agents.nodes.react_output_guard import model_call_update
 from src.domains.agents.nodes.routing import route_from_react_call_model
 from src.domains.agents.utils.react_budget import react_exit_reason, react_turn_reset
 from tests.helpers.debug_observation import observing
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = [pytest.mark.unit]
 
@@ -86,6 +87,31 @@ class TestACutOutputNeverEntersTheThread:
         assert update["react_output_truncated"] is True
         assert update["react_iteration"] == 1, "the call happened and was billed"
         assert update["react_elapsed_seconds"] == 1.5
+
+    @pytest.mark.parametrize(
+        "verdict",
+        [
+            {"stop_reason": "model_context_window_exceeded"},
+            {"finish_reason": "CONTINUATION"},
+            {"finish_reason": "insufficient_system_resource"},
+            {"finish_reason": "tidal_pause"},
+            {"stop_reason": "tidal_pause", "finish_reason": "tidal_pause"},
+            {"finish_reason": "UNKNOWN_23"},
+            {"status": "failed", "finish_reason": "failed"},
+        ],
+    )
+    def test_a_reply_cut_for_another_reason_is_not_written_either(
+        self, verdict: dict[str, str]
+    ) -> None:
+        """A full context window, a per-request limit, an interruption by the provider,
+        an end said in a word LIA does not know (ADR-275 amendment 2026-12-23): the
+        text stops as abruptly, and the thread would keep it as an answer."""
+        cut = AIMessage(content=DEGENERATE, response_metadata=verdict)
+
+        update = model_call_update(cut, iteration=5, elapsed_seconds=2.0)
+
+        assert "messages" not in update
+        assert update["react_output_truncated"] is True
 
     def test_tool_calls_carried_by_a_cut_output_plan_nothing(self) -> None:
         """The budget stopped the model mid-plan: running part of a plan it could
@@ -224,19 +250,13 @@ def _apply_model_call(state: MessagesState, update: Mapping[str, Any]) -> None:
 def model(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
     """A scripted model: each call pops the next reply and records what it was sent."""
     script: dict[str, list[Any]] = {"replies": [], "sent": []}
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
 
-    async def fake_stream(
-        _llm: object, messages: list[BaseMessage], emit: object, config: object
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: object) -> AIMessage:
         script["sent"].append(list(messages))
         reply: AIMessage = script["replies"].pop(0)
         return reply
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return script
 
 

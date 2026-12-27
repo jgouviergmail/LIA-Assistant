@@ -85,7 +85,7 @@
       "layer": "l.clients",
       "icon": "send",
       "paths": ["apps/api/src/infrastructure/channels", "apps/api/src/domains/channels"],
-      "domains": ["channels"],
+      "domains": ["channels", "lia_mailbox"],
       "infra": ["channels"],
       "deps": ["t.fastapi", "t.scheduler"]
     },
@@ -210,11 +210,7 @@
       "id": "t.langgraph",
       "layer": "l.agents",
       "icon": "workflow",
-      "paths": [
-        "apps/api/src/domains/agents/graph.py",
-        "apps/api/src/domains/agents/models.py",
-        "apps/api/src/domains/agents/graphs"
-      ],
+      "paths": ["apps/api/src/domains/agents/graph.py", "apps/api/src/domains/agents/models.py"],
       "domains": ["agents"],
       "deps": ["t.postgres", "t.router", "t.planner", "t.react", "t.response", "t.hitl"]
     },
@@ -355,12 +351,11 @@
       "icon": "scan-search",
       "paths": [
         "apps/api/src/infrastructure/llm/tracked_embeddings.py",
-        "apps/api/src/infrastructure/store/bm25_index.py",
         "apps/api/src/domains/rag_spaces",
         "apps/api/src/domains/document_ocr"
       ],
       "domains": ["rag_spaces", "document_ocr"],
-      "infra": ["store", "adaptive"],
+      "infra": ["adaptive"],
       "deps": ["t.postgres", "t.pricing"]
     },
     {
@@ -549,6 +544,7 @@
       "icon": "list-restart",
       "paths": [
         "apps/api/src/domains/meetings",
+        "apps/api/src/infrastructure/scheduler/voice_learning.py",
         "apps/api/src/infrastructure/scheduler/voice_session_closing.py"
       ],
       "domains": ["meetings"],
@@ -854,6 +850,15 @@
       "domains": ["feed"],
       "infra": [],
       "deps": ["t.fastapi", "t.postgres", "t.redis", "t.connclients", "t.registers", "t.web"]
+    },
+    {
+      "id": "t.resident",
+      "layer": "l.background",
+      "icon": "bot",
+      "paths": ["apps/api/src/domains/resident", "apps/api/src/infrastructure/resident"],
+      "domains": ["resident"],
+      "infra": ["resident"],
+      "deps": ["t.scheduler", "t.langgraph", "t.pricing", "t.postgres"]
     }
   ],
   "flows": [

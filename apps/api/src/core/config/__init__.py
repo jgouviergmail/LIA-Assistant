@@ -61,6 +61,7 @@ from .health_metrics import HealthMetricsSettings
 from .image_generation import ImageGenerationSettings
 from .ingestion import IngestionSettings
 from .journals import JournalsSettings
+from .lia_mailbox import LiaMailboxSettings
 from .live import LiveSettings
 from .llm import (
     DEFAULT_CONTEXT_WINDOW,
@@ -89,6 +90,7 @@ from .push_relay import PushRelaySettings
 from .radio import RadioSettings
 from .rag_spaces import RAGSpacesSettings
 from .relations import RelationsSettings
+from .resident import ResidentSettings
 from .scheduler import SchedulerSettings
 from .security import SecuritySettings
 from .skill_library import SkillLibrarySettings
@@ -177,6 +179,7 @@ class Settings(
     BookmarksSettings,
     ConversationsSettings,
     EmailShareSettings,
+    LiaMailboxSettings,
     RadioSettings,
     SkillLibrarySettings,
     WeatherAlertsSettings,
@@ -198,6 +201,7 @@ class Settings(
     FocusSettings,
     WritingSettings,
     TrainingSettings,
+    ResidentSettings,
     BaseSettings,
 ):
     """
@@ -240,6 +244,7 @@ class Settings(
         24g. WorkbenchSettings (the « Tools » section, the person's own door, ADR-369)
         24g'. ComposioSettings (the managed platform of personal MCP servers, ADR-413)
         24h. MailAnalysisSettings (the inbox analysis of « Tools › Mail »)
+        24i. ResidentSettings (an account lived in by a model: sweep, session, rest)
         25. BaseSettings (Pydantic base class)
 
     All settings can be overridden via .env file or environment variables.

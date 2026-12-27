@@ -96,6 +96,21 @@ def test_an_earlier_answer_is_not_disowned_for_want_of_a_visible_source() -> Non
     assert "never declare the value invented or unfounded" in authority
 
 
+def test_what_is_remembered_is_neither_announced_nor_denied() -> None:
+    """Prod 2026-12-21: « it is noted in your memory », of a fact the extraction dropped.
+
+    The extraction reads the message once the answer is sent: the model that answers
+    knows nothing of its verdict. Forbidden to announce a recording, it denied one
+    instead (« I cannot keep this, tell me again »), which is as false: measured the same
+    day on three model families, 10 answers of 72, and none once both are forbidden.
+    """
+    authority = _authority()
+    assert "is decided once your answer is sent" in authority
+    assert "never say that something was noted, recorded or will be remembered" in authority
+    assert "never say that it will not be or that you cannot keep it" in authority
+    assert "unless the current turn data shows an action that did it" in authority
+
+
 def test_recent_entities_section_absent_when_nothing_to_ground() -> None:
     """No content -> no emitted <RecentEntities> section (wasted tokens, confusing).
 

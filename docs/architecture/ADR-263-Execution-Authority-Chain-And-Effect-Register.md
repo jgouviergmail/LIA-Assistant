@@ -1495,3 +1495,24 @@ door whose declaration is emptied —, `ASSIST_FAILED` after a call billed `fail
 declaration pinned), `test_decision_recording.py` (a surface's first filing exports its
 three outcomes, an unrouted run is counted as such, a graph turn is not counted by surface),
 `test_effect_metric_label_bounds.py` (`surface` declared with its bound).
+
+## Amendment 2026-12-22 — the effort a Claude structured call was sent with
+
+**Measured.** The register read no reasoning level on 165 of the 166 calls of one Claude
+model in ten days, and on none of the nine of another whose slot states one. A native JSON
+request binds `output_config={"format": …}` at the call. Claude's client SENDS it merged
+with the model's own `output_config`, which holds the effort, and LangChain publishes the
+call's alone to the callbacks (langchain-anthropic 1.5.6, read on the installed client: the
+request carries `effort` and `format`, the published parameters `format`). So the
+parameters « actually sent » of every such call lacked the depth it ran at.
+
+**Decision.** `capture_inference_params` also takes the parameters the model was BUILT
+with, which LangChain hands the same callback (`serialized["kwargs"]`), and puts back
+together what the client merges at the request (`inference_params._MERGED_AT_REQUEST`:
+`output_config`, the model's first and the call's over it). Nothing else is read from
+them: any other parameter of a call replaces the model's, and what is published is what
+is sent. They pass the same allowlist, so a credential among them is never kept.
+
+Evidence: `test_inference_params.py` (the level, the call's precedence, the digest, a
+credential), `test_inference_params_capture.py` (the real client, asked nothing: its
+request carries the effort, its published parameters do not, the record keeps the level).

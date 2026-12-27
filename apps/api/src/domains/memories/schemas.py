@@ -8,7 +8,14 @@ Supports GDPR compliance (export, delete all) and emotional profiling.
 from datetime import datetime
 from typing import Any, Final, Literal, get_args
 
-from pydantic import BaseModel, Field, JsonValue, StrictInt, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    JsonValue,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 from src.core.config import settings
 from src.core.constants import (
@@ -39,6 +46,9 @@ MemoryCategoryType = Literal[
     "sensitivity",
     "procedural",
 ]
+
+#: How long a fact stays worth knowing, as the extraction states it (ADR-415).
+MemoryLifetimeType = Literal["lasting", "passing"]
 
 
 def assert_category_vocabulary_completeness(
@@ -488,6 +498,17 @@ class ExtractedMemory(BaseModel):
             return {**data, "content": None}
         return data
 
+    @field_validator("lifetime", mode="before")
+    @classmethod
+    def _read_no_other_word(cls, value: object) -> str | None:
+        """Read a word outside the vocabulary as no statement.
+
+        The lifetime is a secondary field: a fact worth keeping is not lost because the
+        model described how long it lasts in words of its own.
+        """
+        word = value.strip().lower() if isinstance(value, str) else None
+        return word if word in get_args(MemoryLifetimeType) else None
+
     action: Literal["create", "update", "delete"] = Field(
         default="create",
         description="Action type: create new, update existing, or delete existing.",
@@ -505,6 +526,13 @@ class ExtractedMemory(BaseModel):
     category: MemoryCategoryType | None = Field(
         default=None,
         description="Memory category (required for create, optional for update).",
+    )
+    lifetime: MemoryLifetimeType | None = Field(
+        default=None,
+        description=(
+            "How long the fact stays worth knowing, as the extraction reads it: 'lasting' "
+            "or 'passing'. Read where the native judgement decided nothing (ADR-415)."
+        ),
     )
     emotional_weight: int | None = Field(
         default=None,

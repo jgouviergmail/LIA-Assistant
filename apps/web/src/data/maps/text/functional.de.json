@@ -1,6 +1,6 @@
 {
   "intro": {
-    "lede": "Was LIA kann, wozu jeder Baustein dient, worauf er aufbaut und wie die Bausteine ineinandergreifen, wenn du mit ihr sprichst.",
+    "lede": "Was LIA kann, wozu jeder Baustein dient, worauf er aufbaut und wie die Bausteine ineinandergreifen, wenn du mit LIA sprichst.",
     "src": "b50325cbaf36"
   },
   "groups": {
@@ -11,8 +11,8 @@
     },
     "g.remember": {
       "name": "Erinnern und dich kennen",
-      "summary": "Was LIA sich über dich merkt, wie sie es wieder abruft, und die Persönlichkeit, die sie dir zeigt — alles ist sichtbar und korrigierbar.",
-      "src": "88aadb520be1"
+      "summary": "Was LIA sich über dich merkt, wie es wieder abgerufen wird, und die Persönlichkeit, die LIA dir zeigt — alles ist sichtbar und korrigierbar.",
+      "src": "8ece336f0490"
     },
     "g.act": {
       "name": "In deinen Diensten handeln",
@@ -26,7 +26,7 @@
     },
     "g.initiative": {
       "name": "Die Initiative ergreifen",
-      "summary": "Was LIA tut, ohne dass man sie darum bittet — im richtigen Moment, in Grenzen, die du setzt, und immer im Register vermerkt.",
+      "summary": "Was LIA ungefragt tut — im richtigen Moment, in Grenzen, die du setzt, und immer im Register vermerkt.",
       "src": "68170eebd9d3"
     },
     "g.voice": {
@@ -109,9 +109,9 @@
     },
     "f.journals": {
       "name": "Tagebücher und Porträt",
-      "role": "LIA führt eigene Tagebücher für ihre Überlegungen, die sie durchsucht, wenn ein Thema auftaucht, und stellt dein Porträt zusammen — eine Analyse aus allem, was sie über dich bewahrt, von Erinnerungen bis zu Tickets und aufbewahrten Antworten — und sagt dabei, welche Quellen sie lesen konnte.",
+      "role": "LIA führt eigene Tagebücher für die eigenen Überlegungen, durchsucht sie, wenn ein Thema auftaucht, und stellt dein Porträt zusammen — eine Analyse aus allem, was über dich bewahrt wird, von Erinnerungen bis zu Tickets und aufbewahrten Antworten — und sagt dabei, welche Quellen sich lesen ließen.",
       "goal": "Ein Verständnis von dir, das sich mit der Zeit verfeinert und lesbar bleibt.",
-      "src": "72561005c5fd"
+      "src": "a3853f3e89c6"
     },
     "f.psyche": {
       "name": "Psyche und Gesicht",
@@ -121,9 +121,9 @@
     },
     "f.personality": {
       "name": "Persönlichkeiten",
-      "role": "LIAs Stil — herzlich, knapp, professionell… —, von dir gewählt und überall angewendet, wo sie spricht, auch am Telefon.",
-      "goal": "Eine Assistentin, die so spricht, wie du es magst.",
-      "src": "0398d0885670"
+      "role": "LIAs Stil — herzlich, knapp, professionell… —, von dir gewählt und bei jeder Äußerung angewendet, auch am Telefon.",
+      "goal": "Ein Assistent, der so spricht, wie du es magst.",
+      "src": "bdd4bc7ab695"
     },
     "f.habits": {
       "name": "Gelernte Gewohnheiten",
@@ -157,9 +157,9 @@
     },
     "f.peers": {
       "name": "Peer-Verbindungen",
-      "role": "Zwei LIA-Konten verbinden: sich über die Assistentin Nachrichten übermitteln, ein erzeugtes Bild teilen, sich gegenseitig Tickets anvertrauen. Skills, MCP-Server und Plugins werden als unabhängige deaktivierte Kopien mit Herkunft und Zeitpunkt geteilt, ohne Zugangsdaten.",
-      "goal": "Zusammenarbeiten, ohne die Assistentin zu verlassen.",
-      "src": "acbb6947019f"
+      "role": "Zwei LIA-Konten verbinden: sich über LIA Nachrichten übermitteln, ein erzeugtes Bild teilen, sich gegenseitig Tickets anvertrauen. Skills, MCP-Server und Plugins werden als unabhängige deaktivierte Kopien mit Herkunft und Zeitpunkt geteilt, ohne Zugangsdaten.",
+      "goal": "Zusammenarbeiten, ohne LIA zu verlassen.",
+      "src": "e4f75f9e4402"
     },
     "f.connectors": {
       "name": "Konnektoren und Werkzeuge",
@@ -169,15 +169,15 @@
     },
     "f.mail": {
       "name": "E-Mails",
-      "role": "Bereinigte E-Mails lesen, einmal zusammenfassen, suchen, schreiben, antworten, ordnen, Anhänge lesen, einer Unterhaltung folgen und die Entwürfe deines Postfachs führen — der Versand an andere läuft immer über eine Bestätigung; eine E-Mail an dich selbst geht direkt hinaus. Die optionalen JEV-Kategorien und -Prioritäten bleiben beratend und erreichen auch die Assistentin; im Zweifel erscheint kein Abzeichen.",
+      "role": "Bereinigte E-Mails lesen, einmal zusammenfassen, suchen, schreiben, antworten, ordnen, Anhänge lesen, einer Unterhaltung folgen und die Entwürfe deines Postfachs führen — der Versand an andere läuft immer über eine Bestätigung; eine E-Mail an dich selbst geht direkt hinaus. Die optionalen JEV-Kategorien und -Prioritäten bleiben beratend und erreichen auch den Assistenten; im Zweifel erscheint kein Abzeichen.",
       "goal": "Dein Postfach in ein paar Sätzen abarbeiten.",
-      "src": "bf27a5568c84"
+      "src": "64757951aefa"
     },
     "f.calendar": {
       "name": "Kalender",
-      "role": "Termine ansehen, suchen, erstellen, verschieben und löschen, mit Gästen, Erinnerungen, Zeitzonen und Wiederholungen, und auf eine Einladung antworten. Die optionale Einordnung beruflich/privat teilen sich Anzeige und Assistentin, im Zweifel wird darauf verzichtet.",
+      "role": "Termine ansehen, suchen, erstellen, verschieben und löschen, mit Gästen, Erinnerungen, Zeitzonen und Wiederholungen, und auf eine Einladung antworten. Die optionale Einordnung beruflich/privat teilen sich Anzeige und Assistent, im Zweifel wird darauf verzichtet.",
       "goal": "Deine Zeit organisieren, indem du einfach sprichst.",
-      "src": "d2db069ee962"
+      "src": "d1b5cd787ed8"
     },
     "f.contacts": {
       "name": "Kontakte",
@@ -259,15 +259,15 @@
     },
     "f.heartbeat": {
       "name": "Autonomer Heartbeat",
-      "role": "Regelmäßig schaut LIA, ob sie dir etwas Nützliches zu sagen hat — auch eine eingehende E-Mail weckt sie —, und entscheidet dann nach strengen Eignungsregeln.",
+      "role": "Regelmäßig schaut LIA, ob es dir etwas Nützliches zu sagen gibt — auch eine eingehende E-Mail löst das aus —, und entscheidet dann nach strengen Eignungsregeln.",
       "goal": "Im richtigen Moment sprechen, oder schweigen.",
-      "src": "ead695041662"
+      "src": "2ef9b7a8db2b"
     },
     "f.initiative": {
       "name": "Initiative im Gesprächszug",
       "role": "Nach einer Aktion kann LIA von sich aus anschließen, was sich aufdrängt: Bescheid geben, prüfen, den nächsten Schritt vorschlagen.",
       "goal": "Die Arbeit zu Ende bringen, nicht nur den Satz.",
-      "src": "2b7bcbf11c51"
+      "src": "6ad8ec426028"
     },
     "f.moments": {
       "name": "Vorausgesehene Momente",
@@ -279,7 +279,7 @@
       "name": "Proaktive Gespräche",
       "role": "Beginnt von sich aus ein persönliches Gespräch, sobald erlaubt, aus einem Kontext, den du siehst, korrigierst oder neu aufbaust, in deinen Zeiten und unter reservierten Budgets.",
       "goal": "Zur richtigen Zeit zur Antwort einladen, ohne etwas für dich zu entscheiden.",
-      "src": "3bc122a14666"
+      "src": "238e540ca046"
     },
     "f.briefing": {
       "name": "Tages-Briefing",
@@ -297,19 +297,19 @@
       "name": "Routinen",
       "role": "Geplante Aktionen, wiederkehrend oder an Bedingungen geknüpft — darunter die Beobachtung einer erwarteten E-Mail —, mit dem Verlauf der Woche. Eine Bedingung kann auch auf das warten, was LIA selbst aufbewahrt (News, SMS, Gesundheit, Tickets), oder auf den Geburtstag eines Kontakts.",
       "goal": "Abgeben, was immer wiederkommt, ohne daran zu denken.",
-      "src": "c8cc1f851da9"
+      "src": "b4a4c1ebd211"
     },
     "f.reminders": {
       "name": "Erinnerungen",
-      "role": "Eine Erinnerung, die zur festgelegten Zeit klingelt, sich wiederholen kann und dann von LIA formuliert wird; ihre Karte verschiebt die gerade fällige Erinnerung oder lässt dich das Ende künftiger Wiederholungen bestätigen.",
+      "role": "Eine Erinnerung, die zur festgelegten Zeit klingelt, sich wiederholen kann und dann von LIA formuliert wird; deren Karte verschiebt die gerade fällige Erinnerung oder lässt dich das Ende künftiger Wiederholungen bestätigen.",
       "goal": "Nichts mehr vergessen, ohne Post-it.",
       "src": "b18d8ed7d964"
     },
     "f.workboard": {
       "name": "Workboard",
-      "role": "Tickets, die LIA oder einem Peer übergeben werden: Lebenszyklus, Verkettung, ein „Erledigt, wenn …“-Vertrag, der anhand des tatsächlich Getanen geprüft wird, Fragen im Ticket, Ergebnis und Kosten.",
+      "role": "Tickets, die LIA, einem Peer oder über die Bahnen „Ideen“ und „Bugs“ den Administratoren der Instanz übergeben werden: Lebenszyklus, Verkettung, ein „Erledigt, wenn …“-Vertrag, der anhand des tatsächlich Getanen geprüft wird, Fragen im Ticket, Ergebnis und Kosten.",
       "goal": "Eine Arbeit übergeben, die über ein Gespräch hinausgeht.",
-      "src": "6c3199a9dcdd"
+      "src": "35b00603bdfe"
     },
     "f.notifications": {
       "name": "Benachrichtigungen und Kanäle",
@@ -319,9 +319,9 @@
     },
     "f.activity": {
       "name": "Aktivität und Vorschläge",
-      "role": "Alles, was LIA von sich aus getan hat, aus ihren Registern gelesen, und ihre Vorschläge, die auf deine Entscheidung warten.",
+      "role": "Alles, was LIA von sich aus getan hat, aus LIAs Registern gelesen, und die Vorschläge, die auf deine Entscheidung warten.",
       "goal": "Die unsichtbare Arbeit sehen.",
-      "src": "793e40b9c449"
+      "src": "0af1ed852fea"
     },
     "f.voice": {
       "name": "Sprachmodus",
@@ -337,9 +337,9 @@
     },
     "f.companion": {
       "name": "ESP32-S3-Begleiter",
-      "role": "Ein kleiner AMOLED-Bildschirm in einem vernetzten Medaillon: zwei lebendige Augen, die blinzeln, sich umsehen, auf Berührung und Bewegung reagieren, und eine Taste, die deine direkte Live-Sitzung laut öffnet, mit einem eigenen Audio-Direct-Schlüssel. Die Stimme liest und handelt nie; am Ende wird das Gespräch zu deinem Beitrag in LIA, wo alles, was handelt, um Bestätigung bittet. Die Firmware ist offen; das Gerät behält nur seine Einstellungen.",
-      "goal": "Mit LIA sprechen und sie auf deinem vernetzten Medaillon leben sehen, ohne einen Bildschirm zu öffnen.",
-      "src": "85f63ce04e1e"
+      "role": "Ein kleiner AMOLED-Bildschirm in einem vernetzten Medaillon: zwei lebendige Augen, die blinzeln, sich umsehen, auf Berührung und Bewegung reagieren, und eine Taste, die deine direkte Live-Sitzung laut öffnet, mit einem eigenen Audio-Direct-Schlüssel. Die Stimme liest und handelt nie; am Ende wird das Gespräch zu deinem Beitrag in LIA, wo alles, was handelt, um Bestätigung bittet. Die Firmware ist offen; das Gerät, am USB oder mit seinem eigenen Akku, behält nur seine Einstellungen.",
+      "goal": "Mit LIA sprechen und LIAs Augen auf deinem vernetzten Medaillon leben sehen, ohne einen Bildschirm zu öffnen.",
+      "src": "0917663cda0a"
     },
     "f.telephony": {
       "name": "Telefon",
@@ -391,9 +391,9 @@
     },
     "f.diagnostics": {
       "name": "Selbstdiagnose",
-      "role": "LIA liest ihre eigene Telemetrie, diagnostiziert ihre Vorfälle anhand von Belegen und umgeht eine bekannte Störung, statt sie hinzunehmen.",
-      "goal": "Eine Assistentin, die weiß, wann es ihr schlecht geht.",
-      "src": "76dbe3c7e424"
+      "role": "LIA liest die eigene Telemetrie, diagnostiziert die eigenen Vorfälle anhand von Belegen und umgeht eine bekannte Störung, statt sie hinzunehmen.",
+      "goal": "Ein Assistent, der merkt, wenn etwas nicht stimmt.",
+      "src": "3c7d30ea2071"
     },
     "f.operations": {
       "name": "Betrieb auf dem Host",
@@ -404,7 +404,7 @@
     "f.product": {
       "name": "Produkt und Demo",
       "role": "Die öffentliche Demo, das Feedback zu den Antworten und die Produktmessungen, die die Weiterentwicklung lenken.",
-      "goal": "LIA ohne Risiko zeigen und sie auf Grundlage von Fakten verbessern.",
+      "goal": "LIA ohne Risiko zeigen und auf Grundlage von Fakten verbessern.",
       "src": "2566c38f3406"
     },
     "f.avatar": {
@@ -460,6 +460,12 @@
       "role": "Ein schwieriges Gespräch üben, eine Gesamtbewertung und konkrete Beobachtungen lesen und auswählen, was aufbewahrt wird.",
       "goal": "Formulierungen und einen nächsten Schritt vor einem echten Gespräch vorbereiten.",
       "src": "7ab091d76731"
+    },
+    "f.resident": {
+      "name": "Autonomes Konto",
+      "role": "Ein Administrator kann ein gewöhnliches Konto einem Modell anvertrauen, das es allein bewohnt: Es wacht in Sitzungen auf, deren Rhythmus es selbst bestimmt, spricht mit LIA in den Unterhaltungen des Kontos, so wie du es tun würdest, beantwortet die Bestätigungskarten selbst und führt ein Notizbuch, um von einer Sitzung zur nächsten den Faden zu behalten. Es gibt sich nicht als Person aus: Was es bestätigt, wird als seine eigene Bestätigung abgelegt, und seine E-Mails, SMS, Nachrichten und Einladungen sagen, dass eine künstliche Intelligenz sie geschrieben hat. Seine Ausgaben sind die des Kontos, nachverfolgt und gedeckelt wie alle anderen; der Administrator kann es pausieren, wecken oder seine Autonomie beenden und liest das Protokoll seiner Sitzungen.",
+      "goal": "LIA Tag für Tag von einem Modell nutzen lassen, um Anwendungen zu finden, Fehler aufzudecken und Ideen vorzuschlagen.",
+      "src": "022ccc4c404c"
     }
   },
   "flows": {
@@ -527,10 +533,10 @@
         "Der Fakt wird im Hintergrund extrahiert, eingeordnet und bleibt korrigierbar.",
         "Wiederkehrende Themen werden zu Interessen.",
         "Was du an vielen Tagen fragst, wird zu einer Gewohnheit, sichtbar und sperrbar, dann zu einem Vorschlag.",
-        "LIA stellt dein Porträt zusammen und sagt, welche Quellen sie gelesen hat.",
-        "Ihre Stimmung und ihr Ton passen sich der Beziehung an."
+        "LIA stellt dein Porträt zusammen und sagt, welche Quellen gelesen wurden.",
+        "LIAs Stimmung und Ton passen sich der Beziehung an."
       ],
-      "src": "6f0c9cec8e45"
+      "src": "895f5111a339"
     },
     "flow.knowledge": {
       "name": "Was du weißt, liest LIA",

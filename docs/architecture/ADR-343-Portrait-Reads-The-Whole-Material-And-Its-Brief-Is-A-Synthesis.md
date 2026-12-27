@@ -124,7 +124,11 @@ synthesis is complete; and nothing ships before a measured simulation.
    measured, ONE action had voided a whole paid run, portrait included, in 3
    runs of 11 on the measurement persona — twice a synthesis on immature rules,
    once supports cited by their portrait id. An abstraction its supports cannot
-   carry is REPAIRED (`repair_maintenance`: a new entry is created at L1, an
+   carry is REPAIRED (`repair_maintenance`: a new entry is created at L1 — when
+   it names at least two rules of the snapshot, since
+   [ADR-079](ADR-079-Stratified-Journal-Consciousness.md)'s amendment of
+   2026-12-22: one that names fewer, or a rule the journal does not hold, rests
+   on nothing and is refused alone —, an
    update keeps the entry's level, a rewrite of a validated L2/L3 keeps its
    words — the level is evidence the code decides, as `_confidence` already
    lowers a confidence), counted (`journal_maintenance_abstractions_repaired`);
@@ -471,3 +475,23 @@ talks every day, for matter a step back gains nothing from re-reading so often.
   scheduler's query nominates an account that only talked, once it lets its exchanges
   be read, and never for words the last consolidation read or another account said.
 - Mutations of the admission played against those tests, each red as aimed.
+
+## Amendment 2026-12-22 — a synthesis of nothing the journal holds is refused
+
+Two consequences of [ADR-079](ADR-079-Stratified-Journal-Consciousness.md)'s amendment of
+the same day, where the consolidation stops writing a rule from nowhere:
+
+1. **The repair of § 5 needs rules to file a synthesis lower.** A new pattern or facet
+   citing immature rules is still created at L1, the level they carry. One citing fewer
+   than two rules, or a rule the snapshot does not hold, carries no level at all: it is
+   left as proposed and refused alone by the admission
+   (`maintenance_actions._rests_on_rules`), where it used to become a directive nothing
+   grounded.
+2. **An observation is no matter for the portrait.** An L0 is never one of its supports:
+   a portrait the pass compiled owes a note written beside it no follow-up pass. A pass
+   that compiled nothing keeps the rule of any change — the journal moved, the words read
+   stale until a pass comes (`consolidation_settlement._publish_portrait`).
+
+Proofs: `apps/api/tests/unit/domains/journals/test_cold_review.py` (the repair, both
+ways) and `apps/api/tests/integration/domains/journals/test_consolidation_lifecycle.py`
+(`TestTheColdReviewNotesWhatWasSaid`: the three portrait cases, on PostgreSQL).

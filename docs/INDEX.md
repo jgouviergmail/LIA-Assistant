@@ -10,15 +10,15 @@
 
 ## Vue d'Ensemble
 
-Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA conversationnel multi-agent basé sur **LangGraph 1.2.14**, **FastAPI 0.163.2**, et **Next.js 16**.
+Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA conversationnel multi-agent basé sur **LangGraph 1.3.0**, **FastAPI 0.163.2**, et **Next.js 16**.
 
 | Métrique | Valeur |
 |----------|--------|
 | Documents totaux | 1 000+ (1 063 fichiers Markdown, mesuré le 2026-11-28) |
 | Documents techniques | 142 |
 | Guides pratiques | 30 |
-| Runbooks | 78 (dont 65 fiches d'alerte) |
-| ADRs | 422 ADR files (ADR-425 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
+| Runbooks | [index rendu depuis les règles d'alerte](./runbooks/README.md) |
+| ADRs | 428 ADR files (ADR-431 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
 | Fiches knowledge (RAG système) | [Fichiers de la FAQ système](knowledge/) |
 
 ---
@@ -27,6 +27,10 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 - [News : fonctionnement](./technical/NEWS.md), [guide utilisateur](./guides/GUIDE_NEWS.md), [reprise après incident](./runbooks/NEWS_RECOVERY.md) et [ADR-402](./architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md) — preuves locales et limites de qualification dans le journal ci-dessous.
 
+- [Boîte e-mail de LIA : fonctionnement](./technical/LIA_MAILBOX.md), [ADR-427](./architecture/ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md), [fiche d'alerte](./runbooks/alerts/LiaMailbox.md), [spécification](./superpowers/specs/2026-12-23-lia-mailbox-design.md) et [plan](./superpowers/plans/2026-12-23-lia-mailbox-plan.md) — un connecteur Google dédié, un tour par e-mail dans la discussion principale, une seule porte d'envoi vers l'adresse vérifiée du compte, un quatrième canal de notification ; mesures sur vraie boîte du 23/12, journal d'exécution dans le plan.
+- [Initiatives préparées : spécification](./superpowers/specs/2026-12-24-prepared-initiatives-design.md) et [plan](./superpowers/plans/2026-12-24-prepared-initiatives-plan.md) — quand LIA parle de son propre chef, c'est avec le travail fait : un fait repéré (un e-mail, un rendez-vous), travaillé par un tour en lecture seule, dit dans la discussion ou clos en silence ; le heartbeat garde les alertes et cesse d'offrir ; les mesures du 24/12 et ce qui n'est pas établi sont dans la spécification ; rien n'est codé.
+- [Veille Hindsight : six chantiers, conception et plan](./superpowers/plans/2026-12-24-veille-hindsight-plan.md) — candidats par document dans les espaces, ancien état d'un fait de vie, recherche par tous les mots, changements de mémoire visibles et réversibles, mesure des gels de la boucle d'événements, marque du modèle d'embedding ; mesures des 23 et 24/12, rien de codé ; deux lots retenus le 24/12 (dans les espaces, tout le lot admis jugé et des candidats par document ; la recherche par tous les mots), les quatre autres gardés pour mémoire.
+- [Compte habité par un modèle : fonctionnement](./technical/RESIDENT.md), [ADR-430](./architecture/ADR-430-A-Model-May-Hold-An-Account-And-Never-Passes-For-A-Person.md), [fiche d'alerte](./runbooks/alerts/ResidentSessionsFailing.md), [spécification](./superpowers/specs/2026-12-22-resident-account-design.md) et plans — [le résident](./superpowers/plans/2026-12-22-resident-account-plan.md), [couloirs « Idées » et « Bugs » du Workboard](./superpowers/plans/2026-12-22-workboard-feedback-lanes-plan.md), [skill proposé installé depuis le chat](./superpowers/plans/2026-12-22-skill-proposal-install-plan.md) — un compte ordinaire dont le titulaire est un modèle qui vit par séances, parle à LIA par la porte du chat et répond lui-même aux cartes ; carnet, réveil, garde-fous ; mesures du banc du 22/12
 - [Le fil : analyse](./superpowers/plans/2026-12-14-le-fil-analyse.md) et [plan](./superpowers/plans/2026-12-14-le-fil-plan.md) — une page entre Accueil et Chat : le contexte de la personne en cartes, mélangées par catégorie, datées de leur ajout au fil ; intervalle et profondeur réglables, retraits retrouvables ([ADR-422](./architecture/ADR-422-The-Feed-An-Update-Registers-A-Display-Reads-Again.md), [FEED.md](./technical/FEED.md)).
 - [News : analyse](./superpowers/plans/2026-11-30-news-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-news-implementation-plan.md), [validation](./superpowers/plans/2026-11-30-news-validation.md), [arbitrages éprouvés](./superpowers/plans/2026-12-01-news-decisions-and-proofs.md) et [journal d’implémentation](./superpowers/plans/2026-12-01-news-implementation-evidence.md) — sources web/RSS, traduction obligatoire, aides IA contrôlées, lecteur responsive et carte du dashboard ; implémentation en cours, non livrée.
 - [Panneau de diagnostic : analyse](./superpowers/plans/2026-11-30-debug-panel-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-debug-panel-plan.md), [preuves de conception](./superpowers/plans/2026-11-30-debug-panel-evidence.md), [simulations](./superpowers/plans/2026-11-30-debug-panel-simulations.md) et [journal d'implémentation](./superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md) — observation liée à la visibilité, chronologie réelle, qualification et limites mesurées lot par lot.
@@ -59,6 +63,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 |----------|-------------|
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Architecture globale |
 | [Cartes vivantes](./maps/README.md) | [Carte fonctionnelle](./maps/functional-map.html) (briques, dépendances, parcours), [carte technique](./maps/technical-map.html) (couches, technologies, chemins du dépôt) et [historique des décisions](./maps/adr-history.html) (chaque ADR vulgarisée, par thème et par chapitre) — publiées aussi sur le site public, rubrique « Cartes » (`/maps`), dans les six langues |
+| [Plan d'architecture](./maps/README.md#the-architecture-plan) | Tout le système sur [une page interactive](https://lia.jeyswork.com/architecture-plan.html) servie par le site : architecture technique globale, une sous-architecture par périmètre, doctrine et inventaires lus dans le code — générée depuis le dépôt à chaque release (`task docs:architecture`), jamais éditée à la main |
 | [ARCHITECTURE_LANGRAPH.md](./ARCHITECTURE_LANGRAPH.md) | **Le graphe** : nodes, routing, state, HITL, streaming, INTELLIPLANNER — la référence LangGraph |
 | [ARCHITECTURE_AGENT.md](./ARCHITECTURE_AGENT.md) | **Le manuel du domaine agents** : ajouter un connecteur, un agent, un tool ; manifestes, cache, DI, contexte, tests |
 | [STATE_AND_CHECKPOINT.md](./technical/STATE_AND_CHECKPOINT.md) | State management et persistence (les reducers font autorité ici) |
@@ -77,10 +82,14 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [TOOL_ASSISTS.md](./technical/TOOL_ASSISTS.md) | Ce que LIA fait depuis les Outils (ADR-372) : un clic, un appel, une proposition que la personne termine à la main ; une porte, le contexte borné `domains/tool_assists/`, les refus, les bornes, comment ajouter une assistance |
 | [WORKBENCH.md](./technical/WORKBENCH.md) | La section « Outils » (ADR-369) : la personne consulte et agit à la main sur son courrier, son agenda, ses tâches, ses contacts, ses fichiers (Google Drive ou OneDrive) et ses lampes Hue, sans modèle ; une porte, un vocabulaire de refus, un descripteur de ce que chaque fournisseur accepte, la parité qui atteint les outils de l'assistant, aucune ligne de registre ; routes, refus, métriques |
 | [INTERACTIVE_PAGES.md](./technical/INTERACTIVE_PAGES.md) | Les pages interactives (ADR-370) : un jeu, un quiz ou un petit outil écrit par le modèle et exécuté dans la conversation, dans un cadre isolé, avec son fichier `.html` |
+| [WHOLE_DOCUMENTS.md](./technical/WHOLE_DOCUMENTS.md) | What a set of documents gives (ADR-428): what a search covers, documents identified then read whole, a dataset checked against them, pages and files built on it by reference |
 | [PROVENANCE_AND_CAPABILITIES.md](./technical/PROVENANCE_AND_CAPABILITIES.md) | Provenance bornée des conclusions et carte des capacités (ADR-201, ADR-204) |
+| [ONBOARDING_TOUR.md](./technical/ONBOARDING_TOUR.md) | The guided tour of a new account (ADR-429): a dialogue presented by the person's companion, whose steps play LIA instead of describing it; what it is made of, the rules a change must keep (one table of steps, demonstrations that ask nothing of the server, real settings through the settings' doors), how to add a step and how to prove it |
+| [RESIDENT.md](./technical/RESIDENT.md) | An account lived in by a model (ADR-430): the sessions it paces, the gestures it has and what it may not reach, what wakes it, the sentence everything that leaves carries and what no code can hold, what each trigger costs, the administration's screens, how to try it and how to change it |
+| [USER_GUIDE.md](./technical/USER_GUIDE.md) | Le guide utilisateur dans l'application (`/dashboard/faq/guide`) : premiers pas, vue d'ensemble, un chapitre illustré par thème ; de quoi il est fait, comment le modifier dans les six langues, ce qui l'empêche de devenir faux |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
 | [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Diagnostic facultatif : visibilité, chronologie, faits enregistrés, coûts, droits et rétention (ADR-209) |
-| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (422 ADR files) |
+| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (428 ADR files) |
 
 ### Pour les Product Managers
 
@@ -96,7 +105,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [JEV_SEMANTIC_QUALIFICATION.md](./technical/JEV_SEMANTIC_QUALIFICATION.md) | Qualification mesurée de JEV pour le typage sémantique, et réalignement des questions livrées |
 | [APPLICATION_COMMANDS.md](./technical/APPLICATION_COMMANDS.md) | Account-scoped application commands, current authority, confirmations and secure browser continuations |
 | [NATIVE_AVATAR_VOLUME.md](./technical/NATIVE_AVATAR_VOLUME.md) | Reviewed native artwork, bounded body relief, facial projection and graphics lifecycle |
-| [COMPANION_3D.md](./technical/COMPANION_3D.md) | The companions that are real 3D models (ADR-425): how they read the same rig, the code and the published files, the two rules of the face, weather and garments, resources, measured costs, how to add another one |
+| [COMPANION_3D.md](./technical/COMPANION_3D.md) | The companions that are real 3D models (ADR-425) and their theatre (ADR-426): who they are, how they read the same rig, the second engine and how to write a scene, the faces, weather and garments, the published files, resources and measured costs, how to add a companion, the film |
 | [MOTION_DESIGN.md](./technical/MOTION_DESIGN.md) | Editable film construction, faithful native views, review, delivery and update procedure |
 | [GOOGLE_API_TRACKING.md](./technical/GOOGLE_API_TRACKING.md) | Suivi consommation Google Maps Platform |
 | [METRICS_REFERENCE.md](./technical/METRICS_REFERENCE.md) | Métriques business |
@@ -216,6 +225,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [HEARTBEAT_AUTONOME.md](./technical/HEARTBEAT_AUTONOME.md) | Notifications proactives LLM-driven (Heartbeat) — evolution F5 | ✅ |
 | [HEALTH_METRICS.md](./technical/HEALTH_METRICS.md) | Health Metrics — iPhone Shortcuts ingestion, per-user tokens, charts, aggregation; assistant integrations (agents + Heartbeat + journal + memory) + `HEALTH_KINDS` registry (v1.17.2) | ✅ |
 | [MAIL_ANALYSIS.md](./technical/MAIL_ANALYSIS.md) | Inbox analysis — each mail of the inbox sorted once, then briefed where something is known; one claimed, encrypted row per mail; the category judged at every reading; the panel above « Tools › Mail », the list's sort chip, the assistant's tool and the settings reading the same judgement; spend under the two ceilings (ADR-399) | ✅ |
+| [LIA_MAILBOX.md](./technical/LIA_MAILBOX.md) | LIA's own mailbox — a Gmail account the person connects for LIA: a sweep that records what arrived, an author proven by the provider's own block, the person's e-mail run as their own turn, one send door to the account's verified address, a fourth notification channel, LIA's own traffic set aside, what leaves at disconnection, two alerts (ADR-427) | ✅ |
 | [MEDIA.md](./technical/MEDIA.md) | Media — TV, cinema and Stream; typed films/series, dated regional offers, shared admission, independent Cinema/Stream lists, cache-only home selection and durable AI gesture receipts (ADR-401) | ✅ |
 | [WEATHER_ALERTS.md](./technical/WEATHER_ALERTS.md) | Weather alerts — thresholds on a person's places and official warnings, a deterministic sweep (no model), one claim per fact settled from the delivery's answer, quiet hours with critical / extreme exceptions, the settings section and the assistant's operations (ADR-397) | ✅ |
 | [SMS_INGESTION.md](./technical/SMS_INGESTION.md) | Generic phone ingestion and Mes SMS — source authority, encrypted archive, assistant evidence, reception notifications and lifecycle; sending through the person's iPhone — command e-mail, proven destination, one door, the assistant's card and « Suggest a reply » (ADR-394) | ✅ |
@@ -499,7 +509,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | ADR-114 | Connector Client Domain Error Contract — 28 HTTPException bruts → taxonomie BaseAPIException, contrat API préservé par construction | 2026-07 |
 | ADR-113 | Backend Test Suite Rehabilitation — job CI integration, fin des quarantaines `--ignore`, ratchet couverture 45 % | 2026-07 |
 | ADR-112 | Python Dependency Locking — lockfiles universels uv, installés par pip partout, garde CI | 2026-07 |
-| ADR-111 | LangGraph Postgres Connection Pooling — pools checkpointer & store, override `_cursor` pool-aware | 2026-07 |
+| ADR-111 | LangGraph Postgres Connection Pooling — pools checkpointer & store (override `_cursor` retiré le 2026-12-23) | 2026-07 |
 | ADR-110 | Backup Encryption — analyse d'options (rclone crypt local / age / LUKS), différée | 2026-07 |
 | ADR-109 | PostgreSQL Backup Strategy — pg_dump sidecar, rétention .env-driven, restauration testée | 2026-07 |
 | ADR-089 | Multi-Worker Prometheus Metrics — multiprocess aggregation + per-gauge modes | 2026-06 |
@@ -589,8 +599,10 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [ProductAggregatesStale.md](./runbooks/alerts/ProductAggregatesStale.md) | Aucun rollup produit horaire mené à son terme : le tableau 26 est figé (ADR-178, AC-006) |
 | [RadioNewsroomStalled.md](./runbooks/alerts/RadioNewsroomStalled.md) | Rédaction de la radio sans passe menée à son terme — passes en échec ou tâche arrêtée (ADR-324) |
 | [MailAnalysisModelFailing.md](./runbooks/alerts/MailAnalysisModelFailing.md) | Analyse de la boîte de réception : les modèles du tri et de la synthèse interrogés sans une réponse exploitable en six heures |
+| [ResidentSessionsFailing.md](./runbooks/alerts/ResidentSessionsFailing.md) | Compte habité par un modèle : ses séances échouent l'une après l'autre (ADR-430) |
 | [CriticalLatencyP99.md](./runbooks/alerts/CriticalLatencyP99.md) | Latence P99 critique |
 | [ServiceDown.md](./runbooks/alerts/ServiceDown.md) | Service indisponible |
+| [ApiNotReady.md](./runbooks/alerts/ApiNotReady.md) | L'API tourne mais ne sert plus : sa sonde `/ready` échoue (ADR-119) |
 | [DatabaseDown.md](./runbooks/alerts/DatabaseDown.md) | Base de données indisponible |
 | [ContainerDown.md](./runbooks/alerts/ContainerDown.md) | Container Docker down |
 | [HighCPUUsage.md](./runbooks/alerts/HighCPUUsage.md) | Utilisation CPU élevée |
@@ -599,6 +611,7 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [ApiWorkerMemoryHigh.md](./runbooks/alerts/ApiWorkerMemoryHigh.md) | Un worker uvicorn dont le tas dépasse le plafond — par `pid`, `anon` seulement (ADR-283) |
 | [DiskSpaceCritical.md](./runbooks/alerts/DiskSpaceCritical.md) | Espace disque critique |
 | [BackupFailed.md](./runbooks/alerts/BackupFailed.md) | Échec backup PostgreSQL (sidecar ADR-109) |
+| [BackupStale.md](./runbooks/alerts/BackupStale.md) | Aucune sauvegarde utilisable depuis le délai prévu : dump trop vieux, vide, ou jamais réussi (ADR-119) |
 | [SystemKnowledgeIndexationFailing.md](./runbooks/alerts/SystemKnowledgeIndexationFailing.md) | La FAQ système n'est plus mise à jour (ADR-162) |
 | [EmbeddingOperationsFailing.md](./runbooks/alerts/EmbeddingOperationsFailing.md) | Des embeddings abandonnés après leurs relances : mémoire, indexation et contexte perdus en silence (ADR-254) |
 | [SemanticToolSelectorNotReady.md](./runbooks/alerts/SemanticToolSelectorNotReady.md) | Un worker sert ses tours sans classement sémantique des outils depuis 30 min ; il se rétablit seul en arrière-plan (ADR-163) |
@@ -607,6 +620,12 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [TunnelOriginOutagesRepeated.md](./runbooks/alerts/TunnelOriginOutagesRepeated.md) | Le tunnel perd une origine plus souvent qu'un déploiement ne l'explique (ADR-119) |
 | [TunnelMetricsStale.md](./runbooks/alerts/TunnelMetricsStale.md) | Le minuteur `lia-tunnel-metrics` n'écrit plus : les deux alertes du tunnel sont aveugles |
 | [AlertmanagerDown.md](./runbooks/alerts/AlertmanagerDown.md) | Chaîne de notification down (méta, ADR-119) |
+| [AlertingHeartbeat.md](./runbooks/alerts/AlertingHeartbeat.md) | Signal de vie permanent de la chaîne d'alerte, vers un moniteur hors de l'hôte : le créer, et que faire quand il écrit (ADR-119) |
+| [PrometheusDegraded.md](./runbooks/alerts/PrometheusDegraded.md) | Prometheus répond mais n'alerte plus : règles en erreur, alertes refusées, configuration refusée (ADR-119) |
+| [LifetimeMetricsStale.md](./runbooks/alerts/LifetimeMetricsStale.md) | Les jauges lues en base ne bougent plus : trois alertes sur les registres sont aveugles (ADR-119) |
+| [TracesNotDelivered.md](./runbooks/alerts/TracesNotDelivered.md) | Des traces sont perdues avant que Tempo ne les garde : ce qu'elles taisent, et où la ligne de journal retenue les compte (ADR-333) |
+| [BackgroundJobFailing.md](./runbooks/alerts/BackgroundJobFailing.md) | Une tâche de fond échoue en série (rappels, routines, jetons, purges…), par tâche (ADR-119) |
+| [ToolFamilyMissing.md](./runbooks/alerts/ToolFamilyMissing.md) | L'API a démarré sans une famille d'outils : son module n'a pas pu être importé (ADR-119) |
 | [OAuthCallbacksRefused.md](./runbooks/alerts/OAuthCallbacksRefused.md) | Retours OAuth refusés avant tout échange de jeton : état inconnu ou vérificateur PKCE absent, par fournisseur (ADR-119) |
 | [PKCEValidationFailures.md](./runbooks/alerts/PKCEValidationFailures.md) | Guide de dépannage PKCE (OAuth) ; l'alerte est `OAuthCallbacksRefused` |
 
@@ -632,7 +651,7 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [AgentsRouterLatencyHigh.md](./runbooks/alerts/AgentsRouterLatencyHigh.md) | Latence router élevée |
 | [AgentsRouterLowConfidenceHigh.md](./runbooks/alerts/AgentsRouterLowConfidenceHigh.md) | Confiance router faible |
 | [AgentsStreamingErrorRateHigh.md](./runbooks/alerts/AgentsStreamingErrorRateHigh.md) | Guide de dépannage : erreurs de streaming ; l'alerte est `ChatTurnsFailing` |
-| [AgentsTTFTViolation.md](./runbooks/alerts/AgentsTTFTViolation.md) | Violation TTFT |
+| [AgentsTTFTViolation.md](./runbooks/alerts/AgentsTTFTViolation.md) | Réponses trop lentes à commencer ; l'alerte est `ChatFirstAnswerSlow` |
 | [HighConversationResetRate.md](./runbooks/alerts/HighConversationResetRate.md) | Taux reset conversations |
 
 ### Alertes Redis
@@ -640,6 +659,7 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | Runbook | Description |
 |---------|-------------|
 | [RedisDown.md](./runbooks/alerts/RedisDown.md) | Redis indisponible |
+| [RedisPersistenceFailing.md](./runbooks/alerts/RedisPersistenceFailing.md) | Redis répond mais refuse toute écriture : sa sauvegarde sur disque échoue (ADR-119) |
 | [RedisConnectionPoolExhaustion.md](./runbooks/alerts/RedisConnectionPoolExhaustion.md) | Pool Redis épuisé |
 | [RedisRateLimitHighHitRate.md](./runbooks/alerts/RedisRateLimitHighHitRate.md) | Rate limit hits élevés |
 | [RedisRateLimitCheckLatencyHigh.md](./runbooks/alerts/RedisRateLimitCheckLatencyHigh.md) | Latence rate limit |
@@ -702,8 +722,8 @@ section ne référence.
 |-------------|---------|-------|
 | Python | 3.14 | Runtime |
 | FastAPI | 0.163.2 | Framework API |
-| LangGraph | 1.2.14 | Orchestration multi-agents |
-| langchain-core | 1.5.6 | Core abstractions |
+| LangGraph | 1.3.0 | Orchestration multi-agents |
+| langchain-core | 1.9.3 | Core abstractions |
 | SQLAlchemy | 2.0.59 | ORM async |
 | PostgreSQL | 16 + pgvector | Database + vector search |
 | redis (client Python) | 8.0.1 | Cache, sessions, rate limiting (serveur Redis 7.4) |
@@ -783,7 +803,7 @@ LIA/
 │   ├── knowledge/              # Fiches FAQ pour le RAG système
 │   ├── runbooks/               # Procédures opérationnelles et runbooks d'alertes
 │   ├── audit/                  # Audit technique 360° public + protocole
-│   └── maps/                   # Cartes vivantes : documents français générés (données : apps/web/src/data/maps)
+│   └── maps/                   # Cartes vivantes : documents français générés (données : apps/web/src/data/maps) ; architecture/ : sources du plan d'architecture
 ├── infrastructure/             # Docker, observabilité, cloudflared, claude-cli
 │   └── observability/          # Prometheus, Grafana, Loki, Tempo, Alertmanager
 └── scripts/                    # Déploiement, audit, i18n, perf, monitoring

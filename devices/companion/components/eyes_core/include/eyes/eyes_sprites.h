@@ -1,5 +1,5 @@
 /*
- * eyes_core - shapes an eye cannot morph into (a heart, a spiral, a drop, a cross).
+ * eyes_core - shapes an eye cannot morph into (a heart, a spiral, a drop, a cross, a star).
  *
  * Each shape is an 8-bit mask generated once, then drawn scaled and rotated. The masks are
  * memory the caller owns: eyes_core never allocates.
@@ -21,10 +21,11 @@ typedef enum {
     EYES_SPRITE_SPIRAL,
     EYES_SPRITE_DROP,
     EYES_SPRITE_CROSS,
+    EYES_SPRITE_STAR, /**< Three of them going round over the eyes, which stay. */
     EYES_SPRITE_KIND_COUNT,
 } eyes_sprite_kind_t;
 
-/** The masks of every shape: 0 is transparent, 255 fully lit. About 37 KB. */
+/** The masks of every shape: 0 is transparent, 255 fully lit. About 46 KB. */
 typedef struct {
     uint8_t mask[EYES_SPRITE_KIND_COUNT - 1][EYES_SPRITE_SIZE * EYES_SPRITE_SIZE];
     /** How far from its centre each mask is lit, in mask points: turned any way, a shape stays

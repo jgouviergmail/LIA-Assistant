@@ -347,6 +347,13 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         # keys. A device still calling is refused at its next request.
         by_user("external_access_tokens"),
         by_user("external_access_grants"),
+        # An account lived in by a model (2026-12-22). Its state goes FIRST: whatever writes
+        # a session or a note holds that row while it writes, so this removal waits for a
+        # write in flight and nothing is written after it. A session still running finds
+        # its claim gone and stops.
+        by_user("residents"),
+        by_user("resident_sessions"),
+        by_user("resident_notes"),
         by_user("user_usage_limits"),
         # GDPR (audit N-207.1): physiological data + ingestion tokens.
         # The user row is soft-deleted, so FK CASCADEs never fire — these
@@ -401,6 +408,14 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         by_user("webhook_channels"),
         by_user("connectors"),
         by_user("oauth_grants"),
+        # LIA's own mailbox (2026-12-23), AFTER its connector: a sweep records only while
+        # the connector exists and holds the account's row, then the connector, while it
+        # writes (``hold_connection``, this deletion's own order), so the removal waits
+        # for the rows a sweep is writing and nothing is written after it.
+        # What arrived goes before what LIA sent, which it may name (``SET NULL`` would
+        # rewrite rows about to go).
+        by_user("lia_mailbox_messages"),
+        by_user("lia_mailbox_sent"),
     ]
 
 

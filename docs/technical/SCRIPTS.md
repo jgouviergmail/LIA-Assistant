@@ -93,11 +93,19 @@ Scripts pour validation et monitoring de l'observabilité.
 | `check_ci_parity.py` | Les workflows `ci.yml` et `security.yml` orchestrent, ils n'implémentent pas (ADR-151) : échoue sur toute étape `run:` qui n'est ni un appel de tâche, ni un provisionnement déclaré, ni une exception motivée dans `CI_ONLY` | `task lint:ci-parity` |
 | `check_test_marker_coverage.py` | Gate F006 : collecte chaque nodeid avec ses markers et échoue si un test ne tourne dans **aucun** job CI (allowlist justifiée, shrink-only) | `task test:markers` |
 
+**Générateur** (lancé à chaque release, jamais dans une barrière de commit : ses comptes bougent à chaque fichier ajouté) :
+
+| Script | Description | Usage |
+|--------|-------------|-------|
+| `architecture_plan.py` | Le plan d'architecture servi par le site (`/architecture-plan.html`) : contrôle les schémas écrits à la main (`docs/maps/architecture/`) contre le dépôt, puis écrit UNE page autonome. Il s'arrête, en nommant chaque constat et sans rien écrire, sur un chemin, un symbole ou une décision cités qui n'existent plus, sur une brique des cartes vivantes que personne ne dessine, sur un domaine, un module, un paquet, une entrée du socle ou une zone du dépôt que personne ne revendique, sur une source qu'il n'a pas pu lire exactement (liste revenue vide, compte à zéro, fichier Python invalide ou disparu). Le dépôt est ce que git tient (jamais une marche du disque) et le Python est lu par sa syntaxe. Mesures : `architecture_measure.py` (fichiers et lecteurs dans `architecture_readers.py`, code du serveur dans `architecture_code.py`, cartes vivantes par `architecture_maps.py`, métriques par `measure_metric_coverage.py`) ; revendications : `architecture_claims.py` ; assemblage de la page : `architecture_page.py` ; les mots de la page sont dans `docs/maps/architecture/plan.json` | `task docs:architecture` (après `task docs:maps`) · contrôle seul : `-- --check` |
+| `architecture_plan_smoke.mjs` | La page générée ouverte sous jsdom : chaque vue dessine ce que portent ses données, chaque contrôle répond, aucune erreur de script. Attentes dérivées des données de la page | dernière étape de `task docs:architecture` |
+| `architecture_plan_layout.mjs` | La page dans un vrai navigateur (le Chromium du paquet e2e) : boîtes qui se touchent, flèche à travers une boîte, étiquette sur un titre de zone, avec et sans les polices web. Avec une adresse, tout blocage par la politique de contenu est un échec | `task docs:architecture:layout` (après retouche d'un schéma) |
+
 **Veille** (réseau, jamais dans une barrière de pull request — ADR-331) :
 
 | Script | Description | Usage |
 |--------|-------------|-------|
-| `dependency_watch.py` | Ce que les barrières ne voient pas, contre chaque version épinglée : avis publiés par le dépôt de chaque dépendance, fins de vie, faits de registre, moteur du navigateur. Chaque constat est corrigé ou accepté dans `dependency_watch_accepted.json` (motif, propriétaire, date de révision) ; une source muette est nommée | `task deps:watch` (hebdomadaire et à chaque release) |
+| `dependency_watch.py` | Ce que les barrières ne voient pas, contre chaque version épinglée : avis publiés par le dépôt de chaque dépendance, fins de vie, faits de registre, moteur du navigateur, âge des registres de modèles vendorisés. Chaque constat est corrigé ou accepté dans `dependency_watch_accepted.json` (motif, propriétaire, date de révision) ; une source muette est nommée | `task deps:watch` (hebdomadaire et à chaque release) |
 
 Hors de `audit/`, le rafraîchissement des verrous Python : `scripts/refresh_requirements_lock.py`
 (`task deps:refresh`) déplace tout ce que les manifestes permettent après le délai de carence de

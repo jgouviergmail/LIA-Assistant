@@ -21,6 +21,7 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from datetime import UTC, datetime
 
 import redis.asyncio as aioredis
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -300,11 +301,15 @@ class SchedulerLeaderElector:
             )
 
             # A scheduler paused by a lost lease resumes: ``running`` is True
-            # while it is paused, so it would never be started again.
+            # while it is paused, so it would never be started again. Its overdue
+            # runs keep APScheduler's misfire rules: the other leader may have run
+            # them meanwhile.
             if self._scheduler.state == STATE_PAUSED:
                 self._scheduler.resume()
                 logger.info("scheduler_leader_resumed", worker_id=self._worker_id)
             elif not self._scheduler.running:
+                # A first run already past belongs to this start, never to a skip.
+                self._rearm_overdue_runs()
                 self._scheduler.start()
                 jobs_count = len(self._scheduler.get_jobs())
                 logger.info(
@@ -345,6 +350,34 @@ class SchedulerLeaderElector:
                     error_type=type(exc).__name__,
                 )
                 logger.debug("scheduler_leader_on_elected_callback_error_details", exc_info=exc)
+
+    def _rearm_overdue_runs(self) -> None:
+        """Move every run time already past to now: a new leader runs it, never skips it.
+
+        Every worker registers the jobs at boot, ``next_run_time=now + delay`` included,
+        and starts its scheduler only when it wins the lease. A worker elected hours later
+        (a takeover) found those first runs hours old, and APScheduler skipped each one
+        older than its grace time — « was missed by 5:53:26 » for the push channels'
+        renewal on 2026-12-26, which then waited a whole six-hour interval. A first run
+        belongs to the leader's start, as it does at a boot elected at once: one run per
+        job, never a backlog. Called at a FIRST start only: a scheduler resumed after a lost
+        lease keeps APScheduler's misfire rules, since the other leader may have run its
+        jobs meanwhile (ADR-046 amendment 2026-10-13).
+        """
+        now = datetime.now(UTC)
+        rearmed = [
+            job.id
+            for job in self._scheduler.get_jobs()
+            if (due := getattr(job, "next_run_time", None)) is not None and due < now
+        ]
+        for job_id in rearmed:
+            self._scheduler.modify_job(job_id, next_run_time=now)
+        if rearmed:
+            logger.info(
+                "scheduler_leader_overdue_runs_rearmed",
+                worker_id=self._worker_id,
+                jobs=rearmed,
+            )
 
     async def _release_lock(self) -> None:
         """Release the lease, only if this worker still owns it (ADR-263).

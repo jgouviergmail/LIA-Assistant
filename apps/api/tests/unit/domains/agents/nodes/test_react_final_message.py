@@ -16,7 +16,7 @@ without the blocks. A synthetic history of three short turns reproduces it (3 of
 from __future__ import annotations
 
 import time
-from pathlib import Path
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -41,8 +41,10 @@ from src.domains.agents.nodes.react_recovery import (
     recovery_shown,
 )
 from src.domains.agents.nodes.response_node import _prepare_conversational_messages
+from src.domains.agents.prompts.scratchpad import render_scratchpad
 from src.domains.agents.utils.message_filters import empty_answer_removals
 from src.infrastructure.llm.message_view import MODEL_VIEW_KEY, MODEL_VIEW_VERSION
+from tests.helpers.debug_observation import observing
 
 pytestmark = [pytest.mark.unit]
 
@@ -55,9 +57,6 @@ DRAFT = f"{REASONING}\n{FINDINGS}"
 DECLARATION = "<unresolved>\n- Pollen in Lyon: forecast tool, web search\n</unresolved>"
 FACT = "Pollen in Lyon: forecast tool, web search"
 CALL = {"id": "c1", "name": "get_weather_forecast_tool", "args": {}}
-PROMPT = (
-    Path(__file__).resolve().parents[5] / "src/domains/agents/prompts/v1/react_agent_prompt.txt"
-)
 
 
 def _reasoning_free(messages: list[BaseMessage]) -> bool:
@@ -209,7 +208,7 @@ class TestWhichMessagesAreRepaired:
         assert isinstance(replaced, AIMessage) and replaced.content == [use]
 
     def test_a_message_without_an_id_cannot_be_repaired(self) -> None:
-        assert scratchpad_repairs([AIMessage(DRAFT)]) == {}
+        assert scratchpad_repairs([AIMessage(DRAFT, id=None)]) == {}
 
 
 class TestTheTurnStartRepairs:
@@ -315,7 +314,7 @@ class TestTheTurnsNobodyWrote:
     def test_a_call_or_a_message_without_an_id_is_left_alone(self) -> None:
         call = AIMessage(content="", id="a1", tool_calls=[CALL])
 
-        assert empty_answer_removals([call, AIMessage(content="")]) == []
+        assert empty_answer_removals([call, AIMessage(content="", id=None)]) == []
 
     def test_an_id_another_repair_mends_gets_no_second_operation(self) -> None:
         """The reducer refuses to remove one id twice."""
@@ -333,6 +332,52 @@ class TestTheTurnsNobodyWrote:
         turn_start_history_repairs([HumanMessage("q", id="h1"), self._refused("a1")])
 
         assert REGISTRY.get_sample_value("langgraph_history_repairs_total", labels) == before + 1
+
+
+class TestEveryTurnStartRepairIsSaid:
+    """What the turn start counts, the debug panel is told: one verdict per count,
+    under the same shape and action (ADR-107 amendment 2026-12-23)."""
+
+    _PAIRS = (
+        ("reasoning_scratchpad", "replacement"),
+        ("empty_answer", "removal"),
+        ("tool_calls", "replacement"),
+        ("call_block", "removal"),
+    )
+
+    @staticmethod
+    def _counted(shape: str, action: str) -> float:
+        labels = {"shape": shape, "action": action}
+        return REGISTRY.get_sample_value("langgraph_history_repairs_total", labels) or 0.0
+
+    def test_each_counted_repair_is_said_once_under_its_shape_and_action(self) -> None:
+        use = {"type": "tool_use", "id": "c9", "name": "x", "input": {}}
+        history: list[BaseMessage] = [
+            HumanMessage("q", id="h1"),
+            AIMessage(DRAFT, id="a1"),  # reasoning left in the thread
+            TestTheTurnsNobodyWrote._refused("a2"),  # an answer no model wrote
+            AIMessage("text", id="a3", tool_calls=[CALL]),  # a call never answered
+            AIMessage(content=[use], id="a4"),  # a call block never answered
+            HumanMessage("q2", id="h2"),
+        ]
+        before = {pair: self._counted(*pair) for pair in self._PAIRS}
+
+        with observing() as observer:
+            turn_start_history_repairs(history)
+            said = Counter(
+                str(event.data["detail"])
+                for event in observer.events
+                if event.phase == "history_repaired"
+            )
+
+        counted = Counter(
+            {
+                f"{shape}:{action}": round(self._counted(shape, action) - before[(shape, action)])
+                for shape, action in self._PAIRS
+            }
+        )
+        assert counted == Counter(f"{shape}:{action}" for shape, action in self._PAIRS)
+        assert said == counted
 
 
 def _finalize_state(last: AIMessage) -> dict[str, Any]:
@@ -451,7 +496,11 @@ class TestTheDraftHandOff:
 
 
 def test_the_prompt_asks_for_the_tag_the_code_removes() -> None:
-    """The tag is named twice — in the prompt, in the code — and held equal here."""
-    prompt = PROMPT.read_text(encoding="utf-8")
+    """The tag is named twice — in the prompt, in the code — and held equal here: in
+    the instruction, in its example and in the output rule."""
+    asked = render_scratchpad("react_agent_prompt", written=True)
 
-    assert f"<{SCRATCHPAD_TAG}>" in prompt and f"</{SCRATCHPAD_TAG}>" in prompt
+    assert f"<{SCRATCHPAD_TAG}>" in asked.rule
+    assert asked.example.startswith(f"<{SCRATCHPAD_TAG}>\n")
+    assert f"</{SCRATCHPAD_TAG}>" in asked.example
+    assert f"<{SCRATCHPAD_TAG}>...</{SCRATCHPAD_TAG}>" in asked.output

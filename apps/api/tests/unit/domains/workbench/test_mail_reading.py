@@ -32,6 +32,7 @@ from src.domains.workbench import mail_reading
 from src.domains.workbench.availability import listing_page_size
 from src.domains.workbench.mail_projection import has_attachments
 from src.domains.workbench.schemas.mail import MailAddress, MailListing
+from tests.helpers.mail_providers import Mail, open_mailbox
 
 pytestmark = pytest.mark.unit
 
@@ -95,6 +96,35 @@ class TestTheListing:
             await mail_reading.list_messages(USER, PARIS, MailListing(), size=5)
 
         assert client.search_emails.await_args.kwargs["max_results"] == 5
+
+    @pytest.mark.parametrize("words", ["", "Budget"], ids=["a folder", "words"])
+    @pytest.mark.parametrize(
+        ("provider", "kind"),
+        [("google", GMAIL), ("microsoft", OUTLOOK), ("apple", ConnectorType.APPLE_EMAIL)],
+        ids=["google", "microsoft", "apple"],
+    )
+    async def test_a_page_filed_away_hides_none_of_the_next(
+        self, provider: str, kind: ConnectorType, words: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The rows acted on leave the list, and « more » goes on below the last one shown."""
+        size = listing_page_size()
+        client, server = open_mailbox(
+            provider, [Mail(f"Budget {rank}") for rank in range(3 * size)], monkeypatch
+        )
+        shown: list[str] = []
+        token: str | None = None
+
+        with _door(client, kind):
+            for _ in range(3):
+                page = await mail_reading.list_messages(
+                    USER, PARIS, MailListing(q=words or None, page_token=token)
+                )
+                rows = [row.subject for row in page.items]
+                shown += rows
+                server.archive(*rows)
+                token = page.next_page_token
+
+        assert shown == [f"Budget {rank}" for rank in range(3 * size)]
 
     async def test_a_gmail_label_is_read_by_its_id(self) -> None:
         client = MagicMock(search_in_labels=AsyncMock(return_value=_page()))

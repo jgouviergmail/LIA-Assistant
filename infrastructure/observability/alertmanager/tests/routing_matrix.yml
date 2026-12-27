@@ -8,15 +8,15 @@
 # listed in ROUTING ORDER — the order amtool reports them in.
 #
 # `alerts` name loaded alerts of alerts-core.yml (their labels are read from
-# the file) or synthetic ones carrying their own labels: no loaded alert
-# reaches the security route today — declared dormant, with its reason, by
-# test_alertmanager_template_guard.py — and it is rendered.
+# the file) or synthetic ones carrying their own labels: every account
+# security alert is a warning today, so a critical one is made up to prove
+# that the security team hears it too.
 # `configs` lists, per receiver, the notification kinds it holds once
 # rendered; `values` pins rendered values to the exact variable typed.
 # ===================================================================
 
 synthetic_alerts:
-  OAuthTokenRefreshFailing: {severity: critical, component: oauth, tier: core}
+  AccountTakeover: {severity: critical, component: auth, tier: core}
 
 smtp: &smtp
   ALERTMANAGER_SMTP_SMARTHOST: smtp.example.invalid:587
@@ -38,13 +38,16 @@ cases:
     env: {}
     alerts:
       DatabaseDown: [default-log]
-      SSELatencyP95High: [default-log]
+      ChatFirstAnswerSlow: [default-log]
+      AlertingHeartbeat: [default-log]
 
   - name: no-smtp-with-webhook
     env: {<<: *webhook}
     alerts:
       DatabaseDown: [lia-api-webhook]
       EmbeddingOperationsFailing: [lia-api-webhook]
+      # LIA opens an incident on every alert it is told: never on this one.
+      AlertingHeartbeat: [default-log]
 
   # Production today: SMTP alone. Every loaded alert reaches the backend team,
   # the warnings included; no team, Slack or PagerDuty block is rendered.
@@ -54,30 +57,36 @@ cases:
       DatabaseDown: [critical]
       RedisDown: [critical]
       RedisConnectionPoolExhaustion: [critical]
-      SSELatencyP95High: [warning]
+      ChatFirstAnswerSlow: [warning]
       LLMCallsWithoutUsage: [warning]
       EmbeddingOperationsFailing: [warning]
-      OAuthTokenRefreshFailing: [critical]
+      PasswordResetAbuse: [warning]
+      AccountTakeover: [critical]
+      AlertingHeartbeat: [heartbeat]
     configs:
       critical: [email]
       warning: [email]
+      # No monitor configured: the receiver holds nothing, the heartbeat stops there.
+      heartbeat: []
     absent: [ml-team, security-team]
 
   - name: smtp-with-webhook
     env: {<<: [*smtp, *webhook]}
     alerts:
       DatabaseDown: [lia-api-webhook, critical]
-      SSELatencyP95High: [lia-api-webhook, warning]
+      ChatFirstAnswerSlow: [lia-api-webhook, warning]
 
   # A team with an address of its own is told IN ADDITION to the backend.
   - name: distinct-teams
     env: {<<: [*smtp, *teams]}
     alerts:
       DatabaseDown: [critical]
-      SSELatencyP95High: [warning, ml-team]
+      ChatFirstAnswerSlow: [warning, ml-team]
       LLMCallsWithoutUsage: [warning, ml-team]
       EmbeddingOperationsFailing: [warning]
-      OAuthTokenRefreshFailing: [critical, security-team]
+      PasswordResetAbuse: [warning, security-team]
+      OAuthCallbacksRefused: [warning, security-team]
+      AccountTakeover: [critical, security-team]
     configs:
       ml-team: [email]
       security-team: [email]
@@ -89,8 +98,8 @@ cases:
       ALERTMANAGER_ML_TEAM_EMAIL: Backend@Example.invalid
       ALERTMANAGER_SECURITY_TEAM_EMAIL: BACKEND@EXAMPLE.INVALID
     alerts:
-      SSELatencyP95High: [warning]
-      OAuthTokenRefreshFailing: [critical]
+      ChatFirstAnswerSlow: [warning]
+      PasswordResetAbuse: [warning]
     absent: [ml-team, security-team]
 
   - name: every-channel
@@ -100,15 +109,21 @@ cases:
       ALERTMANAGER_SLACK_WEBHOOK_WARNING: https://hooks.slack.example.invalid/warning
       ALERTMANAGER_SLACK_WEBHOOK_SECURITY: https://hooks.slack.example.invalid/security
       ALERTMANAGER_PAGERDUTY_ROUTING_KEY: proof-routing-key
+      ALERTMANAGER_HEARTBEAT_URL: https://monitor.example.invalid/ping/proof
     alerts:
+      AlertingHeartbeat: [heartbeat]
       DatabaseDown: [lia-api-webhook, critical]
-      SSELatencyP95High: [lia-api-webhook, warning, ml-team]
-      OAuthTokenRefreshFailing: [lia-api-webhook, critical, security-team]
+      ChatFirstAnswerSlow: [lia-api-webhook, warning, ml-team]
+      PasswordResetAbuse: [lia-api-webhook, warning, security-team]
+      AccountTakeover: [lia-api-webhook, critical, security-team]
     configs:
       critical: [email, slack, pagerduty]
       warning: [email, slack]
       security-team: [email, slack]
       ml-team: [email]
+      heartbeat: [webhook]
+    values:
+      receiver.heartbeat.webhook_configs.0.url: https://monitor.example.invalid/ping/proof
     # Every subject/title, body and PagerDuty source detail renders through
     # amtool for both firing and resolved alerts, without sending anything.
     notification_identities:
@@ -157,20 +172,34 @@ cases:
       <<: *smtp
       ALERTMANAGER_SLACK_WEBHOOK_WARNING: https://hooks.slack.example.invalid/warning
     alerts:
-      SSELatencyP95High: [warning]
+      ChatFirstAnswerSlow: [warning]
     configs:
       critical: [email]
       warning: [email, slack]
 
-  # The security channel is the critical one: posting there twice adds nothing.
+  # The security channel is the warnings' one, where every account security
+  # alert is already posted: posting there twice adds nothing.
+  - name: security-slack-is-the-warning-one
+    env:
+      <<: *smtp
+      ALERTMANAGER_SLACK_WEBHOOK_WARNING: https://hooks.slack.example.invalid/shared
+      ALERTMANAGER_SLACK_WEBHOOK_SECURITY: https://hooks.slack.example.invalid/shared
+    alerts:
+      PasswordResetAbuse: [warning]
+    absent: [security-team]
+
+  # …but the critical channel never sees a warning: without its own route the
+  # security channel would hear nothing at all.
   - name: security-slack-is-the-critical-one
     env:
       <<: *smtp
       ALERTMANAGER_SLACK_WEBHOOK_CRITICAL: https://hooks.slack.example.invalid/shared
       ALERTMANAGER_SLACK_WEBHOOK_SECURITY: https://hooks.slack.example.invalid/shared
     alerts:
-      OAuthTokenRefreshFailing: [critical]
-    absent: [security-team]
+      PasswordResetAbuse: [warning, security-team]
+    configs:
+      warning: [email]
+      security-team: [slack]
 
   # A security channel of its own, but no address of its own: the channel alone.
   - name: security-slack-of-its-own
@@ -179,7 +208,7 @@ cases:
       ALERTMANAGER_SECURITY_TEAM_EMAIL: backend@example.invalid
       ALERTMANAGER_SLACK_WEBHOOK_SECURITY: https://hooks.slack.example.invalid/security
     alerts:
-      OAuthTokenRefreshFailing: [critical, security-team]
+      PasswordResetAbuse: [warning, security-team]
     configs:
       security-team: [slack]
 

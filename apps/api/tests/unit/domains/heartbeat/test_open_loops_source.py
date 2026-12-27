@@ -182,13 +182,6 @@ def _patch_db():
     return patch("src.domains.heartbeat.proactive_task.get_db_context", new=_ctx)
 
 
-def _patch_store():
-    return patch(
-        "src.infrastructure.proactive.context_sink.write_heartbeat_context",
-        new=AsyncMock(),
-    )
-
-
 def _result(metadata: dict) -> ProactiveTaskResult:
     return ProactiveTaskResult(
         success=True,
@@ -208,7 +201,6 @@ class TestPostNotifyBump:
 
         with (
             _patch_db(),
-            _patch_store(),
             patch(
                 "src.domains.heartbeat.repository.HeartbeatNotificationRepository"
             ) as hb_repo_cls,
@@ -236,7 +228,6 @@ class TestPostNotifyBump:
 
         with (
             _patch_db(),
-            _patch_store(),
             patch(
                 "src.domains.heartbeat.repository.HeartbeatNotificationRepository"
             ) as hb_repo_cls,

@@ -165,6 +165,15 @@ Run this drill **after every schema migration deploy** and at least monthly.
 
 ## Full restore
 
+Both commands below pass `max_parallel_maintenance_workers=0`, and it is not optional. A
+parallel build of a vector index takes `maintenance_work_mem` (128 MB in production) from
+the container's shared memory (64 MB): PostgreSQL reports « could not resize shared memory
+segment », `psql` goes on, and the restore ends with every row but without some of its
+vector indexes. Measured on 2026-12-24 with a production dump: 5 vector indexes of 7
+without the option, 7 of 7 with it. The migrations that build such an index set the same
+option. Look for `ERROR` in what `psql` prints: one that names an index or a table means an
+incomplete restore.
+
 ### A. Into a throwaway container (inspection / partial recovery)
 
 ```bash
@@ -176,7 +185,9 @@ docker run -d --name lia-restore-tmp \
   "$(docker inspect --format '{{.Config.Image}}' lia-postgres-prod)"
 # wait for: docker exec lia-restore-tmp pg_isready
 
-gunzip -c "$BACKUPFILE" | docker exec -i lia-restore-tmp psql -U <user> -d lia
+gunzip -c "$BACKUPFILE" | docker exec -i \
+  -e PGOPTIONS='-c max_parallel_maintenance_workers=0' \
+  lia-restore-tmp psql -q -U <user> -d lia
 ```
 
 Then `docker exec -it lia-restore-tmp psql -U <user> -d lia` to inspect or COPY out
@@ -195,7 +206,8 @@ docker compose -f docker-compose.prod.yml stop api web
 
 # 2. Restore (single command — self-cleaning dump)
 gunzip -c ./backups/postgres/last/<dump>.sql.gz \
-  | docker exec -i lia-postgres-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+  | docker exec -i -e PGOPTIONS='-c max_parallel_maintenance_workers=0' \
+    lia-postgres-prod psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 
 # 3. Check schema revision vs the deployed code (informational)
 docker exec lia-postgres-prod psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB" \

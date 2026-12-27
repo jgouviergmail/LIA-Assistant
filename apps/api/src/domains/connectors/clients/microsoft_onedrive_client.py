@@ -425,13 +425,16 @@ class MicrosoftOneDriveClient(OneDriveChangesMixin, BaseMicrosoftClient):
             "link": _link_of(anyone) if anyone else None,
         }
 
-    async def share_with(self, file_id: str, email: str, role: str) -> None:
+    async def share_with(
+        self, file_id: str, email: str, role: str, *, message: str | None = None
+    ) -> None:
         """Give a person access; Graph tells them.
 
         Args:
             file_id: The item.
             email: Their address.
             role: ``reader`` or ``writer``.
+            message: Words added to the invitation Graph sends them; None adds none.
         """
         await self._make_request(
             "POST",
@@ -441,6 +444,7 @@ class MicrosoftOneDriveClient(OneDriveChangesMixin, BaseMicrosoftClient):
                 "roles": [_GRAPH_ROLES[role]],
                 "requireSignIn": True,
                 "sendInvitation": True,
+                **({"message": message} if message else {}),
             },
             max_retries=1,
         )

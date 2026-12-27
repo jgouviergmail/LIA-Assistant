@@ -3186,6 +3186,55 @@
       "theme": "experience",
       "functional": ["f.nativeavatar"],
       "technical": ["t.nativeavatar", "t.web"]
+    },
+    {
+      "adr": 426,
+      "date": "2026-12-20",
+      "theme": "experience",
+      "functional": ["f.nativeavatar"],
+      "technical": ["t.nativeavatar", "t.web"]
+    },
+    {
+      "adr": 427,
+      "date": "2026-12-24",
+      "theme": "connectors",
+      "functional": ["f.mail", "f.connectors", "f.notifications"],
+      "technical": [
+        "t.channels",
+        "t.connclients",
+        "t.scheduler",
+        "t.push",
+        "t.postgres",
+        "t.alerts"
+      ]
+    },
+    {
+      "adr": 428,
+      "date": "2026-12-23",
+      "theme": "knowledge",
+      "functional": ["f.rag", "f.documents", "f.routing"],
+      "technical": ["t.embeddings", "t.structured", "t.toolsys", "t.planner", "t.router"]
+    },
+    {
+      "adr": 429,
+      "date": "2026-12-24",
+      "theme": "experience",
+      "functional": ["f.admin", "f.nativeavatar"],
+      "technical": ["t.web"]
+    },
+    {
+      "adr": 430,
+      "date": "2026-12-25",
+      "theme": "trust",
+      "functional": ["f.resident", "f.hitl", "f.peers", "f.admin"],
+      "technical": ["t.resident", "t.scheduler", "t.react", "t.hitl", "t.registers"]
+    },
+    {
+      "adr": 431,
+      "date": "2026-12-26",
+      "theme": "proactive",
+      "functional": ["f.heartbeat", "f.moments", "f.llmconfig"],
+      "technical": ["t.proactive", "t.react", "t.toolsys"]
     }
   ]
 }

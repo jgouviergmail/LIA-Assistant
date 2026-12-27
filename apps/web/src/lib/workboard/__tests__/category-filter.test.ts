@@ -118,13 +118,22 @@ describe('the folded summary — the lane filter', () => {
     );
   });
 
+  it('names the unfiled lane as the board does for a reader with no category', () => {
+    expect(describeFilters({ uncategorized: true }, t, nameOf, false)).toBe(
+      'workboard.lanes.tickets'
+    );
+    expect(describeFilters({ uncategorized: true }, t, nameOf, true)).toBe(
+      'workboard.lanes.unfiled'
+    );
+  });
+
   it('never prints an id: a category it cannot name is left out, or named by its field', () => {
     expect(describeFilters({ category: [HOME, WORK] }, t, nameOf)).toBe('Home');
     // Nothing nameable at all — the list has not loaded, or the URL carries a
     // lane that is gone. The summary must still say that SOMETHING narrows the
     // board, or it would read « no filter » beside a badge that counts one.
-    expect(describeFilters({ category: [WORK] }, t, nameOf)).toBe('workboard.filters.category');
-    expect(describeFilters({ category: [WORK] }, t)).toBe('workboard.filters.category');
+    expect(describeFilters({ category: [WORK] }, t, nameOf)).toBe('workboard.filters.lane');
+    expect(describeFilters({ category: [WORK] }, t)).toBe('workboard.filters.lane');
   });
 
   it('reads the lanes after the priority and before « overdue »', () => {

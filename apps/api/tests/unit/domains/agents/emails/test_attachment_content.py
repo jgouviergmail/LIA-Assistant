@@ -8,9 +8,9 @@ image described by the vision slot under a page bound, as is a scan when
 reading pictures is switched off. What the tests pin:
 
 - the route is decided on the bytes, never on the sender's word alone;
-- the model calls ride the turn's config (the spend is the turn's), refuse a
-  truncated answer (ADR-275) and step aside under a ceiling refusal
-  (``skipped_quota`` — never « failed »);
+- the model calls ride the turn's config (the spend is the turn's), refuse an
+  answer its provider did not finish (ADR-285 amendment 2026-12-22) and step aside
+  under a ceiling refusal (``skipped_quota`` — never « failed »);
 - the pages handed to a model are bounded, and a cut is stated.
 """
 
@@ -29,6 +29,7 @@ from src.domains.document_ocr.pages import PageImage
 from src.domains.document_ocr.transcription import OcrOutcome
 from src.domains.rag_spaces import document_reading
 from src.domains.rag_spaces.bytes_text import extract_text_from_bytes
+from tests.helpers.model_answers import declined, in_blocks, wordless
 
 pytestmark = pytest.mark.unit
 
@@ -208,6 +209,35 @@ async def test_vision_reading_refuses_a_truncated_answer() -> None:
         )
     assert reading.outcome == "truncated"
     assert reading.text == ""
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        # A model that always thinks: its words, never the blocks around them.
+        (in_blocks("An invoice of 120 EUR."), ac.VisionReading("ok", "An invoice of 120 EUR.")),
+        # What it wrote before its provider stopped it is no description of the picture.
+        (declined("An invoice of"), ac.VisionReading("failed")),
+        (wordless(), ac.VisionReading("empty")),
+    ],
+    ids=["in-blocks", "declined", "wordless"],
+)
+async def test_vision_reading_is_the_words_of_a_finished_answer(
+    reply: AIMessage, expected: ac.VisionReading
+) -> None:
+    with (
+        patch.object(ac, "invoke_with_instrumentation", AsyncMock(return_value=reply)),
+        patch.object(ac, "get_llm", return_value=MagicMock()),
+        patch.object(ac, "spend_blocked", AsyncMock(return_value=False)),
+    ):
+        reading = await ac.describe_with_vision(
+            ac.RenderedPages([_png()], 1),
+            question=None,
+            language="en",
+            user_id=ACCOUNT,
+            config=None,
+        )
+    assert reading == expected
 
 
 async def test_vision_reading_steps_aside_under_a_ceiling_refusal() -> None:

@@ -52,6 +52,7 @@ function laneParams(filters: BoardFilters): Record<string, QueryParamValue> {
   const params: Record<string, QueryParamValue> = {};
   if (filters.category?.length) params.category = filters.category;
   if (filters.uncategorized) params.uncategorized = true;
+  if (filters.feedback_lane?.length) params.feedback_lane = filters.feedback_lane;
   return params;
 }
 

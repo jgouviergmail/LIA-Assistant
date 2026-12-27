@@ -29,6 +29,7 @@ import type {
 } from '../../src/types/llm-config';
 import { psycheEfficacyProfile } from '../fixtures/psyche-efficacy';
 import { memoryLifetimeRoutes, surfaceMemoryLimits } from '../fixtures/settings-surfaces';
+import { lanesOfPlainBoard } from '../fixtures/workboard-world';
 import { MAIL_ANALYSIS_NAMES, mailAnalysisRoutes } from './mail-analysis-screenshot-data';
 import { WEATHER_NAMES, weatherScreenshotRoutes } from './weather-screenshot-data';
 import { HEALTH_NAMES, healthScreenshotRoutes } from './health-screenshot-data';
@@ -500,6 +501,7 @@ export const TICKETS: TicketRow[] = [
   owner_user_id: OWNER,
   parent_id: null,
   category_id: null,
+  feedback_lane: null,
   title: ticketNames[index],
   description:
     index === 0
@@ -547,8 +549,9 @@ export const EXTENDED_BOARD: BoardPage = {
   tickets: TICKETS,
   total: TICKETS.length,
   counts_by_status: boardCounts,
-  // The account of this proof has no category: its board is the flat one.
-  lanes: [],
+  // The account of this proof has no category: its board has the lane of
+  // what is filed nowhere and the two built-in lanes every board carries.
+  lanes: lanesOfPlainBoard(boardCounts),
 };
 
 const openTickets = TICKETS.filter(ticket => ticket.status !== 'done');
@@ -572,7 +575,7 @@ export const EXTENDED_BOARD_SUMMARY: BoardSummary = {
       ((ticket.status === 'waiting' || ticket.status === 'confirming') &&
         ticket.assignee_kind === 'human')
   ).length,
-  lanes: [],
+  lanes: lanesOfPlainBoard(boardCounts),
   owned: TICKETS.length,
   max_tickets: 200,
   max_runs_per_ticket: 10,

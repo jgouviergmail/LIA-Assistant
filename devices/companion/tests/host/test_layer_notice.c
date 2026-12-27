@@ -160,7 +160,8 @@ static void every_line_sits_centred_under_the_eyes_whole_on_the_screen(void)
             blank += right < 0 ? 1 : 0;
             off_centre += abs(left - (W - 1 - right)) > 3 ? 1 : 0;
             /* Below the eyes, even widened by an expression. */
-            on_the_eyes += top <= (int)(EYES_CENTER_Y_PX + 1.3f * EYES_HALF_HEIGHT_PX) ? 1 : 0;
+            const float eyes_y = 0.5f * (float)H - EYES_CENTER_ABOVE_MIDDLE_PX;
+            on_the_eyes += top <= (int)(eyes_y + 1.3f * EYES_HALF_HEIGHT_PX) ? 1 : 0;
         }
     }
     CHECK(outside == 0);
@@ -336,6 +337,7 @@ static void every_notice_fits_whole_in_every_language(void)
         TEXT_NOTICE_TOO_SOON,      TEXT_NOTICE_AGENT_UNSET, TEXT_NOTICE_BUDGET_REACHED,
         TEXT_NOTICE_REFUSED,       TEXT_NOTICE_VOICE_UNAVAILABLE, TEXT_NOTICE_SAFE_MODE,
         TEXT_NOTICE_WAITING,       TEXT_NOTICE_INITIALISING, TEXT_NOTICE_MODEL_UNSUPPORTED,
+        TEXT_NOTICE_FINISHING,     TEXT_NOTICE_ON_THE_PHONE,
     };
     const int limit = W - 2 * DISPLAY_NOTICE_MARGIN_PX;
     for (size_t i = 0; i < sizeof(notices) / sizeof(notices[0]); i++) {

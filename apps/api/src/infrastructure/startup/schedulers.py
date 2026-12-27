@@ -42,7 +42,6 @@ from src.core.constants import (
     SCHEDULER_JOB_MOMENT_SWEEP,
     SCHEDULER_JOB_OAUTH_HEALTH,
     SCHEDULER_JOB_PRODUCT_ROLLUP,
-    SCHEDULER_JOB_PSYCHE_DREAM_CYCLE,
     SCHEDULER_JOB_RAG_JOB_REAPER,
     SCHEDULER_JOB_REMINDER_NOTIFICATION,
     SCHEDULER_JOB_SCHEDULED_ACTION_EXECUTOR,
@@ -64,21 +63,25 @@ from src.infrastructure.scheduler.memory_cleanup import cleanup_memories
 from src.infrastructure.scheduler.memory_consolidation import consolidate_memories
 from src.infrastructure.scheduler.oauth_health import check_oauth_health_all_users
 from src.infrastructure.scheduler.reminder_notification import process_pending_reminders
-from src.infrastructure.scheduler.scheduled_action_executor import (
-    process_scheduled_actions,
-)
+from src.infrastructure.scheduler.scheduled_action_budget import ticks_in_flight
+from src.infrastructure.scheduler.scheduled_action_executor import process_scheduled_actions
 from src.infrastructure.scheduler.token_refresh import refresh_expiring_tokens
 from src.infrastructure.scheduler.unverified_account_cleanup import (
     cleanup_unverified_accounts,
 )
+from src.infrastructure.startup.draining import on_draining
 from src.infrastructure.startup.scheduler_agenda import register_agenda_publication
-from src.infrastructure.startup.scheduler_conversations import register_conversation_cleanup
+from src.infrastructure.startup.scheduler_conversations import (
+    register_checkpoint_prune,
+    register_conversation_cleanup,
+)
 from src.infrastructure.startup.scheduler_devops import register_devops_recovery
 from src.infrastructure.startup.scheduler_discussions import register_discussion_jobs
 from src.infrastructure.startup.scheduler_focus import register_focus_cleanup
 from src.infrastructure.startup.scheduler_ingestion import register_ingestion_jobs
 from src.infrastructure.startup.scheduler_jitter import jitter_seconds_for
 from src.infrastructure.startup.scheduler_ledger import register_ledger_jobs
+from src.infrastructure.startup.scheduler_lia_mailbox import register_lia_mailbox_jobs
 from src.infrastructure.startup.scheduler_mail_analysis import register_mail_analysis_jobs
 from src.infrastructure.startup.scheduler_media import register_media_jobs
 from src.infrastructure.startup.scheduler_meetings import register_meetings_jobs
@@ -86,6 +89,7 @@ from src.infrastructure.startup.scheduler_news import register_news_jobs
 from src.infrastructure.startup.scheduler_peers import register_peer_maintenance
 from src.infrastructure.startup.scheduler_push import register_push_jobs
 from src.infrastructure.startup.scheduler_radio import register_radio_jobs
+from src.infrastructure.startup.scheduler_resident import register_resident_jobs
 from src.infrastructure.startup.scheduler_telephony import register_telephony_jobs
 from src.infrastructure.startup.scheduler_training import register_training_cleanup
 from src.infrastructure.startup.scheduler_usage_batches import register_usage_batch_recovery
@@ -166,6 +170,9 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         scheduler,
         on_elected=_on_scheduler_elected,
     )
+    # A worker that starts to stop takes no job any more, and no lease: told the moment the
+    # stop is decided, not after uvicorn has waited for the open connections (ADR-117).
+    on_draining(leader_elector.pause_jobs)
 
     # Start APScheduler for background tasks
     try:
@@ -295,6 +302,9 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         # would spend a user-visible promise to smooth a provider's load. It is
         # the one interval job exempt from the jitter guard, which carries the
         # same reason in writing.
+        # Ticks overlap: a tick waits for its own batch, never for another's, and
+        # every tick shares the worker's one bound of concurrency (ADR-265
+        # amendment 2026-12-26): as many as a live run spans, retries included, plus one.
         scheduler.add_job(
             process_scheduled_actions,
             trigger="interval",
@@ -302,7 +312,7 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
             id=SCHEDULER_JOB_SCHEDULED_ACTION_EXECUTOR,
             name="Process scheduled actions",
             replace_existing=True,
-            max_instances=1,
+            max_instances=ticks_in_flight(),
             misfire_grace_time=30,
         )
 
@@ -645,26 +655,6 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
             interval_seconds=settings.rag_job_reaper_interval_seconds,
         )
 
-        # Schedule psyche weekly narrative (Psyche Engine — self-reflection)
-        if getattr(settings, "psyche_enabled", False):
-            from src.infrastructure.scheduler.psyche_snapshot import (
-                process_psyche_weekly_narrative,
-            )
-
-            scheduler.add_job(
-                process_psyche_weekly_narrative,
-                trigger="cron",
-                day_of_week="sun",
-                hour=3,
-                minute=0,
-                id=SCHEDULER_JOB_PSYCHE_DREAM_CYCLE,
-                name="Psyche weekly narrative",
-                replace_existing=True,
-                max_instances=1,
-                misfire_grace_time=600,
-            )
-            logger.info("psyche_weekly_narrative_job_scheduled", cron="sun@03:00")
-
         # Schedule attachment cleanup (evolution F4 — File Attachments).
         # Bounded TTL retirement and retryable file effects. NOT
         # gated on the uploads ceiling (ADR-279, amended 2026-09-12): four
@@ -692,6 +682,7 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         )
 
         register_conversation_cleanup(scheduler)
+        register_checkpoint_prune(scheduler)
         register_focus_cleanup(scheduler)
         register_training_cleanup(scheduler)
         register_usage_batch_recovery(scheduler)
@@ -792,6 +783,12 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
 
         # The inbox analysis' sweep (2026-11-24), in scheduler_mail_analysis.py.
         register_mail_analysis_jobs(scheduler)
+
+        # The sweep of LIA's own mailbox (2026-12-23), in scheduler_lia_mailbox.py.
+        register_lia_mailbox_jobs(scheduler)
+
+        # The lived-in accounts' sweep (2026-12-24), in scheduler_resident.py.
+        register_resident_jobs(scheduler)
 
         # The Media section's TV guide sweep (2026-11-26), in scheduler_media.py.
         register_media_jobs(scheduler)

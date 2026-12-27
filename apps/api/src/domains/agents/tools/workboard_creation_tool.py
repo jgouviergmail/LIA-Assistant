@@ -1,4 +1,8 @@
-"""Compatibility parsing ends in the same exact native creation proposal."""
+"""Compatibility parsing ends in the same exact native creation proposal.
+
+The proposal carries the turn it was asked in: the ticket a person confirms
+keeps that reference, so the turn can be read again from the registers.
+"""
 
 from uuid import UUID
 
@@ -9,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import AuthorizationError, ResourceNotFoundError
 from src.core.exceptions import ValidationError as DomainValidationError
+from src.core.run_config import run_id_of
 from src.domains.agents.application.availability import application_access_error_code
 from src.domains.agents.application.command_repository import save_command
 from src.domains.agents.application.workboard_create import (
@@ -22,8 +27,23 @@ from src.domains.agents.drafts.service import DraftService
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import get_user_preferences, validate_runtime_config
 from src.domains.agents.tools.workboard_legacy_input import normalize_workboard_legacy
+from src.domains.workboard.constants import RUN_ID_MAX_CHARS
 from src.domains.workboard.service import WorkboardService
 from src.infrastructure.database.session import get_db_context
+
+
+def _turn_reference(runtime: ToolRuntime[LiaRuntimeContext, object]) -> str | None:
+    """The turn a ticket is asked in, as the registers file it.
+
+    Args:
+        runtime: The tool's runtime, whose config names the run.
+
+    Returns:
+        The run id, or None when the config names none or one too long for
+        the registers' own key: a reference nothing could join is not kept.
+    """
+    run_id = run_id_of(runtime.config)
+    return run_id if 0 < len(run_id) <= RUN_ID_MAX_CHARS else None
 
 
 async def _legacy_request(
@@ -67,7 +87,9 @@ async def propose_workboard_creation(
         async with get_db_context() as db:
             await creation_access(db, owner)
             selected = await _selected_request(db, owner, runtime, request, legacy)
-            content = await prepare_workboard_creation(db, owner, selected)
+            content = await prepare_workboard_creation(
+                db, owner, selected, run_id=_turn_reference(runtime)
+            )
             output = DraftService().create_draft(
                 draft_type=DraftType.APPLICATION_ACTION,
                 content=content.model_dump(mode="json"),

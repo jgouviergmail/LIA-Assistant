@@ -14,6 +14,7 @@ import { PublicFooter } from '@/components/layout/PublicFooter';
 import { CosmicBackdrop } from '@/components/landing/cosmic/CosmicBackdrop';
 import { CosmosDarkFirst } from '@/components/landing/cosmic/CosmosDarkFirst';
 import { CosmosThemeDefault } from '@/components/landing/cosmic/CosmosThemeDefault';
+import { LIA_MARK_SRC } from '@/lib/brand';
 import { getSiteOrigin, localizedUrl } from '@/lib/site-origin';
 
 function buildLangUrl(path: string, lng: Language): string {
@@ -92,15 +93,9 @@ export default async function PrivacyPage({ params }: PrivacyPageProps) {
         {/* Header */}
         <header className="border-b border-border/40 bg-background/80 backdrop-blur-xl sticky top-0 z-50">
           <div className="max-w-7xl mx-auto flex items-center justify-between gutter-page py-3">
-            <Link href={homePath} className="flex items-center gap-2 font-bold text-lg">
-              <Image
-                src="/v4-lia-brain.svg"
-                alt="LIA"
-                width={28}
-                height={28}
-                className="rounded-md"
-              />
-              <span>LIA</span>
+            {/* The mark alone: « LIA » is written on it (owner, 2026-12-20). */}
+            <Link href={homePath} className="flex items-center">
+              <Image src={LIA_MARK_SRC} alt="LIA" width={36} height={36} />
             </Link>
             <div className="flex items-center gap-2">
               <LanguageSelector currentLocale={lng} />

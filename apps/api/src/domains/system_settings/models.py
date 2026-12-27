@@ -129,6 +129,10 @@ class SystemSettingKey(str, enum.Enum):
     CAPABILITY_NEWS_AI_ENABLED = "capability_news_ai_enabled"
     # 2026-12-14 (ADR-422) — the feed: one list of cards over the person's sources.
     CAPABILITY_FEED_ENABLED = "capability_feed_enabled"
+    # 2026-12-23 — LIA's own mailbox: the person writes to it, LIA answers and writes from it.
+    CAPABILITY_LIA_MAILBOX_ENABLED = "capability_lia_mailbox_enabled"
+    # 2026-12-22 — an account lived in by a model: the sweep that wakes it, its sessions.
+    CAPABILITY_RESIDENT_ENABLED = "capability_resident_enabled"
 
     # Whether the landing advertises the public demonstrator. Off by default:
     # a fresh instance never advertises a demonstrator it does not run. Read
@@ -142,10 +146,6 @@ class SystemSettingKey(str, enum.Enum):
     JEV_RADIO_VERIFICATION_ENABLED = "jev_radio_verification_enabled"
     JEV_CONSULTATION_PATH_ENABLED = "jev_consultation_path_enabled"
     JEV_CONSULTATION_BOUNDED_ENABLED = "jev_consultation_bounded_enabled"
-    JEV_OBSERVE_MEMORY_ENABLED = "jev_observe_memory_enabled"
-    JEV_OBSERVE_INTERESTS_ENABLED = "jev_observe_interests_enabled"
-    JEV_OBSERVE_JOURNAL_ENABLED = "jev_observe_journal_enabled"
-    JEV_OBSERVE_OPEN_LOOPS_ENABLED = "jev_observe_open_loops_enabled"
     JEV_HITL_EXCLUSION_ENABLED = "jev_hitl_exclusion_enabled"
     JEV_MEMORY_REFERENCE_PRESENCE_ENABLED = "jev_memory_reference_presence_enabled"
     JEV_HITL_REJECTION_ENABLED = "jev_hitl_rejection_enabled"
@@ -157,6 +157,9 @@ class SystemSettingKey(str, enum.Enum):
     JEV_MEMORY_PIN_ENABLED = "jev_memory_pin_enabled"
     JEV_STORY_REPEAT_ENABLED = "jev_story_repeat_enabled"
     JEV_PSYCHE_APPRAISAL_ENABLED = "jev_psyche_appraisal_enabled"
+    JEV_PASSAGE_RERANK_OBSERVATION_ENABLED = "jev_passage_rerank_observation_enabled"
+    JEV_PASSAGE_RERANK_ENABLED = "jev_passage_rerank_enabled"
+    JEV_MEMORY_SELECTION_ENABLED = "jev_memory_selection_enabled"
     # ADR-374: each deciding usage's thresholds, a JSON object of gate key → value;
     # absent or unusable values read as the declared defaults (jev_gates.py).
     JEV_MEETING_TEMPLATE_THRESHOLDS = "jev_meeting_template_thresholds"
@@ -174,6 +177,9 @@ class SystemSettingKey(str, enum.Enum):
     JEV_MEMORY_PIN_THRESHOLDS = "jev_memory_pin_thresholds"
     JEV_STORY_REPEAT_THRESHOLDS = "jev_story_repeat_thresholds"
     JEV_PSYCHE_APPRAISAL_THRESHOLDS = "jev_psyche_appraisal_thresholds"
+    JEV_PASSAGE_RERANK_OBSERVATION_THRESHOLDS = "jev_passage_rerank_observation_thresholds"
+    JEV_PASSAGE_RERANK_THRESHOLDS = "jev_passage_rerank_thresholds"
+    JEV_MEMORY_SELECTION_THRESHOLDS = "jev_memory_selection_thresholds"
 
     # Future settings can be added here:
     # MAINTENANCE_MODE = "maintenance_mode"

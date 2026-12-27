@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.domains.agents.constants import (
-    AGENT_CONTACT,
     STATE_KEY_AGENT_RESULTS,
     STATE_KEY_MESSAGES,
     STATE_KEY_ORCHESTRATION_PLAN,
@@ -388,51 +387,6 @@ class TestResponseNodeStateMetrics:
         ):
             with pytest.raises(Exception, match="uncaught LLM error"):
                 await response_node(state, config)
-
-
-class TestAgentWrapperStateMetrics:
-    """Test state tracking for agent wrapper nodes."""
-
-    @pytest.mark.asyncio
-    async def test_tracks_state_updates_wrapper(self):
-        """Verify agent wrapper tracks state updates."""
-        from langchain_core.messages import AIMessage
-        from langchain_core.runnables import RunnableConfig
-
-        from src.domains.agents.graphs.base_agent_builder import create_agent_wrapper_node
-
-        # Create mock agent runnable
-        mock_agent = AsyncMock()
-        mock_agent.ainvoke.return_value = {
-            STATE_KEY_MESSAGES: [AIMessage(content="Agent response")],
-        }
-
-        # Create wrapper
-        wrapper = create_agent_wrapper_node(
-            agent_runnable=mock_agent,
-            agent_name="contacts_agent",
-            agent_constant=AGENT_CONTACT,
-        )
-
-        state: MessagesState = {
-            STATE_KEY_MESSAGES: [],
-            STATE_KEY_AGENT_RESULTS: {},
-            "current_turn_id": 1,
-        }
-        config = RunnableConfig(metadata={"run_id": "test_run"})
-
-        await wrapper(state, config)
-
-        # Check that state updates were tracked
-        update_samples = langgraph_state_updates_total.collect()[0].samples
-        agent_samples = [s for s in update_samples if s.labels.get("node_name") == AGENT_CONTACT]
-
-        assert len(agent_samples) > 0
-
-        # Verify keys were tracked
-        tracked_keys = {s.labels.get("key") for s in agent_samples}
-        assert STATE_KEY_MESSAGES in tracked_keys
-        assert STATE_KEY_AGENT_RESULTS in tracked_keys
 
 
 class TestMetricsCardinality:

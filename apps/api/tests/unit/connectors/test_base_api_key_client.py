@@ -21,11 +21,12 @@ from src.core.exceptions import (
     ConnectorAPIError,
     ExternalServiceError,
     MaxRetriesExceededError,
-    RateLimitError,
 )
+from src.domains.connectors.clients import base_api_key_client
 from src.domains.connectors.clients.base_api_key_client import BaseAPIKeyClient
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import APIKeyCredentials
+from src.infrastructure.rate_limiting.client_shaping import CallWindow
 from src.infrastructure.resilience.circuit_breaker import CircuitBreakerError, CircuitState
 
 
@@ -130,69 +131,125 @@ class TestHttpClient:
 
 
 class TestRateLimiting:
-    @pytest.mark.asyncio
-    @patch("src.domains.connectors.clients.base_api_key_client.time")
-    async def test_rate_limit_throttles_requests(self, mock_time, client):
-        """Test rate limiting applies throttling between requests."""
-        # Simulate fast consecutive requests
-        # Need 4 calls: now, elapsed calculation, end of first call, start of second call
-        mock_time.monotonic.side_effect = [0.0, 0.0, 0.0, 0.05, 0.05, 0.15]
+    """Calls are paced per SECOND, in the provider's own window when it stated one.
 
-        # Mock Redis rate limiter to avoid real Redis connection
-        mock_limiter = AsyncMock()
-        mock_limiter.acquire.return_value = True
-        with patch.object(client, "_get_redis_rate_limiter", AsyncMock(return_value=mock_limiter)):
-            # First request - no throttle
-            await client._rate_limit()
+    Production, 2026-12-26: counted over sixty seconds, a 20-per-second setting admitted
+    a whole burst, and a person's one-per-second Brave key drew a 429 from every
+    parallel search of a turn.
+    """
 
-            # Second request - should throttle
-            await client._rate_limit()
+    @pytest.fixture
+    def paced(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, CallWindow, float]]:
+        calls: list[tuple[str, CallWindow, float]] = []
 
-    @pytest.mark.asyncio
-    @patch("src.domains.connectors.clients.base_api_key_client.time")
-    async def test_rate_limit_no_throttle_when_interval_passed(self, mock_time, client):
-        """Test rate limiting skips throttling when interval has passed."""
-        # Simulate requests with sufficient time gap
-        mock_time.monotonic.side_effect = [0.0, 0.2]
+        async def fake_pace(key: str, window: CallWindow, *, budget_seconds: float) -> bool:
+            calls.append((key, window, budget_seconds))
+            return True
 
-        # Mock Redis rate limiter to avoid real Redis connection
-        mock_limiter = AsyncMock()
-        mock_limiter.acquire.return_value = True
-        with patch.object(client, "_get_redis_rate_limiter", AsyncMock(return_value=mock_limiter)):
-            await client._rate_limit()
-            # Should not throttle (0.2s > 0.1s interval for 10 req/s)
+        async def nothing_learned(key: str) -> CallWindow | None:
+            return None
+
+        monkeypatch.setattr(base_api_key_client, "pace", fake_pace)
+        monkeypatch.setattr(base_api_key_client, "learned_window", nothing_learned)
+        monkeypatch.setattr(settings, "rate_limit_enabled", True)
+        return calls
 
     @pytest.mark.asyncio
-    async def test_rate_limit_converts_fractional_rate_to_int_max_calls(
-        self, user_id, valid_credentials
-    ):
-        """Test the Redis limiter receives an int max_calls for fractional rates."""
-        client = MockAPIKeyClient(
-            user_id=user_id,
-            credentials=valid_credentials,
-            rate_limit_per_second=0.9,
+    async def test_the_setting_paces_per_second_never_per_minute(self, client, paced) -> None:
+        await client._rate_limit()
+
+        ((key, window, budget),) = paced
+        assert key == f"apikey:user:{client.user_id}:{client.connector_type.value}"
+        assert window == CallWindow(10, 1)
+        assert budget == client._get_http_timeout()
+
+    @pytest.mark.asyncio
+    async def test_a_fractional_setting_paces_one_call_per_its_interval(
+        self, user_id, valid_credentials, paced
+    ) -> None:
+        slow = MockAPIKeyClient(user_id, valid_credentials, rate_limit_per_second=0.5)
+
+        await slow._rate_limit()
+
+        assert paced[0][1] == CallWindow(1, 2)
+
+    @pytest.mark.asyncio
+    async def test_the_window_the_provider_stated_for_the_key_wins_when_tighter(
+        self, client, paced, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def one_per_second(key: str) -> CallWindow | None:
+            return CallWindow(1, 1)
+
+        monkeypatch.setattr(base_api_key_client, "learned_window", one_per_second)
+
+        await client._rate_limit()
+
+        assert paced[0][1] == CallWindow(1, 1)
+
+    @pytest.mark.asyncio
+    async def test_a_looser_provider_window_never_loosens_the_setting(
+        self, client, paced, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def generous(key: str) -> CallWindow | None:
+            return CallWindow(100, 1)
+
+        monkeypatch.setattr(base_api_key_client, "learned_window", generous)
+
+        await client._rate_limit()
+
+        assert paced[0][1] == CallWindow(10, 1)
+
+    @pytest.mark.asyncio
+    async def test_redis_unavailable_paces_on_the_local_interval(
+        self, client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def unavailable(key: str) -> CallWindow | None:
+            raise ConnectionError("redis down")
+
+        local = AsyncMock()
+        monkeypatch.setattr(base_api_key_client, "learned_window", unavailable)
+        monkeypatch.setattr(settings, "rate_limit_enabled", True)
+        monkeypatch.setattr(client, "_local_rate_limit", local)
+
+        await client._rate_limit()
+
+        local.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_the_window_a_provider_states_is_remembered_once_per_client(
+        self, client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        remembered: list[tuple[str, CallWindow]] = []
+
+        async def fake_remember(key: str, window: CallWindow) -> None:
+            remembered.append((key, window))
+
+        monkeypatch.setattr(base_api_key_client, "remember_window", fake_remember)
+        stated = httpx.Response(
+            200, headers={"X-RateLimit-Policy": "1;w=1, 15000;w=2592000"}, json={}
         )
 
-        mock_limiter = AsyncMock()
-        mock_limiter.acquire.return_value = True
-        with (
-            patch.object(client, "_get_redis_rate_limiter", AsyncMock(return_value=mock_limiter)),
-            patch("src.domains.connectors.clients.base_api_key_client.settings") as mock_settings,
-        ):
-            mock_settings.rate_limit_enabled = True
-            await client._rate_limit()
+        await client._send_through_rate_limits(AsyncMock(return_value=stated))
+        await client._send_through_rate_limits(AsyncMock(return_value=stated))
 
-        call_kwargs = mock_limiter.acquire.call_args.kwargs
-        assert call_kwargs["max_calls"] == 54  # int(0.9 * 60)
-        assert isinstance(call_kwargs["max_calls"], int)
+        assert remembered == [(client._get_rate_limit_key(), CallWindow(1, 1))]
 
-    def test_on_rate_limit_exceeded_raises_rate_limit_error(self, client):
-        """Test client-side rate-limit exhaustion raises the domain RateLimitError."""
-        with pytest.raises(RateLimitError) as exc_info:
-            client._on_rate_limit_exceeded()
+    @pytest.mark.asyncio
+    async def test_a_429_retry_is_said_at_info_only_the_hand_back_is_a_warning(
+        self, client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import structlog
 
-        assert exc_info.value.limit == 600  # 10 req/s * 60
-        assert exc_info.value.window_seconds == 60
+        refused = httpx.Response(429, headers={"Retry-After": "1"}, json={})
+        answered = httpx.Response(200, json={})
+        monkeypatch.setattr(base_api_key_client.asyncio, "sleep", AsyncMock())
+        monkeypatch.setattr(client, "_breaker_success", AsyncMock())
+
+        with structlog.testing.capture_logs() as captured:
+            await client._send_through_rate_limits(AsyncMock(side_effect=[refused, answered]))
+
+        retries = [e for e in captured if e["event"] == "api_rate_limited_retrying"]
+        assert [e["log_level"] for e in retries] == ["info"]
 
 
 class TestAuthHeaders:

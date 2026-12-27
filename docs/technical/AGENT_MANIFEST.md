@@ -864,7 +864,8 @@ tour (`services/turn_catalogue.build_turn_catalogue`, ADR-280) :
 
 - `filter_for_intelligence(intelligence, panic_mode=...)` retient les outils des domaines que
   l'analyse de la requête a détectés ; le mode « panic » élargit une seule fois, quand le
-  planner a échoué sur le catalogue filtré ;
+  planner a échoué sur le catalogue filtré par une issue connue (jamais après un appel perdu,
+  ADR-221) ;
 - `_manifest_to_dict(manifest)` écrit chaque outil sous sa forme compacte.
 
 Ce que porte un outil dans le prompt :

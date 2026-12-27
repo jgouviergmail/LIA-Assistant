@@ -82,7 +82,7 @@ for (const width of [390, 1280]) {
     await expect(favorites).toBeVisible();
     reject = true;
     await page.getByRole('button', { name: 'Retirer Réponses conservées des favoris' }).click();
-    await expect(page.getByText('Impossible de modifier les favoris. Réessayez.')).toBeVisible();
+    await expect(page.getByText('Impossible de modifier les favoris. Réessaie.')).toBeVisible();
     await expect(favorites).toBeVisible();
     reject = false;
     await page.getByRole('button', { name: 'Retirer Réponses conservées des favoris' }).click();

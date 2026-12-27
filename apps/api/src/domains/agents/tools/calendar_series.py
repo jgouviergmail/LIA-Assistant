@@ -9,7 +9,8 @@ the manifests read, and the catalogue must load without the tool layer.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -19,7 +20,11 @@ from src.core.recurrence import (
     describe_calendar,
     recurrence_from_parameters,
 )
-from src.domains.agents.calendar.draft_target import resolve_preview_calendar
+from src.domains.agents.calendar.draft_target import (
+    EventDestination,
+    new_event_destination,
+    resolve_preview_calendar,
+)
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.draft_source_preview import require_preview_record
 from src.domains.agents.tools.exceptions import ToolValidationError
@@ -41,14 +46,29 @@ from src.domains.connectors.models import ConnectorType
 _ANY_TIME: Final = ["12:00"]
 
 
+@contextmanager
+def _calendar_refusal() -> Iterator[None]:
+    """Hand a calendar nobody can settle back to the model, as the refusal of that argument."""
+    try:
+        yield
+    except CalendarTargetUnresolvedError as error:
+        raise ToolValidationError(str(error), field="calendar_id") from error
+
+
 async def prepare_calendar_preview(
     client: CalendarClientProtocol, owner: UUID, provider: ConnectorType, requested: str | None
 ) -> str:
-    """Translate a connector's alias refusal at the tool boundary."""
-    try:
+    """The calendar of an event that exists, or the refusal handed back before any card."""
+    with _calendar_refusal():
         return await resolve_preview_calendar(client, owner, provider, requested)
-    except CalendarTargetUnresolvedError as error:
-        raise ToolValidationError(str(error), field="calendar_id") from error
+
+
+async def prepare_event_destination(
+    client: CalendarClientProtocol, owner: UUID, provider: ConnectorType, requested: str | None
+) -> EventDestination:
+    """Where a new event goes, or the refusal handed back before any card."""
+    with _calendar_refusal():
+        return await new_event_destination(client, owner, provider, requested)
 
 
 def require_safe_preview(

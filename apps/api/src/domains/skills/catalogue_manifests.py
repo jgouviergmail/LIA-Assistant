@@ -169,16 +169,21 @@ import_user_skill_catalogue_manifest = ToolManifest(
     name="import_user_skill",
     # The card under the answer IS the confirmation (ADR-327): the tool only
     # proposes, the person's click installs. Owner arbitration 2026-09-30.
+    # Where no card is drawn the person installs by asking, on a confirmed
+    # command (amendment 2026-12-24, ``agents/application/skill_proposal_install``).
     mutation_policy="draft",
     agent="query_agent",
     binding_unit=SKILLS_BINDING_UNIT,
     description=(
         "**Tool: import_user_skill** - Propose a finished skill to the user: it is "
-        "validated and shown as a card with an Install button under your answer.\n"
+        "validated and kept as a pending proposal, shown as a card with an Install "
+        "button under your answer where cards are drawn.\n"
         "**Use for**: Delivering a skill produced by the skill-generator (a new one, "
         "or the complete regenerated package of one of the user's own skills).\n"
-        "**Output**: The proposed skill's name. NOTHING is installed until the user "
-        "clicks Install on the card."
+        "**Output**: The proposed skill's name and the proposal's id. NOTHING is "
+        "installed by this tool: the user installs it from the card, or by asking "
+        "for it where no card is shown (install_lia_skill_proposal_tool, on their "
+        "confirmation)."
     ),
     semantic_keywords=[
         "skill",
@@ -206,8 +211,44 @@ import_user_skill_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="message",
             type="string",
-            description="What was proposed, and that the user installs it from the card",
+            description=(
+                "What was proposed, and how the user installs it: from the card, or "
+                "by asking where no card is shown"
+            ),
             semantic_type="Text",
+        ),
+        OutputFieldSchema(
+            path="proposal_id",
+            type="string",
+            description=(
+                "The pending proposal's id: what install_lia_skill_proposal_tool "
+                "installs, on the user's confirmation"
+            ),
+            semantic_disposition=SemanticDisposition(
+                "control", "The pending proposal's identifier, for the install that names it"
+            ),
+        ),
+        OutputFieldSchema(
+            path="skill_name",
+            type="string",
+            description="The proposed skill's name",
+            semantic_disposition=SemanticDisposition("description", "The proposed skill's name"),
+        ),
+        OutputFieldSchema(
+            path="replaces",
+            type="boolean",
+            description="Whether it replaces one of the user's own skills",
+            semantic_disposition=SemanticDisposition(
+                "control", "Whether the proposal replaces an installed skill"
+            ),
+        ),
+        OutputFieldSchema(
+            path="file_count",
+            type="integer",
+            description="How many files the proposed package holds",
+            semantic_disposition=SemanticDisposition(
+                "description", "The number of files in the proposed package"
+            ),
         ),
     ],
     cost=CostProfile(

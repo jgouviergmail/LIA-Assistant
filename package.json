@@ -1,6 +1,6 @@
 {
   "name": "lia",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "description": "LIA - AI-powered personal assistant monorepo",
@@ -35,9 +35,10 @@
       "flatted": "3.6.1",
       "picomatch": "4.0.4",
       "brace-expansion": "^5.0.12",
-      "rimraf>glob": "^15.0.5",
-      "minimatch@>=9 <11": "^11.0.14",
-      "minimatch@>=11 <11.0.14": "^11.0.14",
+      "rimraf>glob": "15.0.14",
+      "glob@>=15 <15.0.14": "15.0.14",
+      "minimatch@>=9 <11": "11.0.25",
+      "minimatch@>=11 <12": "11.0.25",
       "vite": "^8.3.7",
       "protobufjs": "^7.6.6",
       "uuid": "^11.1.1",
@@ -57,14 +58,17 @@
       "@ungap/structured-clone": "^1.3.1",
       "source-map-js": "1.2.2",
       "@tailwindcss/typography>postcss-selector-parser": "7.1.8",
-      "re2js": "^2.8.7",
+      "re2js": "2.13.0",
       "es-toolkit": "^1.53.2",
       "tldts": "^7.4.24",
-      "tar": "^8.1.9",
+      "tar": "8.2.1",
       "semver@>=6 <6.3.2": "^6.3.2",
       "semver@>=7 <7.8.6": "^7.8.6",
       "cross-spawn": "^7.1.1",
-      "path-scurry@>=3 <3.0.2": "^3.0.2"
+      "path-scurry@>=3 <3.0.2": "^3.0.2",
+      "parse5@>=7 <8.1.1": "^8.1.1",
+      "inline-style-parser": "^0.2.11",
+      "@isaacs/nonrecursive-glob-match": "^1.1.13"
     },
     "patchedDependencies": {
       "brace-expansion@5.0.12": "patches/brace-expansion@5.0.12.patch"

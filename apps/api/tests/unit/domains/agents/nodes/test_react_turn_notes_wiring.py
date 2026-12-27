@@ -11,7 +11,6 @@ from __future__ import annotations
 import importlib
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -21,6 +20,7 @@ from src.domains.agents.api.turn_notes import TakenNote
 from src.domains.agents.nodes import react_nodes as rn
 from src.domains.agents.nodes import react_turn_notes as notes
 from src.domains.agents.nodes.react_message_handoff import queued_drafts
+from tests.helpers.react_model import answer_model_calls
 
 pytestmark = pytest.mark.unit
 
@@ -84,18 +84,12 @@ def closed(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[BaseMessage]]:
     """What the node hands to the model, one list per call."""
     captured: list[list[BaseMessage]] = []
-    monkeypatch.setattr(rn, "get_llm", lambda *_a, **_k: MagicMock())
-    monkeypatch.setattr(rn, "_rebuild_wrapped_tools", lambda *_a, **_k: [])
 
-    async def fake_stream(
-        _llm: Any, messages: list[BaseMessage], emit: Any, config: Any
-    ) -> AIMessage:
+    async def fake_call(messages: list[BaseMessage], config: Any) -> AIMessage:
         captured.append(list(messages))
         return AIMessage(content="done", id="out")
 
-    monkeypatch.setattr(
-        "src.infrastructure.llm.reasoning_stream.stream_reasoning_events", fake_stream
-    )
+    answer_model_calls(monkeypatch, rn, fake_call)
     return captured
 
 

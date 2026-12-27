@@ -3,9 +3,9 @@ never reverses a pin (ADR-405, ADR-415).
 
 The pin protects a memory from forgetting and from nothing else. The constructor pins
 what nobody judged; the extraction passes the pin its judgement read (ADR-415). A
-correction files a successor that keeps its predecessor's pin: a person who unpinned a
-fact to let it fade still has it unpinned after LIA corrects it, and a pinned fact
-stays pinned through every correction.
+correction files a successor that keeps its predecessor's pin, and may only give one:
+a pinned fact stays pinned through every correction, and a passing fact whose
+correction says something lasting lasts.
 """
 
 from contextlib import AbstractContextManager
@@ -72,22 +72,59 @@ async def test_a_creation_may_state_its_own_pin(
     assert memory.pinned is False
 
 
-@pytest.mark.parametrize("pinned", [True, False])
-async def test_a_correction_keeps_its_predecessors_pin(
-    service: tuple[MemoryService, AsyncMock], pinned: bool
-) -> None:
-    memory_service, _create = service
-    old = Memory(
+def _held(content: str, *, pinned: bool, category: str = MemoryCategory.PREFERENCE.value) -> Memory:
+    return Memory(
         id=uuid4(),
         user_id=uuid4(),
-        content="Answer briefly",
-        category=MemoryCategory.PREFERENCE.value,
+        content=content,
+        category=category,
         pinned=pinned,
         emotional_weight=0,
         trigger_topic="",
         usage_nuance="",
         importance=0.7,
     )
+
+
+@pytest.mark.parametrize(
+    ("pinned", "lasting", "kept"),
+    [
+        # Never lowered: the person may have pinned it themselves.
+        (True, False, True),
+        (True, None, True),
+        (True, True, True),
+        # Raised by what the new words say, and by nothing else.
+        (False, True, True),
+        (False, False, False),
+        (False, None, False),
+    ],
+)
+async def test_a_correction_never_removes_a_pin_and_a_lasting_one_gives_it(
+    service: tuple[MemoryService, AsyncMock], pinned: bool, lasting: bool | None, kept: bool
+) -> None:
+    memory_service, _create = service
+    exam = _held(
+        "I am taking my driving test in December",
+        pinned=pinned,
+        category=MemoryCategory.EVENT.value,
+    )
+    with _no_embedding():
+        successor = await memory_service.supersede_with_update(
+            exam, content="I have had my driving licence since December", lasting=lasting
+        )
+
+    assert successor.pinned is kept
+    # The trail keeps what the old row was: it is not rewritten by its successor.
+    assert exam.pinned is pinned
+    assert exam.superseded_by_id == successor.id
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+async def test_a_correction_keeps_its_predecessors_pin(
+    service: tuple[MemoryService, AsyncMock], pinned: bool
+) -> None:
+    memory_service, _create = service
+    old = _held("Answer briefly", pinned=pinned)
     # Between facts: a correction that makes a directive pins it (ADR-415), which
     # test_directives_always_pinned.py holds.
     with _no_embedding():

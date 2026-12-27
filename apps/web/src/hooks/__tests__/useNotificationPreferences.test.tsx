@@ -15,11 +15,14 @@ vi.mock('@/lib/api-client', async importOriginal => ({
 import { switchKey, useNotificationPreferences } from '../useNotificationPreferences';
 import type { NotificationPreferences } from '@/types/notifications';
 
+// As the server answers a grid nobody touched: the app's three channels on, the e-mail off
+// and not offered (the account has no mailbox for LIA).
 const grid: NotificationPreferences = {
   banner_enabled: true,
+  email_available: false,
   events: [
-    { event: 'interest', group: 'initiative', push: true, toast: true, banner: true },
-    { event: 'sms', group: 'messages', push: true, toast: true, banner: true },
+    { event: 'interest', group: 'initiative', push: true, toast: true, banner: true, email: false },
+    { event: 'sms', group: 'messages', push: true, toast: true, banner: true, email: false },
   ],
 };
 
@@ -51,7 +54,14 @@ it('flips one switch at once and keeps the row the server stored', async () => {
   );
 
   await act(async () => {
-    answer({ event: 'interest', group: 'initiative', push: false, toast: true, banner: true });
+    answer({
+      event: 'interest',
+      group: 'initiative',
+      push: false,
+      toast: true,
+      banner: true,
+      email: false,
+    });
     expect(await saved).toBe(true);
   });
   expect(result.current.busy.size).toBe(0);
@@ -73,8 +83,9 @@ it('keeps both switches of a row when their answers come back in reverse order',
   });
   await act(async () => {
     // The later write answers first; the earlier one's row does not carry it yet.
-    answers[1]({ event: 'sms', group: 'messages', push: false, toast: true, banner: false });
-    answers[0]({ event: 'sms', group: 'messages', push: false, toast: true, banner: true });
+    const row = { event: 'sms', group: 'messages', push: false, toast: true, email: false };
+    answers[1]({ ...row, banner: false });
+    answers[0]({ ...row, banner: true });
     await Promise.all([first, second]);
   });
 

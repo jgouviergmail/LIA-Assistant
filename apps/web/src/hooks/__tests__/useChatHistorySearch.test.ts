@@ -139,6 +139,30 @@ describe('useChatHistorySearch', () => {
     expect(result.current.loadedMatchCount).toBe(1);
   });
 
+  it('counts no match while nothing is searched, whatever is loaded', () => {
+    const { result } = renderSearch();
+    expect(result.current.displayedMessages.length).toBeGreaterThan(0);
+    expect(result.current.loadedMatchCount).toBe(0);
+
+    // Blanks alone are no search either.
+    act(() => result.current.setSearchQuery('   '));
+    expect(result.current.displayedMessages.length).toBeGreaterThan(0);
+    expect(result.current.loadedMatchCount).toBe(0);
+  });
+
+  it('filters loaded messages on every word of the search, in any order', () => {
+    // The server's reading (ADR-417): what the instant filter keeps is what it finds.
+    const { result } = renderSearch();
+
+    act(() => result.current.setSearchQuery('mardi, reunion'));
+    expect(result.current.displayedMessages.map(m => m.id)).toEqual(['m1']);
+
+    // One word no loaded message holds beside the others: nothing is kept.
+    act(() => result.current.setSearchQuery('reunion meteo'));
+    expect(result.current.displayedMessages).toEqual([]);
+    expect(result.current.loadedMatchCount).toBe(0);
+  });
+
   it('offers the server search from 2 chars, whatever this discussion still shows', async () => {
     // What a reset or a deleted discussion said is kept beyond it (ADR-417): the
     // server may hold the words even when everything on screen is loaded and no

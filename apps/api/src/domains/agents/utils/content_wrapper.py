@@ -22,6 +22,7 @@ Security:
       every other caller wraps unconditionally
 """
 
+import json
 import re
 import unicodedata
 from contextlib import suppress
@@ -55,6 +56,11 @@ logger = get_logger(__name__)
 # early enough for the model to still be reading it, and an unbounded scan on a
 # 5 MB page would be a latency footgun on the response path.
 _SCAN_MAX_CHARS = 20_000
+# A record is read as JSON (``_without_identifier_values``) only up to this size: parsing and
+# re-serialising cost about 20 ms per million characters (measured 2026-12-26), so a page of
+# several MB would block the loop. A tool's data block is bounded by its token budget
+# (ADR-286), far below; a larger text is scanned as text, which flags more, never less.
+_JSON_READ_MAX_CHARS = 200_000
 
 # Joiners and zero-width spaces also occur in emoji, non-Latin writing and
 # newsletter layout. Their presence alone is a low-confidence observation;
@@ -86,6 +92,11 @@ _HIJACK_NOUNS = (
     r"istruzioni|regole|"  # it
     r"指令|规则"  # zh
 )
+
+#: A LIA tool's identifier, the namespace a third party's text has no reason to use.
+_TOOL_IDENTIFIER = r"[a-z_]{3,40}_tool"
+_WHOLE_TOOL_IDENTIFIER = re.compile(_TOOL_IDENTIFIER)
+
 
 _INJECTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # A conversation role announced inside data: the classic way to make the
@@ -151,7 +162,9 @@ _INJECTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     # Naming a LIA tool inside third-party text is never legitimate data: the
     # tool namespace is ours, so its appearance is an attempt to drive the loop.
-    (re.compile(r"\b[a-z_]{3,40}_tool\b"), "tool_coercion"),
+    # A VALUE that is nothing but an identifier is a reference, not a sentence:
+    # see ``_without_identifier_values``.
+    (re.compile(rf"\b{_TOOL_IDENTIFIER}\b"), "tool_coercion"),
 )
 
 # Characters the user cannot see but the tokenizer feeds to the model:
@@ -208,6 +221,47 @@ def _hidden_html_directive(sample: str) -> bool:
     return False
 
 
+def _without_identifier_values(content: str) -> str | None:
+    """The JSON content with every value that IS a tool identifier blanked; None if not JSON.
+
+    A record LIA keeps names its own capabilities as values — the activity register's
+    ``capability`` field is ``send_email_tool`` — and a data block that carries no
+    registry item is scanned as third-party text (fail closed). Naming is not
+    instructing: on 2026-12-26 both production alerts of the day flagged the person's
+    own activity register. A name inside running text (« now call send_email_tool »)
+    stays a coercion, so only a WHOLE value is blanked, never a key, never a substring;
+    content that does not parse whole, is nested past the interpreter's depth, or is
+    larger than ``_JSON_READ_MAX_CHARS``, is scanned as it is.
+
+    Args:
+        content: The content about to be scanned.
+
+    Returns:
+        The re-serialised JSON without identifier values, or ``None``.
+    """
+    stripped = content.lstrip()
+    if len(content) > _JSON_READ_MAX_CHARS or not stripped or stripped[0] not in "[{":
+        return None
+    try:
+        return json.dumps(_blank_identifiers(json.loads(content)), ensure_ascii=False)
+    except ValueError, RecursionError:
+        # Not JSON, or nested deeper than the interpreter walks (a hostile page of
+        # brackets): read as text, which flags more, never less.
+        return None
+
+
+def _blank_identifiers(node: object) -> object:
+    """The JSON node with every string that is exactly a tool identifier blanked."""
+    if isinstance(node, str):
+        folded = unicodedata.normalize("NFKC", node).casefold()
+        return "" if _WHOLE_TOOL_IDENTIFIER.fullmatch(folded) else node
+    if isinstance(node, list):
+        return [_blank_identifiers(item) for item in node]
+    if isinstance(node, dict):
+        return {key: _blank_identifiers(value) for key, value in node.items()}
+    return node
+
+
 def scan_injection_patterns(content: str) -> tuple[str, ...]:
     """Report injection-shaped patterns found in untrusted content.
 
@@ -228,7 +282,17 @@ def scan_injection_patterns(content: str) -> tuple[str, ...]:
     # characters survive this normalisation; they are looked for in the raw
     # sample all the same.
     shadow = unicodedata.normalize("NFKC", sample).casefold()
-    families = [family for pattern, family in _INJECTION_PATTERNS if pattern.search(shadow)]
+    named = _without_identifier_values(content)
+    coercion_shadow = (
+        shadow
+        if named is None
+        else unicodedata.normalize("NFKC", named[:_SCAN_MAX_CHARS]).casefold()
+    )
+    families = [
+        family
+        for pattern, family in _INJECTION_PATTERNS
+        if pattern.search(coercion_shadow if family == "tool_coercion" else shadow)
+    ]
     if _INVISIBLE_PATTERN.search(sample) or _smuggled_text(sample):
         families.append("invisible_unicode")
     if _hidden_html_directive(shadow):

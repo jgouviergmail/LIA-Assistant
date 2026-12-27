@@ -9,7 +9,10 @@ complete answer comes before a fast one.
 
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -188,3 +191,103 @@ class TestAnAnswerNoDeclarationDescribes:
         )
 
         assert (resolution.engine, resolution.reason) == ("pipeline", EngineReason.LOOP_DISABLED)
+
+
+class TestSomethingBuiltOnThePersonsDocuments:
+    """ADR-390 amendment 2026-12-24: which documents belong is judged once they are listed.
+
+    A plan passes a listing whole to its next step, so nobody chooses between the two:
+    measured on dev, « a page with every movement of the current account » went to the
+    pipeline, which transcribed the fifty documents of a ranking where the loop kept three.
+    """
+
+    BUILDERS = frozenset({"interactive_page", "document_generation"})
+
+    @pytest.mark.parametrize("artefact", ["interactive_page", "document_generation"])
+    def test_an_artefact_made_from_documents_goes_to_the_loop(self, artefact: str) -> None:
+        resolution = resolve_engine(
+            "auto",
+            _planned(domains=[artefact, "document"]),
+            EngineReason.DIRECT,
+            loop_enabled=True,
+            document_builders=self.BUILDERS,
+        )
+
+        assert (resolution.engine, resolution.reason) == (
+            "react",
+            EngineReason.BUILT_ON_DOCUMENTS,
+        )
+
+    @pytest.mark.parametrize(
+        "domains",
+        [["document"], ["interactive_page"], ["interactive_page", "event"], ["document", "email"]],
+        ids=["a question", "a page of its own", "a page of something else", "two sources"],
+    )
+    def test_documents_alone_or_an_artefact_alone_change_nothing(self, domains: list[str]) -> None:
+        resolution = resolve_engine(
+            "auto",
+            _planned(domains=domains),
+            EngineReason.DIRECT,
+            loop_enabled=True,
+            document_builders=self.BUILDERS,
+        )
+
+        assert (resolution.engine, resolution.reason) == ("pipeline", EngineReason.DIRECT)
+
+    @pytest.mark.parametrize("requested", ["pipeline", "react"])
+    def test_an_explicit_choice_is_still_obeyed(self, requested: str) -> None:
+        resolution = resolve_engine(
+            requested,
+            _planned(domains=["interactive_page", "document"]),
+            EngineReason.DIRECT,
+            loop_enabled=True,
+            document_builders=self.BUILDERS,
+        )
+
+        assert (resolution.engine, resolution.reason) == (requested, EngineReason.REQUESTED)
+
+    def test_the_loop_switched_off_still_plans_in_the_pipeline(self) -> None:
+        resolution = resolve_engine(
+            "auto",
+            _planned(domains=["interactive_page", "document"]),
+            EngineReason.DIRECT,
+            loop_enabled=False,
+            document_builders=self.BUILDERS,
+        )
+
+        assert (resolution.engine, resolution.reason) == ("pipeline", EngineReason.LOOP_DISABLED)
+
+
+class TestEveryReasonIsNamedWhereItIsRead:
+    """A reason is a metric label: whoever reads the figure has its meaning beside it.
+
+    Two reasons had been added (2026-12-12, 2026-12-24) that the metric's page did not name.
+    """
+
+    ROOT = Path(__file__).resolve().parents[7]
+    METRIC = "execution_mode_resolutions_total"
+
+    def test_the_metrics_reference_lists_them_all(self) -> None:
+        page = (self.ROOT / "docs/technical/METRICS_REFERENCE.md").read_text(encoding="utf-8")
+        section = page.split(f"### {self.METRIC}\n", 1)[1].split("\n### ", 1)[0]
+
+        assert [reason.value for reason in EngineReason if f"`{reason.value}`" not in section] == []
+
+    def test_the_panel_by_reason_explains_each_one_an_automatic_turn_can_have(self) -> None:
+        path = "infrastructure/observability/grafana/dashboards/07-agents-pipeline.json"
+        pending = list(json.loads((self.ROOT / path).read_text(encoding="utf-8"))["panels"])
+        said = []
+        while pending:
+            panel = pending.pop()
+            pending.extend(panel.get("panels", []))
+            expressions = [target.get("expr", "") for target in panel.get("targets", [])]
+            if any(self.METRIC in expr and "(engine, reason)" in expr for expr in expressions):
+                said.append(panel["description"])
+
+        assert len(said) == 1, "one panel shows the automatic turns by engine and reason"
+        assert [
+            reason.value
+            for reason in EngineReason
+            if reason is not EngineReason.REQUESTED
+            and not re.search(rf"\b{reason.value}\b", said[0])
+        ] == []

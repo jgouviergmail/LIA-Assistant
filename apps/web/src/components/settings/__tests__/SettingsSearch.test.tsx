@@ -45,8 +45,10 @@ const AVAILABLE: SettingsSearchAvailability = {
   ragSpacesEnabled: true,
   imageGenerationEnabled: true,
   telephonyEnabled: true,
+  residentEnabled: true,
   hapticsSupported: true,
   debugUserAccess: true,
+  livedIn: true,
 };
 
 function renderSearch(overrides: Partial<SettingsSearchAvailability> = {}) {

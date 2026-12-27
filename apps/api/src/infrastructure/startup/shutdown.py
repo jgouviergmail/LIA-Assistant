@@ -4,7 +4,8 @@ Extracted from ``src.main.lifespan``: same structlog events, same exception
 handling. Order matters:
 
 0. Let no scheduler job START (point 23): one started now would meet the
-   dependencies closing under it. Jobs already running go on.
+   dependencies closing under it. Jobs already running go on. The sessions of the
+   lived-in accounts are stopped at once: each holds a turn the next step drains.
 1. Drain the executions this worker holds — chat producers, out-of-turn runs,
    channel turns (ADR-117) — then stop and join what still runs: they need the
    checkpointer, DB pool and Redis that are torn down below, and uvicorn kills
@@ -173,6 +174,27 @@ async def stop_radio_loops(*, enabled: bool) -> None:
     await stop_loops()
 
 
+def stop_resident_sessions(*, enabled: bool) -> None:
+    """Stop this worker's sessions of lived-in accounts (spec 2026-12-22). Never raises.
+
+    Their close is awaited with the worker's other background tasks. A deployment without
+    lived-in accounts started none: nothing is imported to find that out.
+
+    Args:
+        enabled: Whether the deployment ships them (``RESIDENT_ENABLED``).
+    """
+    if not enabled:
+        return
+    try:
+        from src.infrastructure.scheduler.resident_sweep import (
+            stop_resident_sessions as stop_sessions,
+        )
+
+        stop_sessions()
+    except Exception as exc:
+        logger.error("resident_sessions_stop_failed", error_type=type(exc).__name__)
+
+
 async def stop_world_game_compute(*, enabled: bool) -> None:
     """Await the World arcade's computer searches before the loop closes.
 
@@ -199,6 +221,8 @@ async def shutdown_application(handles: StartupHandles) -> None:
     """
     # Nothing new starts from here (point 23); running jobs finish during the drain.
     handles.leader_elector.pause_jobs()
+    # A lived-in account's session would start another turn once the one it is in ends.
+    stop_resident_sessions(enabled=settings.resident_enabled)
     await drain_focus_producers()
     await drain_training_producers()
 
@@ -376,12 +400,12 @@ async def shutdown_application(handles: StartupHandles) -> None:
         logger.error("checkpointer_shutdown_failed", error=str(exc))
 
     # Close tool context store connection
-    from src.infrastructure.proactive.context_sink import configure_proactive_context_writer
-
-    configure_proactive_context_writer(None)
     from src.infrastructure.channels.assistant_gateway import configure_channel_gateway
 
     configure_channel_gateway(None)
+    from src.infrastructure.resident.assistant_gateway import configure_resident_gateway
+
+    configure_resident_gateway(None)
     from src.infrastructure.notification_devices import configure_notification_devices
 
     configure_notification_devices(None)

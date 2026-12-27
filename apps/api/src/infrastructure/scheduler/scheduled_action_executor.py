@@ -38,7 +38,6 @@ Metrics:
 
 from __future__ import annotations
 
-import asyncio
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -49,7 +48,6 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import settings
 from src.core.constants import (
     DEFAULT_USER_DISPLAY_TIMEZONE,
     SCHEDULED_ACTIONS_BATCH_SIZE,
@@ -88,14 +86,20 @@ from src.infrastructure.scheduler.out_of_turn_run import (
     clear_question_of_run,
     interrupt_log_facts,
     stream_instruction,
-    unattended_turn_seconds,
-    worst_case_run_seconds,
 )
 from src.infrastructure.scheduler.routine_discussion import routine_discussion, run_admitted
 from src.infrastructure.scheduler.routine_webhook_gate import (
     rest_until,
     serve_calls,
     waiting_calls,
+)
+from src.infrastructure.scheduler.scheduled_action_budget import (
+    attempt_bound_seconds,
+    places_held,
+    release_places,
+    reservation_lifetime_seconds,
+    reserve_places,
+    run_batch,
 )
 from src.infrastructure.scheduler.scheduled_action_housekeeping import (
     close_finished_routines,
@@ -577,7 +581,7 @@ async def _run_pipeline(
         timezone=user.timezone or DEFAULT_USER_DISPLAY_TIMEZONE,
         display_name=resolve_user_display_name(user.full_name, user.email),
         display_mode=getattr(user, "response_display_mode", None) or "cards",
-        timeout_seconds=_attempt_bound_seconds(),
+        timeout_seconds=attempt_bound_seconds(),
         max_attempts=SCHEDULED_ACTIONS_MAX_RETRIES + 1,
         retry_delay_seconds=SCHEDULED_ACTIONS_RETRY_DELAY_SECONDS,
         # The ROUTINE's own choice (the loop by default): nobody is there
@@ -883,37 +887,6 @@ async def _settle_superseded(
     return True
 
 
-def _attempt_bound_seconds() -> int:
-    """How long one attempt of a routine may last, read by its run and its recovery.
-
-    Returns:
-        The bound, in seconds.
-    """
-    return unattended_turn_seconds(settings.scheduled_actions_execution_timeout_seconds)
-
-
-def _reservation_lifetime_seconds() -> int:
-    """How long a live tick may hold its reservation: the recovery's threshold.
-
-    The worst case of a run — every attempt at its bound, plus the pauses
-    between them — or the configured threshold when an operator set a longer
-    one. With the defaults, the setting alone fell under that worst case, and
-    the recovery could hand a live run's routine to the next tick: two runs
-    (point 19).
-
-    Returns:
-        The threshold, in seconds.
-    """
-    return max(
-        settings.scheduled_actions_stale_timeout_minutes * 60,
-        worst_case_run_seconds(
-            _attempt_bound_seconds(),
-            SCHEDULED_ACTIONS_MAX_RETRIES + 1,
-            SCHEDULED_ACTIONS_RETRY_DELAY_SECONDS,
-        ),
-    )
-
-
 async def process_scheduled_actions() -> dict[str, Any]:
     """
     Scheduler job: process all due scheduled actions.
@@ -928,14 +901,22 @@ async def process_scheduled_actions() -> dict[str, Any]:
 
     Single execution is guaranteed WITHOUT a Redis SchedulerLock (F003): the
     scheduler runs on a single leader-elected worker (``SchedulerLeaderElector``),
-    APScheduler caps this job at ``max_instances=1``, step 2 uses FOR UPDATE
-    SKIP LOCKED + an atomic transition to 'executing' under a fresh token, and
-    the recovery of step 1 never frees a reservation younger than the worst
-    case of a run. A tick that lost its reservation anyway — a manual run, or a
-    second scheduler during a failover — neither runs nor settles: the token is
-    renewed before the model and checked again at the settle. A Redis lock here
-    was worse than redundant: retained for its full TTL (300s), it throttled
-    this 60s job to one run per five minutes.
+    step 2 uses FOR UPDATE SKIP LOCKED + an atomic transition to 'executing'
+    under a fresh token, and the recovery of step 1 never frees a reservation
+    younger than the worst case of a run. A tick that lost its reservation
+    anyway (a manual run, or a second scheduler during a failover) neither runs
+    nor settles: the token is renewed before the model and checked again at the
+    settle. A Redis lock here was worse than redundant: retained for its full
+    TTL (300s), it throttled this 60s job to one run per five minutes.
+
+    Ticks may overlap (ADR-265 amendment 2026-12-26): a tick waited for the
+    slowest action of its batch, and the routines due meanwhile waited with it
+    (three ticks skipped on 2026-12-26, up to two minutes late). Overlapping
+    ticks share ONE bound of concurrency, the worker's places
+    (``scheduled_action_budget.reserve_places``): a tick claims no more due
+    routines than the free places it took, so a routine that finds none stays
+    due for the next tick instead of waiting claimed, which a deployment would
+    strand in 'executing' until the recovery.
 
     Returns:
         Stats dict with processed, success, failed counts.
@@ -976,14 +957,28 @@ async def process_scheduled_actions() -> dict[str, Any]:
             # 1. Recovery: reset stale 'executing' actions — never younger than a
             # live run can be, or the next tick would run it a second time.
             recovered = await repo.recover_stale_executing(
-                older_than=now_utc() - timedelta(seconds=_reservation_lifetime_seconds())
+                older_than=now_utc() - timedelta(seconds=reservation_lifetime_seconds())
             )
             stats["recovered"] = recovered
 
-            # 2. Get and lock due actions (FOR UPDATE SKIP LOCKED)
-            actions = await repo.get_and_lock_due_actions(limit=SCHEDULED_ACTIONS_BATCH_SIZE)
+            # 2. Claim (FOR UPDATE SKIP LOCKED) no more due routines than the
+            # worker's free places: a routine that finds none stays due for the
+            # next tick, never claimed into a queue (ADR-265 amendment 2026-12-26).
+            granted = reserve_places(SCHEDULED_ACTIONS_BATCH_SIZE)
+            claimed = 0
+            try:
+                actions = await repo.get_and_lock_due_actions(limit=granted) if granted else []
+                claimed = len(actions)
+            finally:
+                # The places the claim did not fill go back at once, for an overlapping
+                # tick: all of them when it failed.
+                release_places(granted - claimed)
 
             if not actions:
+                if not granted:
+                    # Every place runs a routine: those due wait, unclaimed, for a tick
+                    # that finds one free.
+                    logger.debug("scheduled_action_tick_without_free_place")
                 await db.commit()
                 duration = time.perf_counter() - start_time
                 background_job_duration_seconds.labels(job_name=job_name).observe(duration)
@@ -995,77 +990,27 @@ async def process_scheduled_actions() -> dict[str, Any]:
                 (action.id, action.user_id, action.execution_token) for action in actions
             ]
 
-            # CRITICAL: Commit status='executing' transition to release FOR UPDATE locks.
-            # execute_single_action opens its own session - without this commit it would
-            # deadlock trying to UPDATE rows still locked by this transaction.
-            # If the process crashes after this commit, recover_stale_executing will
-            # reset stale 'executing' actions on the next scheduler cycle.
-            await db.commit()
+            try:
+                # CRITICAL: Commit status='executing' transition to release FOR UPDATE
+                # locks. execute_single_action opens its own session - without this
+                # commit it would deadlock trying to UPDATE rows still locked by this
+                # transaction. If the process crashes after this commit,
+                # recover_stale_executing will reset stale 'executing' actions on the
+                # next scheduler cycle.
+                await db.commit()
+            except BaseException:
+                release_places(claimed)
+                raise
 
             logger.info(
                 "scheduled_action_batch_started",
                 count=len(action_refs),
+                places_held=places_held(),
             )
 
-            # 3. Process the batch with BOUNDED concurrency.
-            #
-            # Each call opens its own DB session and handles its own
-            # success/failure marking, so running several at once respects the
-            # rule that an AsyncSession is never shared across tasks. Executing
-            # them one at a time made the tick cost the SUM of the batch: 373
-            # ticks measured in production with a 0.01s median but a tail at
-            # 26s, 51s, 81s and 187s, and 34 ticks dropped by APScheduler
-            # (max_instances=1) because the previous one was still running —
-            # every action due inside that window fired late.
-            #
-            # The bound is a setting, not a constant: unbounded fan-out would
-            # replace a scheduling delay with a burst against the LLM provider
-            # and the connection pool. Setting it to 1 restores the old
-            # behaviour exactly.
-            semaphore = asyncio.Semaphore(settings.scheduled_actions_max_concurrency)
-
-            async def _run_one(
-                action_id: uuid.UUID, action_user_id: uuid.UUID, token: uuid.UUID | None
-            ) -> str:
-                """Execute one action and return its outcome for the counters."""
-                async with semaphore:
-                    try:
-                        response = await execute_single_action(
-                            action_id=action_id,
-                            user_id=action_user_id,
-                            execution_token=token,
-                        )
-                        return "success" if response else "skipped"
-                    except Exception as e:
-                        logger.error(
-                            "scheduled_action_process_error",
-                            action_id=str(action_id),
-                            error=str(e),
-                        )
-                        # execute_single_action handles its own failure marking.
-                        # If it raises unexpectedly, the action stays in
-                        # 'executing' and recover_stale_executing resets it.
-                        return "failed"
-
-            # return_exceptions=True so one sibling can never cancel the batch;
-            # _run_one already converts every failure into an outcome, this is
-            # the belt to that pair of braces.
-            outcomes = await asyncio.gather(
-                *(_run_one(action_id, user_id, token) for action_id, user_id, token in action_refs),
-                return_exceptions=True,
-            )
-
-            for outcome in outcomes:
-                stats["processed"] += 1
-                if isinstance(outcome, BaseException):
-                    stats["failed"] += 1
-                    logger.error(
-                        "scheduled_action_batch_task_error",
-                        error=str(outcome),
-                        error_type=type(outcome).__name__,
-                    )
-                else:
-                    stats[outcome] += 1
+            # 3. The batch's runs own the claimed places from here: each gives its own
+            # back as it ends.
+            await run_batch(action_refs, stats, execute_single_action)
 
         # Track duration
         duration = time.perf_counter() - start_time
@@ -1085,10 +1030,11 @@ async def process_scheduled_actions() -> dict[str, Any]:
         duration = time.perf_counter() - start_time
         background_job_duration_seconds.labels(job_name=job_name).observe(duration)
 
+        # The error's type alone above DEBUG: its text may quote what it was given.
         logger.error(
             "scheduled_action_executor_failed",
-            error=str(e),
             error_type=type(e).__name__,
             duration_seconds=round(duration, 3),
         )
+        logger.debug("scheduled_action_executor_failure_details", exc_info=e)
         raise

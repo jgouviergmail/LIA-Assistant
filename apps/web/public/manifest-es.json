@@ -1,7 +1,7 @@
 {
   "name": "LIA — Asistente personal inteligente",
   "short_name": "LIA",
-  "description": "Tu compañera de IA personal: correos, agenda, contactos, resúmenes y ayuda proactiva.",
+  "description": "Tu asistente de IA personal: correos, agenda, contactos, resúmenes y ayuda proactiva.",
   "lang": "es",
   "dir": "ltr",
   "start_url": "/es/dashboard",

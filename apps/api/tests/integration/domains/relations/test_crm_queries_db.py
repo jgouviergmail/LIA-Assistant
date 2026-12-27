@@ -205,6 +205,21 @@ class TestMemorySearch:
         )
         assert total == 0
 
+    async def test_a_name_is_one_string_never_its_words_apart(
+        self, async_session: AsyncSession, crm_user
+    ):
+        """A search reads every word in any order (ADR-417 amendment 2026-12-24); a NAME
+        does not: two other people sharing its two words are not this person."""
+        await _add_memory(async_session, crm_user, "Jean Dupont préfère le train")
+        await _add_memory(async_session, crm_user, "Jean Martin dîne avec Paul Dupont")
+        await async_session.commit()
+
+        rows, total = await MemoryRepository(async_session).list_mentioning_name(
+            crm_user.id, "Jean Dupont", 50
+        )
+        assert total == 1
+        assert [row.content for row in rows] == ["Jean Dupont préfère le train"]
+
     async def test_blank_name_asks_for_nothing(self, async_session: AsyncSession, crm_user):
         await _add_memory(async_session, crm_user, "Une note")
         await async_session.commit()

@@ -23,6 +23,7 @@ from src.domains.user_mcp.description_prompt import (
     build_description_prompt as _description_prompt,
 )
 from src.infrastructure.cache.pricing_cache import PricingCacheData, capture_pricing_snapshot
+from src.infrastructure.llm.answer_text import required_answer
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 
 logger = structlog.get_logger(__name__)
@@ -206,7 +207,7 @@ async def generate_domain_description(
                 billing_capture=capture,
             )
 
-        generated = response.text.strip()
+        generated = required_answer(response).strip()
 
         # Remove surrounding quotes if present
         if (generated.startswith('"') and generated.endswith('"')) or (

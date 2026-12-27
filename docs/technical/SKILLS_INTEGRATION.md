@@ -190,7 +190,9 @@ No domain-overlap heuristic is used anywhere: skill identification is purely des
 
 **A system template is checked against what runs** (`tests/unit/domains/skills/test_system_skill_templates_guard.py`): every step of every deterministic system template names a tool the catalogue holds (every feature flag on), under that tool's own agent, with parameters the registered tool accepts — its argument schema, which takes some the planner is never shown (`days_ahead`) — and a step type a template can run. A typo would otherwise fail at RUN time, for every account the skill is detected for; the guard is proven on a failing fixture.
 
-**Detection is measured, not assumed** (`task skills:detection:measure`, `apps/api/scripts/skills/measure_skill_detection.py`): English pivots — triggers of the skills under test, and neighbours one domain away that a loose description would take — go through the production `analyze_query` with the checkout's system skills in its list, on the families named by `--models`. A hijack (a neighbour taken by a skill under test) is read first, a miss second; a failed analysis is an error, never « no skill ». Measured on 2026-11-13 for `revue-hebdomadaire` and `tri-boite-reception` (22 requests, three families): no hijack in 72 neighbour asks over two runs; every trigger found by two families, and 20 of 22 requests right on the third, whose two misses fall back to the ordinary planner. The first wording missed five triggers on that family; naming the missed phrasings in the trigger sentence brought it to two, with no hijack appearing. Cost of the measurement: 0.15 EUR.
+**Detection is measured, not assumed** (`task skills:detection:measure`, `apps/api/scripts/skills/measure_skill_detection.py`): requests in a person's own words — triggers of the skills under test, and neighbours one domain away that a loose description would take — go through the production `analyze_query` with the checkout's system skills in its list, on the families named by `--models`. A hijack (a neighbour taken by a skill under test) is read first, a miss second; a failed analysis is an error, never « no skill ». Measured on 2026-11-13 for `revue-hebdomadaire` and `tri-boite-reception` (22 requests, three families): no hijack in 72 neighbour asks over two runs; every trigger found by two families, and 20 of 22 requests right on the third, whose two misses fall back to the ordinary planner. The first wording missed five triggers on that family; naming the missed phrasings in the trigger sentence brought it to two, with no hijack appearing. Cost of the measurement: 0.15 EUR.
+
+**Managing an installed skill is the settings', writing one is the generator's** (ADR-327, amendment 2026-12-25): the analyzer reads the `setting` domain's description beside the skills' own, so that description says what the application's operations do to a skill — install one that is ready, enable, disable, delete, list (`agents/registry/program_domain_configs.py`) — and `skill-generator` says that writing or changing one touches no functional domain. Before it, « install the skill you just proposed » was read as the generator's. The `setting` description also says that such a request leaves `skill_name` null even when it names a skill: a skill named beside the settings is run when it carries its own plan, so « switch off the briefing » would play it. The two texts and the operations that serve them are held by `tests/unit/domains/skills/test_skill_management_routing.py`; how a model reads them is measured by `task skills:detection:measure -- --only setting`, which counts the domain missed where it is wanted and leaked beside a skill. An instance whose analyzer runs on another configuration plays it before relying on it.
 
 **Weekly review and inbox triage** (system skills, lot 13): `revue-hebdomadaire` reads the tasks completed and still open, the tracked commitments (`get_lia_open_loops_tool`), the next seven days of the calendar and the pending reminders, and answers done / still open / the week ahead / to decide; `tri-boite-reception` reads the unread inbox once (`in:inbox is:unread`, `detail=summary`, the page size the operator's setting) and sorts it into to answer / to read / for information / promotions, `reply_state` keeping an answered message out of « to answer » — it never replies, archives or deletes. A part whose step did not run (a capability off, no account connected) is left out, never shown as empty. The studio's ready-made routines ask for both in words ([SCHEDULED_ACTIONS.md](SCHEDULED_ACTIONS.md)).
 
@@ -274,6 +276,8 @@ see — the runner's `UserLocation` context existed for exactly that request.
 | `domains/skills/restore.py` | Restoring that version through the import pipeline, itself reversible (lot 14) |
 | `domains/skills/lifecycle_router.py` | `POST /skills/dormant-decision`, `POST /skills/{name}/restore-previous` (lot 14) |
 | `domains/agents/application/skill_restore.py` | The same restoration proposed by the assistant (`restore_lia_skill_previous_version_tool`, ADR-339 exact confirmation): the proposal seals the skill and a digest of every file of the version put aside, compared again under the account's file lock and the owner's row lock before `restore_previous` runs (2026-11-14) |
+| `domains/skills/proposals.py`, `proposal_service.py`, `proposal_attempt.py`, `proposal_router.py` | A skill written in the chat: the proposal kept for a day, the ONE door that installs it (`proposal_service.install`), the attempt that settles it, the card's routes ([ADR-327](../architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md)) |
+| `domains/agents/application/skill_proposal_read.py`, `skill_proposal_install.py` | The same install where no card is drawn: the assistant reads the pending proposals (`get_lia_skill_proposals_tool`) and prepares the install of one for the person's confirmation (`install_lia_skill_proposal_tool`), bound to the package's fingerprint (amendment 2026-12-24) |
 | `domains/skills/trust.py` | What a third-party skill may do: `is_third_party`, the isolated runner's scope ([ADR-327](../architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md)) |
 | `domains/skill_library/` | The skill library: portal search, GitHub origin, install and update ([ADR-327](../architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md)) |
 | `core/config/skills.py` | SkillsSettings |
@@ -504,8 +508,10 @@ the single hardened pipeline in `src/domains/skills/import_service.py`
 The skill-generator never installs anything: it calls
 `import_user_skill(files={path: content, ...})` (in `skills_tools`, so it is
 available inside the skill ReAct runner), which **proposes** the package. The
-person installs it from the card under the answer — the one way a skill the
-model wrote enters their skills, whatever the model read before writing it.
+person installs it: from the card under the answer, or — where no card is
+drawn — by asking for it and confirming (« Installing a proposal where no card
+is drawn », below). Their word is the one way a skill the model wrote enters
+their skills, whatever the model read before writing it.
 
 - `SkillImportService.validate_files` runs every check the import runs (paths,
   sizes, manifest, package integrity, a system skill's name, a managed skill,
@@ -519,6 +525,12 @@ model wrote enters their skills, whatever the model read before writing it.
   atomic Lua script, proven on a real Redis. A replacement records a
   fingerprint of the installed text files and what it adds, changes and
   removes.
+- One version of a skill waits per discussion (amendment 2026-12-25): a newer
+  one takes the place of the version of that name still PENDING there, in the
+  same script and before the cap is applied; an install under way, one whose
+  outcome is unknown and one already installed are left as they are. An answer
+  that proposed a skill twice shows its last card alone, streamed and archived
+  alike. `skill_proposed` logs the two losses apart (`superseded`, `evicted`).
 - The card reads `GET /skill-proposals/{id}` (its status after a reload, the
   files' contents while pending) and installs through
   `POST /skill-proposals/{id}/install` (`skills/proposal_service.install`):
@@ -529,12 +541,68 @@ model wrote enters their skills, whatever the model read before writing it.
   `skill_proposal_install`), claimed after every refusal. Every refusal is a
   stable `detail.code` with a sentence in six languages (pinned both ways);
   `skill_proposals_total{operation,outcome}` counts the three operations
-  (dashboard 19).
+  (dashboard 19) — an install asked in the chat is counted as an install.
 - The tool's policy is `draft` — the card IS the confirmation — so an
   unattended run (a routine) is refused rather than leaving a card nobody
-  asked for. Gated by `SKILLS_CHAT_IMPORT_ENABLED` (the proposal and the
-  install alike), the tool rate-limited 10/min/user, the card's routes by
-  `SKILL_PROPOSAL_RATE_LIMIT_*`.
+  asked for, and so is a run nobody reads in a conversation (a ticket, whose
+  rows stay out of the chat). On a surface that draws no card — a messaging
+  channel, a person's device, an e-mail to LIA's mailbox — the tool proposes
+  all the same: its message names neither a card nor a button, and tells the
+  model that nothing is installed until the person asks, which takes their
+  confirmation. Its result names the proposal in its data (`proposal_id`,
+  `skill_name`, `replaces`, `file_count`), declared in the catalogue. Gated by
+  `SKILLS_CHAT_IMPORT_ENABLED` (the proposal and the install alike), the tool
+  rate-limited 10/min/user, the card's routes by `SKILL_PROPOSAL_RATE_LIMIT_*`.
+
+#### Installing a proposal where no card is drawn (amendment 2026-12-24)
+
+The card's button was the one way in, and a person who talks to LIA on
+Telegram, from a device linked by a key or by e-mail could not take it. Two
+application operations close it, on the pattern of the other skill operations
+(`skill_library.*`, `skill_settings.*`); the install itself stays
+`proposal_service.install`.
+
+| Operation | Tool | What it does |
+|---|---|---|
+| `skill_proposal.read` | `get_lia_skill_proposals_tool` | The account's pending proposals, newest first, paged with their exact total: id, name, description, dates, each file by path and size, whether it replaces one of the person's skills. Never a file's text; a cache that does not answer is `DEPENDENCY_ERROR`, never an empty list. |
+| `skill_proposal.install` | `install_lia_skill_proposal_tool` | Prepares the install of ONE proposal for the person's confirmation, then runs it through the proposal's own door. |
+
+- **The confirmation's card** (`application/cards/views_skills.py`) states what
+  the proposal's own card states — the skill, its description, its files with
+  their sizes, what a replacement adds, changes and removes — and where the
+  files are read: on the proposal's card, in the application's chat (every
+  turn archives its queued cards, whatever surface answered it).
+- **The approval is bound to the package.** The sealed intent carries
+  `package_fingerprint` of the proposal's files (never shown to the person nor
+  to the editor), and the door is handed a `proposal_service.CommandApproval`:
+  the package, checked under the proposal's claim; how long the approval holds,
+  checked again before the files are swapped in and before the commit; the
+  hook that says « committed ».
+- **One install, one row.** The effect gate claims every confirmed application
+  action, so the door files its own row (`skill_proposal_install`) for the
+  card's click alone: an install asked in the chat is the command's row
+  (`effects.labels.app.install_lia_skill_proposal`).
+- **Twice is once.** The button and a confirmation elsewhere meet under the
+  proposal's claim; the second answers a success that ran nothing, and its
+  result card says « already installed ».
+
+What a refusal of the door reads as on the command's card
+(`skill_proposal_install.PROPOSAL_COMMAND_CODES`; the model also reads the
+door's own code):
+
+| The door says | The command says |
+|---|---|
+| `skill_proposal_not_found` (expired, replaced by newer ones, or another account's) | `NOT_FOUND_OR_UNAUTHORIZED` |
+| `skill_proposal_stale` (another package, or the replaced skill changed) | `STALE_STATE` |
+| `skill_proposal_busy` | `BUSY` |
+| `skill_proposal_disabled` | `CAPABILITY_DISABLED` |
+| `skill_proposal_name_taken`, `skill_proposal_quota_reached`, `skill_proposal_invalid` | `CONSTRAINT_VIOLATION` |
+| `skill_proposal_unavailable` | `DEPENDENCY_ERROR` |
+| `skill_proposal_completion_unknown` (in flight, or an outcome never learnt: never replayed) | `COMPLETION_UNKNOWN` |
+
+A proposal already installed is refused when the confirmation is PREPARED
+(`STALE_STATE`, the model told why); once a confirmation waits, the button
+running first makes it a success that changed nothing.
 
 Failure atomicity: the previous version of a re-imported skill is parked in
 the staging temp directory during the swap and restored if the DB
@@ -555,7 +623,7 @@ Four mechanisms make that safe:
 | Mechanism | Why |
 |---|---|
 | `read_skill_resource` also serves `SKILL.md` and `translations.json` | Activation strips the frontmatter; without this the assistant cannot see `description`, `category`, `priority`, `plan_template`, `outputs` and would silently drop them. Both files stay out of `all_resources`, so no activation prompt changes. |
-| The proposal's card is the confirmation (ADR-327) | The card lists what the replacement adds, changes and removes, and only its click installs. It replaced a two-call token the model echoed back — the person's agreement was the model's word. HITL is unavailable here — a skill with `scripts/` runs in an isolated ReAct sub-agent whose drafts never reach the main graph — and a card works wherever the answer is shown. The install refuses a version the card never described (`skill_proposal_stale`). |
+| The proposal's card is the confirmation (ADR-327) | The card lists what the replacement adds, changes and removes, and its click installs — where no card is drawn, a confirmed command that lists the same (above). It replaced a two-call token the model echoed back — the person's agreement was the model's word. HITL is unavailable here — a skill with `scripts/` runs in an isolated ReAct sub-agent whose drafts never reach the main graph — and a card works wherever the answer is shown. The install refuses a version the card never described (`skill_proposal_stale`). |
 | Server-side carry-over of untransportable files | Chat accepts text only, so `assets/preview.png` (14/14 system skills ship one) could never be resent. Copied back from the parked previous version. Chat path only; a zip upload stays a strict full replacement. |
 | Blocking package integrity | `outputs: [frame\|image]` with no `scripts/`, or a resource declared under `## Ressources disponibles` and not shipped, is rejected. The generator only ever validated the manifest *text*, never the real package. |
 
@@ -750,7 +818,9 @@ from the same declaration the image is proven against.
 **In ReAct the loop is the runner.** When the ReAct loop itself activated a
 skill this turn (`react_activated_skills`, from `activate_skill_tool`'s own
 answer), the response node never runs the skill runner for it — measured on
-dev, a skill written in the chat was otherwise proposed twice. A third-party
+dev, a skill written in the chat was otherwise proposed twice. A loop that
+proposes one WITHOUT activating the generator is not seen here: the skill is
+written twice, and the second proposal takes the first one's place. A third-party
 skill's activation runs its isolated runner inside the tool, under the
 sub-agent family's timeout (`compute_step_timeout`), never the generic 30 s.
 

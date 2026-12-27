@@ -1,72 +1,100 @@
 import { describe, expect, it } from 'vitest';
-import { restChannelValues } from '../../rig/channels';
+import { restChannelValues, type ChannelValues } from '../../rig/channels';
+import { castOf, type Wearer } from '../cast';
+import { linearColour } from '../colour';
 import { createComposer } from '../composer';
 import { BODY_FRAMING, viewOf, widest } from '../framing';
-import { createModelGpu } from '../gpu';
-import { linearColour, paintTables, PROP_KINDS, PROP_PAINTS } from '../prop-paints';
-import { STILL_STAGE } from '../scene/stage';
-import { BODY_FRAGMENT, bodyVertex } from '../shaders/body';
-import { PROPS_FRAGMENT, propsVertex } from '../shaders/props';
-import { modelGraphics } from './graphics';
-import { publishedBody, publishedProps } from './published';
+import { createModelGpu, MOST_PROP_MATERIALS, whenMade } from '../gpu';
+import { paintTables, PROP_KINDS, PROP_PAINTS } from '../prop-paints';
+import { createDrawList, frameAt } from '../scene/draws';
+import { bodyVertex } from '../shaders/body';
+import { propsVertex } from '../shaders/props';
+import { frames, modelGraphics, refusing, slowCard } from './graphics';
+import {
+  BIP,
+  EVERY_BODY,
+  EVERYONE,
+  nameOf,
+  publishedBody,
+  publishedGarments,
+  publishedProps,
+} from './published';
 
-const body = publishedBody(),
-  props = publishedProps();
+const weather = publishedProps('weather'),
+  theatre = publishedProps('theatre');
 
-/** Every uniform and attribute a program declares. */
-const declared = (kind: 'uniform' | 'attribute', ...sources: string[]) =>
-  new Set(
+/** Every uniform and attribute the programs a context was given declare. */
+function declared(gl: ReturnType<typeof modelGraphics>, kind: 'uniform' | 'attribute') {
+  const sources = gl.shaderSource.mock.calls.map(([, source]) => source);
+  return new Set(
     sources.flatMap(source =>
-      [...source.matchAll(new RegExp(`${kind} \\w+ ([^;]+);`, 'g'))].flatMap(match =>
+      [...source.matchAll(new RegExp(`^\\s*${kind} \\w+ ([^;]+);`, 'gm'))].flatMap(match =>
         match[1].split(',').map(name => name.trim().replace(/\[.*\]$/, ''))
       )
     )
   );
-
-function drawnWith(weather: Partial<ReturnType<typeof restChannelValues>>) {
-  const gl = modelGraphics();
-  const gpu = createModelGpu(gl, body)!;
-  const composer = createComposer(body.header);
-  const values = { ...restChannelValues(), ...weather };
-  composer.compose({ values, stage: STILL_STAGE, mark: null, accessory: null }, true);
-  return { gl, gpu, composer, picture: composer.picture(435, 435, BODY_FRAMING) };
 }
 
-describe('the two programs of a 3D companion', () => {
-  it('are given a value for everything they declare', () => {
-    const { gl, gpu, picture } = drawnWith({ weatherRain: 0.7 });
-    gpu.addProps(props);
-    gpu.draw(picture);
-    const given = new Set(
-      [gl.uniform1f, gl.uniform2fv, gl.uniform4fv].flatMap(set =>
-        set.mock.calls.map(([at]) => at.name)
-      )
-    );
-    const sources = [
-      [bodyVertex(body.header.bones.length), BODY_FRAGMENT],
-      [propsVertex(props.header.materials.length), PROPS_FRAGMENT],
-    ];
-    for (const pair of sources)
-      for (const name of declared('uniform', ...pair)) expect(given).toContain(name);
-    const fed = new Set(gl.getAttribLocation.mock.calls.map(call => String(call.at(1))));
-    for (const pair of sources)
-      for (const name of declared('attribute', ...pair)) expect(fed).toContain(name);
-  });
+function drawnWith(values: Partial<ChannelValues>, wearer: Wearer = BIP) {
+  const gl = modelGraphics();
+  const body = publishedBody(wearer),
+    cast = castOf(wearer);
+  const gpu = createModelGpu(gl, body, cast.look)!;
+  const composer = createComposer(body, cast);
+  composer.compose(
+    {
+      values: { ...restChannelValues(), ...values },
+      travel: { x: 0, y: 0, roll: 0, sx: 1, sy: 1 },
+      mark: null,
+      accessory: null,
+      elapsed: 16,
+    },
+    true
+  );
+  return { gl, gpu, composer, body, picture: composer.picture(435, 435, BODY_FRAMING) };
+}
 
-  it('read as many bones and paints as the files hold', () => {
-    expect(bodyVertex(15)).toContain('uBones[45]');
-    expect(propsVertex(25)).toContain('uColours[25]');
+describe('the programs of a 3D companion', () => {
+  it.each(EVERYONE.map(one => [nameOf(one), one] as const))(
+    '%s is given a value for everything its programs declare',
+    (_name, wearer) => {
+      const { gl, gpu, picture } = drawnWith({ weatherRain: 0.7 }, wearer);
+      gpu.addProps(weather);
+      gpu.draw(picture);
+      const given = new Set(
+        [gl.uniform1f, gl.uniform2fv, gl.uniform3fv, gl.uniform4fv].flatMap(set =>
+          set.mock.calls.map(([at]) => at.name)
+        )
+      );
+      const uniforms = declared(gl, 'uniform');
+      expect(uniforms.size).toBeGreaterThan(20);
+      for (const name of uniforms) expect(given, name).toContain(name);
+      const fed = new Set(gl.getAttribLocation.mock.calls.map(call => String(call.at(1))));
+      for (const name of declared(gl, 'attribute')) expect(fed, name).toContain(name);
+    }
+  );
+
+  it('read as many bones and paints as the files hold, within what a phone guarantees', () => {
+    expect(bodyVertex(15, 9, false)).toContain('uBones[45]');
+    expect(propsVertex(MOST_PROP_MATERIALS)).toContain(`uColours[${MOST_PROP_MATERIALS}]`);
     // A phone guarantees 128 vectors to a vertex program: bones, then paints, stay well under.
-    expect(body.header.bones.length * 3).toBeLessThan(100);
-    expect(props.header.materials.length * 2).toBeLessThan(100);
+    for (const wearer of EVERY_BODY) {
+      const { header } = publishedBody(wearer);
+      const vectors = header.bones.length * 3 + header.materials.length * 3;
+      expect(vectors, nameOf(wearer)).toBeLessThan(110);
+    }
+    // One program draws every file of props: it holds the paints of the richest.
+    expect(MOST_PROP_MATERIALS * 2).toBeLessThan(100);
+    for (const { header } of [weather, theatre, ...EVERY_BODY.map(publishedGarments)])
+      expect(header.materials.length).toBeLessThanOrEqual(MOST_PROP_MATERIALS);
   });
 
   it('lay clear things over solid ones, and leave the card as they found it', () => {
     const { gl, gpu, picture } = drawnWith({ weatherRain: 0.7, ambientDrop: 0.2 });
-    gpu.addProps(props);
+    gpu.addProps(weather);
     const order: string[] = [];
     const part = (first: number) =>
-      Object.entries(props.header.parts).find(([, [from]]) => from * 2 === first)![0];
+      Object.entries(weather.header.parts).find(([, [from]]) => from * 2 === first)?.[0] ?? 'body';
     gl.drawElements.mockImplementation((_mode, _count, _type, first) => order.push(part(first)));
     gl.enable.mockImplementation(cap => cap === gl.BLEND && order.push('clear'));
     gl.disable.mockImplementation(cap => cap === gl.BLEND && order.push('solid'));
@@ -81,35 +109,125 @@ describe('the two programs of a 3D companion', () => {
     expect(gl.depthMask.mock.calls).toEqual([[false], [true]]);
   });
 
-  it('draws the body alone until the props are there, and takes them once', () => {
+  it('draws the body alone until the props are there, and takes each file once', () => {
     const { gl, gpu, picture } = drawnWith({ weatherSnow: 1 });
     gpu.draw(picture);
     expect(gl.drawElements).toHaveBeenCalledTimes(1);
-    expect(gpu.addProps(props)).toBe(true);
-    const programs = gl.createProgram.mock.calls.length;
-    expect(gpu.addProps(props)).toBe(true);
-    expect(gl.createProgram).toHaveBeenCalledTimes(programs);
+    expect(gl.createProgram).toHaveBeenCalledTimes(1);
+    gpu.addProps(weather);
+    const buffers = gl.createBuffer.mock.calls.length;
+    gpu.addProps(weather);
+    expect(gl.createBuffer).toHaveBeenCalledTimes(buffers);
+    gpu.addProps(theatre);
+    expect(gl.createBuffer).toHaveBeenCalledTimes(buffers + 2);
+    // one program for the body, one for everything around it
+    expect(gl.createProgram).toHaveBeenCalledTimes(2);
     gpu.draw(picture);
     expect(gl.drawElements.mock.calls.length).toBeGreaterThan(10);
     gpu.dispose();
     expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
-    expect(gl.deleteBuffer).toHaveBeenCalledTimes(4);
+    expect(gl.deleteBuffer).toHaveBeenCalledTimes(6);
+  });
+
+  it('are made beside the page where a browser can, and never waited for', () => {
+    const gl = modelGraphics(),
+      card = slowCard(gl);
+    const gpu = createModelGpu(gl, publishedBody(), castOf(BIP).look)!;
+    gpu.addProps(weather);
+    // A browser makes beside the page only what it is given once it has been asked to.
+    const [asked] = gl.getExtension.mock.invocationCallOrder;
+    expect(asked).toBeLessThan(gl.linkProgram.mock.invocationCallOrder[0]);
+    expect(gl.getExtension).toHaveBeenCalledWith('KHR_parallel_shader_compile');
+    expect([gpu.pending, gpu.drawable]).toEqual([true, false]);
+    // Each of these would make the page wait for the card.
+    const linked = gl.getProgramParameter.mock.calls.filter(([, what]) => what === gl.LINK_STATUS);
+    expect(linked).toEqual([]);
+    expect(gl.getUniformLocation).not.toHaveBeenCalled();
+    expect(gl.getAttribLocation).not.toHaveBeenCalled();
+    card.done();
+    expect([gpu.pending, gpu.drawable]).toEqual([false, true]);
+  });
+
+  it('are asked for at once where a browser cannot say, as it always could', () => {
+    const gl = modelGraphics();
+    gl.getExtension.mockReturnValue(null);
+    const gpu = createModelGpu(gl, publishedBody(), castOf(BIP).look)!;
+    expect([gpu.pending, gpu.drawable]).toEqual([false, true]);
+  });
+
+  it('say when they are made, to whoever still wants them', async () => {
+    const gl = modelGraphics(),
+      card = slowCard(gl);
+    const gpu = createModelGpu(gl, publishedBody(), castOf(BIP).look)!;
+    const told: string[] = [];
+    let wanted = true;
+    whenMade(
+      gpu,
+      () => true,
+      () => told.push('kept')
+    );
+    whenMade(
+      gpu,
+      () => wanted,
+      () => told.push('gone')
+    );
+    await frames(() => false, 5);
+    expect(told).toEqual([]);
+    wanted = false;
+    card.done();
+    await frames(() => told.length > 0);
+    expect(told).toEqual(['kept']);
+    // what is made is said at once
+    whenMade(
+      gpu,
+      () => true,
+      () => told.push('at once')
+    );
+    expect(told).toEqual(['kept', 'at once']);
+  });
+
+  it('shows the right side of a thing seen in a mirror, and puts the card back', () => {
+    const { gl, gpu, picture } = drawnWith({});
+    gpu.addProps(theatre);
+    const props = createDrawList();
+    const straight = props.add('mug'),
+      mirrored = props.add('mug');
+    for (const draw of [straight, mirrored])
+      frameAt(draw.place, picture.props.draws[0]?.place ?? identityRows(), [0, 0, 0], [0, 0, 0], 1);
+    for (let i = 0; i < 4; i += 1) mirrored.place[i] *= -1;
+    gpu.draw({ ...picture, props });
+    expect(gl.frontFace.mock.calls.flat().slice(0, 3)).toEqual([gl.CCW, gl.CW, gl.CCW]);
   });
 
   it('answers « no » when the card refuses a program or a buffer, and keeps nothing', () => {
+    const body = publishedBody(),
+      { look } = castOf(BIP);
     const noProgram = modelGraphics();
     noProgram.createProgram.mockReturnValue(null);
-    expect(createModelGpu(noProgram, body)).toBeNull();
+    expect(createModelGpu(noProgram, body, look)).toBeNull();
     const noBuffer = modelGraphics();
     noBuffer.createBuffer.mockReturnValue(null);
-    expect(createModelGpu(noBuffer, body)).toBeNull();
+    expect(createModelGpu(noBuffer, body, look)).toBeNull();
     expect(noBuffer.deleteProgram).toHaveBeenCalledTimes(1);
-    const later = modelGraphics();
-    const gpu = createModelGpu(later, body)!;
-    later.getProgramParameter.mockReturnValue(false);
-    expect(gpu.addProps(props)).toBe(false);
+    const refused = modelGraphics();
+    refusing(refused);
+    const never = createModelGpu(refused, body, look)!;
+    expect([never.pending, never.drawable]).toEqual([false, false]);
+  });
+
+  it('draws the body alone when the card refuses what surrounds it', () => {
+    const { gl, gpu, picture } = drawnWith({ weatherRain: 0.7 });
+    expect(gpu.drawable).toBe(true);
+    refusing(gl);
+    gpu.addProps(weather);
+    expect([gpu.pending, gpu.drawable]).toEqual([false, true]);
+    gl.drawElements.mockClear();
+    gpu.draw(picture);
+    expect(gl.drawElements).toHaveBeenCalledTimes(1);
   });
 });
+
+const identityRows = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
 
 describe('what the programs are told', () => {
   it('the framing: its centre and its half sizes, the body at its true size', () => {

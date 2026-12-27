@@ -1,7 +1,7 @@
 /** Everything around a 3D companion: one small program, a kind of matter per material. */
 import { CAMERA, STUDIO } from './studio';
 
-/** Width of one stitch, as the scarf was counted (`scripts/assets/bip3d/props.py`). */
+/** Width of one stitch, as the scarf was counted (`scripts/assets/props/weather.py`). */
 const STITCH = 0.034;
 
 export const propsVertex = (materials: number) => `

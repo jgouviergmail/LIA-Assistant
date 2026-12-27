@@ -5,10 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/select.h>
 
 #include "constants.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
+#include "net/net.h"
 #include "user_settings.h"
 
 /** The longest base address kept, and the longest address of a request. */
@@ -21,6 +23,7 @@ struct net_http {
     esp_http_client_handle_t client;
     char base[BASE_MAX];
     net_http_answer_t *answer; /**< Where the request on its way writes what LIA's headers say. */
+    uint32_t joins;            /**< The networks joined so far when its connection last served. */
 };
 
 /* LIA's headers, as the answer of the request on its way arrives. */
@@ -90,6 +93,29 @@ esp_err_t net_http_open(const char *base_url, net_http_t **out, url_verdict_t *v
     }
     *out = http;
     return ESP_OK;
+}
+
+/* The connection kept for the next call may have been closed at the other end meanwhile (LIA's
+ * proxy does once idle), lost, or made on a network left since: the call would fail on it, at
+ * once or at its deadline, and a press has one attempt. Nothing is to be read of a connection at
+ * rest: one that has something to say is over. */
+static void drop_if_over(net_http_t *http)
+{
+    net_status_t net;
+    net_get_status(&net);
+    const bool elsewhere = net.joins != http->joins;
+    http->joins = net.joins;
+    const int fd = esp_http_client_get_socket(http->client);
+    if (fd < 0) {
+        return;
+    }
+    fd_set speaks;
+    FD_ZERO(&speaks);
+    FD_SET(fd, &speaks);
+    struct timeval at_once = {0};
+    if (elsewhere || select(fd + 1, &speaks, NULL, NULL, &at_once) != 0) {
+        esp_http_client_close(http->client);
+    }
 }
 
 /* The connection cannot be used again (an answer left half read): it is closed. */
@@ -177,7 +203,8 @@ esp_err_t net_http_request(net_http_t *http, const net_http_call_t *call, char *
         err = set_headers(http, call);
     }
     if (err == ESP_OK) {
-        /* The connection already open is reused. */
+        /* The connection already open is reused, if it still is one. */
+        drop_if_over(http);
         err = esp_http_client_open(http->client, (int)json_length);
     }
     if (err == ESP_OK && json_length > 0) {
@@ -189,12 +216,16 @@ esp_err_t net_http_request(net_http_t *http, const net_http_call_t *call, char *
     http->answer = answer;
     const int64_t declared = esp_http_client_fetch_headers(http->client);
     http->answer = NULL;
-    if (declared < 0 && !esp_http_client_is_chunked_response(http->client)) {
+    /* Negative: no header came (the connection died, or the deadline passed). Nothing else is
+     * asked of the client then: its « sent in chunks » mark is the answer before's, and an
+     * answer with no body (a turn's 204) leaves it set. Read on that mark, an end that met its
+     * deadline went on as an answer with no status, and counted as answered (2026-12-22). */
+    if (declared < 0) {
         return give_up(http, ESP_FAIL);
     }
     /* Known from the headers: an answer refused as too long still says who sent it. */
     answer->status = esp_http_client_get_status_code(http->client);
-    answer->announced = declared >= 0 ? declared : -1;
+    answer->announced = esp_http_client_get_content_length(http->client);
     if (declared > 0 && (uint64_t)declared > max - 1) {
         return give_up(http, ESP_ERR_INVALID_SIZE);
     }
@@ -222,6 +253,10 @@ esp_err_t net_http_request(net_http_t *http, const net_http_call_t *call, char *
     }
     body[got] = '\0';
     answer->length = got;
+    /* Said to close with this answer: its closing may still be on its way at the next call. */
+    if (!esp_http_client_is_persistent_connection(http->client)) {
+        esp_http_client_close(http->client);
+    }
     return ESP_OK;
 }
 

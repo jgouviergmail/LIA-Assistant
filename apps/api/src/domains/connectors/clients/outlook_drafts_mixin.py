@@ -29,6 +29,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any, Final, Protocol
 from uuid import UUID
 
@@ -39,6 +40,7 @@ from src.core.field_names import (
     FIELD_MAILBOX_DRAFT_HTML,
     FIELD_MAILBOX_DRAFT_ID,
     FIELD_MAILBOX_DRAFT_REVISION,
+    FIELD_PAGE_TOKEN_COUNTS_PLACES,
     FIELD_SET_ASIDE_ON_PAGE,
 )
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
@@ -56,12 +58,13 @@ from src.domains.connectors.clients.normalizers.microsoft_email_normalizer impor
     graph_file_attachment,
     normalize_graph_message,
 )
+from src.domains.connectors.clients.outlook_listing import GraphPage
 from src.infrastructure.email.outgoing import OutgoingAttachment
 
 logger = structlog.get_logger(__name__)
 
-_LISTING: Final = "/me/mailFolders/drafts/messages"
-_DRAFTS_FOLDER: Final = "/me/mailFolders/drafts"
+_DRAFTS: Final = "drafts"
+_DRAFTS_FOLDER: Final = f"/me/mailFolders/{_DRAFTS}"
 #: A draft's date: the listing sorts on its last save, filters on it and shows it.
 _SAVED: Final = "lastModifiedDateTime"
 _HEADER_FIELDS: Final = (
@@ -97,15 +100,9 @@ class _OutlookDraftsHost(Protocol):
         base_url: str | None = None,
     ) -> dict[str, Any]: ...
 
-    async def _make_request_full_url(
-        self,
-        method: str,
-        url: str,
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-    ) -> dict[str, Any]: ...
-
-    def _is_graph_continuation(self, url: str) -> bool: ...
+    async def _listing(
+        self, translated: GraphMailQuery, top: int, page_token: str | None, select: str
+    ) -> GraphPage: ...
 
     async def _fetch_message(self, message_id: str, *, full: bool = True) -> dict[str, Any]: ...
 
@@ -197,22 +194,6 @@ async def _move_files(
         await host._make_request(
             "POST", files, json_data=graph_file_attachment(file), max_retries=1
         )
-
-
-def _listing_params(
-    translated: GraphMailQuery, max_results: int, *, headers_only: bool
-) -> dict[str, Any]:
-    """The drafts folder's listing parameters for a translated query.
-
-    A recipient, a subject or words make it a search (Graph cannot combine one
-    with a filter: the dates are then checked on the page); without one the
-    newest saves come first, filtered on the last save.
-    """
-    return {
-        "$top": apply_max_items_limit(max_results),
-        "$select": _HEADER_FIELDS if headers_only else _FULL_FIELDS,
-        **translated.params,
-    }
 
 
 class OutlookDraftsMixin:
@@ -311,36 +292,48 @@ class OutlookDraftsMixin:
     ) -> dict[str, Any]:
         """The Drafts folder, newest saves first unless a search orders by relevance.
 
+        A recipient, a subject or words make it a search (Graph cannot combine one
+        with a filter: the dates are then checked on the page); without one the
+        newest saves come first, filtered on the last save.
+
         Args:
-            query: Gmail-style query (``to:``, ``subject:``, words, dates).
+            query: Gmail-style query (``to:``, ``subject:``, words, dates); a folder
+                it names is ignored — the Drafts folder is the only one read.
             max_results: Page size.
-            page_token: Graph's ``@odata.nextLink`` of a previous page — accepted
-                only on the Graph host: the request carries the person's token.
+            page_token: The ``next_page_token`` of a previous page
+                (``outlook_listing``).
             headers_only: Leave the bodies out.
 
         Returns:
             ``messages`` (each with its ``mailbox_draft_id``), Graph's
-            ``@odata.count`` when stated, ``next_page_token``, and
+            ``@odata.count`` when stated, ``next_page_token`` — with
+            ``page_token_counts_places`` where it does —, and
             ``set_aside_on_page`` when a page check set drafts aside.
 
         Raises:
-            ValueError: A ``page_token`` that does not point at the Graph host,
-                or a date operator whose value is not a date.
+            ValueError: A ``page_token`` that names no page of this listing, or a
+                date operator whose value is not a date.
         """
-        translated = graph_mail_query(query, sort_property=_SAVED)
-        if page_token:
-            if not self._is_graph_continuation(page_token):
-                raise ValueError("page_token must be a Graph continuation url")
-            response = await self._make_request_full_url("GET", page_token)
-        else:
-            params = _listing_params(translated, max_results, headers_only=headers_only)
-            response = await self._make_request("GET", _LISTING, params)
-        kept, set_aside = translated.screen(response.get("value", []))
+        translated = replace(
+            graph_mail_query(query, sort_property=_SAVED),
+            folder=_DRAFTS,
+            folder_name=None,
+            excludes_its_folder=False,
+        )
+        listed = await self._listing(
+            translated,
+            apply_max_items_limit(max_results),
+            page_token,
+            _HEADER_FIELDS if headers_only else _FULL_FIELDS,
+        )
+        kept, set_aside = translated.screen(listed.messages)
         listing: dict[str, Any] = {
             "messages": [_as_draft(m) for m in kept if m.get("isDraft")],
-            "resultSizeEstimate": response.get("@odata.count"),
-            "next_page_token": response.get("@odata.nextLink"),
+            "resultSizeEstimate": listed.size_estimate,
+            "next_page_token": listed.next_page_token,
         }
+        if listed.counts_places:
+            listing[FIELD_PAGE_TOKEN_COUNTS_PLACES] = True
         if set_aside:
             listing[FIELD_SET_ASIDE_ON_PAGE] = set_aside
         return listing

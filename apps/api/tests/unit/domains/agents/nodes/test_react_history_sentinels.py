@@ -45,7 +45,7 @@ class TestNeutralizeWidgetSentinels:
     def test_preserves_tool_calls_and_provider_metadata(self) -> None:
         """Rebuilding the message instead of copying it would orphan the
         ToolMessages that answer these calls — the provider then rejects the
-        whole request, or `enforce_tool_message_pairing` drops them silently."""
+        whole request."""
         carrier = AIMessage(
             content=f"<p>ok</p>{_SENTINEL}",
             id="msg-7",

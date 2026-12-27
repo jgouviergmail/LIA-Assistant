@@ -591,7 +591,8 @@ services:
   # Prometheus
   # Entrypoint wrapper (ADR-119): renders the blackbox public-probe file_sd
   # target from BLACKBOX_PUBLIC_PROBE_URL at startup. Leave the variable unset
-  # in development — zero probe targets, PublicEndpointDown stays silent.
+  # in development — zero probe targets, PublicEndpointDown stays silent. The
+  # API's readiness probe is rendered beside it, always.
   prometheus:
     image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     container_name: lia-prometheus-dev
@@ -599,6 +600,9 @@ services:
       - no-new-privileges:true
     environment:
       BLACKBOX_PUBLIC_PROBE_URL: ${BLACKBOX_PUBLIC_PROBE_URL:-}
+      # What the API itself answers about serving (ApiNotReady). Fixed by the
+      # stack, not a setting: this file decides how its API is served.
+      BLACKBOX_API_READY_URL: https://api:8000/ready
       OBSERVABILITY_ENVIRONMENT: development
       OBSERVABILITY_HOST: ${OBSERVABILITY_HOST:-${COMPUTERNAME:-${HOSTNAME:-unknown}}}
     entrypoint: ["/bin/sh", "-c"]
@@ -609,6 +613,7 @@ services:
         else
           echo "[]" > /etc/prometheus/file_sd/public_probe.yml
         fi
+        printf -- "- targets:\n  - '%s'\n" "$$BLACKBOX_API_READY_URL" > /etc/prometheus/file_sd/api_ready.yml
         exec /bin/prometheus \
           --config.file=/etc/prometheus/prometheus.yml \
           --storage.tsdb.path=/prometheus \

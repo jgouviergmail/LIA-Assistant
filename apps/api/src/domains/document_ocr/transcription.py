@@ -3,8 +3,8 @@
 One call per page keeps each answer bounded by the slot's own output budget and lets a page that
 fails be named while the others are kept. Two ways a page goes unread, never confused: the call
 FAILED (the provider raised: transient, a later attempt may read it) or the answer was REFUSED (cut
-at the output budget — a refusal, never a rescue: ADR-275 — or empty: the same page would be cut
-again). Pages are read a few at a time (``document_ocr_concurrency``).
+at the output budget — a refusal, never a rescue: ADR-275 —, declined by the provider, or empty:
+the same page would be again). Pages are read a few at a time (``document_ocr_concurrency``).
 
 Whose euros these are is the caller's: in a turn its ``RunnableConfig`` carries the turn's tracker;
 out of turn the caller hands the config of the accounting it opened (the indexing's capture, billed
@@ -34,9 +34,8 @@ from src.core.prompt_store import read_prompt_file
 from src.domains.document_ocr.pages import PageImage
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
-from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.output_truncation import is_output_truncated
 
 logger = structlog.get_logger(__name__)
 
@@ -51,7 +50,7 @@ class OcrOutcome:
     texts: dict[int, str] = field(default_factory=dict)
     #: Pages whose call failed (the provider raised): a later attempt may read them.
     failed: tuple[int, ...] = ()
-    #: Pages whose answer was cut at the output budget or empty: read again, they would be again.
+    #: Pages whose answer was cut, declined or empty: read again, they would be again.
     refused: tuple[int, ...] = ()
     #: A spend ceiling stood in the way: what was not read was never asked.
     skipped_quota: bool = False
@@ -130,11 +129,12 @@ async def transcribe_pages(
                 logger.warning("document_ocr_page_failed", error_type=type(failure).__name__)
                 reading.failed.append(page.number)
                 return
-            text = coerce_content_to_text(response.content)
-            if is_output_truncated(response) or not text.strip():
+            text = answered_text(response).strip()
+            if not text:
+                logger.warning("document_ocr_page_refused", reason=unanswered_reason(response))
                 reading.refused.append(page.number)
                 return
-            reading.texts[page.number] = text.strip()
+            reading.texts[page.number] = text
 
     async with asyncio.TaskGroup() as group:
         for page in pages:

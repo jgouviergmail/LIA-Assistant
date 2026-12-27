@@ -66,6 +66,7 @@ class MailCacheGenerationMixin(BaseOAuthClient[ConnectorType]):
         idempotent: bool | None = None,
         timeout: httpx.Timeout | None = None,
         answer: Callable[[httpx.Response], dict[str, Any]] = json_answer,
+        expected_refusals: frozenset[int] = frozenset(),
     ) -> dict[str, Any]:
         """Every write to the mailbox moves its cache generation, whatever came of it."""
         try:
@@ -81,6 +82,7 @@ class MailCacheGenerationMixin(BaseOAuthClient[ConnectorType]):
                 idempotent=idempotent,
                 timeout=timeout,
                 answer=answer,
+                expected_refusals=expected_refusals,
             )
         finally:
             if method.upper() != "GET" and endpoint.startswith(self._MAILBOX_WRITE_PATHS):

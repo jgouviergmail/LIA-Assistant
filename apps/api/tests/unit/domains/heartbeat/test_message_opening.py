@@ -34,6 +34,7 @@ from src.domains.heartbeat.proactive_task import HeartbeatProactiveTask
 from src.domains.heartbeat.prompt_lines import heartbeat_lines
 from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatDecision, HeartbeatTarget
 from src.domains.shared.conversation_opening import ConversationReading
+from tests.helpers.model_answers import NO_ANSWER, in_blocks
 
 pytestmark = pytest.mark.unit
 
@@ -74,6 +75,35 @@ def _reading(exchanges: tuple[Exchange, ...] | None) -> tuple[ConversationReadin
         return exchanges
 
     return read, reads
+
+
+async def _written(reply: AIMessage) -> tuple[str, int]:
+    """The message made of one reply, and what it cost to read the prompt."""
+    context = HeartbeatContext()
+    context.user_local_time = NOW
+    reply = reply.model_copy(
+        update={"usage_metadata": {"input_tokens": 900, "output_tokens": 9, "total_tokens": 909}}
+    )
+    with (
+        patch("src.infrastructure.llm.get_llm", return_value=MagicMock()),
+        patch(
+            "src.infrastructure.llm.invoke_helpers.invoke_with_instrumentation",
+            AsyncMock(return_value=reply),
+        ),
+    ):
+        message, tokens_in, *_rest = await heartbeat_prompts.generate_heartbeat_message(
+            "draft", context, "en"
+        )
+    return message, tokens_in
+
+
+class TestTheMessageIsAFinishedAnswer:
+    async def test_it_is_the_words_of_the_answer(self) -> None:
+        assert await _written(in_blocks("Rain from five.")) == ("Rain from five.", 900)
+
+    @pytest.mark.parametrize("reply", NO_ANSWER)
+    async def test_an_unfinished_one_says_nothing_and_is_billed(self, reply: AIMessage) -> None:
+        assert await _written(reply) == ("", 900)
 
 
 async def _written_prompt(conversation: ConversationReading | None = None) -> str:

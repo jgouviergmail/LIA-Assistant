@@ -26,11 +26,13 @@ from src.domains.agents.orchestration.semantic_validator import (
 pytestmark = pytest.mark.unit
 
 
-def _make_step(tool_name: str, step_id: str = "step_1") -> ExecutionStep:
+def _make_step(
+    tool_name: str, step_id: str = "step_1", agent_name: str = "test_agent"
+) -> ExecutionStep:
     return ExecutionStep(
         step_id=step_id,
         step_type=StepType.TOOL,
-        agent_name="test_agent",
+        agent_name=agent_name,
         tool_name=tool_name,
         parameters={},
     )
@@ -51,6 +53,17 @@ def test_single_step_read_stays_trivial() -> None:
     )
     assert should is False
     assert reason == "single_step_trivial"
+
+
+def test_two_families_of_one_domain_are_not_two_domains() -> None:
+    plan = _make_plan(
+        _make_step("claude_server_inspect_tool", "step_1", "devops_agent"),
+        _make_step("platform_health_tool", "step_2", "devops_diagnostics_agent"),
+    )
+
+    _, reason = should_trigger_semantic_validation(plan, "how is the server doing?")
+
+    assert not reason.startswith("multi_domain")
 
 
 def test_single_step_mutation_triggers_validation() -> None:

@@ -77,6 +77,89 @@ class TestDefaultRegistryCollector:
 
 
 @pytest.mark.unit
+class TestALoopNoTurnCarriesIsGivenItsPerson:
+    """A loop run out of any turn (a proactive work) gets its person's context explicitly.
+
+    Without it the runner derived nothing (no parent run), its tools read no user and no
+    dependency container, and the prompt's clock fell back to the declared default zone.
+    """
+
+    @patch("src.domains.agents.tools.react_runner.create_agent")
+    @patch("src.domains.agents.tools.react_runner.load_prompt")
+    @patch("src.domains.agents.tools.react_runner.get_llm")
+    @patch("src.domains.agents.tools.react_runner.get_current_datetime_context")
+    async def test_the_tools_and_the_clock_read_the_given_person(
+        self,
+        mock_clock: MagicMock,
+        mock_get_llm: MagicMock,
+        mock_load_prompt: MagicMock,
+        mock_create_agent: MagicMock,
+    ) -> None:
+        import uuid
+
+        from src.domains.agents.context.runtime_context import LiaRuntimeContext
+
+        person = LiaRuntimeContext(
+            user_id=uuid.uuid4(),
+            thread_id="proactive_work_x",
+            conversation_id="proactive_work_x",
+            language="de",
+            timezone="Europe/Berlin",
+        )
+        mock_clock.return_value = "Sa 26 Dez 2026, 03:00"
+        mock_load_prompt.return_value.format.return_value = "prompt"
+        answer = MagicMock(content="Antwort", tool_calls=[])
+        agent = AsyncMock()
+        agent.ainvoke.return_value = {"messages": [answer]}
+        mock_create_agent.return_value = agent
+
+        await ReactSubAgentRunner("heartbeat_message", "p").run(
+            task="t", tools=[], prompt_vars={}, context=person, thread_prefix="work"
+        )
+
+        given = agent.ainvoke.await_args.kwargs["context"]
+        assert given.user_id == person.user_id
+        assert given.language == "de"
+        assert given.thread_id == f"work_{person.user_id}"
+        mock_clock.assert_called_once_with("Europe/Berlin", "de")
+
+    @patch("src.domains.agents.tools.react_runner.create_agent")
+    @patch("src.domains.agents.tools.react_runner.load_prompt")
+    @patch("src.domains.agents.tools.react_runner.get_llm")
+    async def test_its_tools_read_the_given_persons_store(
+        self,
+        mock_get_llm: MagicMock,
+        mock_load_prompt: MagicMock,
+        mock_create_agent: MagicMock,
+    ) -> None:
+        """A tool reads ``runtime.store``: with no parent turn, it is the person's own.
+
+        Measured 2026-12-26 in a real dev process: the reminders and activity tools of a
+        proactive work answered « Store not available in runtime ».
+        """
+        import uuid
+
+        from langgraph.store.memory import InMemoryStore
+
+        from src.domains.agents.context.runtime_context import LiaRuntimeContext
+
+        store = InMemoryStore()
+        person = LiaRuntimeContext(
+            user_id=uuid.uuid4(), thread_id="t", conversation_id="t", store=store
+        )
+        mock_load_prompt.return_value.format.return_value = "prompt"
+        agent = AsyncMock()
+        agent.ainvoke.return_value = {"messages": [MagicMock(content="ok", tool_calls=[])]}
+        mock_create_agent.return_value = agent
+
+        await ReactSubAgentRunner("heartbeat_message", "p").run(
+            task="t", tools=[], prompt_vars={}, context=person
+        )
+
+        assert mock_create_agent.call_args.kwargs["store"] is store
+
+
+@pytest.mark.unit
 class TestReactSubAgentRunner:
     """Tests for ReactSubAgentRunner."""
 

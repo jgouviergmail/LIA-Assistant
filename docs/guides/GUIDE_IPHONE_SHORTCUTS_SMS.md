@@ -22,7 +22,7 @@ Adresses cibles, après mise à jour du serveur :
 
 | Environnement | URL |
 |---|---|
-| Développement | https://192.168.0.29.nip.io:8000/api/v1/ingest/message |
+| Développement | https://<DEV_LAN_IP>.nip.io:8000/api/v1/ingest/message |
 | Production | https://lia.jeyswork.com/api/v1/ingest/message |
 
 Dans Raccourcis, préparer un dictionnaire puis utiliser Obtenir le contenu de l’URL avec la méthode POST, un corps JSON et ces en-têtes :

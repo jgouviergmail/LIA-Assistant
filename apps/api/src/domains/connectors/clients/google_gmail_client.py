@@ -11,7 +11,7 @@ import json
 import re
 from collections.abc import Sequence
 from email.mime.text import MIMEText
-from typing import Any
+from typing import Any, ClassVar
 
 import structlog
 
@@ -94,9 +94,11 @@ class GoogleGmailClient(
     # Required by BaseGoogleClient
     connector_type = ConnectorType.GOOGLE_GMAIL
     api_base_url = GOOGLE_GMAIL_API_BASE_URL
-    OUTGOING_FILE_MAX_BYTES = max_file_bytes(GMAIL_SEND_MESSAGE_MAX_BYTES)
+    OUTGOING_FILE_MAX_BYTES: ClassVar[int] = max_file_bytes(GMAIL_SEND_MESSAGE_MAX_BYTES)
     # Each hit is read at format=full unless headers_only (search_emails).
-    SEARCH_HITS_ARE_WHOLE = True
+    SEARCH_HITS_ARE_WHOLE: ClassVar[bool] = True
+    # Filing a message changes its labels, never its id.
+    MESSAGE_ID_SURVIVES_A_MOVE: ClassVar[bool] = True
 
     async def _mail_cache(self) -> Any:
         """The search and message caches' client: the generation lives beside them."""

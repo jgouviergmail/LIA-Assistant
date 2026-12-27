@@ -5,9 +5,9 @@ it fades when nothing recalls it. The lifetime is decided once, at birth:
 
 - a directive (``procedural``) is always pinned and is never judged;
 - whatever the person creates themselves is pinned;
-- a fact the extraction learns is pinned unless a judgement read it as passing: a
-  doubt, a failure or a switched-off judge keeps the pin, because a lasting fact that
-  fades is the grave error and a passing one that stays only costs room.
+- a fact the extraction learns is pinned unless it was read as passing, by the native
+  judgement or by the extraction itself: where nobody said, the pin stays, because a
+  lasting fact that fades is the grave error and a passing one that stays only costs room.
 """
 
 from __future__ import annotations

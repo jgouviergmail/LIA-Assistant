@@ -56,9 +56,11 @@ flowchart LR
 - **Kept**: a visible row whose role is `user` or `assistant`.
 - **Left out**: a hidden row (the brief of an out-of-turn run), any other role, a row whose
   words are blank, and a notice of the instance's administration. The last is declared by
-  whoever archives it: the notification dispatcher passes
-  `administration_notice=is_administration_notice(event)`. The history reads no notification
-  registry.
+  whoever archives it: the notification dispatcher passes `administration_notice`, true for
+  an event of the administration (`is_administration_notice`) and for one notice that
+  declares itself (`message_reads.declares_administration_notice`: a Workboard ticket another
+  account filed, told to an administrator — ADR-276 amendment 2026-12-24). The history reads
+  no notification registry.
 - **The words**: the person's as typed; an answer through `core/html_markdown` (the one
   reader of an answer), run off the event loop when it is an HTML document.
 - **A failure** is logged as `exchange_history_write_failed` with the message's identifier,
@@ -93,13 +95,15 @@ when, and the words. One door reads it, `conversations/exchange_listing.py`:
   page hands back as an opaque `next_cursor` (`history_cursor.ExchangeCursor`). A page says
   whether older exchanges follow (`has_more`) and never a total: the settings state the
   exact size.
-- **`q` keeps the exchanges that contain the words**, read as the chat's search reads them
-  (`message_reads.containing`: case- and accent-insensitive, wildcards literal). Its length
-  is held to the bounds the settings publish; a term made of blanks is refused.
+- **`q` keeps the exchanges that contain every word of it, in any order**, read as the
+  chat's search reads them (`core/sql_search.containing_every_word`: case- and
+  accent-insensitive, wildcards literal; ADR-417 amendment 2026-12-24). Its length is held
+  to the bounds the settings publish; a term made of blanks is refused.
 - **A long text is listed by a piece of itself**, at most
   `EXCHANGE_HISTORY_LIST_WORDS_MAX_CHARS` characters: its beginning, or the window around
-  the words searched. `cut_before` and `cut_after` say what was left out; the whole is read
-  by its identifier, and another account's exchange answers like an unknown one.
+  the first word found of those searched. `cut_before` and `cut_after` say what was left
+  out; the whole is read by its identifier, and another account's exchange answers like an
+  unknown one.
 - **No act stands on an exchange.** It is not edited, kept apart or deleted alone: it
   leaves by its age, with the whole history, or with the account.
 
@@ -153,6 +157,15 @@ One door, `conversations/discussion_search.py`, read by the chat's search field
 - **Narrowing**: the words (optional), who said it, a period. `position_of` gives the
   position a page resumes after; `read_around` reads what was said just before and after a
   message, in its discussion, and says whether more was said on either side.
+- **The words** (ADR-417 amendment 2026-12-24): a message is found when it holds EVERY word
+  of the search, in any order (`core/sql_search.containing_every_word`), case and accents
+  aside, a word being found inside a longer one. A word is what stands between blanks, the
+  punctuation around it set aside, holding a letter or a digit (`search_words`); the page
+  cuts a search the same way (`lib/utils.ts::searchWords`, one table of cases for both) and
+  marks each word where it stands. A wildcard typed is literal, whichever width it was
+  typed in. The memory screen's search and the journal's read their rows the same way,
+  several columns as one text; a person's name, in the relations, stays one string
+  (`containing`).
 - **The route** answers `in_discussion` on every result; `conversation_kind`,
   `conversation_title` and `conversation_revision` are null for a discussion deleted since.
   The panel draws a kept result as words to read — its date, who said it, where — and as no
@@ -160,7 +173,9 @@ One door, `conversations/discussion_search.py`, read by the chat's search field
 - **The tool** returns passages: `ref`, `discussion`, `said_by`, `said_at` on the person's
   clock, `excerpt`, and `routine_instruction` on a replayed instruction. `around` takes a
   `ref` and reads the exchanges around it; `older_than` takes the last `ref` of a page and
-  reads the next. An account whose history is off is told so beside the result.
+  reads the next. An account whose history is off is told so beside the result. An empty
+  search of several words says which of them no message read holds (`words_not_found`,
+  from `words_never_said`): none named means each is held by one message, never together.
 
 ## Recalling what was said
 
@@ -210,7 +225,10 @@ The journal's consolidation reads the last days of the history as ONE block
   text by its beginning with the cut said. A routine's turn — its replayed instruction
   (`automated`) and the answer of its run (the same `run_id`) — is left out and counted
   apart; a turn with no run named is the person's own. An account whose history is off is
-  read as nothing (`None`), like the search and the recall.
+  read as nothing (`None`), like the search and the recall. A reader that marks what it
+  read by an instant names it (`until`): the period ends there, itself included, in the
+  page and in both counts, so what is said meanwhile belongs to its next read and to no
+  other.
 - **`said_since`** answers whether anything the period would read was said since an
   instant: the consolidation's BACKGROUND matter (ADR-343 amendment 2026-12-10), never a
   routine's turn alone.
@@ -219,7 +237,9 @@ The journal's consolidation reads the last days of the history as ONE block
   dated in the person's zone and naming its author, grouped by discussion; its header
   states the shown, total and replayed counts. Each line of the person carries a
   reference (`x1`…) that the consolidation may cite as a recurrence — what the person
-  said again is evidence about a rule of the journal (ADR-079 amendment 2026-12-10);
+  said again is evidence about a rule of the journal (ADR-079 amendment 2026-12-10) —
+  or as the ground of an observation it writes (the cold review, amendment 2026-12-22:
+  the lines said since the last consolidation are marked `(new)`, and a note needs one);
   LIA's lines carry none.
 - **Whether it reads**: the person's own switch in the journal's settings
   (`users.journal_consolidation_with_history`, on by default), and nothing while the

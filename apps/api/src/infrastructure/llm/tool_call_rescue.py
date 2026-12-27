@@ -429,7 +429,7 @@ def _read_text(
     if cut is None:
         return text, TextStructures()
     closed, depth = cut
-    value = json.loads(closed)
+    value = json.loads(closed, strict=False)
     if not isinstance(value, kind):
         return text, TextStructures()
     rehomed = _rehome(value, annotation, depth, siblings, schema) if depth and schema else 0
@@ -589,21 +589,22 @@ def _bare_token(text: str, start: int) -> tuple[str, int, bool]:
     return word, j, word not in _JSON_LITERALS and closes
 
 
-def _bare_phrase(text: str, start: int) -> tuple[str, int] | None:
-    """The bare sentence at ``start`` in an object value, and where it ends, or None.
+def _bare_phrase(text: str, start: int) -> tuple[str | None, int]:
+    """The bare sentence at ``start`` in an object value, or None, and how far it was read.
 
     It runs up to the next key (``, "name":``) or the brace closing its object: a comma
     inside it is text. A sentence holding a quote, a bracket or an opening brace is
     left alone — where it ends could not be told — and so is one the text cuts short.
+    No other sentence starting before that point has an end either.
     """
     for j in range(start, len(text)):
         char = text[j]
         if char in _PHRASE_STOPS:
-            return None
+            return None, j
         if char == "}" or (char == "," and _NEXT_KEY.match(text, j)):
             phrase = text[start:j].rstrip()
-            return (phrase, start + len(phrase)) if phrase else None
-    return None
+            return phrase, start + len(phrase)
+    return None, len(text)
 
 
 def _opens_value(char: str, stack: list[str]) -> bool | None:
@@ -647,6 +648,7 @@ def quote_bare_values(text: str) -> tuple[str, int]:
     quoted = 0
     expect_value = False
     i = 0
+    read_to = 0  # how far a sentence's end was looked for: never twice in the same place
     while i < len(text):
         ch = text[i]
         if ch == '"':
@@ -658,11 +660,13 @@ def quote_bare_values(text: str) -> tuple[str, int]:
             word, end, quote = _bare_token(text, i)
             # In an object, the next key says where a value ends — a lone word included.
             in_object = word not in _JSON_LITERALS and stack[-1:] == ["{"]
-            phrase = _bare_phrase(text, i) if in_object else None
-            if phrase is not None:
+            sentence = None
+            if in_object and i >= read_to:
+                sentence, read_to = _bare_phrase(text, i)
+            if sentence is not None:
                 # A whole sentence written without its quotes: one JSON string.
-                sentence, end = phrase
                 out.append(json.dumps(sentence, ensure_ascii=False))
+                end = read_to
                 quoted += 1
             else:
                 out.append(f'"{word}"' if quote else word)
@@ -685,14 +689,14 @@ def rescue_from_text[T: BaseModel](
     provider: str,
     schema_name: str,
 ) -> T | None:
-    """Salvage a structured output from a model that answered in text.
+    """Salvage a structured output from the text of an answer.
 
     Some models resolve the conflict between a forced tool call and prompt
     instructions by answering with raw JSON text instead of calling the tool
     (observed on deepseek-v4-flash with legacy "Output JSON only" prompts —
-    audit D5, ADR-100). When ``with_structured_output(include_raw=True)``
-    yields no parsed object, this helper tries to recover the payload from the
-    raw ``AIMessage`` content before the caller gives up.
+    audit D5, ADR-100). Others wrap in prose or in a fence the JSON a door asked
+    for as a text, or spell « absent » a value the schema refuses. Either way the
+    payload is looked for in the message's content before the caller gives up.
 
     Args:
         raw_message: The raw ``AIMessage`` returned by the model (``None``
@@ -719,16 +723,18 @@ def rescue_from_text[T: BaseModel](
         return None
 
     try:
-        instance, _absent = validate_without_absent_values(schema, json.loads(payload_text))
+        instance, absent = validate_without_absent_values(schema, json.loads(payload_text))
     except json.JSONDecodeError, ValidationError:
         return None
 
+    if absent.total:
+        log_absent_values_dropped(provider, schema_name, absent)
     logger.warning(
         "structured_output_rescued_from_text",
         provider=provider,
         schema=schema_name,
-        msg="Model answered in raw JSON text instead of calling the forced tool — "
-        "payload salvaged; check the prompt for legacy 'output JSON' instructions",
+        msg="Payload salvaged from a text: it was not the bare JSON the schema reads, or a "
+        "tool call was asked for; check the prompt for legacy 'output JSON' instructions",
     )
     return instance
 
@@ -776,8 +782,9 @@ def rescue_invalid_tool_call[T: BaseModel](
     if not (quoted or closers):
         return None, CallRepair()
     try:
-        instance, _absent = validate_without_absent_values(schema, json.loads(repaired))
-    except ValueError, ValidationError:
+        arguments_read = json.loads(repaired, strict=False)
+        instance, _absent = validate_without_absent_values(schema, arguments_read)
+    except ValueError, ValidationError, RecursionError:
         return None, CallRepair()
     return instance, CallRepair(quoted=quoted, closers=closers)
 
@@ -787,17 +794,14 @@ def refusal_verdict(raw_message: Any, parsing_error: BaseException | None) -> st
 
     A rejected tool call is named as such, with the schema paths that failed,
     and a call whose arguments the parser refused is named too, with the
-    parser's own verdict; neither is ever reported as « no tool call ». No
+    parser's own verdict; neither is ever reported as « no tool call ». Where a
+    text was asked for, the error of its reading says so, and what was wrong. No
     value the model wrote is ever quoted: the result is logged above DEBUG.
     """
     tool_calls = getattr(raw_message, "tool_calls", None) or []
     if tool_calls:
         if isinstance(parsing_error, ValidationError):
-            errors = parsing_error.errors()
-            paths = ", ".join(
-                ".".join(str(part) for part in error["loc"]) for error in errors[:_REASON_PATHS_MAX]
-            )
-            return f"tool call rejected by schema ({len(errors)} errors: {paths})"
+            return f"tool call rejected by schema ({_refused_paths(parsing_error)})"
         kind = type(parsing_error).__name__ if parsing_error is not None else "unparsed"
         return f"tool call rejected ({kind})"
     invalid = _first_invalid_call(raw_message)
@@ -811,4 +815,17 @@ def refusal_verdict(raw_message: Any, parsing_error: BaseException | None) -> st
         suffix = f" ({detail})" if detail else ""
         return f"tool call arguments not valid JSON{suffix}"
     text = coerce_content_to_text(getattr(raw_message, "content", None) or "").strip()
+    if isinstance(parsing_error, json.JSONDecodeError | RecursionError):
+        return f"text not valid JSON ({parsing_error})" if text else "empty answer"
+    if isinstance(parsing_error, ValidationError):
+        return f"text rejected by schema ({_refused_paths(parsing_error)})"
     return "no tool call, text rescue failed" if text else "no tool call, empty answer"
+
+
+def _refused_paths(error: ValidationError) -> str:
+    """How many things a schema refused, and where the first ones are."""
+    errors = error.errors()
+    paths = ", ".join(
+        ".".join(str(part) for part in item["loc"]) for item in errors[:_REASON_PATHS_MAX]
+    )
+    return f"{len(errors)} errors: {paths}"

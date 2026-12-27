@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Print the reviewable catalogue diff against the vendored snapshot.
 
-Read-only: this script never writes to the database. The initial correction
-ships as a versioned migration, and the continuous sync is a later lot.
+Read-only: this script never writes to the database. What it proposes without a
+human ships as a versioned migration, which ``task llm:catalogue:correct`` writes.
 
 The comparison itself lives in
 ``src.infrastructure.llm.catalogue.sync_diff`` so the CLI, the tests and the
@@ -78,8 +78,12 @@ def _render_retirements(status: CatalogueStatus) -> None:
 
 
 async def _main() -> None:
+    from src.infrastructure.database.registry import import_all_models
     from src.infrastructure.database.session import get_db_context
 
+    # A relationship names its target by class name: every model is registered before the
+    # first query, as the application's own start does — or the mappers fail to configure.
+    import_all_models()
     rows = await load_rows()
     changes = compute_diff(rows)
     async with get_db_context() as db:

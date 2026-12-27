@@ -103,6 +103,7 @@ from tests.unit.domains.agents.application.cards.corpus_personal import (
 from tests.unit.domains.agents.application.cards.corpus_skills import (
     library_update_with_a_script,
     plugin_that_describes_itself,
+    proposed_skill_install,
 )
 from tests.unit.domains.agents.application.cards.corpus_tickets import built_ticket_drafts
 from tests.unit.domains.agents.application.cards.corpus_work import (
@@ -431,6 +432,12 @@ def _built_here() -> dict[str, list[dict[str, object]]]:
             library_update_with_a_script("scripts/run.py", "references/old.md")
         ],
         "plugin_url.import": [plugin_that_describes_itself("Rassemble les outils de facturation.")],
+        # A skill proposed in the chat, confirmed where no card is clicked: a new
+        # one, and one that replaces the person's own (adds, changes and drops a file).
+        "skill_proposal.install": [
+            proposed_skill_install(replacing=False),
+            proposed_skill_install(replacing=True),
+        ],
         # No test records a context item's use: one set aside, one allowed again; nor a
         # purge of chosen items, a rebuild of a context holding some, sources allowed.
         "discussion_context.use": [context_item_use(False), context_item_use(True)],

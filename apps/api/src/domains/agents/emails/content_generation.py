@@ -38,7 +38,7 @@ from src.domains.agents.tools.exceptions import ContentGenerationError
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import get_original_user_message
 from src.infrastructure.llm import get_llm
-from src.infrastructure.llm.message_text import coerce_content_to_text
+from src.infrastructure.llm.answer_text import parsable_text
 
 logger = structlog.get_logger(__name__)
 
@@ -131,10 +131,7 @@ async def generate_email_content(
     )
     result = await llm.ainvoke(prompt, config=enriched_config)
 
-    # Gemini 3.x returns content as list[dict] blocks; coerce to text so the
-    # string operations and json.loads below stay str-safe.
-    content = coerce_content_to_text(result.content) if hasattr(result, "content") else str(result)
-    content = content.strip()
+    content = parsable_text(result).strip()
     if content.startswith("```"):
         lines = content.split("\n")
         content = "\n".join(lines[1:-1]) if len(lines) > 2 else content

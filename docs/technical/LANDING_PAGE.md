@@ -166,6 +166,17 @@ langues. Son test compare l’inventaire des lieux à `WORLD.zones`. Le rail et 
 compteurs de catalogue restent dérivés de `CHAPTERS` ; le lien de `/more` utilise
 la même constante d’ancre du Monde.
 
+Le chapitre `avatars` (`c13`, `#chapter-avatars`, propriétaire 2026-12-20) le précède : les
+compagnons 3D et leur petit théâtre (ADR-426). Il porte lui aussi un film (`film: true`,
+`AvatarsFilm`), tourné image par image depuis les modèles publiés
+(`node apps/web/e2e/capture/avatars-film/render.mjs`) : aucun mot n’est dessiné dans l’image, si
+bien qu’un seul film sert les six langues ; la page dit la partie en cours, son titre et sa phrase,
+d’après le relevé écrit à côté du film (`avatars-film.json`, lu par `lib/landing/avatars-film.ts`,
+mots sous `landing.chapters.c13.parts`). Un bouton passe à la partie suivante ; chacune commence sur
+une image clé. Mêmes règles de lecture que le film du compagnon, en un seul crochet
+(`useChapterFilm`) (ADR-330, amendement 2026-12-20). Son catalogue montre quatre images fixes des
+compagnons (scène `avatars`) et quatre fiches : la compagnie, les scènes, la main, le visage selon l’humeur.
+
 Le chapitre `companion` (`c12`, `#chapter-companion`, propriétaire 2026-12-19) clôt la série :
 du Monde de LIA au bureau, le compagnon ESP32-S3. Il ne porte pas d’infographie mais un film
 (`film: true`, `CompanionFilm`) : ses yeux filmés image par image depuis le moteur de l’appareil,
@@ -211,7 +222,7 @@ AuthRedirect | LandingHeader (fixed) | ChapterRail (fixed, xl+)
    7. GallerySection         — gallery, captures réelles et présentation
    8. PromiseSection         — trois promesses
    9. PersonalContextSection — personal-context
-  10. EditorialChapters      — features ; chapter-{tools,act,know,anticipate,control,grow,connect,inform,document,practice,world}
+  10. EditorialChapters      — features ; chapter-{tools,act,know,anticipate,control,grow,connect,inform,document,practice,world,avatars,companion}
   11. BasicsBand             — basics
   12. TransparencySection    — transparency, CTA intermédiaire
   13. CosmosDay              — day, journées par profil
@@ -361,7 +372,7 @@ Rythme visuel : chapitres alternes (fond transparent / `bg-card` borde), visuel 
 - 6 langues (fr, en, es, de, it, zh), fallback fr ; parite stricte (hook pre-commit, reference `en`).
 - La landing **tutoie** ; les titres a la voix du produit sont **transcrees** par langue, pas traduits.
 - Namespaces principaux : `landing.hero.*`, `landing.product_demo.*` (scènes, sources, phases, commandes et
-  limites), `landing.editorial.*` (parcours et dépliants), `landing.chapters.*` (c1..c11, bénéfices et mécanismes),
+  limites), `landing.editorial.*` (parcours et dépliants), `landing.chapters.*` (c1..c13, bénéfices et mécanismes),
   `landing.catalog_explorer.*` (navigation et légendes), `landing.engineering.*` (principes et bénéfices),
   `landing.tech.*` (choix techniques détaillés), `landing.features.<k>.*` (textes intégraux conservés).
 - L'argumentaire vit sous `landing.positioning.*` (marché et thèse), `landing.arguments.*` (cinq tuiles) et

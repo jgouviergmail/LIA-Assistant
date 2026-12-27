@@ -3,7 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from langchain_core.messages import HumanMessage
@@ -61,6 +61,25 @@ def test_each_prompt_is_built_offline_with_its_exact_native_contracts(
             assert "email_address" in str(react[0].content)
     finally:
         request_tool_manifests_ctx.reset(token)
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "asked"),
+    [("anthropic", "claude-haiku-5-5", False), ("openai", "gpt-5.6", True)],
+)
+def test_the_loop_s_prompt_follows_the_model_of_its_slot(
+    registry: AgentRegistry, provider: str, model: str, asked: bool
+) -> None:
+    """What production sends it: some generations decline to write their reasoning."""
+    scenario = SCENARIOS[0]
+    stored = {"provider": provider, "model": model, "reasoning_effort": {"level": "low"}}
+    with patch(
+        "src.domains.llm_config.cache.LLMConfigOverrideCache.get_override",
+        side_effect=lambda _slot: dict(stored),
+    ):
+        react = prompts.react_messages(scenario, prompts.manifests_for_case(registry, scenario))
+
+    assert ("<thought>" in str(react[0].content)) is asked
 
 
 @pytest.mark.parametrize(

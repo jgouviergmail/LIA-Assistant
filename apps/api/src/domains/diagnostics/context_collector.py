@@ -43,7 +43,8 @@ from src.core.constants import (
     DIAGNOSTICS_CONTEXT_WINDOW_MINUTES,
 )
 from src.core.process_info import uptime_seconds
-from src.domains.diagnostics.evidence_recipes import EvidenceRecipe, LogRecipe, recipe_for
+from src.domains.diagnostics.evidence_recipes import recipe_for
+from src.domains.diagnostics.evidence_types import EvidenceRecipe, LogRecipe
 from src.domains.diagnostics.logql import build_log_query
 from src.domains.diagnostics.query_catalogue import QUERY_CATALOGUE, render_query
 from src.infrastructure.observability.metrics_diagnostics import (

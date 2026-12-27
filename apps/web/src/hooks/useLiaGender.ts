@@ -1,10 +1,30 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 import { LIA_GENDER_COOKIE } from '@/lib/constants';
 
 const LIA_GENDER_CHANGE_EVENT = 'lia-gender-change';
+
+/** The choice the browser keeps: anything unreadable is no choice. */
+const choseMale = () =>
+  document.cookie.split(';').some(cookie => cookie.trim() === `${LIA_GENDER_COOKIE}=male`);
+/** The server does not know it: it draws the default. */
+const notOnTheServer = () => false;
+
+// Cookie writes do not emit storage events. Notify mounted consumers in
+// this tab, and reread on focus for a choice made in another tab.
+function subscribeToGender(onChange: () => void) {
+  window.addEventListener(LIA_GENDER_CHANGE_EVENT, onChange);
+  window.addEventListener('focus', onChange);
+  return () => {
+    window.removeEventListener(LIA_GENDER_CHANGE_EVENT, onChange);
+    window.removeEventListener('focus', onChange);
+  };
+}
+
+/** Inert subscription for the hydration gate (no setState-in-effect). */
+const hydrationSubscribe = () => () => {};
 
 /**
  * Hook to manage LIA's gender preference (masculine/feminine)
@@ -13,27 +33,14 @@ const LIA_GENDER_CHANGE_EVENT = 'lia-gender-change';
  */
 export function useLiaGender() {
   const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  const [isMale, setIsMale] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const syncGender = () => {
-      const prefix = `${LIA_GENDER_COOKIE}=`;
-      const genderCookie = document.cookie.split(';').find(c => c.trim().startsWith(prefix));
-      setIsMale(genderCookie?.trim().slice(prefix.length) === 'male');
-    };
-
-    syncGender();
-    // Cookie writes do not emit storage events. Notify mounted consumers in
-    // this tab, and reread on focus for a choice made in another tab.
-    window.addEventListener(LIA_GENDER_CHANGE_EVENT, syncGender);
-    window.addEventListener('focus', syncGender);
-    return () => {
-      window.removeEventListener(LIA_GENDER_CHANGE_EVENT, syncGender);
-      window.removeEventListener('focus', syncGender);
-    };
-  }, []);
+  const mounted = useSyncExternalStore(
+    hydrationSubscribe,
+    () => true,
+    () => false
+  );
+  // Read while rendering, never in an effect: a first picture of the other variant would be
+  // seen for an instant, and its files fetched for nothing.
+  const isMale = useSyncExternalStore(subscribeToGender, choseMale, notOnTheServer);
 
   /**
    * Record a variant outright.
@@ -44,7 +51,6 @@ export function useLiaGender() {
    * hook does correctly once, here.
    */
   const setGender = useCallback((male: boolean) => {
-    setIsMale(male);
     // Save preference in cookie (1 year expiry)
     const expires = new Date();
     expires.setFullYear(expires.getFullYear() + 1);

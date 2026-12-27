@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 from fastapi import Request
 from pydantic import JsonValue
-from sqlalchemy import func, or_
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.client_ip import resolve_client_ip
@@ -25,7 +25,7 @@ from src.core.exceptions import (
 )
 from src.core.field_names import FIELD_IS_ACTIVE, FIELD_USER_ID
 from src.core.i18n import _, normalize_language
-from src.core.sql_search import LIKE_ESCAPE, escape_like
+from src.core.sql_search import containing
 from src.domains.shared.focus_lifecycle import focus_lifecycle
 from src.domains.shared.training_lifecycle import training_lifecycle
 from src.domains.users.activation_policy import assert_activation_allowed
@@ -451,22 +451,13 @@ class UserService:
         filters = []
 
         if params.q:
-            # Search in email and full_name (case and accent insensitive).
-            # The needle is a LITERAL: `_` is what a person writes in
-            # `jean_dupont` and `%` what they write in a rate. Unescaped, an
-            # admin searching for `_` was handed the whole directory (measured
-            # on real PostgreSQL, 2026-09-10) — the same defect the workboard
-            # search closed, and the debt that review named.
-            search_pattern = f"%{escape_like(params.q)}%"
+            # Search in email and full_name (case and accent insensitive), through the
+            # one door that reads a name as a LITERAL string: `_` is what a person
+            # writes in `jean_dupont` and `%` what they write in a rate. Unescaped, an
+            # admin searching for `_` was handed the whole directory (measured on real
+            # PostgreSQL, 2026-09-10) — the same defect the workboard search closed.
             filters.append(
-                or_(
-                    func.unaccent(User.email).ilike(
-                        func.unaccent(search_pattern), escape=LIKE_ESCAPE
-                    ),
-                    func.unaccent(User.full_name).ilike(
-                        func.unaccent(search_pattern), escape=LIKE_ESCAPE
-                    ),
-                )
+                or_(containing(User.email, params.q), containing(User.full_name, params.q))
             )
 
         if params.is_active is not None:

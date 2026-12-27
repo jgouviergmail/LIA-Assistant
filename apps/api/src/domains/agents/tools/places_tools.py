@@ -268,7 +268,9 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
         api_cap = settings.places_tool_default_max_results
         max_results = validate_positive_int_or_default(raw_max_results, default=default_max_results)
         if max_results > api_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "places_search_limit_capped",
                 requested_max_results=raw_max_results,
                 capped_max_results=api_cap,
@@ -1266,7 +1268,7 @@ async def get_places_tool(
         place_id: Single place ID for direct fetch.
         place_ids: Multiple place IDs for batch fetch.
         place_type: Filter by place type (restaurant, pharmacy, etc.).
-        max_results: Maximum results (default 10, max 50).
+        max_results: How many results; the published maximum is also the default.
         radius_meters: Maximum distance / search radius in meters.
         open_now: Filter to only show places currently open (default False).
         min_rating: Minimum rating filter (1.0-5.0). Only returns places with rating >= this value.

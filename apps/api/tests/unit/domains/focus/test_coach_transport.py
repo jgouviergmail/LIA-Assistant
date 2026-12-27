@@ -91,7 +91,9 @@ def authority(monkeypatch: pytest.MonkeyPatch) -> AttemptReservation:
     return reservation
 
 
-@pytest.mark.parametrize("result", ["success", "malformed", "truncated", "tool", "refused"])
+@pytest.mark.parametrize(
+    "result", ["success", "malformed", "truncated", "declined", "tool", "refused"]
+)
 async def test_native_wire_is_sent_once_and_received_usage_survives_invalid_answer(
     authority: AttemptReservation, monkeypatch: pytest.MonkeyPatch, result: str
 ) -> None:
@@ -128,7 +130,10 @@ async def test_native_wire_is_sent_once_and_received_usage_survives_invalid_answ
                     {
                         "index": 0,
                         "message": message,
-                        "finish_reason": "length" if result == "truncated" else "stop",
+                        "finish_reason": {
+                            "truncated": "length",
+                            "declined": "content_filter",
+                        }.get(result, "stop"),
                     }
                 ],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 7, "total_tokens": 17},

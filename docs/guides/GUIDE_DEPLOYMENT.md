@@ -1041,6 +1041,21 @@ aws application-autoscaling put-scaling-policy \
 
 ---
 
+### La machine visée
+
+`task deploy:prod` et les tâches `demo:prod:*` lisent la machine dans
+`scripts/deploy/deploy.local.ps1`, un fichier privé (ignoré par git) qui définit
+`$SshHost`, `$SshPort`, `$SshUser` et `$RemoteDir`. L'adresse n'est écrite que là.
+Pour viser une autre machine une seule fois, ce qui est tapé l'emporte :
+
+```powershell
+task deploy:prod -- -SshHost <adresse>
+```
+
+Les tailles des conteneurs suivent la machine : section `[88b] HOST SIZING` de
+`.env.prod.example`. Des tailles prévues pour un hôte plus grand sont refusées par
+Docker au démarrage.
+
 ### Le pilote auto-hébergé : exécution détachée et verdict lu (ADR-250)
 
 `task deploy:prod` (`scripts/deploy/deploy-prod.ps1`) ne tient plus le
@@ -1243,12 +1258,28 @@ Une adresse injoignable donne une phrase, pas une trace asyncio : le script
 nomme l'hôte tenté et rappelle d'où vient l'adresse — jamais les identifiants.
 
 **Une limite, qui ne peut pas être supprimée** : seule la *base* est celle de
-la cible. Les modèles par slot, le modèle de résumé et la chaîne de repli sont
-des *settings* — ils vivent dans le `.env` de l'instance, et le processus lit
-le sien. Le rapport imprime les trois qu'il a supposés (`env: summarisation=`,
-`env: failover=`, `env: N slots`) précisément pour qu'on puisse vérifier qu'ils
-sont bien ceux de l'instance examinée ; sinon, fournir les valeurs de la cible
-à côté de `DATABASE_URL`.
+la cible. La chaîne de repli et les modèles qu'un réglage nomme sont des
+*settings* — ils vivent dans le `.env` de l'instance, et le processus lit le
+sien (le résumeur n'a plus de modèle à lui depuis le 2026-11-11 : il écrit avec
+le poste `compaction`). Le rapport imprime ce qu'il a supposé (`env: failover=`,
+`env: N slots, M models referenced in all`) précisément pour qu'on puisse
+vérifier que c'est bien l'instance examinée ; sinon, fournir les valeurs de la
+cible à côté de `DATABASE_URL`.
+
+**Après un rafraîchissement du catalogue de modèles** (`task llm:catalogue:fetch`),
+la correction des lignes part en migration (ADR-244, amendement 2026-12-24 (b)).
+`task llm:catalogue:correct` écrit cette migration, sans toucher de base, et n'écrit
+rien quand la dernière correction applique déjà l'instantané ; la relire et l'appliquer
+reste un acte. La veille hebdomadaire des dépendances (ADR-331) réclame le
+rafraîchissement dès que l'instantané passe un mois.
+La première rubrique du rapport imprime le plan même que cette migration écrira
+sur l'instance examinée : lignes corrigées, lignes seulement attestées, dates de
+retrait posées, modèles désactivés, modèles gardés parce que l'instance les
+nomme. Le rapport et la migration lisent « ce que l'instance nomme » par la même
+porte (`apps/api/src/infrastructure/llm/catalogue/references.py`). La migration,
+elle, tourne dans le conteneur de l'instance et lit son environnement à elle :
+pour ce que le `.env` décide (la chaîne de repli surtout), sa ligne de journal
+`catalogue correction: …` fait foi sur le rapport lancé d'une autre machine.
 
 Le verdict final (`N item(s) need attention`) compte ce qui demande une décision
 humaine ; les autres rubriques sont informatives et ne bloquent jamais. Un

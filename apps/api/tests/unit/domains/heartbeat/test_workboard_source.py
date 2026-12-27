@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.domains.heartbeat.context_sources import fetch_workboard_context
-from src.domains.heartbeat.proactive_task import _bump_used_workboard
+from src.domains.heartbeat.cooldown_bumps import bump_used_workboard as _bump_used_workboard
 
 pytestmark = pytest.mark.unit
 

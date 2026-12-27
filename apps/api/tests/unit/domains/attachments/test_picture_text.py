@@ -20,8 +20,10 @@ from PIL import Image
 
 from src.domains.attachments import picture_text
 from src.domains.attachments.picture_text import read_pictures
+from src.domains.attachments.service import AttachmentService
 from src.domains.document_ocr.transcription import OcrOutcome
 from src.domains.rag_spaces import document_reading, ocr_accounting
+from tests.helpers.pdf_tables import CLOSING, WIDGET_ROW, ruled_table_pdf
 
 pytestmark = pytest.mark.unit
 
@@ -81,6 +83,13 @@ def _attachment(owner: bool = True) -> MagicMock:
     return MagicMock(id=uuid4(), user_id=uuid4() if owner else None, extracted_text=None)
 
 
+def _uploaded(data: bytes) -> MagicMock:
+    """A PDF's attachment as its upload stored it: its text layer, read plain and capped."""
+    cap = picture_text.settings.attachments_max_pdf_text_chars
+    text = AttachmentService._extract_pdf_text(data, cap)
+    return MagicMock(id=uuid4(), user_id=uuid4(), extracted_text=text)
+
+
 async def test_a_scans_words_become_what_the_model_reads_billed_to_the_uploader(
     ledger: AsyncMock, repository: MagicMock
 ) -> None:
@@ -104,12 +113,31 @@ async def test_a_scans_words_become_what_the_model_reads_billed_to_the_uploader(
 async def test_a_document_without_a_picture_keeps_its_upload_text(
     ledger: AsyncMock, repository: MagicMock
 ) -> None:
+    data = _pdf("A page of words.")
     transcribe = AsyncMock()
     with patch.object(document_reading, "transcribe_pages", transcribe):
-        await read_pictures(AsyncMock(), _attachment(), _pdf("A page of words."), PDF)
+        await read_pictures(AsyncMock(), _uploaded(data), data, PDF)
 
     transcribe.assert_not_awaited()
     repository.replace_extracted_text.assert_not_awaited()
+
+
+async def test_a_pdfs_ruled_table_reaches_the_model_as_rows(
+    ledger: AsyncMock, repository: MagicMock
+) -> None:
+    """The upload's own reader reads a page plain; the door's reading keeps the rows, and
+    it is the one the model reads — nothing sent to OCR."""
+    data = ruled_table_pdf()
+    attachment = _uploaded(data)
+    assert WIDGET_ROW not in attachment.extracted_text
+    transcribe = AsyncMock()
+    with patch.object(document_reading, "transcribe_pages", transcribe):
+        await read_pictures(AsyncMock(), attachment, data, PDF)
+
+    stored = _args(repository.replace_extracted_text)[2]
+    assert WIDGET_ROW in stored and CLOSING in stored
+    assert attachment.extracted_text == stored
+    transcribe.assert_not_awaited()
 
 
 async def test_a_scan_none_of_whose_words_were_read_says_why(

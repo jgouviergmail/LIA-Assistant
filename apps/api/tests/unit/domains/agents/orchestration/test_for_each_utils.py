@@ -5,17 +5,27 @@ Tests the shared patterns and helper functions used by
 dependency_graph.py and parallel_executor.py.
 """
 
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+
 from src.domains.agents.orchestration.for_each_utils import (
     PATTERN_DOLLAR_STEPS,
     PATTERN_FOR_EACH_PROVIDER,
     PATTERN_FOR_EACH_REF,
     PATTERN_ITEM_REF,
     PATTERN_JINJA_STEPS,
-    count_items_at_path,
     extract_step_references,
     get_for_each_provider_step_id,
+    is_for_each_ready_for_expansion,
+    items_walked,
     parse_for_each_reference,
+    steps_read_by,
 )
+from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
+
+pytestmark = pytest.mark.unit
 
 
 class TestPatternForEachRef:
@@ -226,108 +236,113 @@ class TestExtractStepReferences:
         assert refs == set()
 
 
-class TestCountItemsAtPath:
-    """Tests for count_items_at_path function."""
+class TestStepsReadBy:
+    """Every place a step names another step's result (one reader for the graph and the holds)."""
 
-    def test_simple_list_path(self) -> None:
-        """Test counting items in a simple list."""
-        data = {"events": [1, 2, 3]}
-        assert count_items_at_path(data, "events") == 3
+    @pytest.mark.parametrize(
+        ("fields", "read"),
+        [
+            pytest.param(
+                {"parameters": {"to": "$steps.people.contacts[0].email"}},
+                {"people"},
+                id="parameter",
+            ),
+            pytest.param(
+                {"parameters": {"body": {"lines": ["{{ steps.weather.text }}"]}}},
+                {"weather"},
+                id="nested template",
+            ),
+            pytest.param({"for_each": "$steps.events.events"}, {"events"}, id="the list it walks"),
+            pytest.param(
+                {"for_each": "$steps.events.events", "parameters": {"note": "$steps.weather.text"}},
+                {"events", "weather"},
+                id="the list and a parameter",
+            ),
+            pytest.param({"parameters": {"query": "the steps.of the day"}}, set(), id="words"),
+            pytest.param({}, set(), id="nothing"),
+        ],
+    )
+    def test_a_tool_step(self, fields: dict[str, Any], read: set[str]) -> None:
+        step = ExecutionStep(
+            step_id="s", step_type=StepType.TOOL, agent_name="a", tool_name="t", **fields
+        )
 
-    def test_nested_list_path(self) -> None:
-        """Test counting items in a nested list."""
-        data = {"data": {"items": [1, 2]}}
-        assert count_items_at_path(data, "data.items") == 2
+        assert steps_read_by(step) == read
 
-    def test_deeply_nested_path(self) -> None:
-        """Test counting items in a deeply nested structure."""
-        data = {"response": {"results": {"contacts": ["a", "b", "c", "d"]}}}
-        assert count_items_at_path(data, "response.results.contacts") == 4
+    def test_a_condition(self) -> None:
+        step = ExecutionStep(
+            step_id="s", step_type=StepType.CONDITIONAL, condition="len($steps.events.events) > 0"
+        )
 
-    def test_non_existent_path(self) -> None:
-        """Test returns 0 for non-existent path."""
-        data = {"other": []}
-        assert count_items_at_path(data, "events") == 0
+        assert steps_read_by(step) == {"events"}
 
-    def test_empty_list(self) -> None:
-        """Test returns 0 for empty list."""
-        data = {"events": []}
-        assert count_items_at_path(data, "events") == 0
 
-    def test_none_value_at_path(self) -> None:
-        """Test returns 0 for None value at path."""
-        data = {"events": None}
-        assert count_items_at_path(data, "events") == 0
+class TestItemsWalked:
+    """The list a loop walks is the value a parameter of the plan would read."""
 
-    def test_scalar_value_at_path(self) -> None:
-        """Test returns 1 for non-empty scalar value."""
-        data = {"count": 42}
-        assert count_items_at_path(data, "count") == 1
+    COMPLETED: Mapping[str, dict[str, Any]] = {
+        "events": {
+            "events": [{"id": "e1"}, {"id": "e2"}],
+            "found": {"rooms": ["r1", "r2", "r3"]},
+            "contacts": [{"emails": ["a", "b"]}, {"emails": ["c"]}],
+            "none": [],
+            "null": None,
+            "one": {"id": "e1"},
+            "word": "Lyon",
+            "blank": "",
+            "zero": 0,
+        },
+        "refused": {"success": False, "error": "refused", "error_code": "UNAUTHORIZED"},
+    }
 
-    def test_string_value_at_path(self) -> None:
-        """Test returns 1 for non-empty string value."""
-        data = {"name": "John"}
-        assert count_items_at_path(data, "name") == 1
+    @pytest.mark.parametrize(
+        ("reference", "items"),
+        [
+            pytest.param("$steps.events.events", [{"id": "e1"}, {"id": "e2"}], id="a list"),
+            pytest.param(
+                "$steps.events.events[*]", [{"id": "e1"}, {"id": "e2"}], id="a starred list"
+            ),
+            pytest.param("$steps.events.found.rooms", ["r1", "r2", "r3"], id="a nested list"),
+            pytest.param("$steps.events.contacts[0].emails", ["a", "b"], id="the list of one item"),
+            pytest.param("$steps.events.one", [{"id": "e1"}], id="one object is one item"),
+            pytest.param("$steps.events.word", ["Lyon"], id="one value is one item"),
+            pytest.param("$steps.events.none", [], id="an empty list"),
+            pytest.param("$steps.events.null", [], id="a null: the source found nothing"),
+            pytest.param("$steps.events.blank", [], id="a blank text"),
+            pytest.param("$steps.events.zero", [], id="a zero"),
+        ],
+    )
+    def test_what_it_walks(self, reference: str, items: list[Any]) -> None:
+        assert items_walked(reference, dict(self.COMPLETED)) == items
 
-    def test_dict_value_at_path(self) -> None:
-        """Test returns 1 for non-empty dict value."""
-        data = {"contact": {"name": "John", "email": "john@example.com"}}
-        assert count_items_at_path(data, "contact") == 1
+    @pytest.mark.parametrize(
+        "reference",
+        [
+            pytest.param("$steps.events.meetings", id="a field the source did not return"),
+            pytest.param("$steps.events.found.beds", id="a nested one"),
+            pytest.param("$steps.events.contacts[*].emails", id="several lists at once"),
+            pytest.param("$steps.events.contacts[7].emails", id="an item past the end"),
+            pytest.param("$steps.later.events", id="a step that has not run"),
+            pytest.param("$steps.refused.events", id="a step that failed"),
+            pytest.param("$steps.events", id="a whole step"),
+            pytest.param("events", id="no reference"),
+            pytest.param("", id="blank"),
+        ],
+    )
+    def test_nothing_it_can_read_is_not_an_empty_list(self, reference: str) -> None:
+        assert items_walked(reference, dict(self.COMPLETED)) is None
 
-    def test_empty_dict_at_path(self) -> None:
-        """Test returns 0 for empty dict at path."""
-        data = {"contact": {}}
-        assert count_items_at_path(data, "contact") == 0
+    def test_a_loop_is_ready_once_its_list_can_be_read(self) -> None:
+        loop = ExecutionStep(
+            step_id="routes",
+            step_type=StepType.TOOL,
+            agent_name="a",
+            tool_name="t",
+            for_each="$steps.events.none",
+        )
 
-    def test_false_value_at_path(self) -> None:
-        """Test returns 0 for False boolean value."""
-        data = {"active": False}
-        assert count_items_at_path(data, "active") == 0
-
-    def test_true_value_at_path(self) -> None:
-        """Test returns 1 for True boolean value."""
-        data = {"active": True}
-        assert count_items_at_path(data, "active") == 1
-
-    def test_zero_value_at_path(self) -> None:
-        """Test returns 0 for zero numeric value."""
-        data = {"count": 0}
-        assert count_items_at_path(data, "count") == 0
-
-    def test_partial_path_exists(self) -> None:
-        """Test returns 0 when path is only partially valid."""
-        data = {"data": {"other": []}}
-        assert count_items_at_path(data, "data.items") == 0
-
-    def test_path_through_non_dict(self) -> None:
-        """Test returns 0 when path goes through non-dict."""
-        data = {"data": [1, 2, 3]}
-        assert count_items_at_path(data, "data.items") == 0
-
-    def test_empty_data(self) -> None:
-        """Test returns 0 for empty data dict."""
-        assert count_items_at_path({}, "events") == 0
-
-    def test_empty_path(self) -> None:
-        """Test returns 0 for empty path."""
-        data = {"events": [1, 2, 3]}
-        # Empty path would try to get "" key, which doesn't exist
-        assert count_items_at_path(data, "") == 0
-
-    def test_list_of_dicts(self) -> None:
-        """Test counting list of dict items."""
-        data = {
-            "contacts": [
-                {"name": "Alice", "email": "alice@example.com"},
-                {"name": "Bob", "email": "bob@example.com"},
-            ]
-        }
-        assert count_items_at_path(data, "contacts") == 2
-
-    def test_exception_handling(self) -> None:
-        """Test graceful handling of unexpected errors."""
-        # Pass something that might cause issues
-        data = {"nested": {"key": object()}}  # Non-standard object
-        # Should return 0 or 1, not raise
-        result = count_items_at_path(data, "nested.key")
-        assert result in (0, 1)
+        assert is_for_each_ready_for_expansion(loop, dict(self.COMPLETED)), "empty, but read"
+        assert not is_for_each_ready_for_expansion(loop, {})
+        assert not is_for_each_ready_for_expansion(
+            loop.model_copy(update={"for_each": None}), dict(self.COMPLETED)
+        )

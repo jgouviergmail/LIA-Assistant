@@ -17,7 +17,7 @@
  * - 4001: Invalid or expired ticket
  * - 4008: Idle timeout
  * - 4013: Audio buffer overflow
- * - 4029: Rate limited
+ * - 4029: Rate limited, or a spend ceiling (the reason is then the ceiling's code)
  * - 1000: Normal close
  */
 
@@ -27,6 +27,7 @@ import {
   VOICE_INPUT_WS_RECONNECT_DELAYS,
   VOICE_INPUT_HEARTBEAT_INTERVAL_MS,
 } from '@/lib/constants';
+import { ceilingMessageKey } from '@/lib/spend-ceiling';
 
 // ============================================================================
 // Types
@@ -95,6 +96,33 @@ export interface VoiceInputServiceConfig {
   onConnectionChange?: (isConnected: boolean) => void;
   /** Callback on error */
   onError?: (error: Error) => void;
+}
+
+/**
+ * The server refused the dictation for a reason the page can word.
+ *
+ * A spend ceiling closes the socket under its code (ADR-272): whoever shows the
+ * error reads `i18nKey`, the sentence the chat reads for the same refusal.
+ */
+export class VoiceInputRefused extends Error {
+  /** The translation key of the refusal's sentence. */
+  readonly i18nKey: string;
+
+  constructor(i18nKey: string) {
+    super('voice_input_refused');
+    this.name = 'VoiceInputRefused';
+    this.i18nKey = i18nKey;
+  }
+}
+
+/**
+ * The sentence a dictation's failure is told in, when the server worded its refusal.
+ *
+ * @param error - What a voice input reported.
+ * @returns The translation key, or undefined for any other failure.
+ */
+export function refusalKey(error: unknown): string | undefined {
+  return error instanceof VoiceInputRefused ? error.i18nKey : undefined;
 }
 
 // ============================================================================
@@ -242,6 +270,12 @@ export class VoiceInputService {
 
       ws.onclose = event => {
         this.stopHeartbeat();
+        // A spend ceiling closes under its code: said first, so that the listener
+        // of the lost connection hears a refusal, not a dictation lost on the way.
+        const ceilingKey = ceilingMessageKey(event.reason);
+        if (ceilingKey) {
+          this.config.onError?.(new VoiceInputRefused(ceilingKey));
+        }
         this.config.onConnectionChange?.(false);
 
         logger.info('voice_input_disconnected', {

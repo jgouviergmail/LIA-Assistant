@@ -21,7 +21,8 @@ withholds:
    (``requires_admin``), for every other account — each of those tools still
    checks the privilege at its call (``tools/admin_gate``);
 6. LAST, and only in a turn a ``read`` key of the person's own device started
-   (``api/access_scope.reads_only``): minus every tool that acts and every third-party
+   (``api/access_scope.reads_only``) or for a work that may only read (a proactive work,
+   ``read_only=True``, 2026-12-26): minus every tool that acts and every third-party
    tool (:func:`is_offerable_read_only`). A ``standard`` or ``full`` key is not filtered
    here: its confirmations are the card's (external access, spec 2026-11-29).
 
@@ -55,6 +56,8 @@ async def build_turn_catalogue(
     registry: AgentRegistry,
     user_id: UUID,
     active_connector_types: Collection[str] | None,
+    *,
+    read_only: bool = False,
 ) -> list[ToolManifest]:
     """The tools this turn may be offered, in catalogue order.
 
@@ -66,6 +69,8 @@ async def build_turn_catalogue(
         registry: The global agent registry.
         user_id: The account the turn serves.
         active_connector_types: The account's active connector types.
+        read_only: The run may only read (a proactive work): the same last filter a
+            ``read`` key's turn gets.
 
     Returns:
         The manifests offered to every reader of the turn.
@@ -94,7 +99,7 @@ async def build_turn_catalogue(
         )
         for manifest in allowed
     ]
-    if reads_only():
+    if read_only or reads_only():
         return [manifest for manifest in catalogue if is_offerable_read_only(manifest)]
     return catalogue
 

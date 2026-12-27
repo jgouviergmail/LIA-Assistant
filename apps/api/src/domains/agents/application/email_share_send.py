@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.constants import EMAIL_SHARE_MESSAGE_MAX_CHARS
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.authorization import authorize_actor
 from src.domains.agents.application.command_service import CommandRejected
@@ -20,6 +21,7 @@ from src.domains.agents.application.email_share_send_schemas import (
 )
 from src.domains.agents.application.email_share_send_source import prepare_exact_email_source
 from src.domains.agents.application.email_share_send_spec import EMAIL_SHARE_SEND_OPERATION
+from src.domains.agents.application.outward_words import outward_words
 from src.domains.agents.effects.digest import payload_digest
 from src.domains.email_share.rate_limits import rate_limit_email_share
 from src.domains.email_share.service import PreparedShare, StoredFile, deliver_share, resolve_route
@@ -84,6 +86,8 @@ async def prepare_email_share(
     command_id: UUID | None = None,
 ) -> ApplicationActionDraftContent:
     desired = EmailShareSendInput.model_validate(request.model_dump())
+    words = outward_words(desired.message, EMAIL_SHARE_MESSAGE_MAX_CHARS)
+    desired = desired.model_copy(update={"message": words})
     scope, _ = await _observe(db, actor_id, desired)
     return build_action_content(
         actor_id,

@@ -13,7 +13,8 @@
 # grouping, repetition); the component adds an AUDIENCE — a team with an
 # address of its own is told too (owner decision Q3, 2026-10-22). Every
 # loaded alert is critical or warning (test_alerts_core_guard), so the two
-# severity routes see all of them; a team route never stands in for them.
+# severity routes see all of them; a team route never stands in for them. The
+# one exception is AlertingHeartbeat, which always fires (severity: none).
 #
 # Variables (substituted by docker-entrypoint.sh):
 #   ALERTMANAGER_SMTP_FROM, ALERTMANAGER_SMTP_SMARTHOST,
@@ -21,7 +22,7 @@
 #   ALERTMANAGER_BACKEND_TEAM_EMAIL (required with SMTP);
 #   ALERTMANAGER_{ML,SECURITY}_TEAM_EMAIL,
 #   ALERTMANAGER_SLACK_WEBHOOK_{CRITICAL,WARNING,SECURITY},
-#   ALERTMANAGER_PAGERDUTY_ROUTING_KEY (optional).
+#   ALERTMANAGER_PAGERDUTY_ROUTING_KEY, ALERTMANAGER_HEARTBEAT_URL (optional).
 # ===================================================================
 
 global:
@@ -48,6 +49,18 @@ route:
   repeat_interval: 4h
 
   routes:
+    # ----- THE HEARTBEAT: to the outside monitor, and to nobody else ---
+    # AlertingHeartbeat always fires, so this route comes first and stops here
+    # (no `continue`): any other one would mail it for ever. A tick every
+    # minute, a ping at the first tick past five: the monitor is told to expect
+    # one every 5 minutes (docs/runbooks/alerts/AlertingHeartbeat.md).
+    - match:
+        alertname: AlertingHeartbeat
+      receiver: 'heartbeat'
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
+
     # ----- URGENCY: the backend team, by severity ---------------------
     - match:
         severity: critical
@@ -75,12 +88,16 @@ route:
       repeat_interval: 1h
     # @end team-ml
     # @begin team-security
+    # The rules on accounts and keys (core_auth): resets and sign-ups in
+    # bursts, refused OAuth callbacks and API keys, an absent bot check. Every
+    # one is a warning, so the severity is not part of the match, and it is
+    # repeated like one. Until 2026-12-26 this route waited for a critical
+    # `component: oauth`, which no rule has ever carried.
     - match:
-        component: oauth
-        severity: critical
+        component: auth
       receiver: 'security-team'
       group_wait: 5s
-      repeat_interval: 30m
+      repeat_interval: 2h
     # @end team-security
 
 # ===================================================================
@@ -95,26 +112,27 @@ inhibit_rules:
   # existed compared a `service` label HighErrorRate never carries — none of
   # them ever silenced anything (ADR-119 amendment 2026-12-04 b).
 
-  # The API is down: its error rate says nothing more.
+  # The API is down: its error rate and its readiness say nothing more.
   - source_match:
       alertname: 'ServiceDown'
-    target_match:
-      alertname: 'HighErrorRate'
+    target_match_re:
+      alertname: '(HighErrorRate|ApiNotReady)'
     equal: ['environment', 'host']
 
-  # PostgreSQL is down: its connections, the conversations' state and the turns
-  # that need it fail with it.
+  # PostgreSQL is down: its connections, the conversations' state, the turns
+  # that need it, the API's readiness and the gauges it reads there fail with it.
   - source_match:
       alertname: 'DatabaseDown'
     target_match_re:
-      alertname: '(PostgresConnectionsNearLimit|CheckpointOperationsFailing|ChatTurnsFailing)'
+      alertname: '(PostgresConnectionsNearLimit|CheckpointOperationsFailing|ChatTurnsFailing|ApiNotReady|LifetimeMetricsStale)'
     equal: ['environment', 'host']
 
-  # Redis is down: the OAuth states it held are lost with it.
+  # Redis is down: the OAuth states it held are lost with it, and the API is
+  # not ready without it.
   - source_match:
       alertname: 'RedisDown'
-    target_match:
-      alertname: 'OAuthCallbacksRefused'
+    target_match_re:
+      alertname: '(OAuthCallbacksRefused|ApiNotReady)'
     equal: ['environment', 'host']
 
   # Most model calls are failing: the conversation turns fail because of it.
@@ -135,6 +153,21 @@ inhibit_rules:
 # RECEIVERS
 # ===================================================================
 receivers:
+  # With no monitor configured this receiver holds nothing: the heartbeat stops
+  # here. The body is fixed on purpose — the default one names the host, the
+  # rules and the internal URLs to a third party that needs none of them — and
+  # a resolution is never sent: it means Prometheus went silent, which is
+  # exactly when no ping may leave.
+  - name: 'heartbeat'
+    # @begin heartbeat
+    webhook_configs:
+      - url: '${ALERTMANAGER_HEARTBEAT_URL}'
+        send_resolved: false
+        timeout: 10s
+        payload:
+          status: 'alive'
+    # @end heartbeat
+
   - name: 'default-email'
     email_configs:
       - to: '${ALERTMANAGER_BACKEND_TEAM_EMAIL}'
@@ -225,7 +258,7 @@ receivers:
     email_configs:
       - to: '${ALERTMANAGER_SECURITY_TEAM_EMAIL}'
         headers:
-          Subject: '[{{ template "notification.identity" .CommonLabels }}] [SECURITY CRITICAL] OAuth Alert: {{ .GroupLabels.alertname }}'
+          Subject: '[{{ template "notification.identity" .CommonLabels }}] [SECURITY] {{ .GroupLabels.alertname }}'
         html: '{{ template "email.security.html" . }}'
         send_resolved: true
     # @end email-security
@@ -239,7 +272,7 @@ receivers:
           *Host:* {{ template "notification.host" .CommonLabels }}
           {{ range .Alerts }}
           *Security Alert:* {{ .Labels.alertname }}
-          *Severity:* CRITICAL
+          *Severity:* {{ .Labels.severity }}
           *Component:* {{ .Labels.component }}
           *Summary:* {{ .Annotations.summary }}
           *Description:* {{ .Annotations.description }}

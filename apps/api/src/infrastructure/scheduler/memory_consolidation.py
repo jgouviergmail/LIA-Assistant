@@ -1,27 +1,28 @@
 """
 Scheduled task for daily memory consolidation.
 
-Merges near-duplicate memory pairs that escaped the extraction-time dedup
-(typically when a user rephrases an existing fact with enough semantic
-divergence that the dedup search missed it). Runs after memory_cleanup
-so the table is pruned before consolidation.
+Merges the duplicate memories that escaped the extraction-time dedup. Runs after
+memory_cleanup so the table is pruned before consolidation.
 
-Incremental (ADR-405): nothing fades by itself any more, so a pass that compared
-every pair of an account would cost the square of a store that only grows. A pass
-reads the memories not compared yet (``consolidation_checked_at IS NULL``: created,
-imported, a successor, or edited since), compares each with its exact
+A merge loses nothing (ADR-405, amended 2026-12-21). Nearness in meaning only finds
+the candidates: two allergies or two weekends stand as near one another as two
+wordings of one fact. A memory leaves only when a NEWER one says all of its words, in
+their order (``restatement.restates``): neither a detail, nor a date, nor the last
+thing said is ever lost. What the older one held besides its words (its pin, its
+weight, its last recall) goes to the one that stays.
+
+Incremental (ADR-405): comparing every pair of an account would cost the square of
+its store. A pass reads the memories not compared yet (``consolidation_checked_at IS
+NULL``: created, imported, a successor, or edited since), compares each with its exact
 near-duplicates, and stamps it once every pair was examined. A pinned memory or a
 directive is merged like any other: the pin protects from forgetting only.
-
-Survivor selection (deterministic, no usage_count):
-    1. Higher importance wins.
-    2. Tie → longer content wins (completeness proxy).
-    3. Tie → more recent created_at wins (fresher info).
 
 Skip rules (no merge):
 - Categories differ (preserving semantic intent over proximity).
 - |emotional_weight_a - emotional_weight_b| > emotional_diff_skip
   (affect divergence indicates distinct experiences despite wording overlap).
+- Neither replaces the other. Such a pair stays for good, so it uses up none of the
+  account's budget: a store holding many of them would otherwise never be settled.
 
 What stays unchecked, for the next pass: a memory with a pair the account's pair
 budget (``MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER``) left unexamined, a memory one
@@ -45,6 +46,7 @@ from src.core.config import settings
 from src.core.constants import SCHEDULER_JOB_MEMORY_CONSOLIDATION
 from src.domains.memories.consolidation_commands import merge_unchanged_candidates
 from src.domains.memories.models import Memory
+from src.domains.memories.restatement import restates
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.locks import SchedulerLock
 from src.infrastructure.observability.metrics import (
@@ -58,36 +60,23 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 
-def _pick_survivor(mem_a: Memory, mem_b: Memory) -> tuple[Memory, Memory]:
-    """Choose which memory to keep and which to delete.
-
-    Deterministic cascade: importance > completeness > recency.
+def _replacement(mem_a: Memory, mem_b: Memory) -> tuple[Memory, Memory] | None:
+    """Which of two memories replaces the other, if either does.
 
     Args:
         mem_a: First memory.
         mem_b: Second memory.
 
     Returns:
-        Tuple of (survivor, loser).
+        ``(the one that stays, the one it replaces)`` when the newer says everything
+        the older says; None when either holds words the other does not, or when the
+        older one says more than what was said last. Filed at the same instant (an
+        import), the one that says everything stays.
     """
-    imp_a = mem_a.importance or 0.7
-    imp_b = mem_b.importance or 0.7
-    if imp_a != imp_b:
-        return (mem_a, mem_b) if imp_a > imp_b else (mem_b, mem_a)
-
-    len_a = len(mem_a.content or "")
-    len_b = len(mem_b.content or "")
-    if len_a != len_b:
-        return (mem_a, mem_b) if len_a > len_b else (mem_b, mem_a)
-
-    # Fallback: most recent created_at wins. Defensive guard if one is None.
-    created_a = mem_a.created_at
-    created_b = mem_b.created_at
-    if created_a is None:
-        return mem_b, mem_a
-    if created_b is None:
-        return mem_a, mem_b
-    return (mem_a, mem_b) if created_a >= created_b else (mem_b, mem_a)
+    for kept, replaced in ((mem_a, mem_b), (mem_b, mem_a)):
+        if kept.created_at >= replaced.created_at and restates(kept.content, replaced.content):
+            return kept, replaced
+    return None
 
 
 def _should_skip(
@@ -153,6 +142,7 @@ class _AccountOutcome:
     merges_applied: int = 0
     skipped_categories_differ: int = 0
     skipped_emotional_diff: int = 0
+    skipped_distinct: int = 0
     skipped_already_consumed: int = 0
     skipped_changed: int = 0
     memories_checked: int = 0
@@ -176,6 +166,12 @@ async def _examine_pair(run: _AccountPass, row: Memory, other: Memory, similarit
     """Decide one pair; False when its merge was withdrawn by a concurrent change."""
     outcome = run.outcome
     outcome.pairs_found += 1
+    pair = _replacement(row, other)
+    if pair is None:
+        outcome.skipped_distinct += 1
+        _count_pair("skipped_distinct")
+        return True
+    run.budget -= 1
     if other.id in run.consumed:
         outcome.skipped_already_consumed += 1
         _count_pair("stale")
@@ -197,7 +193,7 @@ async def _examine_pair(run: _AccountPass, row: Memory, other: Memory, similarit
             similarity=round(similarity, 3),
         )
         return True
-    survivor, loser = _pick_survivor(row, other)
+    survivor, loser = pair
     if not await _apply_merge(run.repo, survivor, loser):
         outcome.skipped_changed += 1
         _count_pair("stale")
@@ -236,7 +232,6 @@ async def _settle_row(run: _AccountPass, row: Memory) -> bool:
         if run.budget == 0:
             return False
         run.examined.add(key)
-        run.budget -= 1
         if not await _examine_pair(run, row, other, similarity):
             complete = False
         if row.id in run.consumed:

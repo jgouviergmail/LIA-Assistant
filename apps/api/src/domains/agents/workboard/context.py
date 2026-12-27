@@ -49,6 +49,9 @@ class TicketItem(BaseModel):
     #: The NAME of the category the ticket is filed under, never its id: it is
     #: what the person says (« the one in Home ») and what a model can read.
     category: str | None = None
+    #: The built-in lane it is filed in, by the board's own value: such a
+    #: ticket has no category, and the administration holds it.
+    lane: str | None = None
     start_at: str | None = None
     due_at: str | None = None
 

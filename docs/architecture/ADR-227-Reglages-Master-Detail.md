@@ -170,3 +170,57 @@ Quatre des suivis ci-dessous ont été tranchés et livrés le jour même :
 - **Captures d'écran du README** : elles montrent l'ancienne interface. Report
   assumé par le propriétaire vers un rattrapage groupé (dashboards, GitHub,
   page vitrine) plutôt qu'une capture bâclée sur données de développement.
+
+## Amendement 2026-12-23 — les groupes du rail se replient, et arrivent repliés
+
+Demande du propriétaire : « le menu des réglages : les sous rubriques
+"Personnalisation", "Notifications & Communication", ... restent pareil mais
+repliables et repliées par défaut ».
+
+Le rail listait une cinquantaine de rangées sous douze bandeaux : un mur là où
+il est toute la liste des réglages (sous `lg`), une longue colonne à côté du
+panneau ailleurs. Chaque groupe du rail
+(`apps/web/src/components/settings/SettingsRail.tsx`) se replie désormais sous
+son bandeau, et arrive replié. Le bandeau garde sa teinte, son encre et sa
+place ; il gagne un chevron, placé avant son libellé et dessiné dans la même
+encre quel que soit le style d'icônes choisi (les familles colorées poseraient
+leurs teintes fixes sur douze tons que personne n'a mesurés contre elles), et
+sous `lg` la hauteur d'une rangée, puisque c'est lui que le doigt rencontre
+d'abord. Le libellé garde exactement la largeur qu'il avait : le chevron, son
+écart et les marges restantes totalisent les marges d'avant, si bien qu'aucun
+libellé ne prend une ligne de plus, à toute largeur et toute taille de texte.
+
+- **Un repli ne cache jamais « tu es ici ».** Le groupe de la section montrée
+  dans le panneau se déplie de lui-même quand cette section ARRIVE : une
+  rangée, une carte de la vue d'ensemble, un choix de la recherche, un lien
+  profond, ou la configuration qui répond après le premier rendu et fait
+  apparaître la rangée. À l'arrivée seulement : la personne peut replier ce
+  groupe, et il le reste tant qu'une autre section n'est pas ouverte.
+- **La plateforme tient le repli.** Un `<details>` natif, entièrement contrôlé,
+  comme le bloc repliable maison (`apps/web/src/components/ui/disclosure.tsx`) :
+  la sémantique, le clavier et l'annonce ouvert/fermé sont ceux du navigateur.
+  À la différence de ce bloc, les rangées d'un groupe replié RESTENT dans le
+  document : elles ne lisent rien, et un moteur qui révèle un `<details>` fermé
+  sur une correspondance de texte trouve encore une section par son nom et
+  ouvre son groupe, le rail l'apprenant par l'événement `toggle`. Joué le
+  2026-12-23 : Firefox révèle la rangée et le chevron tourne ; WebKit trouve le
+  texte sans rien révéler ; Chromium documente cette révélation pour sa
+  recherche dans la page, qu'aucun script ne peut piloter.
+- **Le retour au rail garde le clavier** (§7). Sans rangée d'où revenir — la
+  section a été atteinte par un lien —, le focus va au premier bandeau du
+  rail, jamais à une rangée d'un groupe replié, qu'aucun navigateur ne
+  focalise.
+
+Ce qui change du contrat d'origine : sur le rail seul, une section d'un groupe
+replié demande deux gestes (le bandeau, puis la rangée). La vue d'ensemble et
+la recherche restent directes, et les groupes eux-mêmes ne dépendent pas de la
+configuration (mesuré : le même nombre de groupes avant et après sa réponse),
+si bien qu'aucun bandeau n'apparaît après coup.
+
+Preuves : ce qui est replié, ce qui déplie et ce que la personne replie
+(`apps/web/src/components/settings/__tests__/SettingsRail.test.tsx`), le focus
+au retour d'un lien profond (le test de la page), puis dans un vrai navigateur
+le pointeur, le clavier, le lien profond et le téléphone
+(`apps/web/e2e/smoke/settings-rail.spec.ts`). Les parcours qui lisent ce que le
+rail LISTE le déplient d'abord (`apps/web/e2e/fixtures/settings-rail.ts`) :
+replié, « cette rangée est absente » vaudrait pour toutes les rangées.

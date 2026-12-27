@@ -64,6 +64,8 @@ export interface EventChannels {
   push: boolean;
   toast: boolean;
   banner: boolean;
+  /** As the person set it; honoured only while `email_available`. */
+  email: boolean;
 }
 
 /** The whole grid. */
@@ -71,6 +73,8 @@ export interface NotificationPreferences {
   events: EventChannels[];
   /** Whether this instance offers the banner at all. */
   banner_enabled: boolean;
+  /** Whether the account has an active mailbox for LIA: the e-mail column shows only then. */
+  email_available: boolean;
 }
 
 /** One switch flipped. */

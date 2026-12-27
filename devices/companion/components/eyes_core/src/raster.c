@@ -20,6 +20,26 @@
 
 #include "eyes/eyes_shape.h"
 
+/* A measurement build times the parts of preparing and drawing an eye (eyes_profile.h); in use,
+ * the marks are nothing. */
+#include "eyes/eyes_profile.h" /* and constants.h, which says whether this is such a build */
+#if EYES_PROFILE_SECTIONS
+#define DRAWN_FROM() uint32_t drawn_at = eyes_profile_now()
+#define DRAWN_AGAIN() drawn_at = eyes_profile_now()
+#define DRAWN_MARK(part)                                                                 \
+    do {                                                                                 \
+        const uint32_t drawn_now = eyes_profile_now();                                   \
+        eyes_profile_drawn(part, drawn_now - drawn_at);                                  \
+        drawn_at = drawn_now;                                                            \
+    } while (0)
+#define DRAWN_PREPARED() eyes_profile_prepared()
+#else
+#define DRAWN_FROM() ((void)0)
+#define DRAWN_AGAIN() ((void)0)
+#define DRAWN_MARK(part) ((void)0)
+#define DRAWN_PREPARED() ((void)0)
+#endif
+
 /** Progress across a soft edge is counted in 1/65536 of the edge. */
 #define EDGE_ONE 65536
 #define EDGE_ONE_F 65536.0f
@@ -156,8 +176,8 @@ static bool cut(const eyes_shape_t *shape, eyes_side_t side, const eyes_outline_
     int i = (int)at;
     i = i > outline->count - 2 ? outline->count - 2 : i;
     const float along = clamp01(at - (float)i);
-    const bool here = outline->bottom[i] > outline->top[i];
-    const bool next = outline->bottom[i + 1] > outline->top[i + 1];
+    const bool here = outline->bottom[i] >= outline->top[i];
+    const bool next = outline->bottom[i + 1] >= outline->top[i + 1];
     if (here && next) {
         float plain_top;
         float plain_bottom;
@@ -223,12 +243,37 @@ static void blur_columns(eyes_drawing_t *eye)
     const int columns = eye->cells + 2 * reach;
     int y_from = ROW_HIGHEST;
     int y_to = ROW_LOWEST;
+    int above_run = 0; /* cells in a row, up to this column's, whose upper edge is the one */
+    int below_run = 0; /* before's; and their lower edge */
     for (int k = 0; k < columns; k++) {
         int32_t sum = 0;
         int from = ROW_HIGHEST;
         int to = ROW_LOWEST;
         int flat_from = ROW_LOWEST;
         int flat_to = ROW_HIGHEST;
+        /* The cell that comes under the blur with this column (the column before's cells, moved
+         * by one, are the others), against the cell before it, edge by edge. Once as many in a
+         * row are their neighbour as the blur is wide, each cell under this column is the one
+         * that was under the column before at the same place: the two columns light the same
+         * rows by the same amounts (a straight edge, a lid cut flat), and one is drawn from the
+         * other. */
+        const bool here = k < eye->cells && eye->cell[k].share != 0;
+        const bool before = k >= 1 && k <= eye->cells && eye->cell[k - 1].share != 0;
+        bool above_same = here == before;
+        bool below_same = here == before;
+        if (here && before) {
+            const eyes_cell_t *now = &eye->cell[k];
+            const eyes_cell_t *was = &eye->cell[k - 1];
+            const bool weighs = now->share == was->share;
+            above_same = weighs && now->first == was->first &&
+                         now->whole_from == was->whole_from && now->top_at == was->top_at;
+            below_same = weighs && now->last == was->last && now->whole_to == was->whole_to &&
+                         now->bottom_at == was->bottom_at;
+        }
+        above_run = above_same ? above_run + 1 : 0;
+        below_run = below_same ? below_run + 1 : 0;
+        const bool above_alike = above_run > 2 * reach;
+        const bool below_alike = below_run > 2 * reach;
         for (int j = 0; j <= 2 * reach; j++) {
             const int c = k + j - 2 * reach;
             if (c < 0 || c >= eye->cells || eye->cell[c].share == 0) {
@@ -246,9 +291,22 @@ static void blur_columns(eyes_drawing_t *eye)
             *column = (eyes_column_t){0};
             continue;
         }
-        if (flat_to <= flat_from) {
+        const bool flat = flat_to > flat_from;
+        if (!flat) {
             flat_from = from; /* none */
             flat_to = from;
+        }
+        /* Alike only between two columns that both have flat rows, at the same rows: a column
+         * without is worked out both edges at once, every row. */
+        uint8_t alike = 0;
+        if (flat && k > 0 && eye->column[k - 1].flat_to > eye->column[k - 1].flat_from) {
+            const eyes_column_t *previous = &eye->column[k - 1];
+            if (above_alike && previous->from == from && previous->flat_from == flat_from) {
+                alike |= EYES_ALIKE_ABOVE;
+            }
+            if (below_alike && previous->flat_to == flat_to && previous->to == to) {
+                alike |= EYES_ALIKE_BELOW;
+            }
         }
         *column = (eyes_column_t){
             .from = (int16_t)from,
@@ -256,6 +314,7 @@ static void blur_columns(eyes_drawing_t *eye)
             .flat_from = (int16_t)flat_from,
             .flat_to = (int16_t)flat_to,
             .flat_value = (uint8_t)to_coverage(sum),
+            .alike = alike,
         };
         y_from = lower_int(y_from, from);
         y_to = higher_int(y_to, to);
@@ -276,23 +335,25 @@ void eyes_frame_build_eye(const eyes_shape_t *shape, eyes_side_t side, float sof
     eye->reach = (uint16_t)blur_weights(soft, eye->weight);
     eye->step = (int32_t)(EDGE_ONE_F / soft + 0.5f);
 
+    DRAWN_FROM();
     eyes_outline_t *outline = &frame->outline;
     eyes_outline_build(shape, side, outline);
+    DRAWN_MARK(EYES_DRAWN_OUTLINE);
     if (outline->count < 2) {
         return;
     }
-    const float x_first = outline->x_first;
-    const float x_last = x_first + (float)(outline->count - 1) * outline->step;
+    const float x_from = outline->x_from;
+    const float x_to = outline->x_to;
     const float over_step = 1.0f / outline->step;
     const float over_soft = 1.0f / soft;
-    const int px_from = floor_int(x_first);
-    const int cells = clamp_int(ceil_int(x_last) - px_from, 0, EYES_MAX_COLUMNS);
+    const int px_from = floor_int(x_from);
+    const int cells = clamp_int(ceil_int(x_to) - px_from, 0, EYES_MAX_COLUMNS);
     eye->x_from = (int16_t)clamp_int(px_from, ROW_LOWEST, ROW_HIGHEST);
     eye->cells = (int16_t)cells;
     for (int c = 0; c < cells; c++) {
         /* The part of this column of pixels inside the eye, read at its middle. */
-        const float from = (float)(px_from + c) > x_first ? (float)(px_from + c) : x_first;
-        const float to = (float)(px_from + c + 1) < x_last ? (float)(px_from + c + 1) : x_last;
+        const float from = (float)(px_from + c) > x_from ? (float)(px_from + c) : x_from;
+        const float to = (float)(px_from + c + 1) < x_to ? (float)(px_from + c + 1) : x_to;
         float share = to - from;
         float top;
         float bottom;
@@ -304,7 +365,10 @@ void eyes_frame_build_eye(const eyes_shape_t *shape, eyes_side_t side, float sof
         }
         work_out(cell, top, bottom, share, over_soft, eye->step);
     }
+    DRAWN_MARK(EYES_DRAWN_CELLS);
     blur_columns(eye);
+    DRAWN_MARK(EYES_DRAWN_BLUR);
+    DRAWN_PREPARED();
 }
 
 void eyes_frame_build(const eyes_pose_t *pose, eyes_frame_t *frame)
@@ -316,10 +380,13 @@ void eyes_frame_build(const eyes_pose_t *pose, eyes_frame_t *frame)
 
 /* --- Drawing a band, in whole numbers ------------------------------------------------------ */
 
-static inline void add_value(uint8_t *pixel, int value)
+/* An eye writes each of its pixels once. Where the two meet, the more lit of them: two eyes come
+ * together into one have that one's edge, not twice its light. */
+static inline void light(uint8_t *pixel, int value)
 {
-    const int sum = *pixel + value;
-    *pixel = (uint8_t)(sum > 255 ? 255 : sum);
+    if (value > *pixel) {
+        *pixel = (uint8_t)value;
+    }
 }
 
 static void fill_block(uint8_t *pixel, int stride, int width, int rows)
@@ -370,7 +437,7 @@ static void add_upper(const under_blur_t *under, int32_t step, int from, int to,
             }
         }
         if (sum > 0) {
-            add_value(pixel, to_coverage(sum));
+            light(pixel, to_coverage(sum));
         }
     }
 }
@@ -391,7 +458,7 @@ static void add_lower(const under_blur_t *under, int32_t step, int from, int to,
             }
         }
         if (sum > 0) {
-            add_value(pixel, to_coverage(sum));
+            light(pixel, to_coverage(sum));
         }
     }
 }
@@ -419,14 +486,68 @@ static void add_varying(const under_blur_t *under, int32_t step, int from, int t
             sum += under->weight[i] * lit;
         }
         if (sum > 0) {
-            add_value(pixel, to_coverage(sum));
+            light(pixel, to_coverage(sum));
         }
     }
 }
 
-/* One column of pixels, rows [y0, y1); `pixel` is its pixel on row y0. */
+/* Which rows of a column: above its flat rows, below them, or a column that has none. */
+typedef enum {
+    RAMP_UPPER,
+    RAMP_LOWER,
+    RAMP_BOTH,
+} ramp_part_t;
+
+/** Soft rows of a column kept for the next one: an edge's rows are a few. */
+#define RAMP_KEPT 16
+/** No column's rows are kept. */
+#define NO_COLUMN (-2)
+
+/* What the last column drawn lit along its soft rows, above and below its flat ones: the next
+ * column, when its rows are that column's (eyes_column_t.alike), is drawn from them. */
+typedef struct {
+    int column;     /* the column they are, or NO_COLUMN */
+    int above_rows; /* how many are kept; -1: too many, none */
+    int below_rows;
+    uint8_t above[RAMP_KEPT];
+    uint8_t below[RAMP_KEPT];
+} kept_rows_t;
+
+/* Rows [from, to) of one part of a column, worked out: straight into the picture, or, when
+ * `kept` has room for them, there first (what each row is lit by, on black) and from there onto
+ * the picture: the same sums, the same light. Returns how many rows were kept, -1 none. */
+static int work_out_rows(const under_blur_t *under, int32_t step, ramp_part_t part, int from,
+                         int to, uint8_t *pixel, int stride, uint8_t *kept)
+{
+    const int rows = to - from;
+    const bool keep = kept != NULL && rows <= RAMP_KEPT;
+    uint8_t *into = keep ? kept : pixel;
+    const int into_stride = keep ? 1 : stride;
+    if (keep) {
+        memset(kept, 0, (size_t)rows);
+    }
+    if (part == RAMP_UPPER) {
+        add_upper(under, step, from, to, into, into_stride);
+    } else if (part == RAMP_LOWER) {
+        add_lower(under, step, from, to, into, into_stride);
+    } else {
+        add_varying(under, step, from, to, into, into_stride);
+    }
+    if (!keep) {
+        return -1;
+    }
+    for (int row = 0; row < rows; row++, pixel += stride) {
+        if (kept[row] != 0) {
+            light(pixel, kept[row]);
+        }
+    }
+    return rows;
+}
+
+/* One column of pixels, rows [y0, y1); `pixel` is its pixel on row y0. `kept`: the soft rows of
+ * the column drawn before, and where this one's are kept in turn. */
 static void draw_column(const eyes_drawing_t *eye, int k, int y0, int y1, uint8_t *pixel,
-                        int stride)
+                        int stride, kept_rows_t *kept)
 {
     const eyes_column_t *column = &eye->column[k];
     const int from = higher_int(column->from, y0);
@@ -436,16 +557,57 @@ static void draw_column(const eyes_drawing_t *eye, int k, int y0, int y1, uint8_
     }
     const int flat_from = clamp_int(column->flat_from, from, to);
     const int flat_to = clamp_int(column->flat_to, flat_from, to);
-    if (from < flat_from || flat_to < to) {
+    DRAWN_FROM();
+    uint8_t *upper = pixel + (from - y0) * stride;
+    uint8_t *lower = pixel + (flat_to - y0) * stride;
+    if (column->flat_to > column->flat_from) {
+        /* Rows that are the column before's are laid from what it kept; the others are worked
+         * out, and kept for the column after. */
+        const int above_rows = flat_from - from;
+        const int below_rows = to - flat_to;
+        const bool follows = kept->column == k - 1;
+        const bool above_kept = follows && (column->alike & EYES_ALIKE_ABOVE) != 0u &&
+                                kept->above_rows == above_rows;
+        const bool below_kept = follows && (column->alike & EYES_ALIKE_BELOW) != 0u &&
+                                kept->below_rows == below_rows;
+        const bool above_worked = above_rows > 0 && !above_kept;
+        const bool below_worked = below_rows > 0 && !below_kept;
+        under_blur_t under;
+        if (above_worked || below_worked) {
+            gather(eye, k, &under);
+        }
+        if (above_worked) {
+            kept->above_rows = work_out_rows(&under, eye->step, RAMP_UPPER, from, flat_from,
+                                             upper, stride, kept->above);
+        } else if (above_kept) {
+            for (int row = 0; row < above_rows; row++) {
+                if (kept->above[row] != 0) {
+                    light(upper + row * stride, kept->above[row]);
+                }
+            }
+        } else {
+            kept->above_rows = 0; /* none of its rows above in this band */
+        }
+        if (below_worked) {
+            kept->below_rows = work_out_rows(&under, eye->step, RAMP_LOWER, flat_to, to, lower,
+                                             stride, kept->below);
+        } else if (below_kept) {
+            for (int row = 0; row < below_rows; row++) {
+                if (kept->below[row] != 0) {
+                    light(lower + row * stride, kept->below[row]);
+                }
+            }
+        } else {
+            kept->below_rows = 0;
+        }
+        kept->column = k;
+    } else {
         under_blur_t under;
         gather(eye, k, &under);
-        if (column->flat_to > column->flat_from) {
-            add_upper(&under, eye->step, from, flat_from, pixel + (from - y0) * stride, stride);
-            add_lower(&under, eye->step, flat_to, to, pixel + (flat_to - y0) * stride, stride);
-        } else {
-            add_varying(&under, eye->step, from, to, pixel + (from - y0) * stride, stride);
-        }
+        work_out_rows(&under, eye->step, RAMP_BOTH, from, to, upper, stride, NULL);
+        kept->column = NO_COLUMN;
     }
+    DRAWN_MARK(EYES_DRAWN_RAMPS);
     uint8_t *flat = pixel + (flat_from - y0) * stride;
     if (column->flat_value == 255) {
         for (int row = flat_from; row < flat_to; row++, flat += stride) {
@@ -453,9 +615,10 @@ static void draw_column(const eyes_drawing_t *eye, int k, int y0, int y1, uint8_
         }
     } else if (column->flat_value > 0) {
         for (int row = flat_from; row < flat_to; row++, flat += stride) {
-            add_value(flat, column->flat_value);
+            light(flat, column->flat_value);
         }
     }
+    DRAWN_MARK(EYES_DRAWN_FLATS);
 }
 
 static void draw_eye(const eyes_drawing_t *eye, const eyes_rect_t *band, uint8_t *coverage,
@@ -474,6 +637,8 @@ static void draw_eye(const eyes_drawing_t *eye, const eyes_rect_t *band, uint8_t
     }
     uint8_t *row_y0 = coverage + (y0 - band->y) * stride; /* the band's first column, row y0 */
     int block_from = x0; /* columns white over every row of the band, filled together */
+    kept_rows_t kept = {.column = NO_COLUMN};
+    DRAWN_FROM();
     for (int px = x0; px < x1; px++) {
         const int k = px - first_column;
         const eyes_column_t *column = &eye->column[k];
@@ -484,11 +649,14 @@ static void draw_eye(const eyes_drawing_t *eye, const eyes_rect_t *band, uint8_t
             fill_block(row_y0 + (block_from - band->x), stride, px - block_from, y1 - y0);
         }
         block_from = px + 1;
-        draw_column(eye, k, y0, y1, row_y0 + (px - band->x), stride);
+        DRAWN_MARK(EYES_DRAWN_BLOCKS);
+        draw_column(eye, k, y0, y1, row_y0 + (px - band->x), stride, &kept);
+        DRAWN_AGAIN();
     }
     if (x1 > block_from) {
         fill_block(row_y0 + (block_from - band->x), stride, x1 - block_from, y1 - y0);
     }
+    DRAWN_MARK(EYES_DRAWN_BLOCKS);
 }
 
 bool eyes_raster_clear(const eyes_rect_t *band, uint8_t *coverage, int stride)
@@ -509,9 +677,11 @@ bool eyes_raster_clear(const eyes_rect_t *band, uint8_t *coverage, int stride)
 void eyes_raster_band(const eyes_frame_t *frame, const eyes_rect_t *band, uint8_t *coverage,
                       int stride)
 {
+    DRAWN_FROM();
     if (!eyes_raster_clear(band, coverage, stride)) {
         return;
     }
+    DRAWN_MARK(EYES_DRAWN_CLEAR);
     for (int side = 0; side < EYES_COUNT; side++) {
         draw_eye(&frame->eye[side], band, coverage, stride);
     }

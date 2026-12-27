@@ -360,12 +360,14 @@ LLM, ni prompt à lui ([ADR-371](architecture/ADR-371-Domain-Agent-Slots-Leave-W
 1. **Agent Manifest** - Décrit l'agent (nom, tools, description)
 2. **Tool Manifests** - Ce que lisent le planner et la boucle ReAct ([§6](#6-système-de-manifestes))
 
-Seul un agent qui mène sa propre boucle a besoin d'un builder (`graphs/{nom}_agent_builder.py`,
-sur `build_generic_agent`), d'un poste LLM et d'un **fichier versionné**
+Une tâche qui mène sa propre boucle outillée passe par `ReactSubAgentRunner`
+(`tools/react_runner.py`), avec son poste LLM et un **fichier versionné**
 `prompts/v1/{nom}_agent_prompt.txt` chargé par `load_prompt()` (jamais une chaîne dans le module
-Python, voir [§12](#12-système-de-prompts-versionnés)) : aujourd'hui `query_agent` seul. Le navigateur
-mène sa boucle dans `browser_task_tool` (`ReactSubAgentRunner`, son poste et son prompt), sans builder
-(ADR-371, amendement 2026-12-06).
+Python, voir [§12](#12-système-de-prompts-versionnés)) : le navigateur dans `browser_task_tool`
+(ADR-371, amendement 2026-12-06), les serveurs MCP, les compétences et les sous-agents de recherche.
+Il n'existe plus de constructeur d'agents par domaine : `build_generic_agent` et l'agent compilé
+`query_agent`, enregistré au démarrage et jamais demandé, ont été retirés le 22/12/2026
+([ADR-107](architecture/ADR-107-Dead-Code-Remediation-S7.md), amendement 2026-12-22 (b)).
 
 ### 3.2 Créer le Manifeste de l'Agent
 
@@ -1667,8 +1669,7 @@ apps/api/src/domains/agents/prompts/
 │   ├── response_system_prompt_base.txt
 │   ├── hitl_classifier_prompt.txt
 │   ├── hitl_question_generator_prompt.txt
-│   ├── browser_agent_prompt.txt      # Agents compilés (ADR-371)
-│   ├── query_agent_prompt.txt
+│   ├── browser_agent_prompt.txt      # Sous-boucle du navigateur (ADR-371)
 │   └── hitl_classifier_examples.txt  # Few-shot sectionnés par action-type
 │       ├── contacts_search.txt
 │       ├── contacts_details.txt
@@ -2615,11 +2616,14 @@ plan = await planner_node(state)
 validation = await validate_plan(plan)
 if validation.requires_hitl:
 
-    # 3. Approval Gate génère question (streaming)
-    question = await question_generator.generate_plan_approval_question(
-        plan_summary=plan.to_summary(),
-        approval_reasons=validation.hitl_reasons,
-    )
+    # 3. Approval Gate génère question (streaming, seule variante existante)
+    question = "".join([
+        token
+        async for token in question_generator.generate_plan_approval_question_stream(
+            plan_summary=plan.to_summary(),
+            approval_reasons=validation.hitl_reasons,
+        )
+    ])
 
     # 4. Interrupt LangGraph (pause execution)
     raise GraphInterrupt(
@@ -2733,34 +2737,26 @@ class ToolConfirmationInteraction(HITLInteraction):
 **Fichier**: `src/domains/agents/services/hitl_classifier.py`
 
 ```python
-class HITLClassifier:
-    """Classifie la réponse utilisateur en décision."""
+class HitlResponseClassifier:
+    """Classe la réponse d'une personne à une confirmation, écrite dans ses mots."""
 
     async def classify(
-        self,
-        action_desc: str,
-        user_response: str,
-    ) -> HITLDecision:
-        """
-        Utilise LLM pour classifier réponse naturelle.
+        self, user_response: str, action_context: list[dict]
+    ) -> ClassificationResult:
+        """« non recherche paul » → EDIT, edited_params={"query": "paul"}."""
 
-        Input: "non recherche paul"
-        Output: HITLDecision(
-            action=EDIT,
-            confidence=0.95,
-            new_params={"query": "paul"}
-        )
-        """
-        prompt = get_hitl_classifier_prompt(action_desc, user_response)
-        result = await llm.ainvoke(prompt)
-        return HITLDecision.parse(result)
-
-class HITLDecision(BaseModel):
-    action: Literal["APPROVE", "REJECT", "EDIT", "CLARIFY"]
+class ClassificationResult(OutputSchema):
+    decision: Literal["APPROVE", "REJECT", "EDIT", "REPLAN", "AMBIGUOUS"]
     confidence: float
-    new_params: dict | None = None  # Pour EDIT
-    clarification: str | None = None  # Pour CLARIFY
+    reasoning: str
+    edited_params: dict[str, Any] | None = None  # EDIT ou REPLAN
+    clarification_question: str | None = None  # AMBIGUOUS
 ```
+
+Le verdict du modèle est lu par la seule porte structurée (`get_structured_output_with_retry`), au
+plus `HITL_REPLY_READINGS_MAX` fois. Ce qui ne se lit pas lève `UnreadReplyError`, et chaque
+appelant (`services/orchestration/approval_decision.py`) en fait une décision qui n'exécute rien
+([ADR-153](./architecture/ADR-153-HITL-Action-Taxonomy.md), amendement du 2026-12-22).
 
 ### 17.6 Resumption Strategies
 
@@ -3878,9 +3874,6 @@ apps/api/src/
 │   │   │   ├── common.py            # @connector_tool decorator
 │   │   │   ├── {domain}_tools.py    # Tools du domaine
 │   │   │   └── ...
-│   │   ├── graphs/
-│   │   │   ├── base_agent_builder.py
-│   │   │   └── query_agent_builder.py
 │   │   ├── nodes/                   # Architecture v3
 │   │   │   ├── router_node_v3.py    # Query analysis + routing
 │   │   │   ├── planner_node_v3.py   # Smart planning

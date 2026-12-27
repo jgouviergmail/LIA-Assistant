@@ -4,7 +4,8 @@
  * The option list must come from the eye-style registry (adding a style there
  * must surface here untouched), selection must persist through the widget
  * store, and every card must expose its translated accessible name plus the
- * two live previews carrying the style's data attribute.
+ * previews carrying the style's data attribute. A 3D companion waits as its
+ * still picture, and is the only kind that can be given more or less of a life.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -20,6 +21,8 @@ import {
   RIG_EYE_STYLE_IDS,
   DEFAULT_EYE_STYLE,
 } from '@/components/eyes/eye-styles';
+import { DEFAULT_LIVELINESS, LIVELINESS } from '@/components/eyes/liveliness';
+import { MODELS } from '@/components/eyes/model/catalogue';
 import { useEyesWidgetStore } from '@/stores/eyesWidgetStore';
 import { EYES_WIDGET_PREFS_KEY } from '@/lib/constants';
 import { installSpiritBrowser } from '@/components/spirit/__tests__/browser';
@@ -134,14 +137,89 @@ describe('EyesStyleSettings', () => {
     }
   });
 
-  it('shows a 3D companion once, with no gender caption: it is the same for both', () => {
+  it('shows a 3D companion once when it is the same for everyone, else both with their names', () => {
     render(<EyesStyleSettings lng="en" />);
     for (const id of MODEL_EYE_STYLE_IDS) {
       const option = screen.getByRole('button', { name: `eyes.styles.${id}.name` });
-      expect(option.querySelectorAll(`[data-style='${id}']`)).toHaveLength(1);
-      expect(option).not.toHaveTextContent('eyes.variants.female');
-      expect(option).not.toHaveTextContent('eyes.variants.male');
+      const variants = [...option.querySelectorAll(`[data-style='${id}']`)].map(face =>
+        face.getAttribute('data-avatar-variant')
+      );
+      const one = MODELS[id].bodies === 'one';
+      expect(variants, id).toEqual(one ? ['male'] : ['female', 'male']);
+      for (const caption of ['eyes.variants.female', 'eyes.variants.male'])
+        expect(option.textContent?.includes(caption), `${id}: ${caption}`).toBe(!one);
     }
+  });
+
+  it.each(MODEL_EYE_STYLE_IDS)(
+    'waits as the still picture of %s until it is pointed at or reached by the keyboard',
+    id => {
+      render(<EyesStyleSettings lng="en" />);
+      const option = screen.getByRole('button', { name: `eyes.styles.${id}.name` });
+      const bodies = option.querySelectorAll('.lia-eyes').length;
+      /** Its still picture alone, or the canvas of the living model on every body. */
+      const waits = () => {
+        expect(option.querySelector('canvas')).toBeNull();
+        expect(option.querySelectorAll('[data-motion="off"]')).toHaveLength(bodies);
+        expect(activeFrameSubscribers()).toBe(0);
+      };
+      const lives = () => {
+        expect(option.querySelectorAll('[data-model-canvas="live"]')).toHaveLength(bodies);
+        expect(option.querySelector('[data-motion="off"]')).toBeNull();
+        expect(activeFrameSubscribers()).toBe(bodies);
+      };
+      waits();
+      fireEvent.mouseEnter(option);
+      lives();
+      fireEvent.mouseLeave(option);
+      waits();
+      fireEvent.focus(option);
+      lives();
+      fireEvent.blur(option);
+      waits();
+    }
+  );
+
+  it('sorts the companions by the way they are made, the 3D ones first', () => {
+    render(<EyesStyleSettings lng="en" />);
+    const groups = {
+      'settings.eyes_style.groups.models.title': MODEL_EYE_STYLE_IDS,
+      'settings.eyes_style.groups.drawn.title': DRAWN_EYE_STYLE_IDS,
+    } as const;
+    for (const [title, ids] of Object.entries(groups)) {
+      const group = screen.getByRole('region', { name: title });
+      expect(within(group).getAllByRole('button')).toHaveLength(ids.length);
+      for (const id of ids)
+        expect(within(group).getByRole('button', { name: `eyes.styles.${id}.name` })).toBeVisible();
+    }
+    const first = screen.getByRole('region', { name: 'settings.eyes_style.groups.models.title' });
+    const second = screen.getByRole('region', { name: 'settings.eyes_style.groups.drawn.title' });
+    expect(first.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('lets the person say how much of a life a 3D companion has, and only a 3D one', async () => {
+    const user = userEvent.setup();
+    render(<EyesStyleSettings lng="en" />);
+    const life = () => screen.queryByRole('region', { name: 'settings.eyes_style.life.title' });
+    expect(life()).not.toBeNull();
+    const levels = within(life()!).getAllByRole('button');
+    expect(levels).toHaveLength(LIVELINESS.length);
+    const chosen = () => levels.filter(one => one.getAttribute('aria-pressed') === 'true');
+    expect(chosen()).toHaveLength(1);
+    expect(chosen()[0]).toHaveTextContent(`settings.eyes_style.life.${DEFAULT_LIVELINESS}.name`);
+    const theatrical = within(life()!).getByRole('button', { name: /life\.theatrical\.name/ });
+    act(() => theatrical.focus());
+    await user.keyboard('{Enter}');
+    expect(chosen()).toEqual([theatrical]);
+    expect(theatrical).toHaveFocus();
+    expect(localStorage.getItem(EYES_WIDGET_PREFS_KEY)).toContain('"liveliness":"theatrical"');
+    // a drawn companion plays what the rig plays: there is nothing to choose
+    await user.click(screen.getByRole('button', { name: 'eyes.styles.moss.name' }));
+    expect(life()).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'eyes.styles.moss3d.name' }));
+    expect(within(life()!).getByRole('button', { pressed: true })).toHaveTextContent(
+      'settings.eyes_style.life.theatrical.name'
+    );
   });
 
   it('keeps the previews COMPARABLE: no mimic, no sketch on a preview', () => {

@@ -15,6 +15,77 @@
 #include <string.h>
 
 #include "constants.h"
+#include "eyes/eyes_profile.h"
+
+/* A measurement build times the update section by section (eyes_profile.h); in use, the marks
+ * are nothing. */
+#if EYES_PROFILE_SECTIONS
+static uint32_t (*s_profile_clock)(void);
+static eyes_profile_t s_profile;
+static uint32_t s_profile_at;
+
+#define PROFILE_BEGIN()                                                                  \
+    do {                                                                                 \
+        if (s_profile_clock != NULL) {                                                   \
+            s_profile_at = s_profile_clock();                                            \
+            s_profile.updates++;                                                         \
+        }                                                                                \
+    } while (0)
+#define PROFILE_MARK(section)                                                            \
+    do {                                                                                 \
+        if (s_profile_clock != NULL) {                                                   \
+            const uint32_t profile_now = s_profile_clock();                              \
+            s_profile.ticks[section] += profile_now - s_profile_at;                      \
+            s_profile_at = profile_now;                                                  \
+        }                                                                                \
+    } while (0)
+
+void eyes_profile_set_clock(uint32_t (*clock)(void))
+{
+    s_profile_clock = clock;
+    memset(&s_profile, 0, sizeof(s_profile));
+}
+
+void eyes_profile_take(eyes_profile_t *out)
+{
+    *out = s_profile;
+    memset(&s_profile, 0, sizeof(s_profile));
+}
+
+const char *eyes_profile_name(eyes_section_t section)
+{
+    static const char *const k_names[EYES_SECTION_COUNT] = {
+        "sensed", "mood", "director", "rest", "gains", "drive", "acting", "stage", "pose", "shapes",
+    };
+    return (unsigned)section < EYES_SECTION_COUNT ? k_names[section] : "?";
+}
+
+uint32_t eyes_profile_now(void)
+{
+    return s_profile_clock != NULL ? s_profile_clock() : 0u;
+}
+
+void eyes_profile_drawn(eyes_drawn_t part, uint32_t ticks)
+{
+    s_profile.drawn[part] += ticks;
+}
+
+void eyes_profile_prepared(void)
+{
+    s_profile.eyes_prepared++;
+}
+
+const char *eyes_profile_drawn_name(eyes_drawn_t part)
+{
+    static const char *const k_names[EYES_DRAWN_COUNT] = {
+        "outline", "cells", "blur", "clear", "ramps", "flats", "blocks",
+    };
+    return (unsigned)part < EYES_DRAWN_COUNT ? k_names[part] : "?";
+}
+#else
+#define PROFILE_BEGIN() ((void)0)
+#define PROFILE_MARK(section) ((void)0)
+#endif
 
 #define PI 3.1415927f
 #define TWO_PI 6.2831853f
@@ -56,6 +127,7 @@ static const sprite_show_t k_sprite_show[] = {
     [EYES_SPRITE_SPIRAL] = {1600.0f, 1.2f}, /* one turn */
     [EYES_SPRITE_DROP] = {2400.0f, 0.45f},  /* the slide down the temple */
     [EYES_SPRITE_CROSS] = {1000.0f, 1.0f},  /* nothing: playing dead is not moving */
+    [EYES_SPRITE_STAR] = {1500.0f, 0.60f},  /* once round the head */
 };
 
 _Static_assert(sizeof(k_sprite_show) / sizeof(k_sprite_show[0]) == EYES_SPRITE_KIND_COUNT,
@@ -104,12 +176,41 @@ static float snap(float value, float quantum)
     return quantum > 0.0f ? roundf(value / quantum) * quantum : value;
 }
 
-float eyes_follow(float value, float target, float dt_ms, float time_ms)
+/* The share of its way a follower of `time_ms` covers in `dt_ms`, kept for as long as the step
+ * lasts: one for each time in use, whatever follows by it (eyes_kept_steps_t). A time changed
+ * while it runs is another time; one more than are kept takes the place of the oldest. */
+static float share_of(eyes_t *e, float dt_ms, float time_ms)
+{
+    eyes_kept_steps_t *kept = &e->kept;
+    if (kept->follow_dt_ms != dt_ms) {
+        kept->follow_dt_ms = dt_ms;
+        kept->follow_count = 0;
+        kept->follow_next = 0;
+    }
+    for (int i = 0; i < kept->follow_count; i++) {
+        if (kept->follow[i].time_ms == time_ms) {
+            return kept->follow[i].share;
+        }
+    }
+    const float share = 1.0f - expf(-dt_ms / time_ms);
+    uint8_t place = kept->follow_count;
+    if (place < EYES_KEPT_FOLLOWS) {
+        kept->follow_count++;
+    } else {
+        place = kept->follow_next;
+        kept->follow_next = (uint8_t)((kept->follow_next + 1u) % EYES_KEPT_FOLLOWS);
+    }
+    kept->follow[place] = (eyes_kept_follow_t){.time_ms = time_ms, .share = share};
+    kept->follows_worked_out++;
+    return share;
+}
+
+float eyes_follow(eyes_t *e, float value, float target, float dt_ms, float time_ms)
 {
     if (fabsf(target - value) < ARRIVED || !(time_ms > 0.0f)) {
         return target;
     }
-    return value + (target - value) * (1.0f - expf(-dt_ms / time_ms));
+    return value + (target - value) * share_of(e, dt_ms, time_ms);
 }
 
 static void at_least(float *value, float floor_value)
@@ -127,7 +228,7 @@ void eyes_config_default(eyes_config_t *cfg, int screen_w, int screen_h)
         .screen_w = screen_w,
         .screen_h = screen_h,
         .spacing_px = EYES_SPACING_PX,
-        .center_y_px = EYES_CENTER_Y_PX,
+        .center_y_px = 0.5f * (float)screen_h - EYES_CENTER_ABOVE_MIDDLE_PX,
         .half_width_px = EYES_HALF_WIDTH_PX,
         .half_height_px = EYES_HALF_HEIGHT_PX,
         .gaze_range_x_px = EYES_GAZE_RANGE_X_PX,
@@ -149,6 +250,8 @@ void eyes_config_default(eyes_config_t *cfg, int screen_w, int screen_h)
         .gaze_slow_spring = {EYES_GAZE_SLOW_SPRING_HZ, EYES_GAZE_SLOW_SPRING_DAMPING},
         .lid_spring = {EYES_LID_SPRING_HZ, EYES_LID_SPRING_DAMPING},
         .motion_spring = {EYES_MOTION_SPRING_HZ, EYES_MOTION_SPRING_DAMPING},
+        .snap_spring = {EYES_SNAP_SPRING_HZ, EYES_SNAP_SPRING_DAMPING},
+        .ooze_spring = {EYES_OOZE_SPRING_HZ, EYES_OOZE_SPRING_DAMPING},
         .second_eye_lag_ms = EYES_SECOND_EYE_LAG_MS,
         .squash_gain = EYES_SQUASH_GAIN,
         .squash_max = EYES_SQUASH_MAX,
@@ -206,7 +309,6 @@ void eyes_config_default(eyes_config_t *cfg, int screen_w, int screen_h)
         .drowsy_blink_slowness = EYES_DROWSY_BLINK_SLOWNESS,
         .drowsy_blink_rate = EYES_DROWSY_BLINK_RATE,
         .breath_period_ms = EYES_BREATH_PERIOD_MS,
-        .breath_active_period_ms = EYES_BREATH_ACTIVE_PERIOD_MS,
         .breath_variation = EYES_BREATH_VARIATION,
         .breath_depth_variation = EYES_BREATH_DEPTH_VARIATION,
         .breath_inhale_share = EYES_BREATH_INHALE_SHARE,
@@ -222,6 +324,7 @@ void eyes_config_default(eyes_config_t *cfg, int screen_w, int screen_h)
         .marble_roll_full_g = EYES_MARBLE_ROLL_FULL_G,
         .marble_fling = EYES_MARBLE_FLING,
         .gravity_floor_px = EYES_GRAVITY_FLOOR_PX,
+        .upside_down_from_g = EYES_UPSIDE_DOWN_FROM_G,
         .gravity_squeeze_px = EYES_GRAVITY_SQUEEZE_PX,
         .gravity_min_space_px = EYES_GRAVITY_MIN_SPACE_PX,
         .gravity_fall_px_s2 = EYES_GRAVITY_FALL_PX_S2,
@@ -270,7 +373,6 @@ static void sanitize(eyes_config_t *cfg)
     at_least(&cfg->blink_close_ms, 1.0f);
     at_least(&cfg->blink_open_ms, 1.0f);
     at_least(&cfg->breath_period_ms, 1.0f);
-    at_least(&cfg->breath_active_period_ms, 1.0f);
     at_least(&cfg->sleep_breath_period_ms, 1.0f);
     /* A breath has both halves, and no draw makes one last nothing. */
     cfg->breath_inhale_share = within(cfg->breath_inhale_share, 0.1f, 0.9f);
@@ -328,16 +430,23 @@ static float turned_of(float gravity_x, float gravity_y)
     return strength > 0.0f ? unit(1.0f - gravity_y / strength) : 0.0f;
 }
 
-/* The breath that begins: its length and depth, never quite those of the last one. A
- * conversation keeps the face awake: it breathes livelier than at rest. */
+/* How far upside down the device is held, 0..1: not at all until gravity pulls towards the top
+ * edge by the setting's much, wholly standing on its head. But for a scene it is the one thing
+ * that takes the eyes from their height (the owner, 2026-12-22): lying on a desk that leans
+ * towards its top edge, or taken in hand from there, the device is not upside down. */
+static float upside_down_of(const eyes_config_t *cfg, float gravity_y)
+{
+    const float from = within(cfg->upside_down_from_g, 0.0f, 0.95f);
+    return unit((-gravity_y - from) / (1.0f - from));
+}
+
+/* The breath that begins: its length and depth, never quite those of the last one. */
 static void next_breath(eyes_t *e)
 {
     const eyes_config_t *cfg = &e->cfg;
     const float period_ms =
-        e->asleep                          ? cfg->sleep_breath_period_ms
-        : eyes_state_converses(e->state) ? cfg->breath_active_period_ms
-                                         : cfg->breath_period_ms *
-                                               eyes_mood_pace(e, EYES_MOOD_BREATH_PACE);
+        e->asleep ? cfg->sleep_breath_period_ms
+                  : cfg->breath_period_ms * eyes_mood_pace(e, EYES_MOOD_BREATH_PACE);
     e->breath_length_ms =
         period_ms *
         (1.0f + eyes_rng_range(&e->breath_rng, -cfg->breath_variation, cfg->breath_variation));
@@ -373,7 +482,8 @@ static void compose_eyes(eyes_t *e, const eyes_directive_t *d)
     const float look_y = e->look_y.value;
     const float seen_x = clampf(look_x, -1.0f, 1.0f);
     const float merge = unit(e->merge.value);
-    const float breath = breath_shape(e->breath_phase, cfg->breath_inhale_share) * e->breath_depth;
+    const float breath = breath_shape(e->breath_phase, cfg->breath_inhale_share) *
+                         e->breath_depth * e->breath_share;
     const float squash = clampf(e->squash.value, -1.0f, 1.0f);
 
     /* A fast move of the gaze draws the eyes out along it and squeezes them across by as much:
@@ -422,10 +532,11 @@ static void compose_eyes(eyes_t *e, const eyes_directive_t *d)
     /* In a look to a side the eye on that side leads; the other is this far behind. */
     const float lead = eyes_acting_lead_px(e);
     /* The edge the eyes have fallen against, when the device is turned: the low side, or the top
-     * upside down (gravity_pull); standing or lying flat, none. */
+     * upside down (gravity_pull), as wholly as they are on their way to it; standing or lying
+     * flat, none. */
     const float turned = turned_of(e->inputs.gravity_x, e->inputs.gravity_y);
     const float hold_x = turned * e->inputs.gravity_x / EDGE_HOLDS_FULL_G;
-    const float hold_y = turned * fminf(e->inputs.gravity_y, 0.0f) / EDGE_HOLDS_FULL_G;
+    const float hold_y = -upside_down_of(cfg, e->inputs.gravity_y) / EDGE_HOLDS_FULL_G;
     float blinks[EYES_COUNT];
     float aside[EYES_COUNT]; /* how far each eye is from its place in the pair, across ... */
     float below[EYES_COUNT]; /* ... and down */
@@ -619,6 +730,18 @@ static void compose_sprites(eyes_t *e, const eyes_directive_t *d, const eyes_spr
         place(e, 0, EYES_SPRITE_CROSS, centre_x - apart, centre_y, size, 0.0f);
         place(e, 1, EYES_SPRITE_CROSS, centre_x + apart, centre_y, size, 0.0f);
         break;
+    case EYES_SPRITE_STAR:
+        /* Three stars going round over the eyes, on a ring seen from its side: the one in front
+         * is the biggest, the ones behind smaller; each turns on itself. Low enough to pass under
+         * the light and the hour, with eyes that look down a little (the scene's to do). */
+        for (int i = 0; i < EYES_MAX_SPRITES; i++) {
+            const float turn = TWO_PI * (phase + (float)i / (float)EYES_MAX_SPRITES);
+            const float near = 0.5f + 0.5f * sinf(turn);
+            place(e, i, EYES_SPRITE_STAR, centre_x + 1.3f * apart * cosf(turn),
+                  centre_y - (1.72f - 0.22f * sinf(turn)) * cfg->half_height_px,
+                  size * (0.62f + 0.38f * near), -2.0f * turn);
+        }
+        break;
     default:
         break;
     }
@@ -626,25 +749,46 @@ static void compose_sprites(eyes_t *e, const eyes_directive_t *d, const eyes_spr
 
 /* --- Animated values ------------------------------------------------------------------------ */
 
-/* This frame's step of each kind of spring, worked out once (eyes_spring.h): a face has some
- * thirty springs and these six sets of parameters. */
-typedef struct {
-    eyes_spring_gain_t shape;
-    eyes_spring_gain_t lid;
-    eyes_spring_gain_t gaze;
-    eyes_spring_gain_t gaze_slow;
-    eyes_spring_gain_t motion;
-    eyes_spring_gain_t gravity;
-} gains_t;
-
-static void work_out_gains(const eyes_config_t *cfg, float dt_s, gains_t *gains)
+/* This frame's step of each kind of spring (eyes_spring.h: a face has some thirty springs and
+ * these eight sets of parameters) and the share the eye that trails hears of: worked out when the
+ * time between two frames or one of those settings changed, kept otherwise (eyes_kept_steps_t).
+ * A display that keeps its rate gives the same step frame after frame. */
+static const eyes_gains_t *steps_for(eyes_t *e, uint32_t dt_us, float dt_ms, float dt_s)
 {
-    eyes_spring_gain(&cfg->shape_spring, dt_s, &gains->shape);
-    eyes_spring_gain(&cfg->lid_spring, dt_s, &gains->lid);
-    eyes_spring_gain(&cfg->gaze_spring, dt_s, &gains->gaze);
-    eyes_spring_gain(&cfg->gaze_slow_spring, dt_s, &gains->gaze_slow);
-    eyes_spring_gain(&cfg->motion_spring, dt_s, &gains->motion);
-    eyes_spring_gain(&cfg->gravity_spring, dt_s, &gains->gravity);
+    const eyes_config_t *cfg = &e->cfg;
+    eyes_kept_steps_t *kept = &e->kept;
+    const eyes_spring_params_t springs[EYES_SPRING_KINDS] = {
+        cfg->shape_spring,  cfg->lid_spring,     cfg->gaze_spring, cfg->gaze_slow_spring,
+        cfg->motion_spring, cfg->gravity_spring, cfg->snap_spring, cfg->ooze_spring};
+    if (kept->dt_us == dt_us && kept->lag_ms == cfg->second_eye_lag_ms &&
+        memcmp(kept->springs, springs, sizeof(springs)) == 0) {
+        return &kept->gains;
+    }
+    kept->dt_us = dt_us;
+    kept->lag_ms = cfg->second_eye_lag_ms;
+    memcpy(kept->springs, springs, sizeof(springs));
+    eyes_spring_gain(&cfg->shape_spring, dt_s, &kept->gains.shape);
+    eyes_spring_gain(&cfg->lid_spring, dt_s, &kept->gains.lid);
+    eyes_spring_gain(&cfg->gaze_spring, dt_s, &kept->gains.gaze);
+    eyes_spring_gain(&cfg->gaze_slow_spring, dt_s, &kept->gains.gaze_slow);
+    eyes_spring_gain(&cfg->motion_spring, dt_s, &kept->gains.motion);
+    eyes_spring_gain(&cfg->gravity_spring, dt_s, &kept->gains.gravity);
+    eyes_spring_gain(&cfg->snap_spring, dt_s, &kept->gains.snap);
+    eyes_spring_gain(&cfg->ooze_spring, dt_s, &kept->gains.ooze);
+    kept->trailing =
+        cfg->second_eye_lag_ms > 0.0f ? 1.0f - expf(-dt_ms / cfg->second_eye_lag_ms) : 1.0f;
+    kept->worked_out++;
+    return &kept->gains;
+}
+
+uint32_t eyes_steps_worked_out(const eyes_t *e)
+{
+    return e->kept.worked_out;
+}
+
+uint32_t eyes_follows_worked_out(const eyes_t *e)
+{
+    return e->kept.follows_worked_out;
 }
 
 static void spring_to(eyes_spring_t *spring, float target, const eyes_spring_gain_t *gain)
@@ -711,11 +855,15 @@ static posture_kind_t posture_kind(float gravity_x, float gravity_y)
  *
  * And the two eyes are marbles (the owner, 17/12: « deux billes sur un plateau, je bouge le
  * plateau, elles bougent avec le mouvement »): what the device feels beyond the posture it has
- * settled into (a tilt or a push: the accelerometer feels both) rolls them at once. Standing,
- * they rest on their place as on a shelf: they roll along it, left and right, and a lift does
- * not make them jump. Lying flat, the screen is a tray: they roll every way. Held on a side or
- * upside down, the fall above has them: no roll from a rest that is neither. A twirl flings
- * each one outwards, from the screen's middle (`fling`, for each eye).
+ * settled into (a tilt or a push: the accelerometer feels both) rolls them at once, ACROSS the
+ * screen, left and right: standing, along their place as on a shelf; lying flat, to the side
+ * of the tray that is low. Held on a side, the fall above has them: no roll from a rest that
+ * is neither. A twirl flings each one outwards, away from the other (`fling`, for each eye).
+ *
+ * They keep their HEIGHT through all of it (the owner, 2026-12-22: « sauf scène ou tête en bas,
+ * laisser les yeux bien centrés verticalement. Notamment quand le device est posé à plat et que
+ * je le prends en main »): no tilt, lift, push or twirl moves the pair up or down. One posture
+ * does, upside down (upside_down_of): they fall to the top edge, which is then the low one.
  */
 static void gravity_pull(const eyes_t *e, float *fall_x, float *fall_y, float *squeeze,
                          float *fling)
@@ -728,38 +876,34 @@ static void gravity_pull(const eyes_t *e, float *fall_x, float *fall_y, float *s
     const float closest = fmaxf(cfg->spacing_px - 2.0f * cfg->half_width_px, 0.0f);
     *squeeze = clampf(cfg->gravity_squeeze_px, 0.0f, closest) * turned * fabsf(gx);
     const float floor_px = fmaxf(cfg->gravity_floor_px, 0.0f);
-    const float reach_x = 0.5f * (cfg->spacing_px - *squeeze) + cfg->half_width_px;
-    const float room_x = fmaxf(0.5f * (float)cfg->screen_w - floor_px - reach_x, 0.0f);
-    const float room_up = fmaxf(cfg->center_y_px - cfg->half_height_px - floor_px, 0.0f);
-    const float room_down = fmaxf((float)cfg->screen_h - cfg->center_y_px - cfg->half_height_px -
-                                      floor_px,
-                                  0.0f);
+    float room_x;
+    float room_up;
+    if (cfg->screen_round) {
+        /* The low edge is the disc's arc: the pair lands on it, wherever gravity takes it. */
+        eyes_stage_round_rooms(e, cfg->spacing_px - *squeeze, floor_px, &room_x, &room_up);
+    } else {
+        const float reach_x = 0.5f * (cfg->spacing_px - *squeeze) + cfg->half_width_px;
+        room_x = fmaxf(0.5f * (float)cfg->screen_w - floor_px - reach_x, 0.0f);
+        room_up = fmaxf(cfg->center_y_px - cfg->half_height_px - floor_px, 0.0f);
+    }
     const float change_x = (gx - e->gravity_rest_x) / cfg->marble_roll_full_g;
-    const float change_y = (gy - e->gravity_rest_y) / cfg->marble_roll_full_g;
-    /* Along the shelf while it stands, upright still; every way on a tray. */
+    /* Along the shelf while it stands, upright still; across the tray while it lies. */
     const float upright =
         upright_share(e->gravity_rest_x, e->gravity_rest_y) * upright_share(gx, gy);
     const float flat = flat_share(e->gravity_rest_x, e->gravity_rest_y);
     const float roll_x = clampf((upright + flat) * change_x, -1.0f, 1.0f);
-    const float roll_y = clampf(flat * change_y, -1.0f, 1.0f);
     *fall_x = clampf(turned * gx * room_x + roll_x * room_x, -room_x, room_x);
-    *fall_y = clampf(turned * fminf(gy, 0.0f) * room_up + roll_y * (roll_y < 0.0f ? room_up
-                                                                                 : room_down),
-                     -room_up, room_down);
+    *fall_y = -upside_down_of(cfg, gy) * room_up;
     /* Twirled, the bowl holding each eye (the gravity spring) lets the turn's pull outwards,
      * the square of the turn (radians a second) times the distance from the axis, move it by
-     * that pull over the bowl's stiffness; never off the screen. Across: turned in the screen's
-     * plane or round its upright axis, each eye flung away from the other; along the height:
-     * turned in the plane or tipped round, the pair flung away from the screen's middle. */
+     * that pull over the bowl's stiffness; never off the screen. Turned in the screen's plane
+     * or round its upright axis, each eye is flung away from the other. */
     const float spin = e->inputs.spin_dps * (PI / 180.0f);
     const float turn = e->inputs.turn_dps * (PI / 180.0f);
-    const float tip = e->inputs.tip_dps * (PI / 180.0f);
     const float bowl = TWO_PI * cfg->gravity_spring.frequency_hz;
     const float give = cfg->marble_fling / (bowl * bowl);
     const float across = give * (spin * spin + turn * turn) * 0.5f * cfg->spacing_px;
     *fling = clampf(across, 0.0f, fmaxf(room_x - fabsf(*fall_x), 0.0f));
-    const float lever_y = cfg->center_y_px - 0.5f * (float)cfg->screen_h;
-    *fall_y = clampf(*fall_y + give * (spin * spin + tip * tip) * lever_y, -room_up, room_down);
 }
 
 /* Below this much pull along an axis, gravity does not make an eye fall: it is carried. */
@@ -813,8 +957,7 @@ static float fall_to(eyes_spring_t *body, float place, float pull, const eyes_co
     return landed;
 }
 
-static void drive(eyes_t *e, const eyes_directive_t *d, const gains_t *gains, float dt_ms,
-                  float dt_s)
+static void drive(eyes_t *e, const eyes_directive_t *d, const eyes_gains_t *gains, float dt_s)
 {
     const eyes_config_t *cfg = &e->cfg;
     const eyes_expr_t *expression = eyes_expr_get(d->expression);
@@ -825,21 +968,24 @@ static void drive(eyes_t *e, const eyes_directive_t *d, const gains_t *gains, fl
         e->driven_mirror = d->mirror;
         e->late_eye = (uint8_t)(eyes_rng_next(&e->rng) & 1u);
     }
-    const float trailing =
-        cfg->second_eye_lag_ms > 0.0f ? 1.0f - expf(-dt_ms / cfg->second_eye_lag_ms) : 1.0f;
+    const float trailing = e->kept.trailing;
+    /* A gag may give the change of face a pace of its own: the whole of it, lids included. */
+    const eyes_spring_gain_t *pace = d->snap ? &gains->snap : d->ooze ? &gains->ooze : NULL;
+    const eyes_spring_gain_t *shape = pace != NULL ? pace : &gains->shape;
+    const eyes_spring_gain_t *lid = pace != NULL ? pace : &gains->lid;
     for (int side = 0; side < EYES_COUNT; side++) {
         const eyes_expr_eye_t *to = &expression->eye[d->mirror ? 1 - side : side];
         eyes_channels_t *c = &e->channels[side];
         const float share = side == e->late_eye ? trailing : 1.0f;
-        shape_to(&c->sx, to->sx, share, &gains->shape);
-        shape_to(&c->sy, to->sy, share, &gains->shape);
-        shape_to(&c->radius, to->radius, share, &gains->shape);
-        shape_to(&c->dy, to->dy, share, &gains->shape);
-        shape_to(&c->bend, to->bend, share, &gains->shape);
-        shape_to(&c->lid_top, to->lid_top, share, &gains->lid);
-        shape_to(&c->tilt, to->tilt, share, &gains->lid);
-        shape_to(&c->lid_bottom, to->lid_bottom, share, &gains->lid);
-        shape_to(&c->curve, to->curve, share, &gains->lid);
+        shape_to(&c->sx, to->sx, share, shape);
+        shape_to(&c->sy, to->sy, share, shape);
+        shape_to(&c->radius, to->radius, share, shape);
+        shape_to(&c->dy, to->dy, share, shape);
+        shape_to(&c->bend, to->bend, share, shape);
+        shape_to(&c->lid_top, to->lid_top, share, lid);
+        shape_to(&c->tilt, to->tilt, share, lid);
+        shape_to(&c->lid_bottom, to->lid_bottom, share, lid);
+        shape_to(&c->curve, to->curve, share, lid);
     }
     const eyes_spring_gain_t *gaze = d->slow_gaze ? &gains->gaze_slow : &gains->gaze;
     if (d->jump) {
@@ -855,7 +1001,7 @@ static void drive(eyes_t *e, const eyes_directive_t *d, const gains_t *gains, fl
     spring_to(&e->squash, d->squash, &gains->motion);
     spring_to(&e->merge, d->merge ? 1.0f : 0.0f, &gains->shape);
     /* Eyes an expression makes wider are a face that comes near: they part as they grow. */
-    spring_to(&e->depth, eyes_acting_depth(expression), &gains->shape);
+    spring_to(&e->depth, eyes_acting_depth(expression), shape);
     float fall_x;
     float fall_y;
     float squeeze;
@@ -887,6 +1033,7 @@ void eyes_init(eyes_t *e, const eyes_config_t *cfg, uint32_t seed)
     e->state = EYES_IDLE;
     e->expression = EYES_EXPR_NEUTRAL;
     e->breath_reach_px = e->cfg.breath_amplitude_px;
+    e->breath_share = 1.0f;
     next_breath(e);
     e->emphasis_age_ms = AGE_CAP_MS;
     eyes_mood_reset(e);
@@ -919,7 +1066,6 @@ void eyes_feed(eyes_t *e, const eyes_inputs_t *inputs)
         .gravity_x = signed_unit(inputs->gravity_x),
         .gravity_y = signed_unit(inputs->gravity_y),
         .turn_dps = rate_of(inputs->turn_dps),
-        .tip_dps = rate_of(inputs->tip_dps),
         .spin_dps = rate_of(inputs->spin_dps),
         .finger_down = finger_down,
         .finger_x = finger_down ? clampf(inputs->finger_x, 0.0f, (float)e->cfg.screen_w) : 0.0f,
@@ -947,19 +1093,23 @@ void eyes_update(eyes_t *e, uint32_t dt_us)
     const float dt_ms = (float)dt_us * 1.0e-3f;
     const float dt_s = (float)dt_us * 1.0e-6f;
 
+    PROFILE_BEGIN();
     /* What is sensed: sound levels rise fast and fall slowly. */
     const eyes_inputs_t *in = &e->inputs;
     e->mic_envelope = eyes_follow(
-        e->mic_envelope, in->mic_level, dt_ms,
+        e, e->mic_envelope, in->mic_level, dt_ms,
         in->mic_level > e->mic_envelope ? cfg->sound_attack_ms : cfg->sound_release_ms);
     e->voice_envelope = eyes_follow(
-        e->voice_envelope, in->voice_level, dt_ms,
+        e, e->voice_envelope, in->voice_level, dt_ms,
         in->voice_level > e->voice_envelope ? cfg->sound_attack_ms : cfg->sound_release_ms);
+    PROFILE_MARK(EYES_SECTION_SENSED);
 
     eyes_mood_update(e, dt_ms);
     eyes_react_update(e, dt_ms);
+    PROFILE_MARK(EYES_SECTION_MOOD);
     eyes_directive_t directive;
     eyes_director_update(e, dt_ms, &directive);
+    PROFILE_MARK(EYES_SECTION_DIRECTOR);
 
     /* A loud moment of speech lifts the eyes, not more often than every so often. */
     e->emphasis_age_ms =
@@ -973,8 +1123,8 @@ void eyes_update(eyes_t *e, uint32_t dt_us)
      * flat, whatever the stand; never one it is held in on a side or upside down (back upright,
      * nothing is owed: the eyes are home at once). Moved from upright to flat or back, the new
      * posture is the rest at once: the old one means nothing there. */
-    e->gravity_calm_x = eyes_follow(e->gravity_calm_x, in->gravity_x, dt_ms, MARBLE_CALM_MS);
-    e->gravity_calm_y = eyes_follow(e->gravity_calm_y, in->gravity_y, dt_ms, MARBLE_CALM_MS);
+    e->gravity_calm_x = eyes_follow(e, e->gravity_calm_x, in->gravity_x, dt_ms, MARBLE_CALM_MS);
+    e->gravity_calm_y = eyes_follow(e, e->gravity_calm_y, in->gravity_y, dt_ms, MARBLE_CALM_MS);
     const float stirred = fabsf(in->gravity_x - e->gravity_calm_x) +
                           fabsf(in->gravity_y - e->gravity_calm_y);
     e->still_ms = stirred < MARBLE_STILL_G ? fminf(e->still_ms + dt_ms, AGE_CAP_MS) : 0.0f;
@@ -984,33 +1134,46 @@ void eyes_update(eyes_t *e, uint32_t dt_us)
         const bool settles = e->still_ms >= MARBLE_STILL_MS;
         if (moved_over || settles) {
             const float over_ms = moved_over ? MARBLE_REBASE_MS : cfg->tilt_adapt_ms;
-            e->gravity_rest_x = eyes_follow(e->gravity_rest_x, in->gravity_x, dt_ms, over_ms);
-            e->gravity_rest_y = eyes_follow(e->gravity_rest_y, in->gravity_y, dt_ms, over_ms);
+            e->gravity_rest_x = eyes_follow(e, e->gravity_rest_x, in->gravity_x, dt_ms, over_ms);
+            e->gravity_rest_y = eyes_follow(e, e->gravity_rest_y, in->gravity_y, dt_ms, over_ms);
         }
     }
 
-    /* Breathing is slower and deeper asleep, livelier in a conversation, each breath its own (its
-     * length and depth drawn as it begins); the whole face drifts to spare the screen. */
+    /* Breathing is slower and deeper asleep, each breath its own (its length and depth drawn as
+     * it begins); a conversation holds its breath, the last one dying away as it starts (the
+     * owner's decision, 2026-12-22: a face held between two beats); the whole face drifts to
+     * spare the screen. */
+    e->breath_share = eyes_follow(e, e->breath_share,
+                                  eyes_state_converses(e->state) ? 0.0f : 1.0f, dt_ms,
+                                  BREATH_CHANGE_MS);
     const float breath_reach_px =
         e->asleep ? cfg->sleep_breath_amplitude_px : cfg->breath_amplitude_px;
-    e->breath_reach_px = eyes_follow(e->breath_reach_px, breath_reach_px, dt_ms, BREATH_CHANGE_MS);
-    const float breath_phase = e->breath_phase + dt_ms / e->breath_length_ms;
+    e->breath_reach_px =
+        eyes_follow(e, e->breath_reach_px, breath_reach_px, dt_ms, BREATH_CHANGE_MS);
+    const float breath_ms = directive.hold ? 0.0f : dt_ms; /* a pose held: no breath moves it */
+    const float breath_phase = e->breath_phase + breath_ms / e->breath_length_ms;
     if (breath_phase >= 1.0f) {
         next_breath(e);
     }
     e->breath_phase = wrap_unit(breath_phase);
     e->drift_phase_x = wrap_unit(e->drift_phase_x + dt_s / cfg->drift_period_x_s);
     e->drift_phase_y = wrap_unit(e->drift_phase_y + dt_s / cfg->drift_period_y_s);
+    PROFILE_MARK(EYES_SECTION_REST);
 
-    gains_t gains;
-    work_out_gains(cfg, dt_s, &gains);
-    drive(e, &directive, &gains, dt_ms, dt_s);
+    const eyes_gains_t *gains = steps_for(e, dt_us, dt_ms, dt_s);
+    PROFILE_MARK(EYES_SECTION_GAINS);
+    drive(e, &directive, gains, dt_s);
+    PROFILE_MARK(EYES_SECTION_DRIVE);
     /* A look that takes the eyes off the screen is a place, not a gaze: the lids follow the
      * gaze, and stay as they are for a face that looks ahead. */
     eyes_acting_update(e, dt_ms, dt_s, directive.offstage ? 0.0f : e->look_y.value);
+    PROFILE_MARK(EYES_SECTION_ACTING);
     eyes_stage_update(e, dt_ms);
+    PROFILE_MARK(EYES_SECTION_STAGE);
     compose_eyes(e, &directive);
-    compose_sprites(e, &directive, &gains.shape, dt_ms);
+    PROFILE_MARK(EYES_SECTION_POSE);
+    compose_sprites(e, &directive, &gains->shape, dt_ms);
+    PROFILE_MARK(EYES_SECTION_SHAPES);
 }
 
 static bool same_sprite(const eyes_sprite_instance_t *a, const eyes_sprite_instance_t *b)

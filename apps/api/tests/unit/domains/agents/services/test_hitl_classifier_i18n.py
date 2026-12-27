@@ -153,7 +153,7 @@ def test_classifier_example_sections_cover_all_action_types() -> None:
 def test_examples_are_injected_into_final_prompt() -> None:
     """The final system prompt contains the action-type examples, not a placeholder."""
     context = [{"name": "search_contacts", "args": {"query": "jean"}}]
-    content = _classifier()._render_prompt("oui", context)
+    content = _classifier()._render_prompt("oui", context, "Europe/Paris")
     # Distinctive fragment of the 'recherche' example section
     assert '"no search paul" → EDIT' in content, "search examples were not injected"
     # No placeholder variant may survive in the prompt sent to the LLM
@@ -163,7 +163,7 @@ def test_examples_are_injected_into_final_prompt() -> None:
 def test_examples_injected_for_default_action_type() -> None:
     """Unlisted action types fall back to the 'default' example section."""
     context = [{"name": "some_exotic_tool", "args": {}}]
-    content = _classifier()._render_prompt("ok", context)
+    content = _classifier()._render_prompt("ok", context, "Europe/Paris")
     assert '"no [new_value]" → EDIT' in content, "default examples were not injected"
     assert "EXAMPLES_PLACEHOLDER" not in content
 
@@ -189,7 +189,9 @@ def test_the_call_carries_the_persons_answer_as_a_user_message() -> None:
     from src.core.prompt_layout import single_call_messages
 
     context = [{"name": "search_contacts", "args": {"query": "jean"}}]
-    system, user = single_call_messages(_classifier()._render_prompt("oui, vas-y", context))
+    system, user = single_call_messages(
+        _classifier()._render_prompt("oui, vas-y", context, "Europe/Paris")
+    )
 
     assert isinstance(system, SystemMessage) and isinstance(user, HumanMessage)
     assert '"no search paul" → EDIT' in str(system.content)  # the examples stay static

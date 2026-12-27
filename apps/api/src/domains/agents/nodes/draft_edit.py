@@ -8,6 +8,8 @@ not do SAID instead of hidden:
   stays as it was under the sentence of its refusal — it used to be cancelled, like an error;
 - the edit changed nothing: the card stays under a sentence naming what it lets a person
   change — it used to come back without a word;
+- the calendar a new event was asked to go in is none it can go in: the rest of the edit
+  holds and the card says it stayed where it was — it used to be ignored in silence;
 - the modifier itself failed: the card is cancelled, as before (an error is no refusal).
 
 Each call runs the modifier ONCE and returns the state update that presents the draft again;
@@ -30,12 +32,15 @@ from src.domains.agents.constants import (
     PEOPLE_API_FIELD_VALUE,
     REGISTRY_TYPE_CONTACT,
 )
+from src.domains.agents.draft_destination import settle_calendar
+from src.domains.agents.drafts.disclosure import disclosed, undisclosed
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.draft_sequence import (
     STATE_KEY_DRAFT_CLARIFICATION_QUESTION,
     STATE_KEY_DRAFT_EDIT_ITERATION,
     STATE_KEY_PENDING_DRAFT_CRITIQUE,
     decision_entry,
+    reviewed_as_a_lot,
     settle,
 )
 from src.domains.agents.nodes.draft_type_changes import (
@@ -228,15 +233,22 @@ async def edited(
         instructions_length=len(instructions),
         iteration=iteration,
     )
+    # The words alone are rewritten: a sentence a model rewrites is no longer said, and
+    # the one a lived-in account signs with is put back below.
+    words = undisclosed(draft.draft_type, draft.draft_content)
+    # A lot is answered whole and an edit reaches its first draft alone: that one would leave
+    # the others behind, in a list that names no calendar.
+    destinations = [] if reviewed_as_a_lot(state) else draft.destinations
     try:
         modified = await draft_modifier.get_draft_modification_service().modify(
-            original_draft=draft.draft_content,
+            original_draft=words,
             instructions=instructions,
             draft_type=draft.draft_type,
             user_language=user_language,
             run_id=draft.draft_id,
             contact_context=await _build_contact_context(state, draft.registry_ids),
             sender_name=state.get("user_display_name"),
+            destinations=destinations,
             # The turn's config carries its tracker: a fresh one drops the spend.
             config=config,
         )
@@ -263,14 +275,18 @@ async def edited(
         reason = f"Modification error: {error!s}"
         return settle(state, decision_entry(draft, "cancel", reason), drop_reason=reason)
 
-    if modified == draft.draft_content:
+    settled = settle_calendar(draft.draft_type, modified, destinations, user_language)
+    modified = settled.content
+    if modified == words:
         logger.info(
             "hitl_dispatch_draft_edit_changed_nothing",
             draft_id=draft.draft_id,
             draft_type=draft.draft_type,
             iteration=iteration,
         )
-        said = HitlMessages.get_draft_edit_changed_nothing(draft.draft_type, user_language)
+        said = settled.said or HitlMessages.get_draft_edit_changed_nothing(
+            draft.draft_type, user_language
+        )
         return _shown_again(draft, iteration, said)
 
     new_type = _type_after(draft, modified)
@@ -287,11 +303,18 @@ async def edited(
         PendingDraftInfo(
             draft_id=draft.draft_id,
             draft_type=new_type,
-            draft_content=modified,
+            draft_content=disclosed(
+                new_type,
+                modified,
+                user_language,
+                held=words is not draft.draft_content,
+            ),
             draft_summary="",
             registry_ids=draft.registry_ids,
             tool_name=DRAFT_TYPE_TO_TOOL.get(new_type, draft.tool_name),
             step_id=draft.step_id,
+            destinations=draft.destinations,
+            edit_notice=settled.said,
         ),
         iteration,
     )

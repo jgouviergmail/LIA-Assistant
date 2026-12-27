@@ -60,7 +60,7 @@ the live model's audio, in and out, is billed by the provider on your own accoun
 
 **💶 What LIA counts:**
 
-what LIA herself spends inside a session — each request you delegated, and in a direct session the lookups and the relayed turn — is counted like any chat message, under your usage limits, and added up on the closing card.
+what LIA itself spends inside a session — each request you delegated, and in a direct session the lookups and the relayed turn — is counted like any chat message, under your usage limits, and added up on the closing card.
 
 ## What does LIA keep of a Live session?
 

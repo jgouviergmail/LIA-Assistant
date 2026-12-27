@@ -30,8 +30,30 @@ def _runner(select_target: AsyncMock) -> ProactiveTaskRunner:
 async def _serve(runner: ProactiveTaskRunner) -> tuple[bool, RunnerStats]:
     stats = RunnerStats()
     account = SimpleNamespace(id=uuid4(), language="en")
-    sent = await runner._serve_user(account, MagicMock(), stats, "proactive_interest_run")
+    sent = await runner._serve_user(
+        account, MagicMock(commit=AsyncMock()), stats, "proactive_interest_run"
+    )
     return sent, stats
+
+
+async def test_the_sweeps_reads_are_closed_before_the_selection_waits() -> None:
+    """No transaction of the sweep stays open while a model decides or works (ADR-304).
+
+    A selection waits on models for seconds, and a heartbeat's work for minutes: the
+    session the sweep read its accounts with would sit idle in a transaction until the
+    server ended it, and the dispatch that follows would fail on it.
+    """
+    db = MagicMock(commit=AsyncMock())
+    seen: list[bool] = []
+
+    async def _select(_user_id: object) -> None:
+        seen.append(db.commit.await_count == 1)
+
+    runner = _runner(AsyncMock(side_effect=_select))
+
+    await runner._serve_user(SimpleNamespace(id=uuid4(), language="en"), db, RunnerStats(), "r")
+
+    assert seen == [True]
 
 
 async def test_a_selection_that_failed_is_filed_as_a_failure() -> None:

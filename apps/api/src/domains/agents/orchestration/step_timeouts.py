@@ -21,6 +21,8 @@ Every per-family timeout lives in Settings and is read inside
 - web rsrch : ``web_research_tool_timeout_seconds`` /
   ``max_web_research_tool_timeout_seconds`` (Perplexity-backed synthesis,
   killed at the generic 30 s in prod 2026-08)
+- dataset   : ``rag_dataset_tool_timeout_seconds`` (documents transcribed into
+  records, a model call per document); no ceiling above it
 - devops    : ``devops_claude_tool_timeout_seconds``, generic ceiling
 
 The image family got its own ceiling on 2026-07-27: a measured 138.3 s
@@ -39,7 +41,11 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from src.core.config import get_settings
-from src.core.constants import MCP_ITERATIVE_TASK_SUFFIX, MCP_TOOL_NAME_PREFIX
+from src.core.constants import (
+    LLM_RUN_BOUND_MARGIN_SECONDS,
+    MCP_ITERATIVE_TASK_SUFFIX,
+    MCP_TOOL_NAME_PREFIX,
+)
 from src.core.llm_config_helper import run_bound_seconds
 
 if TYPE_CHECKING:
@@ -63,7 +69,8 @@ _NESTED_LOOP_TOOL_NAMES: frozenset[str] = frozenset(
     {_SUB_AGENT_TOOL_NAME, _SKILL_ACTIVATION_TOOL_NAME}
 )
 _IMAGE_TOOL_NAMES: frozenset[str] = frozenset({"generate_image", "edit_image"})
-_DOCUMENT_TOOL_NAMES: frozenset[str] = frozenset({"generate_document", "generate_interactive_page"})
+_PAGE_TOOL_NAME = "generate_interactive_page"
+_DOCUMENT_TOOL_NAMES: frozenset[str] = frozenset({"generate_document", _PAGE_TOOL_NAME})
 #: A skill's script and command (ADR-327 lot 2): the sandbox bounds them itself,
 #: so the step waits exactly that bound — floor AND ceiling, never the generic
 #: 30 s that cut a command the sandbox still allowed.
@@ -75,6 +82,11 @@ _SKILL_COMMAND_TOOL_NAME = "run_skill_command"
 _WEB_RESEARCH_TOOL_NAMES: frozenset[str] = frozenset(
     {"unified_web_search_tool", "perplexity_search_tool", "perplexity_ask_tool"}
 )
+#: A set of documents transcribed into records, a model call per document: its floor is
+#: ``rag_dataset_tool_timeout_seconds``, which the tool itself reads (lifted by its slot)
+#: to stop starting calls it could not finish; it names the documents it left. No family
+#: ceiling stands above that floor, so the floor is what its step waits.
+_DATASET_TOOL_NAME = "extract_documents_data_tool"
 #: What a tool asks of the model, in the order it asks. Its step waits for these
 #: calls whatever its family says (ADR-221 amendment 2026-11-05); the guard
 #: ``test_llm_wall_clock_guard.py`` refuses a tool module reaching a model unlisted.
@@ -86,12 +98,17 @@ TOOL_LLM_SLOTS: Mapping[str, tuple[str, ...]] = {
     "edit_image": ("image_generation",),
     # The writer, then the pictures it asked for (ADR-274 amendment 2026-11-13).
     "generate_document": ("document_generation", "image_generation"),
-    "generate_interactive_page": ("interactive_page",),
+    # The page, then its correction when its run finds it at fault (ADR-370 amendment
+    # 2026-12-24); the two runs are the work beside the calls.
+    _PAGE_TOOL_NAME: ("interactive_page", "interactive_page"),
     "get_emails_tool": ("email_digest",),
     # A picture by sight, a scan's pages by OCR (2026-11-26).
     "get_email_attachment_tool": ("vision_analysis", "document_ocr"),
     # A drive's file its drive does not open: a scan's pages by OCR (2026-11-26).
     "read_document_tool": ("document_ocr",),
+    # The set's record type, then a transcription: a loop over the documents, which the
+    # tool's own budget bounds.
+    _DATASET_TOOL_NAME: ("document_extraction", "document_extraction"),
     "send_email_tool": ("emails_agent",),
     "send_email_to_me_tool": ("emails_agent",),
     "create_mailbox_draft_tool": ("emails_agent",),
@@ -143,6 +160,8 @@ def _family_floor(
         return cfg.browser_tool_timeout_seconds
     if step_tool_name in _WEB_RESEARCH_TOOL_NAMES:
         return cfg.web_research_tool_timeout_seconds
+    if step_tool_name == _DATASET_TOOL_NAME:
+        return cfg.rag_dataset_tool_timeout_seconds
     if is_mcp_react_task:
         return float(cfg.mcp_react_step_timeout_seconds)
     if is_direct_mcp_call:
@@ -186,12 +205,31 @@ def _family_ceiling(
     return cfg.max_tool_timeout_seconds
 
 
+def _work_beside_the_calls(cfg: Settings, step_tool_name: str | None) -> float:
+    """What a tool does beside its model calls that takes its own time.
+
+    Args:
+        cfg: The settings.
+        step_tool_name: The tool, ``None`` for a CONDITIONAL step.
+
+    Returns:
+        The seconds to wait beyond the calls and their margin: a written page is run
+        before it is shown, the first version then its correction, each for as long as a
+        run may last (its place in the worker's browser included); nothing for any other
+        tool.
+    """
+    if step_tool_name == _PAGE_TOOL_NAME:
+        return 2 * cfg.interactive_page_run_wall_seconds
+    return 0.0
+
+
 def _floor_under_the_slots(
-    floor: float, step_tool_name: str | None, *, is_mcp_react_task: bool
+    cfg: Settings, floor: float, step_tool_name: str | None, *, is_mcp_react_task: bool
 ) -> float:
     """A family's floor, lifted to what the tool's model calls may take.
 
     Args:
+        cfg: The settings.
         floor: The family's floor.
         step_tool_name: The tool, ``None`` for a CONDITIONAL step.
         is_mcp_react_task: The tool is an iterative MCP task.
@@ -201,7 +239,11 @@ def _floor_under_the_slots(
     """
     if is_mcp_react_task:
         return max(run_bound_seconds(floor, slot) for slot in _MCP_TASK_LLM_SLOTS)
-    return run_bound_seconds(floor, *TOOL_LLM_SLOTS.get(step_tool_name or "", ()))
+    return run_bound_seconds(
+        floor,
+        *TOOL_LLM_SLOTS.get(step_tool_name or "", ()),
+        margin_seconds=LLM_RUN_BOUND_MARGIN_SECONDS + _work_beside_the_calls(cfg, step_tool_name),
+    )
 
 
 def compute_step_timeout(
@@ -240,6 +282,11 @@ def compute_step_timeout(
       dedicated floor / ceiling pair (`web_research_tool_timeout_seconds` /
       `max_web_research_tool_timeout_seconds`) — the Perplexity-backed
       synthesis exceeds the generic 30 s (prod 2026-08).
+    - The transcription of documents into records
+      (``extract_documents_data_tool``): `rag_dataset_tool_timeout_seconds` as
+      its floor, with no ceiling above it — the tool makes a model call per
+      document and reads this same floor to stop starting calls it could not
+      finish, so a planner's request never shortens it.
     - Direct MCP calls (``mcp_*`` that are not a ``{server}_task`` tool,
       ADR-256): `mcp_tool_timeout_seconds` as BOTH floor and ceiling. The MCP
       layer already wraps every call in a wait_for of its own — that setting
@@ -310,6 +357,7 @@ def compute_step_timeout(
     # Floor (effective default if planner left it unset, AND minimum for
     # high-latency tools — see docstring), lifted to the tool's model calls.
     effective_default = _floor_under_the_slots(
+        cfg,
         _family_floor(
             cfg,
             step_tool_name,

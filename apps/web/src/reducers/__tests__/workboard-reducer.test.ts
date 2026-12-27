@@ -16,6 +16,7 @@ import {
   ticketsOf,
   type WorkboardState,
 } from '@/reducers/workboard-reducer';
+import { laneKey } from '@/lib/workboard/lanes';
 import type { BoardPage, TicketRow } from '@/types/workboard';
 import { makeTicket } from '@/__tests__/factories';
 
@@ -379,10 +380,10 @@ describe('lanes — loaded', () => {
     expect(lane(state, 'home')).toEqual({ todo: 1, done: 1 });
   });
 
-  it('is a flat board when the answer carries no lane at all', () => {
+  it('holds no lane when the answer carries none at all', () => {
     // An API that predates the lanes — a deploy in progress, a cached page —
-    // answers without the field: the board must draw what it always drew
-    // rather than crash on a list it was promised.
+    // answers without the field: the board then draws what it holds as one
+    // lane rather than crash on a list it was promised.
     const older: BoardPage = JSON.parse(
       JSON.stringify({ tickets: [], total: 0, counts_by_status: {} })
     );
@@ -415,7 +416,7 @@ describe('lanes — moved', () => {
       id: 'a',
       status: 'done',
       position: 0,
-      lane: null,
+      lane: 'unfiled',
     });
 
     expect(next.tickets.find(row => row.id === 'a')?.category_id).toBeNull();
@@ -472,6 +473,177 @@ describe('lanes — moved', () => {
     workboardReducer(before, { type: 'moved', id: 'a', status: 'done', position: 0, lane: 'work' });
 
     expect(JSON.stringify(before.lanes)).toBe(frozen);
+  });
+});
+
+/**
+ * The board every account has: what is filed nowhere, a category, then the
+ * two built-in lanes. `a` is filed nowhere, `h` under « home » and held by
+ * LIA, `r` is a report in « bugs », held by the administration.
+ */
+function boardWithBuiltInLanes(): WorkboardState {
+  const none = { category_id: null, name: null, owner_user_id: null };
+  const page: BoardPage = {
+    tickets: [
+      ticket({ id: 'a', status: 'todo', position: 0, owner_user_id: 'owner' }),
+      ticket({
+        id: 'h',
+        status: 'todo',
+        position: 1,
+        owner_user_id: 'owner',
+        category_id: 'home',
+        assignee_kind: 'lia',
+        effective_assignee_id: 'owner',
+      }),
+      ticket({
+        id: 'r',
+        status: 'todo',
+        position: 2,
+        owner_user_id: 'owner',
+        feedback_lane: 'bugs',
+        assignee_kind: 'admin',
+        assignee_user_id: null,
+        effective_assignee_id: 'owner',
+      }),
+    ],
+    total: 3,
+    counts_by_status: { todo: 3, done: 0 },
+    lanes: [
+      { ...none, counts_by_status: { todo: 1, done: 0 } },
+      {
+        category_id: 'home',
+        name: 'Home',
+        owner_user_id: 'owner',
+        counts_by_status: { todo: 1, done: 0 },
+      },
+      { ...none, feedback_lane: 'ideas', counts_by_status: { todo: 0, done: 0 } },
+      { ...none, feedback_lane: 'bugs', counts_by_status: { todo: 1, done: 0 } },
+    ],
+    authors: { author: 'Marie Curie' },
+  };
+  return workboardReducer(initialWorkboardState, { type: 'loaded', page });
+}
+
+/** One lane's counters, by its KEY: three lanes of a board have no category. */
+function laneByKey(state: WorkboardState, key: string): Record<string, number> {
+  const found = state.lanes.find(row => laneKey(row) === key);
+  if (!found) throw new Error(`no lane ${key}`);
+  return found.counts_by_status;
+}
+
+const rowOf = (state: WorkboardState, id: string): TicketRow => {
+  const found = state.tickets.find(row => row.id === id);
+  if (!found) throw new Error(`no row ${id}`);
+  return found;
+};
+
+describe('lanes — the built-in ones', () => {
+  it('a drop in a built-in lane files the row there, and moves ONE card between two counters', () => {
+    const next = workboardReducer(boardWithBuiltInLanes(), {
+      type: 'moved',
+      id: 'a',
+      status: 'todo',
+      position: 0,
+      lane: 'bugs',
+    });
+
+    expect(rowOf(next, 'a')).toMatchObject({ feedback_lane: 'bugs', category_id: null });
+    // Three lanes have no category: only the two the card moved between change.
+    expect(laneByKey(next, 'unfiled').todo).toBe(0);
+    expect(laneByKey(next, 'bugs').todo).toBe(2);
+    expect(laneByKey(next, 'ideas').todo).toBe(0);
+    expect(laneByKey(next, 'home').todo).toBe(1);
+  });
+
+  it('hands the row to the administration as it enters one, before the server answers', () => {
+    const next = workboardReducer(boardWithBuiltInLanes(), {
+      type: 'moved',
+      id: 'h',
+      status: 'todo',
+      position: 1,
+      lane: 'ideas',
+    });
+
+    // The lane decides who holds it, whoever held it before — LIA here.
+    expect(rowOf(next, 'h')).toMatchObject({
+      feedback_lane: 'ideas',
+      category_id: null,
+      assignee_kind: 'admin',
+      assignee_user_id: null,
+      effective_assignee_id: 'owner',
+    });
+  });
+
+  it('hands it back to its owner as it leaves one', () => {
+    const next = workboardReducer(boardWithBuiltInLanes(), {
+      type: 'moved',
+      id: 'r',
+      status: 'todo',
+      position: 2,
+      lane: 'home',
+    });
+
+    expect(rowOf(next, 'r')).toMatchObject({
+      feedback_lane: null,
+      category_id: 'home',
+      assignee_kind: 'human',
+      assignee_user_id: null,
+      effective_assignee_id: 'owner',
+    });
+    expect(laneByKey(next, 'bugs').todo).toBe(0);
+    expect(laneByKey(next, 'home').todo).toBe(2);
+  });
+
+  it('leaves the holder alone between two lanes of the same kind', () => {
+    // From a category to the unfiled lane: LIA still holds it.
+    const unfiled = workboardReducer(boardWithBuiltInLanes(), {
+      type: 'moved',
+      id: 'h',
+      status: 'todo',
+      position: 1,
+      lane: 'unfiled',
+    });
+    expect(rowOf(unfiled, 'h')).toMatchObject({ category_id: null, assignee_kind: 'lia' });
+
+    // From one built-in lane to the other: the administration still does.
+    const other = workboardReducer(boardWithBuiltInLanes(), {
+      type: 'moved',
+      id: 'r',
+      status: 'todo',
+      position: 2,
+      lane: 'ideas',
+    });
+    expect(rowOf(other, 'r')).toMatchObject({ feedback_lane: 'ideas', assignee_kind: 'admin' });
+  });
+
+  it('a move that names no lane leaves the row filed, and held, as it was', () => {
+    const next = workboardReducer(boardWithBuiltInLanes(), {
+      type: 'moved',
+      id: 'r',
+      status: 'done',
+      position: 0,
+    });
+
+    expect(rowOf(next, 'r')).toMatchObject({ feedback_lane: 'bugs', assignee_kind: 'admin' });
+    expect(laneByKey(next, 'bugs')).toEqual({ todo: 0, done: 1 });
+  });
+
+  it('a patch that files the row in a built-in lane moves that lane’s counter alone', () => {
+    const state = boardWithBuiltInLanes();
+
+    const next = workboardReducer(state, {
+      type: 'patched',
+      ticket: { ...rowOf(state, 'a'), feedback_lane: 'ideas', assignee_kind: 'admin' },
+    });
+
+    expect(laneByKey(next, 'unfiled').todo).toBe(0);
+    expect(laneByKey(next, 'ideas').todo).toBe(1);
+    expect(laneByKey(next, 'bugs').todo).toBe(1);
+  });
+
+  it('keeps the names the page carries for an administrator, and none when it says nothing', () => {
+    expect(boardWithBuiltInLanes().authors).toEqual({ author: 'Marie Curie' });
+    expect(lanedBoard().authors).toEqual({});
   });
 });
 

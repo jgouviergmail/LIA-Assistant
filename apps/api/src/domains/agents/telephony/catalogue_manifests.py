@@ -115,7 +115,7 @@ place_phone_call_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=(
-                "Optional availability window the user stated (e.g. '2026-09-15 full day'). "
+                "Optional availability window the user stated (a day, or hours of a day). "
                 "Recorded with the draft only: the availability pre-fetch covers the next "
                 "days whatever it says, so a date the callee must hear belongs in `objective`."
             ),

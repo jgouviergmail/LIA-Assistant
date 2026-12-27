@@ -7,7 +7,8 @@ in-memory tracker reset between tests.
 """
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
@@ -19,11 +20,23 @@ from src.core.document_preferences import (
     DocumentIllustrations,
     DocumentPreferences,
 )
+from src.domains.agents.document_generation.catalogue_manifests import (
+    generate_document_catalogue_manifest,
+)
+from src.domains.agents.documents.dataset_manifest import DOCUMENT_DATASET_ID
 from src.domains.agents.tools import document_generation_tools as mod
+from src.domains.agents.tools.dataset_reading import ReadDataset, built_on, built_on_said
+from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.source_material import handed_said, source_text
 from src.domains.agents.utils.rate_limiting import _rate_limit_tracker
+from src.domains.document_generation.dataset_tables import FilledTable, TablesFilled
 from src.domains.document_generation.illustrations import IllustrationReport
 from src.domains.document_generation.service import GeneratedDocumentResult
 from src.domains.feature_switches.registry import PlatformCapability
+from src.domains.rag_spaces.datasets.control import Remark
+from src.domains.rag_spaces.datasets.dataset import Dataset, DocumentData
+from src.domains.rag_spaces.datasets.material import artefact_data
+from src.domains.rag_spaces.datasets.record_type import FieldSpec, RecordType
 from tests.helpers.runtime_context import make_tool_runtime
 
 SETTINGS_PATCH_PATH = "src.core.config.get_settings"
@@ -270,6 +283,24 @@ class TestGenerateDocumentOutcomes:
         assert kwargs["source_data"] == "données"
         assert kwargs["requested_filename"] == "mon-fichier"
 
+    async def test_a_result_chained_into_the_material_reaches_the_writer_as_text(self) -> None:
+        # The Pipeline's executor calls the coroutine with what a reference resolved to:
+        # a list of results, for a parameter declared as text.
+        results = [{"title": "Résultats du club", "score": "16,28"}]
+        with (
+            patch.object(mod, "settings", _fake_settings()),
+            patch(SETTINGS_PATCH_PATH, return_value=_wrapper_settings()),
+            patch.object(mod, "_load_user", AsyncMock(return_value=_user())),
+            patch.object(
+                mod, "generate_document_for_user", AsyncMock(return_value=_success_result())
+            ) as service_mock,
+        ):
+            await mod.generate_document.coroutine(
+                instructions="liste", doc_type="csv", source_data=results, runtime=_runtime()
+            )
+
+        assert service_mock.call_args.kwargs["source_data"] == source_text(results)
+
 
 @pytest.mark.unit
 class TestTheDocumentPreferencesReachTheService:
@@ -388,3 +419,182 @@ class TestWhatBecameOfThePicturesIsTold:
             "failures": list(report.failures),
             "skipped": report.skipped,
         }
+
+
+def _kept_dataset(records: int = 4, files: Sequence[str] = ("fiche.pdf",)) -> ReadDataset:
+    dataset = Dataset(
+        reference="ds_0123456789ab",
+        purpose="Every score of every sheet",
+        record_type=RecordType(
+            record_is="one discipline of one sheet",
+            record_fields=[FieldSpec(name="discipline"), FieldSpec(name="score")],
+        ),
+        documents=tuple(
+            DocumentData(
+                document_id=f"id-{file}",
+                filename=file,
+                space="Club",
+                document={"period": "Trimestre 1"},
+                records=tuple(
+                    {"discipline": f"Épreuve {row}", "score": f"{10 + row},5"}
+                    for row in range(records)
+                ),
+                remarks=(Remark(about="", text="Bon trimestre."),),
+                lines_checked=records + 1,
+                lines_held=records,
+                furniture=0,
+                unresolved=("Bon trimestre.",),
+                unwritten=(),
+            )
+            for file in files
+        ),
+    )
+    data = artefact_data(dataset)
+    return ReadDataset(dataset=dataset, data=data, facts=built_on(data, dataset))
+
+
+@pytest.mark.unit
+class TestDocumentBuiltOnADataset:
+    """The call names a dataset; the renderer writes its rows, and the result counts them."""
+
+    async def _call(
+        self, outcome: Any, reader: AsyncMock, **arguments: Any
+    ) -> tuple[Any, AsyncMock]:
+        service = AsyncMock(return_value=outcome)
+        with (
+            patch.object(mod, "settings", _fake_settings()),
+            patch(SETTINGS_PATCH_PATH, return_value=_wrapper_settings()),
+            patch.object(mod, "_load_user", AsyncMock(return_value=_user())),
+            patch.object(mod, "generate_document_for_user", service),
+            patch.object(mod, "read_artefact_dataset", reader),
+        ):
+            given = {"instructions": "toutes les notes", "doc_type": "xlsx", "runtime": _runtime()}
+            return await mod.generate_document.coroutine(**{**given, **arguments}), service
+
+    async def test_the_writer_is_told_the_form_and_the_renderer_given_the_rows(self) -> None:
+        read = _kept_dataset()
+        reader = AsyncMock(return_value=read)
+
+        _, service = await self._call(_success_result(), reader, source_dataset=" ds_0123456789ab ")
+
+        reader.assert_awaited_once_with(UUID(_USER_ID), "ds_0123456789ab")
+        built = service.call_args.kwargs["data"]
+        assert built.entries == read.data
+        assert "one discipline of one sheet" in built.told
+
+    async def test_the_result_says_what_it_was_built_on_and_how_much_its_tables_show(self) -> None:
+        read = _kept_dataset(records=4)
+        outcome = _success_result()
+        outcome.tables = TablesFilled(
+            (FilledTable(name="Notes", of="records", rows=4, unknown=("coach",), documents=(0,)),)
+        )
+
+        result, _ = await self._call(outcome, AsyncMock(return_value=read), source_dataset="ds_x")
+
+        assert result.success is True
+        assert built_on_said(read.facts).strip() in result.message
+        assert "4 of its 4 record(s)" in result.message
+        assert "0 of its 1 remark(s)" in result.message
+        assert "coach" in result.message
+        assert result.structured_data["data"] == {
+            **read.facts,
+            "records_in_tables": 4,
+            "remarks_in_tables": 0,
+            "unknown_fields": ["coach"],
+        }
+
+    async def test_a_document_whose_tables_keep_some_documents_is_told_by_those(self) -> None:
+        # In a plan the dataset holds every document a listing ranked: the tables keep the
+        # rows of the ones asked for, and are counted on them.
+        read = _kept_dataset(records=4, files=("asked.pdf", "other.pdf"))
+        outcome = _success_result()
+        outcome.tables = TablesFilled(
+            (FilledTable(name="Notes", of="records", rows=4, unknown=(), documents=(0,)),)
+        )
+
+        result, _ = await self._call(outcome, AsyncMock(return_value=read), source_dataset="ds_x")
+
+        facts = result.structured_data["data"]
+        assert (facts["files"], facts["documents_in_data"]) == (["asked.pdf"], 2)
+        assert (facts["records"], facts["records_in_tables"]) == (4, 4)
+        assert (
+            "Built on 1 of the 2 document(s) of the dataset, the ones its tables take rows from: "
+            "4 record(s) and 1 remark(s). 1 line(s) of 1 of them" in result.message
+        )
+        assert "4 of its 4 record(s)" in result.message
+
+    async def test_a_document_whose_tables_take_nothing_from_the_data_says_so(self) -> None:
+        read = _kept_dataset(records=4)
+
+        result, _ = await self._call(
+            _success_result(), AsyncMock(return_value=read), source_dataset="ds_x"
+        )
+
+        # Shown as a success with no word of it, a document holding none of the records
+        # would pass for the whole data.
+        assert "0 of its 4 record(s)" in result.message
+        assert result.structured_data["data"]["records_in_tables"] == 0
+
+    async def test_a_dataset_nobody_kept_pays_no_writer(self) -> None:
+        refusal = UnifiedToolOutput.failure(message="No dataset", error_code="NOT_FOUND")
+
+        result, service = await self._call(
+            _success_result(), AsyncMock(return_value=refusal), source_dataset="ds_x"
+        )
+
+        assert result is refusal
+        service.assert_not_awaited()
+
+    async def test_a_document_built_on_no_dataset_carries_no_data_of_one(self) -> None:
+        reader = AsyncMock()
+
+        result, service = await self._call(_success_result(), reader)
+
+        reader.assert_not_awaited()
+        assert service.call_args.kwargs["data"] is None
+        assert "data" not in result.structured_data
+        assert "Built on" not in result.message
+
+    async def test_a_document_written_from_its_instructions_alone_says_so(self) -> None:
+        # The answer reads these words, never the document: told nothing, it presents a
+        # document made from no source as built on the person's own documents.
+        result, _ = await self._call(_success_result(), AsyncMock())
+
+        assert handed_said("", instructions="toutes les notes") in result.message
+
+    async def test_a_document_written_from_a_text_says_how_much_it_was_handed(self) -> None:
+        chained = [{"title": "Résultats du club", "score": "16,28"}]
+
+        result, _ = await self._call(_success_result(), AsyncMock(), source_data=chained)
+
+        assert handed_said(source_text(chained), instructions="toutes les notes") in result.message
+        assert "had no source" not in result.message
+
+    async def test_a_document_built_on_a_dataset_says_the_dataset_alone(self) -> None:
+        read = _kept_dataset(records=4)
+
+        result, _ = await self._call(
+            _success_result(), AsyncMock(return_value=read), source_dataset="ds_x"
+        )
+
+        assert "had no source" not in result.message
+        assert "character(s) of source data" not in result.message
+
+    async def test_what_it_was_written_from_comes_before_the_ban_on_links(self) -> None:
+        result, _ = await self._call(_success_result(), AsyncMock())
+
+        assert result.message.index("had no source") < result.message.index(
+            "Do NOT include any markdown link"
+        )
+
+
+def test_the_dataset_parameter_reads_the_same_for_the_loop_and_the_planner() -> None:
+    schema = mod.generate_document.tool_call_schema.model_json_schema()["properties"]
+    (parameter,) = (
+        p for p in generate_document_catalogue_manifest.parameters if p.name == "source_dataset"
+    )
+
+    assert schema["source_dataset"]["description"] == parameter.description
+    assert parameter.semantic_type == DOCUMENT_DATASET_ID
+    assert "source_dataset" in generate_document_catalogue_manifest.description
+    assert "source_dataset" in mod.generate_document.description

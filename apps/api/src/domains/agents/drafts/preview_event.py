@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.core.html_markdown import as_markdown
 from src.domains.agents.calendar.event_options import NO_REMINDER, readable_options
 from src.domains.agents.drafts.card_spec import PreviewLine
 from src.domains.agents.drafts.dates import shown_end
@@ -34,6 +35,8 @@ def render_event(
     # over nothing states less than saying nothing at all.
     lines: list[PreviewLine] = [_row(lbl, "event", summary)]
     lines += _event_time_rows(content, lbl, format_dt)
+    if calendar := content.get("calendar_name"):
+        lines.append(_row(lbl, "calendar", calendar))
     if location:
         lines.append(_row(lbl, "location", location))
     if attendees:
@@ -138,6 +141,11 @@ def render_event_update(
     lines += _option_rows(content, lbl, _CHANGED)
     if content.get("add_conference"):
         lines.append(_row(lbl, "video_conference", f"{lbl['video_conference_included']}{_CHANGED}"))
+    description = content.get("description")
+    if description and description != current.get("description"):
+        # What the guests will read is shown before it is approved, as text: a calendar
+        # may hold an event's description as a page.
+        lines.append(_block(lbl, "body", f"{as_markdown(description).strip()}{_CHANGED}"))
     return lines
 
 
@@ -173,6 +181,8 @@ def render_event_answer(
     lines.append(_row(lbl, "answer", lbl.get(f"answer_{content.get('response')}", "?")))
     if organizer:
         lines.append(_row(lbl, "organizer", organizer))
+    if comment := content.get("comment"):
+        lines.append(_block(lbl, "message", comment))
     return lines
 
 

@@ -208,21 +208,21 @@ _DISAMBIGUATION_CHOICE_PROMPT: dict[str, str] = {
 # =============================================================================
 # FOR_EACH CONFIRM - UI labels for bulk iteration operations
 # =============================================================================
-# Format: "{operation_prefix} {mutation_verb} **{count}** {items_suffix}"
-# E.g. FR: "Cette action va envoyer **10** emails" / EN: "This action will send **10** emails"
+# An act is a whole sentence: {items} stands for the count and its noun, and each
+# language puts them where its own grammar does (German closes on its verb).
 
 _FOR_EACH_CONFIRM_UI: dict[str, dict[str, str]] = {
     "fr": {
         "title": "Confirmation d'opération en masse",
-        "operation_prefix": "Cette action va",
         "items_suffix": "éléments",
         "items_suffix_one": "élément",
         "confirm_question": "Veux-tu continuer ?",
-        "mutation_send": "envoyer",
-        "mutation_create": "créer",
-        "mutation_update": "modifier",
-        "mutation_delete": "supprimer",
-        "mutation_default": "affecter",
+        "act_send": "Cette action va envoyer {items}.",
+        "act_create": "Cette action va créer {items}.",
+        "act_update": "Cette action va modifier {items}.",
+        "act_delete": "Cette action va supprimer {items}.",
+        "act_read": "Cette action va consulter {items}, sans rien modifier.",
+        "act_other": "Cette action va affecter {items}.",
         "operations_header": "Opérations",
         "affected_items": "Éléments concernés",
         "and_more": "et {count} autre(s)…",
@@ -230,15 +230,15 @@ _FOR_EACH_CONFIRM_UI: dict[str, dict[str, str]] = {
     },
     "en": {
         "title": "Bulk Operation Confirmation",
-        "operation_prefix": "This action will",
         "items_suffix": "items",
         "items_suffix_one": "item",
         "confirm_question": "Do you want to continue?",
-        "mutation_send": "send",
-        "mutation_create": "create",
-        "mutation_update": "update",
-        "mutation_delete": "delete",
-        "mutation_default": "affect",
+        "act_send": "This action will send {items}.",
+        "act_create": "This action will create {items}.",
+        "act_update": "This action will update {items}.",
+        "act_delete": "This action will delete {items}.",
+        "act_read": "This action will read {items} and change nothing.",
+        "act_other": "This action will affect {items}.",
         "operations_header": "Operations",
         "affected_items": "Affected items",
         "and_more": "and {count} more…",
@@ -246,15 +246,15 @@ _FOR_EACH_CONFIRM_UI: dict[str, dict[str, str]] = {
     },
     "es": {
         "title": "Confirmación de operación masiva",
-        "operation_prefix": "Esta acción va a",
         "items_suffix": "elementos",
         "items_suffix_one": "elemento",
         "confirm_question": "¿Quieres continuar?",
-        "mutation_send": "enviar",
-        "mutation_create": "crear",
-        "mutation_update": "actualizar",
-        "mutation_delete": "eliminar",
-        "mutation_default": "afectar",
+        "act_send": "Esta acción va a enviar {items}.",
+        "act_create": "Esta acción va a crear {items}.",
+        "act_update": "Esta acción va a actualizar {items}.",
+        "act_delete": "Esta acción va a eliminar {items}.",
+        "act_read": "Esta acción va a consultar {items}, sin modificar nada.",
+        "act_other": "Esta acción va a afectar {items}.",
         "operations_header": "Operaciones",
         "affected_items": "Elementos afectados",
         "and_more": "y {count} más…",
@@ -262,15 +262,15 @@ _FOR_EACH_CONFIRM_UI: dict[str, dict[str, str]] = {
     },
     "de": {
         "title": "Bestätigung der Massenoperation",
-        "operation_prefix": "Diese Aktion wird",
         "items_suffix": "Elemente",
         "items_suffix_one": "Element",
         "confirm_question": "Möchtest du fortfahren?",
-        "mutation_send": "senden",
-        "mutation_create": "erstellen",
-        "mutation_update": "aktualisieren",
-        "mutation_delete": "löschen",
-        "mutation_default": "betreffen",
+        "act_send": "Diese Aktion wird {items} senden.",
+        "act_create": "Diese Aktion wird {items} erstellen.",
+        "act_update": "Diese Aktion wird {items} aktualisieren.",
+        "act_delete": "Diese Aktion wird {items} löschen.",
+        "act_read": "Diese Aktion wird {items} abrufen, ohne etwas zu ändern.",
+        "act_other": "Diese Aktion wird {items} betreffen.",
         "operations_header": "Operationen",
         "affected_items": "Betroffene Elemente",
         "and_more": "und {count} weitere …",
@@ -278,15 +278,15 @@ _FOR_EACH_CONFIRM_UI: dict[str, dict[str, str]] = {
     },
     "it": {
         "title": "Conferma operazione in blocco",
-        "operation_prefix": "Questa azione",
         "items_suffix": "elementi",
         "items_suffix_one": "elemento",
         "confirm_question": "Vuoi continuare?",
-        "mutation_send": "invierà",
-        "mutation_create": "creerà",
-        "mutation_update": "aggiornerà",
-        "mutation_delete": "eliminerà",
-        "mutation_default": "modificherà",
+        "act_send": "Questa azione invierà {items}.",
+        "act_create": "Questa azione creerà {items}.",
+        "act_update": "Questa azione aggiornerà {items}.",
+        "act_delete": "Questa azione eliminerà {items}.",
+        "act_read": "Questa azione consulterà {items}, senza modificare nulla.",
+        "act_other": "Questa azione riguarderà {items}.",
         "operations_header": "Operazioni",
         "affected_items": "Elementi interessati",
         "and_more": "e altri {count}…",
@@ -294,15 +294,15 @@ _FOR_EACH_CONFIRM_UI: dict[str, dict[str, str]] = {
     },
     "zh-CN": {
         "title": "批量操作确认",
-        "operation_prefix": "此操作将",
         "items_suffix": "个项目",
         "items_suffix_one": "个项目",
         "confirm_question": "是否继续？",
-        "mutation_send": "发送",
-        "mutation_create": "创建",
-        "mutation_update": "更新",
-        "mutation_delete": "删除",
-        "mutation_default": "影响",
+        "act_send": "此操作将发送 {items}。",
+        "act_create": "此操作将创建 {items}。",
+        "act_update": "此操作将更新 {items}。",
+        "act_delete": "此操作将删除 {items}。",
+        "act_read": "此操作将查看 {items}，不会更改任何内容。",
+        "act_other": "此操作将影响 {items}。",
         "operations_header": "操作",
         "affected_items": "受影响的项目",
         "and_more": "以及其他 {count} 项……",
@@ -1455,6 +1455,33 @@ _DRAFT_EDIT_REFUSED: dict[str, dict[str, str]] = {
     },
 }
 
+# Said when a correction names a calendar the event does not go in (ADR-132, amendment
+# 2026-12-25): it stays where it was, and the person is told. The names are written as data.
+_DRAFT_CALENDAR_UNMATCHED: dict[str, str] = {
+    "fr": "« {asked} » ne correspond pas à un agenda précis où je peux écrire : l'événement reste dans « {kept} ». Je peux écrire dans : {names}.",
+    "en": "“{asked}” does not match one specific calendar I can write to: the event stays in “{kept}”. I can write to: {names}.",
+    "es": "«{asked}» no corresponde a un calendario concreto en el que pueda escribir: el evento se queda en «{kept}». Puedo escribir en: {names}.",
+    "de": "„{asked}“ entspricht keinem bestimmten Kalender, in den ich schreiben kann: Der Termin bleibt in „{kept}“. Ich kann in diese Kalender schreiben: {names}.",
+    "it": "«{asked}» non corrisponde a un calendario preciso in cui posso scrivere: l'evento resta in «{kept}». Posso scrivere in: {names}.",
+    "zh-CN": "“{asked}”无法对应到我可以写入的某个具体日历：活动仍保留在“{kept}”。我可以写入的日历：{names}。",
+}
+_DRAFT_CALENDAR_FIXED: dict[str, str] = {
+    "fr": "Je ne peux pas changer d'agenda depuis cette carte : annule-la et redemande-moi en nommant l'agenda voulu.",
+    "en": "I cannot change the calendar from this card: cancel it and ask me again, naming the calendar you want.",
+    "es": "No puedo cambiar de calendario desde esta tarjeta: cancélala y vuelve a pedírmelo indicando el calendario que quieres.",
+    "de": "Von dieser Karte aus kann ich den Kalender nicht wechseln: Brich sie ab und bitte mich erneut darum, mit dem gewünschten Kalender.",
+    "it": "Non posso cambiare calendario da questa scheda: annullala e richiedimelo indicando il calendario che vuoi.",
+    "zh-CN": "我无法在这张卡片上更换日历：请取消这张卡片，然后重新告诉我，并说明想用哪个日历。",
+}
+_DRAFT_CALENDAR_STAYS: dict[str, str] = {
+    "fr": "Un événement déjà créé reste dans son agenda : je ne sais pas le déplacer vers un autre.",
+    "en": "An event that already exists stays in its calendar: I cannot move it to another one.",
+    "es": "Un evento ya creado se queda en su calendario: no puedo moverlo a otro.",
+    "de": "Ein bereits angelegter Termin bleibt in seinem Kalender: Ich kann ihn nicht in einen anderen verschieben.",
+    "it": "Un evento già creato resta nel suo calendario: non posso spostarlo in un altro.",
+    "zh-CN": "已创建的活动会留在原来的日历中：我无法把它移到另一个日历。",
+}
+
 # Said with the card presented again when an edit changed nothing of it: with what this
 # card lets a person change (``_DRAFT_EDITABLE_THINGS``), or in general for a card with
 # no list of its own.
@@ -1730,6 +1757,47 @@ class HitlMessages:
         if things is None:
             return _DRAFT_EDIT_CHANGED_NOTHING_GENERAL[lang]
         return _DRAFT_EDIT_CHANGED_NOTHING[lang].format(things=things)
+
+    @staticmethod
+    def get_draft_calendar_unmatched(language: str, *, asked: str, kept: str, names: str) -> str:
+        """What is said when a correction names no calendar the event can go in, or several.
+
+        Args:
+            language: User language code (any spelling; normalized internally).
+            asked: The calendar named, already written as data.
+            kept: The calendar the event stays in, already written as data.
+            names: The calendars it can go in, already written as data.
+
+        Returns:
+            The localized sentence.
+        """
+        return _DRAFT_CALENDAR_UNMATCHED[resolve_language(language)].format(
+            asked=asked, kept=kept, names=names
+        )
+
+    @staticmethod
+    def get_draft_calendar_fixed(language: str) -> str:
+        """What is said when this card cannot change the calendar its event goes in.
+
+        Args:
+            language: User language code (any spelling; normalized internally).
+
+        Returns:
+            The localized sentence, with what to do instead.
+        """
+        return _DRAFT_CALENDAR_FIXED[resolve_language(language)]
+
+    @staticmethod
+    def get_draft_calendar_stays(language: str) -> str:
+        """What is said when a correction would move an event that exists to another calendar.
+
+        Args:
+            language: User language code (any spelling; normalized internally).
+
+        Returns:
+            The localized sentence.
+        """
+        return _DRAFT_CALENDAR_STAYS[resolve_language(language)]
 
     @staticmethod
     def get_draft_sequence_position(index: int, total: int, language: str) -> str:
@@ -2154,12 +2222,12 @@ class HitlMessages:
             language: Language code (fr, en, es, de, it, zh-CN)
 
         Returns:
-            Dict with keys: title, operation_prefix, items_suffix,
-                          items_suffix_one (singular form, zh-CN duplicates the
-                          plural per CLDR), confirm_question, mutation_send,
-                          mutation_create, mutation_update, mutation_delete,
-                          mutation_default, operations_header, affected_items,
-                          and_more, item_date_connector
+            Dict with keys: title, items_suffix, items_suffix_one (singular
+                          form, zh-CN duplicates the plural per CLDR),
+                          confirm_question, act_send, act_create, act_update,
+                          act_delete, act_read, act_other (one sentence each,
+                          its {items} to fill), operations_header,
+                          affected_items, and_more, item_date_connector
         """
         lang = resolve_language(language)
         return _FOR_EACH_CONFIRM_UI.get(lang, _FOR_EACH_CONFIRM_UI["en"])

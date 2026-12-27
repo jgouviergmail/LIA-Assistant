@@ -1,0 +1,106 @@
+{
+  "id": "proactivite",
+  "nav": "Tâches de fond",
+  "icon": "timer",
+  "title": "Tâches de fond et proactivité",
+  "lede": "Ce qui tourne sans requête. Un seul worker est élu leader et déclenche les tâches ; chacune est rangée dans une famille. Ce que LIA dit de sa propre initiative est revendiqué avant de partir, puis soldé depuis son résultat.",
+  "facts": [
+    ["jobs", "tâches planifiées"]
+  ],
+  "bricks": ["t.scheduler", "t.proactive", "t.jobs", "t.resident", "f.resident", "t.selfdiag", "t.radio", "t.push", "t.channels", "f.heartbeat", "f.moments", "f.discussions", "f.reminders", "f.meetings", "f.workboard", "f.notifications", "f.routines"],
+  "tables": [
+    {"key": "jobs", "title": "Tâches planifiées", "note": "Libellés de l'écran d'administration. Une garde tient cette liste égale aux tâches enregistrées."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Le leader déclenche, mais ce sont des lignes de base qui portent le travail : une tâche interrompue se reprend là où elle s'est arrêtée.",
+      "nw": 168,
+      "gx": 70,
+      "nodes": [
+        {"id": "leader", "c": 0, "r": 0.5, "t": "Élection du leader", "s": "Un seul worker déclenche", "icon": "badge-check", "brick": "t.scheduler", "path": ["apps/api/src/infrastructure/scheduler/leader_elector.py"]},
+        {"id": "sched", "c": 0, "r": 1.5, "t": "Ordonnanceur", "s": "Une gigue par tâche, agenda publié", "icon": "clock", "brick": "t.scheduler", "path": ["apps/api/src/infrastructure/startup/schedulers.py", "apps/api/src/infrastructure/startup/scheduler_jitter.py"]},
+        {"id": "sweep", "c": 1, "r": 0, "t": "Balayages proactifs", "s": "Battement, intérêts, moments, discussions", "icon": "heart-pulse", "brick": "t.proactive", "bricks": ["f.heartbeat", "f.moments", "f.discussions"], "path": ["apps/api/src/infrastructure/proactive"]},
+        {"id": "routines", "c": 1, "r": 1, "t": "Routines et rappels", "s": "Un seul moteur de récurrence", "icon": "calendar-sync", "brick": "f.routines", "bricks": ["f.reminders"], "path": ["apps/api/src/core/recurrence", "apps/api/src/domains/scheduled_actions", "apps/api/src/domains/reminders"]},
+        {"id": "durable", "c": 1, "r": 2, "t": "Travaux durables", "s": "Réunions, relais vocaux, tickets", "icon": "list-restart", "brick": "t.jobs", "bricks": ["f.meetings", "f.workboard"]},
+        {"id": "maint", "c": 1, "r": 3, "t": "Entretien", "s": "Mémoire, journaux, purges, jetons", "icon": "rotate-ccw", "path": ["apps/api/src/infrastructure/scheduler"]},
+        {"id": "resident", "c": 1, "r": 4, "t": "Comptes autonomes", "s": "Les séances d'un modèle, à son rythme", "icon": "bot", "brick": "t.resident", "bricks": ["f.resident"], "path": ["apps/api/src/infrastructure/scheduler/resident_sweep.py", "apps/api/src/domains/resident"], "adr": [430]},
+        {"id": "elig", "c": 2, "r": 0, "t": "Éligibilité", "s": "Heures, budgets, interrupteurs", "icon": "shield-check", "path": ["apps/api/src/infrastructure/proactive"]},
+        {"id": "exec", "c": 2, "r": 1, "t": "Tour hors requête", "s": "Le graphe, sans navigateur", "icon": "workflow", "path": ["apps/api/src/infrastructure/scheduler/out_of_turn_run.py"]},
+        {"id": "claim", "c": 2, "r": 2, "t": "Ligne revendiquée", "s": "Bail attesté par la base", "icon": "lock", "path": ["apps/api/src/core/orphan_work.py"]},
+        {"id": "gen", "c": 3, "r": 0, "t": "Rédaction", "s": "Part de la discussion, sous plafonds", "icon": "message-square", "path": ["apps/api/src/domains/shared/conversation_opening.py"]},
+        {"id": "notif", "c": 4, "r": 0.5, "t": "Notification", "s": "Revendiquée, puis soldée", "icon": "bell", "brick": "t.push", "bricks": ["f.notifications"], "path": ["apps/api/src/domains/agents/effects/out_of_turn_effects.py"]},
+        {"id": "chan", "c": 4, "r": 1.5, "t": "Canaux", "s": "Push, Telegram, flux, archive", "icon": "send", "path": ["apps/api/src/domains/notifications/channel_policy.py", "apps/api/src/domains/shared/notification_events.py"]}
+      ],
+      "zones": [
+        {"t": "Familles de tâches", "nodes": ["sweep", "routines", "durable", "maint", "resident"]}
+      ],
+      "edges": [
+        {"a": "leader", "b": "sched", "l": "démarre"},
+        {"a": "sched", "b": "sweep"},
+        {"a": "sched", "b": "routines"},
+        {"a": "sched", "b": "durable"},
+        {"a": "sched", "b": "maint"},
+        {"a": "sched", "b": "resident"},
+        {"a": "sweep", "b": "elig", "l": "comptes"},
+        {"a": "elig", "b": "gen", "l": "retenu"},
+        {"a": "gen", "b": "notif"},
+        {"a": "routines", "b": "exec", "l": "à l'heure"},
+        {"a": "exec", "b": "notif", "l": "résultat", "lt": 0.36},
+        {"a": "durable", "b": "claim", "l": "travail"},
+        {"a": "resident", "b": "claim", "l": "séance"},
+        {"a": "notif", "b": "chan", "l": "par événement"}
+      ],
+      "scenarios": [
+        {"id": "battement", "t": "Un battement", "nodes": ["leader", "sched", "sweep", "elig", "gen", "notif", "chan"], "note": "LIA regarde si quelque chose d'utile est à dire, sous des règles d'éligibilité strictes, puis parle ou se tait."},
+        {"id": "routine", "t": "Une routine", "nodes": ["sched", "routines", "exec", "notif", "chan"], "note": "Une action planifiée exécute un tour de graphe sans navigateur, puis notifie."},
+        {"id": "travail", "t": "Un travail durable", "nodes": ["sched", "durable", "claim"], "note": "Une ligne revendiquée, reprise après un arrêt, libérée quand la base atteste la mort du processus qui la tenait."}
+      ]
+    },
+    {
+      "title": "Notifications et canaux",
+      "caption": "Un événement, une politique, puis les canaux que la personne a choisis. Une notification n'est livrée que si son résultat le dit.",
+      "nw": 168,
+      "gx": 64,
+      "gy": 88,
+      "nodes": [
+        {"id": "event", "c": 0, "r": 1, "t": "Événement", "s": "Un registre des événements", "icon": "zap", "path": ["apps/api/src/domains/shared/notification_events.py"]},
+        {"id": "policy", "c": 1, "r": 1, "t": "Politique de canaux", "s": "La porte de toute chaîne d'envoi", "icon": "filter", "path": ["apps/api/src/domains/notifications/channel_policy.py", "apps/api/src/infrastructure/proactive/channel_decisions.py"]},
+        {"id": "prefs", "c": 1, "r": 2.1, "t": "Préférences par événement", "s": "Trois canaux, chacun oui ou non", "icon": "sliders-horizontal", "path": ["apps/api/src/domains/notifications/preferences.py", "apps/api/src/domains/notifications/preference_service.py"]},
+        {"id": "claim", "c": 2, "r": 1, "t": "Revendication", "s": "Une par chose dite", "icon": "lock", "path": ["apps/api/src/domains/agents/effects/out_of_turn_effects.py", "apps/api/src/infrastructure/proactive/notification_sink.py"]},
+        {"id": "dispatch", "c": 3, "r": 1, "t": "Répartiteur", "s": "Tous les canaux admis", "icon": "send", "brick": "t.proactive", "bricks": ["f.notifications"], "path": ["apps/api/src/infrastructure/proactive/notification.py"]},
+        {"id": "banner", "c": 4, "r": 0, "t": "Bandeau et flux", "s": "Avis en file, signal après le commit", "icon": "bell", "path": ["apps/api/src/domains/notifications/notices.py", "apps/api/src/domains/notifications/stream_registry.py"]},
+        {"id": "fcm", "c": 4, "r": 1, "t": "Push Firebase", "s": "Charge utile typée, sans contenu", "icon": "bell", "brick": "t.push", "path": ["apps/api/src/domains/notifications/service.py", "apps/api/src/domains/notifications/delivery_payload.py"]},
+        {"id": "relay", "c": 4, "r": 2, "t": "Relais iOS et ntfy", "s": "Identifiant opaque, sujet du serveur", "icon": "send", "path": ["apps/api/src/domains/push_relay", "apps/api/src/domains/notifications/ntfy_delivery.py"]},
+        {"id": "tele", "c": 4, "r": 3, "t": "Telegram", "s": "Texte mis en forme, fichiers", "icon": "send", "brick": "t.channels", "path": ["apps/api/src/infrastructure/channels"]},
+        {"id": "archive", "c": 3, "r": 0, "t": "Archive du message", "s": "Le seul chemin vers le chat", "icon": "message-square", "path": ["apps/api/src/domains/conversations/service.py"]},
+        {"id": "result", "c": 3, "r": 2.2, "t": "Résultat de l'envoi", "s": "Livré durablement, ou non", "icon": "badge-check", "path": ["apps/api/src/domains/notifications/schemas.py"]}
+      ],
+      "zones": [
+        {"id": "chan", "t": "Canaux", "nodes": ["banner", "fcm", "relay", "tele"]}
+      ],
+      "edges": [
+        {"a": "event", "b": "policy"},
+        {"a": "prefs", "b": "policy", "l": "choix"},
+        {"a": "policy", "b": "claim", "l": "admis"},
+        {"a": "claim", "b": "dispatch"},
+        {"a": "dispatch", "b": "z:chan", "frm": "r", "to": "l", "tx": 0.4},
+        {"a": "banner", "b": "archive"},
+        {"a": "z:chan", "b": "result", "frm": "l", "to": "r", "fx": 0.69},
+        {"a": "result", "b": "claim", "l": "solde", "k": "dash", "frm": "l", "to": "b"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Un seul leader déclenche", "d": "Toutes les tâches sont enregistrées avant le démarrage de l'ordonnanceur, qui se fait dans l'élection. Une ressource globale, comme le webhook du bot Telegram, est posée par le leader seul.", "door": "scheduler/leader_elector.py", "file": "apps/api/src/infrastructure/scheduler/leader_elector.py"},
+    {"t": "Toute tâche périodique porte une gigue", "d": "Des intervalles qui partagent un diviseur s'alignent pour toujours. Une tâche qui doit rester exacte le dit, avec sa raison, dans la garde.", "door": "jitter_seconds_for", "file": "apps/api/src/infrastructure/startup/scheduler_jitter.py", "sym": ["jitter_seconds_for"]},
+    {"t": "Une notification proactive est une action", "d": "Revendiquée avant que l'envoi parte, soldée depuis son résultat, jamais depuis l'absence d'exception. Une revendication par chose dite, pas par exécution.", "door": "effects/out_of_turn_effects.py", "file": "apps/api/src/domains/agents/effects/out_of_turn_effects.py", "adr": [263]},
+    {"t": "Un message proactif part de la discussion", "d": "Le battement et les centres d'intérêt partagent la même ouverture.", "door": "shared/conversation_opening", "file": "apps/api/src/domains/shared/conversation_opening.py", "adr": [407]},
+    {"t": "Tout ce qui se répète utilise un seul moteur", "d": "Ancre obligatoire, plafonds injectés. Un changement de fuseau déplace les routines et les rappels.", "door": "core/recurrence/", "file": "apps/api/src/core/recurrence", "adr": [268]},
+    {"t": "Une ligne consommée par l'ordonnanceur est verrouillée", "d": "Verrou de ligne qui saute les lignes prises, et transition d'état atomique dans la même transaction.", "door": "scheduled_actions/repository.py", "file": "apps/api/src/domains/scheduled_actions/repository.py"},
+    {"t": "Un détenteur mort est libéré sur preuve, jamais sur l'âge", "d": "Une revendication durable enregistre son démarrage. Quand PostgreSQL atteste la mort du processus, la ligne est libérée par le prochain qui en a besoin.", "door": "dead_boots", "file": "apps/api/src/infrastructure/database/worker_liveness.py", "adr": [378], "sym": ["dead_boots"]},
+    {"t": "Les canaux d'une notification ont un registre et une porte", "d": "Un événement nouveau est aussi lu, ou écarté avec sa raison, par les autres surfaces.", "door": "channel_policy.channels_for", "file": "apps/api/src/domains/notifications/channel_policy.py", "adr": [406, 197], "sym": ["channels_for"]},
+    {"t": "Un modèle qui habite un compte ne passe jamais pour une personne", "d": "Il parle à LIA par le tour du chat, dans les limites du compte. Ce qu'il envoie dit qu'une intelligence artificielle l'a écrit, et ses confirmations sont classées à part.", "door": "resident/authority.lived_in", "file": "apps/api/src/domains/resident/authority.py", "adr": [430], "sym": ["lived_in"]},
+    {"t": "Le lifespan est le dernier endroit où une tâche se termine", "d": "Ce qui tient une revendication durable est arrêté et attendu à l'intérieur de l'arrêt.", "door": "run_admission.drain_held_executions", "file": "apps/api/src/infrastructure/streaming/run_admission.py", "adr": [117], "sym": ["drain_held_executions"]}
+  ]
+}

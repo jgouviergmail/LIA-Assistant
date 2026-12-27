@@ -34,7 +34,7 @@ from src.infrastructure.observability.debug_callback import (
     observed_billing,
 )
 from src.infrastructure.observability.debug_values import ValueProjector
-from src.infrastructure.observability.error_taxonomy import classify_llm_error
+from src.infrastructure.observability.error_taxonomy import CANCELLED, classify_llm_error
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import (
     estimate_cost_from_cache,
@@ -113,14 +113,10 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
         # CRITICAL: Cleared on each on_llm_start to prevent memory leaks
         self._last_usage_metadata: dict[str, Any] | None = None
         # Idempotency guard (symmetric with TokenTrackingCallback): a single LLM
-        # run_id must emit Prometheus metrics exactly once. ``on_llm_end`` can fire
-        # twice for the same run when this handler is double-attached on the
-        # ``astream_events`` reasoning path (see TokenTrackingCallback.__init__).
-        # enrich_config_preserving_callbacks already removes that double-fire at the
-        # source on the reasoning path; this guard is the matching defense-in-depth so
-        # the metrics path (llm_tokens_consumed_total / llm_api_calls_total /
-        # llm_cost_total) cannot double-count if a duplicate ``on_llm_end`` ever
-        # reaches the same instance from another source.
+        # run_id must emit Prometheus metrics exactly once. A handler attached twice
+        # to one run hears its end twice (see TokenTrackingCallback.__init__): the
+        # metrics path (llm_tokens_consumed_total / llm_api_calls_total /
+        # llm_cost_total) must not count that call twice.
         self._recorded_llm_run_ids: set[UUID] = set()
 
     def _store_start_time(
@@ -323,9 +319,17 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
         tags: list[str] | None = None,
         **kwargs: Any,
     ) -> None:
-        """Called when LLM errors."""
+        """Called when the call raised, or was cancelled.
+
+        A cancellation is no failure of the provider (``error_taxonomy.CANCELLED``,
+        ADR-303): the usage the call had already reported is counted, its call under
+        the status ``cancelled``, and no error is — a person stopping a turn must not
+        page ``LLMAPIFailureRateHigh``.
+        """
         if run_id in self._recorded_llm_run_ids:
             return
+        error_type = self._classify_llm_error(error)
+        cancelled = error_type == CANCELLED
         partial = kwargs.get("response")
         partial_usage = (
             TokenExtractor.extract(partial, self.llm) if isinstance(partial, LLMResult) else None
@@ -339,7 +343,7 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
                 run_id=run_id,
                 parent_run_id=parent_run_id,
                 tags=tags,
-                _call_status="error",
+                _call_status=CANCELLED if cancelled else "error",
                 metadata=kwargs.get(FIELD_METADATA, {}),
             )
         else:
@@ -355,10 +359,18 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
         metadata = kwargs.get(FIELD_METADATA, {})
         node_name = metadata.get("langgraph_node", self.node_name)
 
+        if cancelled:
+            logger.info(
+                "llm_api_call_cancelled",
+                run_id=str(run_id),
+                node_name=node_name,
+                model=model_name,
+                provider=provider,
+            )
+            return
         # Track API call error
         if partial_usage is None:
             llm_api_calls_total.labels(model=model_name, node_name=node_name, status="error").inc()
-        error_type = self._classify_llm_error(error)
         self._record_error_categories(error, model_name, provider, error_type)
 
         logger.error(
@@ -507,12 +519,12 @@ class TokenTrackingCallback(DebugObservationCallback):
         # when multiple LLM calls run concurrently (e.g., parallel_executor)
         self._call_context: dict[str, dict[str, Any]] = {}
         # Idempotency guard: LLM run_ids already recorded. A single physical LLM
-        # call must be recorded exactly once. On the reasoning-streaming path
-        # (``astream_events``) this handler can be attached twice — once inherited
-        # from the graph-level config and once as a per-node local handler after
-        # ``enrich_config_with_node_metadata`` — and LangChain does not dedupe the
-        # two attachments there, so ``on_llm_end`` fires twice for the same run_id.
-        # Without this guard the second invocation records a phantom
+        # call must be recorded exactly once. This handler can be attached twice to
+        # one run — inherited from the graph-level config and again as a per-node
+        # local handler after ``enrich_config_with_node_metadata`` — and where
+        # LangChain does not dedupe the two attachments (measured on a model
+        # consumed through ``astream_events``), ``on_llm_end`` fires twice for the
+        # same run_id. Without this guard the second invocation records a phantom
         # ``node_name="unknown"`` row with identical tokens, double-counting the
         # call in the debug panel, the persisted summary and user statistics.
         self._recorded_llm_run_ids: set[str] = set()
@@ -522,8 +534,17 @@ class TokenTrackingCallback(DebugObservationCallback):
         run_id: UUID,
         metadata: dict[str, Any] | None,
         invocation_params: dict[str, Any] | None = None,
+        serialized: dict[str, Any] | None = None,
     ) -> None:
-        """Store per-call context for parallel-safe tracking (DRY helper)."""
+        """Store per-call context for parallel-safe tracking (DRY helper).
+
+        Args:
+            run_id: The model call.
+            metadata: Its metadata (the slot, the graph node).
+            invocation_params: What LangChain publishes of the call.
+            serialized: The model as LangChain serialises it: its own parameters
+                complete what the client merges at the request and does not publish.
+        """
         self._last_usage_metadata = None
         md = metadata or {}
         # node_name_override: set by ReactSubAgentRunner to display a
@@ -547,7 +568,9 @@ class TokenTrackingCallback(DebugObservationCallback):
             # the one the factory configured (a client class can say « openai »
             # for a DashScope call).
             "params": capture_inference_params(
-                invocation_params, declared_provider=md.get(FIELD_LLM_PROVIDER)
+                invocation_params,
+                declared_provider=md.get(FIELD_LLM_PROVIDER),
+                constructed=(serialized or {}).get("kwargs"),
             ),
             # What the request NAMED — the slot's configuration — beside what
             # the provider will report, which can be an alias it resolved.
@@ -565,7 +588,7 @@ class TokenTrackingCallback(DebugObservationCallback):
         """Called when LLM starts (legacy text completion models)."""
         await super().on_llm_start(serialized, prompts, run_id=run_id, **kwargs)
         self._store_call_context(
-            run_id, kwargs.get(FIELD_METADATA), kwargs.get("invocation_params")
+            run_id, kwargs.get(FIELD_METADATA), kwargs.get("invocation_params"), serialized
         )
 
     async def on_chat_model_start(
@@ -598,7 +621,7 @@ class TokenTrackingCallback(DebugObservationCallback):
         )
         # The path every modern provider actually takes; the legacy
         # ``on_llm_start`` above captures the same thing for completion models.
-        self._store_call_context(run_id, metadata, kwargs.get("invocation_params"))
+        self._store_call_context(run_id, metadata, kwargs.get("invocation_params"), serialized)
 
     @observed_billing
     async def on_llm_end(
@@ -630,7 +653,7 @@ class TokenTrackingCallback(DebugObservationCallback):
 
         # Idempotency guard (parallel-safe): a single LLM run_id must be recorded
         # once. ``on_llm_end`` can fire twice for the same run when this handler is
-        # double-attached on the ``astream_events`` reasoning path (see __init__).
+        # attached twice to it (see __init__).
         # The check-and-mark below is atomic under asyncio (no ``await`` between),
         # so concurrent duplicate ends cannot both pass. The first end carries the
         # real node context; the second is a no-op skip.
@@ -763,6 +786,10 @@ class TokenTrackingCallback(DebugObservationCallback):
         Shares ``_recorded_llm_run_ids`` with :meth:`on_llm_end`, so a run is
         recorded exactly once whichever way it ends and however many times the
         handler is attached.
+
+        A CANCELLED call is no failure (``error_taxonomy.CANCELLED``): with no
+        usage reported it leaves no row at all, and what it had reported is
+        recorded under that kind.
         """
         run_id_str = str(run_id)
         if run_id_str in self._recorded_llm_run_ids:
@@ -776,7 +803,10 @@ class TokenTrackingCallback(DebugObservationCallback):
         failure_kind = classify_llm_error(error)
         partial = kwargs.get("response")
         observed = TokenExtractor.extract(partial) if isinstance(partial, LLMResult) else None
-        usage = TokenExtractor.extract_error(error) or observed or TokenUsage(0, 0, 0, "unknown")
+        reported = TokenExtractor.extract_error(error) or observed
+        if failure_kind == CANCELLED and reported is None:
+            return
+        usage = reported or TokenUsage(0, 0, 0, "unknown")
 
         logger.warning(
             "token_tracking_llm_error",

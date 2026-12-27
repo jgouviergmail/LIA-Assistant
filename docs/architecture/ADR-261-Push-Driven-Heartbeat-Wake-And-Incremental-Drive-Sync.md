@@ -223,3 +223,83 @@ coordinates, like every other caller's, and the client's docstring no longer
 shows the refused form. A drive request asks for tolls, so it is billed at the
 Enterprise tier (0.0138 € for the proof's call); asking for the duration alone
 is a change of the shared client, not made here.
+
+## Amendment 2026-12-27 — a delta names what arrived, never the saves of a draft
+
+**Finding.** The delta asked Gmail for the messages added to the inbox and opened every one it
+named. `history.list` filtered on `INBOX` lists the changes of the inbox's THREADS: a reply
+being written there is saved as a new message that deletes the one before, and each save is
+named, labelled `DRAFT`. On a real mailbox, a week named 250 messages; 65 answered 404, all of
+them drafts, no received mail among them (2026-12-26). Each refusal was logged as an error, and
+each took one of the places a decision looks at: ten saves hid the mail that arrived before them.
+
+**Decision.**
+
+- **Only what a record says is in the label the read was asked for is an arrival**
+  (`gmail_history.HistoryRead.added_message_ids`); the wake's reading, which the mail watches
+  share, is wider (amendment (b) below). No other question is put to Gmail: asked for the
+  deletions too, the same filter named those same drafts and no other.
+- **A message gone before it is opened is an answer.** The caller that named it earlier says so
+  (`get_message(may_be_gone=True)`, the same parameter on every mail provider): its 404 is
+  raised, never logged as an error nor counted as one
+  (`base_oauth_client._make_request(expected_refusals=...)`). Any other refusal, and a 404 nobody
+  expected, keep their `api_client_error`.
+- **It takes no place** (`readable_mail.MessageGone`), and the number of openings stays bounded by
+  what a decision looks at plus `MAIL_PASSED_OVER_MAX`.
+
+Outlook and iCloud have no such history: their unread mail is listed whole, from the inbox
+folder, and no message is opened by its id.
+
+**Proof.** `tests/unit/domains/heartbeat/test_gmail_named_mail.py` (the real client over a mailbox
+that answers as Gmail does), `tests/unit/domains/connectors/clients/test_gmail_history.py`,
+`tests/unit/domains/connectors/test_readable_mail.py`,
+`tests/unit/connectors/test_connector_client_error_contract.py`.
+
+## Amendment 2026-12-27 (b) — mail put away is announced no more
+
+**Finding.** Unread was the one condition read at the opening. A mail archived, filed under a
+label, put in the trash or reported as spam keeps its unread mark, so the three roads announced
+it: the delta and the wake because it had arrived in the inbox, the search because
+`is:unread after:<day>` names no place, which Gmail reads as every place but the trash and the
+spam. Each such message also took one of the places a decision looks at.
+
+The filter on the label, added the same day, had a second effect: the wake's reading is the one
+the mail watches use ([ADR-281](ADR-281-Anticipated-Moments-And-Mail-Watches.md)), so a reply a
+rule filed as it arrived was no longer shown to the watch that awaited it.
+
+**Decision** (owner's rule).
+
+- **The heartbeat's mail source is the unread mail of the INBOX**, a definition like « unread »
+  and not a setting. A message has one reading of it, `core.mail_vocabulary.is_in_inbox`, beside
+  `is_unread`. A tab of Gmail's inbox is the inbox, and so is a note the person sent themself.
+- **The rule holds at the verdict and at the announcement, never in the shared reading.**
+  `wake_filter.mail_passes` refuses under the bounded reason `not_in_inbox`: a push whose every
+  message left the inbox wakes nobody. `mail_context` leaves them out of what it lists. The
+  wake's own reading names every message received, wherever it is kept
+  (`gmail_history.HistoryRead.received_message_ids`, still without drafts and without what was
+  only sent), and hands the watches the ones put away too.
+- **A message put away takes no place** (`readable_mail.latest_readable_mail(takes_a_place=…)`):
+  it is read, handed, and the reading goes on past it.
+- **Where a provider does not say it, the query does.** Microsoft Graph never names the inbox in
+  a message, so no Outlook message is judged on that silence. The search names the inbox
+  (`is:unread in:inbox after:<day>`) for the three providers; Outlook and iCloud already read
+  that folder for a search naming none, so their request is the one it was.
+
+**Cost in provider calls.** None more for a mailbox nobody tidies. On Gmail, a wake or a tick
+opens one more message for each one put away among the latest, `MAIL_PASSED_OVER_MAX` at most
+beyond `PUSH_WAKE_MAIL_MAX_MESSAGES`; the search lists fewer. A push that wakes nobody still
+consumes no anchor, so the next one reads the same messages again until a tick does.
+
+**Not changed.** Being shown a mail only brings a watch's own check forward: the executor then
+reads the unread mail of the inbox (`briefing/fetchers.fetch_mails`), so a reply put away before
+that check settles the watch as « not met », as it did before this amendment. *(Amended the
+same day by [ADR-322](ADR-322-One-Clock-Per-Routine.md), amendment 2026-12-27: the check now
+reads the last days' unread mail of every folder, `briefing/awaited_mail`. The heartbeat's rule
+above is untouched.)*
+
+**Not measured.** Whether the labels of a history record are the message's present ones or those
+of its arrival. The rule reads the opened message, never the record alone, and the tests play
+both.
+
+**Proof.** `tests/unit/domains/heartbeat/test_gmail_named_mail.py`: the three roads, the push
+through the sweep that serves it, and the mail watch that still sees the mail put away.

@@ -44,7 +44,8 @@ typedef struct {
     uint32_t loops;                       /**< Rounds of reading. */
     uint32_t late_loops;                  /**< Rounds that started a period or more late. */
     uint32_t touch_reads;                 /**< Readings of the touch controller. */
-    uint32_t touch_failures;              /**< Of which it did not answer. */
+    uint32_t touch_failures;              /**< Of which it did not answer or misread (one with no
+                                               report, as the 1.75C's between its own, is none). */
     uint32_t motion_samples;              /**< Samples of the motion sensor. */
     uint32_t motion_failures;             /**< Readings of it that failed. */
     uint32_t events[INPUTS_KIND_COUNT];   /**< Events by kind. */

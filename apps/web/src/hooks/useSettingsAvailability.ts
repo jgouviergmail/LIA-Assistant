@@ -19,6 +19,7 @@ import { useContext, useMemo } from 'react';
 import { AppConfigSeedContext, useAppConfig, type AppConfig } from '@/hooks/useAppConfig';
 import { useAuth } from '@/hooks/useAuth';
 import { useDebugPanelEnabled } from '@/hooks/useDebugPanelEnabled';
+import { useLivedIn } from '@/hooks/useResidentNotebook';
 import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availability';
 import { externalAudioAccessMounted } from '@/lib/external-audio-access/availability';
 import { useHapticsSupported } from '@/lib/haptics';
@@ -69,6 +70,8 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     externalAudioAccessEnabled: externalAudioAccessMounted(config),
     browserEnabled: browserMounted(config),
     telephonyEnabled: capabilityMounted(config, 'telephony'),
+    // What the autonomous accounts did and cost: only their sessions stop under the switch.
+    residentEnabled: capabilityMounted(config, 'resident'),
     // The routes these sections read refuse under the operator's switch:
     // they could show nothing but that refusal.
     channelsEnabled: capabilityAvailable(config, 'channels'),
@@ -86,9 +89,10 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
  *
  * It filters ahead of the pane, and a filter ahead of the decider is more
  * permissive than it, never less: what this surface cannot know — a
- * configuration that has not answered, the debug panel's grant — is read as
- * open. Doubt hides nothing. What it does know, it reads like the page: the
- * account's role, the device it runs on.
+ * configuration that has not answered, the debug panel's grant, whether a
+ * model lives in this account — is read as open. Doubt hides nothing. What it
+ * does know, it reads like the page: the account's role, the device it runs
+ * on, an instance that has no account a model could live in.
  *
  * @param config - The layout's read of the app configuration, null until it answers.
  * @param isSuperuser - Whether the account administers the instance.
@@ -104,13 +108,20 @@ export function passiveSettingsAvailability(
   if (config === null) {
     for (const flag of Object.keys(verdicts) as SettingsInstanceFlag[]) verdicts[flag] = true;
   }
-  return { isSuperuser, ...verdicts, hapticsSupported, debugUserAccess: true };
+  return {
+    isSuperuser,
+    ...verdicts,
+    hapticsSupported,
+    debugUserAccess: true,
+    livedIn: verdicts.residentEnabled,
+  };
 }
 
 export function useSettingsAvailability(): SettingsSearchAvailability {
   const { user } = useAuth();
   const { userAccessAvailable } = useDebugPanelEnabled();
   const { config } = useAppConfig();
+  const livedIn = useLivedIn(capabilityMounted(config, 'resident'));
   const hapticsSupported = useHapticsSupported();
   const isSuperuser = !!user?.is_superuser;
 
@@ -124,8 +135,9 @@ export function useSettingsAvailability(): SettingsSearchAvailability {
       ...settingsCapabilityVerdicts(config),
       hapticsSupported,
       debugUserAccess: userAccessAvailable,
+      livedIn,
     }),
-    [isSuperuser, config, hapticsSupported, userAccessAvailable]
+    [isSuperuser, config, hapticsSupported, userAccessAvailable, livedIn]
   );
 }
 

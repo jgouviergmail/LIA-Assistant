@@ -236,14 +236,17 @@ async def test_the_board_read_narrows_to_a_lane_and_names_every_lane(
     everything = await read_workboard_ui(
         async_session, test_user.id, WorkboardUIQuery(section="board")
     )
-    assert {lane.category_id: lane.name for lane in everything.lanes} == {
-        None: None,
-        home.id: "Home",
+    # A lane is a category, a built-in lane, or neither (the unfiled one).
+    assert {(lane.category_id, lane.feedback_lane): lane.name for lane in everything.lanes} == {
+        (None, None): None,
+        (home.id, None): "Home",
+        (None, "ideas"): None,
+        (None, "bugs"): None,
     }
-    assert {lane.category_id: sum(lane.counts_by_status.values()) for lane in everything.lanes} == {
-        None: 1,
-        home.id: 1,
-    }
+    assert {
+        (lane.category_id, lane.feedback_lane): sum(lane.counts_by_status.values())
+        for lane in everything.lanes
+    } == {(None, None): 1, (home.id, None): 1, (None, "ideas"): 0, (None, "bugs"): 0}
     assert {row.id: row.category_id for row in everything.tickets} == {
         filed_id: home.id,
         loose_id: None,
@@ -254,10 +257,10 @@ async def test_the_board_read_narrows_to_a_lane_and_names_every_lane(
     )
     assert [row.id for row in narrowed.tickets] == [filed_id] and narrowed.total == 1
     # The lanes are counted over the SAME filter as the page.
-    assert {lane.category_id: sum(lane.counts_by_status.values()) for lane in narrowed.lanes} == {
-        None: 0,
-        home.id: 1,
-    }
+    assert {
+        (lane.category_id, lane.feedback_lane): sum(lane.counts_by_status.values())
+        for lane in narrowed.lanes
+    } == {(None, None): 0, (home.id, None): 1, (None, "ideas"): 0, (None, "bugs"): 0}
 
     unfiled = await read_workboard_ui(
         async_session, test_user.id, WorkboardUIQuery(section="board", uncategorized=True)

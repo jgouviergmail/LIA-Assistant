@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 
-from src.core.constants import CALENDARS_READ_MAX, GMAIL_FORMAT_METADATA
+from src.core.constants import CALENDARS_READ_MAX
 from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, mail_authorship_fields
 from src.core.mail_reply_state import REPLY_STATE_KEY, reply_state_fields
 from src.domains.connectors.calendar_access import CalendarAccess, open_active_calendar
@@ -33,10 +33,11 @@ from src.domains.connectors.clients.calendar_lists import calendars_to_read
 from src.domains.connectors.clients.event_order import soonest_first
 from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import attach_reply_states
+from src.domains.connectors.readable_mail import search_readable_mail
 from src.domains.relations.overview_scope import OverviewSection, RelationOverviewScope
 from src.domains.relations.providers.client import ProviderNotConfigured, open_category_client
 from src.domains.relations.providers.schemas import ContextStatus, RelationContext
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.infrastructure.owner_identity_reader import load_owner_identity
 
 if TYPE_CHECKING:
@@ -59,27 +60,25 @@ async def fetch_recent_emails(user_id: UUID, person_name: str) -> list[dict[str,
     Returns:
         The messages found, or None when no email connector is usable.
     """
-    messages: list[dict[str, Any]] = []
     try:
         async with open_category_client("email", user_id) as opened:
             client = opened.client
-            result = await client.search_emails(
-                query=person_name, max_results=_RECENT_EMAILS_LIMIT, use_cache=True
+            lia_addresses = await lia_addresses_of(user_id)
+            # LIA's own traffic is never an exchange with anyone, and a model reads this:
+            # its SMS command e-mails (spec 2026-11-18: their subject is the sending code)
+            # and what it exchanged with the person from its own mailbox (spec 2026-12-23).
+            found = await search_readable_mail(
+                client,
+                person_name,
+                count=_RECENT_EMAILS_LIMIT,
+                lia_addresses=lia_addresses,
             )
-            for message in result.get("messages", []) or []:
-                if set(message.keys()) <= {"id", "threadId"}:
-                    full = await client.get_message(
-                        message["id"], format=GMAIL_FORMAT_METADATA, use_cache=True
-                    )
-                    if full:
-                        message = full
-                messages.append(message)
-            # LIA's own SMS command e-mails are never an exchange with anyone (spec
-            # 2026-11-18): their subject is the sending code, and a model reads this.
-            messages, _commands = without_sms_commands(messages)
+            messages = found.messages
             # A mail found by name says where it stands too (ADR-379): one already
             # answered is never told as awaiting an answer. Instants in UTC.
-            await attach_reply_states(client, messages, user_timezone="UTC")
+            await attach_reply_states(
+                client, messages, lia_addresses=lia_addresses, user_timezone="UTC"
+            )
             # A search by name finds both sides: what the owner wrote says so (ADR-412).
             attach_mail_authorship(messages, await load_owner_identity(user_id))
     except ProviderNotConfigured:

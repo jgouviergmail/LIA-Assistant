@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
+from src.core.tool_outcome import declared_completeness
 from src.domains.agents.analysis.requested_outcomes import (
     GoalFieldExpectation,
     GoalRequirement,
@@ -29,6 +30,7 @@ from src.domains.agents.registry.catalogue import (
     is_third_party_tool,
     tool_effect,
 )
+from src.domains.agents.registry.domain_taxonomy import home_domain
 from src.domains.agents.semantic.manifest_semantics import available_manifest
 
 OutcomeStatus = Literal[
@@ -85,19 +87,6 @@ def _object(value: object) -> dict[str, object] | None:
     return None
 
 
-def _completeness(data: Mapping[str, object]) -> bool | None:
-    if data.get("partial") is True or data.get("truncated") is True:
-        return False
-    if any(data.get(key) for key in ("next_page_token", "nextPageToken", "next_cursor")):
-        return False
-    if data.get("has_more") is True:
-        return False
-    for key in ("retrieval_complete", "complete"):
-        if isinstance(data.get(key), bool):
-            return data[key] is True
-    return None
-
-
 def observe_requested_outcome(
     tool_name: str,
     arguments: Mapping[str, object],
@@ -111,11 +100,8 @@ def observe_requested_outcome(
     raw = _object(raw_result)
     if manifest is None or raw is None:
         return None
-    selected = tuple(
-        goal
-        for goal in (requirements or ())
-        if goal.domain == manifest.agent.removesuffix("_agent")
-    )
+    domain = home_domain(manifest.agent)
+    selected = tuple(goal for goal in (requirements or ()) if goal.domain == domain)
     if requirements is not None and not selected:
         return None
     data = _canonical_data(raw)
@@ -123,7 +109,7 @@ def observe_requested_outcome(
     read_only = is_read_only_tool(manifest)
     evidence = OutcomeEvidence(
         tool_name=tool_name,
-        domain=manifest.agent.removesuffix("_agent"),
+        domain=domain,
         kind=_observed_kind(
             manifest.delegates_execution or tool_effect(manifest) == "unknown", read_only
         ),
@@ -202,7 +188,7 @@ def _date_of(value: object, timezone: str) -> str | None:
         if instant.tzinfo is not None:
             instant = instant.astimezone(ZoneInfo(timezone))
         return instant.date().isoformat()
-    except ValueError, KeyError:
+    except ValueError, OverflowError, KeyError:
         return None
 
 
@@ -281,7 +267,7 @@ def _action_proven(goal: GoalRequirement, evidence: OutcomeEvidence) -> bool:
 def _merged_completeness(
     data: Mapping[str, object], metadata: Mapping[str, object] | None
 ) -> bool | None:
-    markers = (_completeness(data), _completeness(metadata or {}))
+    markers = (declared_completeness(data), declared_completeness(metadata))
     if False in markers:
         return False
     return True if True in markers else None

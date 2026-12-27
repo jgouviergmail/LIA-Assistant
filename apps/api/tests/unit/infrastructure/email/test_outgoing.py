@@ -16,6 +16,7 @@ import pytest
 from src.infrastructure.email.outgoing import (
     MESSAGE_ENVELOPE_HEADROOM_BYTES,
     OutgoingAttachment,
+    alternative_body,
     attachment_part,
     encoded_size,
     max_file_bytes,
@@ -108,3 +109,22 @@ class TestSizeDerivation:
 
     def test_a_limit_smaller_than_the_envelope_leaves_no_room(self) -> None:
         assert max_file_bytes(MESSAGE_ENVELOPE_HEADROOM_BYTES - 1) == 0
+
+
+class TestAlternativeBody:
+    def test_a_reader_is_offered_the_text_then_the_html_of_the_same_words(self) -> None:
+        body = _reparsed(alternative_body("<p>Reçu, à bientôt.</p>", "Reçu, à bientôt."))
+
+        assert body.get_content_type() == "multipart/alternative"
+        text, html = body.get_payload()
+        # The richest form last: a mail client shows the last one it can draw.
+        assert (text.get_content_type(), html.get_content_type()) == ("text/plain", "text/html")
+        assert text.get_payload(decode=True).decode("utf-8") == "Reçu, à bientôt."
+        assert html.get_payload(decode=True).decode("utf-8") == "<p>Reçu, à bientôt.</p>"
+
+    def test_it_carries_files_like_any_other_body(self) -> None:
+        message = _reparsed(with_attachments(alternative_body("<p>Vu.</p>", "Vu."), [_PDF]))
+
+        body, file = message.get_payload()
+        assert body.get_content_type() == "multipart/alternative"
+        assert file.get_filename() == "rapport.pdf"

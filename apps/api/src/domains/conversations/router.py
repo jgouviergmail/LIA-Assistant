@@ -35,6 +35,7 @@ from src.core.session_dependencies import (
     get_current_active_session,
     get_current_active_session_for_stream,
 )
+from src.core.sql_search import SEARCH_WORDS_DESCRIPTION
 from src.core.streaming_download import attachment_stream
 from src.core.time_utils import resolve_user_timezone
 from src.domains.attachments.card_lifetimes import (
@@ -290,10 +291,10 @@ async def get_conversation_messages(
     response_model=DiscussionSearchResponse,
     summary="Search every discussion",
     description=(
-        "Find the words in every discussion of the account, Main and secondary ones, "
-        "newest first, and in what the exchange history kept of a discussion reset or "
-        "deleted since (`in_discussion` false, ADR-417). Same matching as the history "
-        "search; never a run's hidden brief."
+        "Find the messages holding every word of `q`, in any order, in every discussion "
+        "of the account, Main and secondary ones, newest first, and in what the exchange "
+        "history kept of a discussion reset or deleted since (`in_discussion` false, "
+        "ADR-417). Same matching as the history search; never a run's hidden brief."
     ),
 )
 async def search_discussion_messages(
@@ -302,7 +303,7 @@ async def search_discussion_messages(
         min_length=CONVERSATION_SEARCH_MIN_LENGTH,
         max_length=CONVERSATION_SEARCH_MAX_LENGTH,
         pattern=NOT_BLANK_PATTERN,
-        description="Words to find (case- and accent-insensitive; wildcards are literals)",
+        description=SEARCH_WORDS_DESCRIPTION,
     ),
     limit: int = Query(
         settings.conversation_history_default_limit,

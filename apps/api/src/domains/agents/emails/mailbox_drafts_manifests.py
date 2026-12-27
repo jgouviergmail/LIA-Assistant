@@ -80,8 +80,8 @@ _list_desc = (
     "**RETURNS**: `emails[]`, newest saves first, each with `mailbox_draft_id` (the handle the "
     "draft tools take), recipients, subject and the person's own words (`quotes_history`: a "
     "message is quoted below them); `result_size_estimate` as the provider states it; "
-    "`next_page_token` continues the listing; `set_aside_on_page`, when present, counts drafts "
-    "of this page a date condition set aside after the provider's search — more may follow."
+    "`next_page_token` continues the listing; `search_truncated`, when present, says the search "
+    "stopped before the number asked: more may match."
 )
 
 list_mailbox_drafts_catalogue_manifest = ToolManifest(

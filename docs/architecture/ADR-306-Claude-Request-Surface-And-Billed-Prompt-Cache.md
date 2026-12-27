@@ -551,3 +551,63 @@ counts a shared definition at each reference); a register of schemas proven to c
 by their shape (a contributor without a provider key could no longer change a schema);
 weighing optional properties (each « roughly doubles a portion of the grammar's state space »,
 and the door sends none).
+
+## Amendment 2026-12-21 — Claude Opus 5.6 and Claude Sonnet 5.6
+
+Seed and migration `35eb3a80c073`, guard `test_claude_5_6_migration_guard.py`; the
+migration's statements run on a real PostgreSQL in
+`tests/integration/test_claude_5_6_migration.py`. Everything below was read on the vendor's
+models overview, both migration guides, the thinking, effort, structured outputs, server
+tools and refusal references and the pricing page. Each model's card
+(`GET /v1/models/{id}`, not billed, read on 2026-12-22 with the dev instance's key) confirms
+the identifier, the 1M window, the 128K output, images, native JSON output, the effort
+levels and the thinking types: `adaptive` alone. **Measured on 2026-12-22** (0.53 EUR, granted
+by the owner): each accepted the 61 schemas of the census, in the form LIA sends them. How a
+declined request comes back was met the same day (ADR-310 amendment 2026-12-22); how an unmatched
+output does is read, not measured. **Measured on 2026-12-23** (0.48 EUR, granted by the
+owner): the four production prompts whose answer holds a `reasoning` field — query analyzer,
+plan validator, confirmation classifier, initiative — built by the production code on small
+fictional inputs and asked through the door on each slot's own settings, were answered 24
+times of 24 by Opus 5.6, three times each at `low` and at `medium`: the field written every
+time, no `refusal` stop. The Sonnet was not asked.
+
+- **Both keep Opus 5.5's surface, the Sonnet included**: thinking always on, `medium`
+  unasked, sampling and a forced `tool_choice` refused, thinking bound to its conversation,
+  on every account like Fable 5.2's. Sonnet 5.6 leaves Sonnet 5.5's shape: `between_tools`
+  is a 400 on it, so its ladder has no `none`. They join Opus 5.5's row of
+  `core/claude_surface.py` instead of gaining one. Until the row named them, both resolved
+  to the Opus 5 / Sonnet 5 row, whose prefixes start their names, and the catalogue row
+  alone would have made them selectable with two certain refusals (a slot stored at `none`
+  sent `disabled`; the structured-output door forced its tool on every schema it sends as
+  one) and no binding control beside their thinking.
+- **An output the provider declares unmatched is discarded, never repaired.** With
+  structured outputs, both models may stop on `schema_enforcement_failed`: HTTP 200, billed,
+  the content missing, cut or wrong. « Discard the invalid output, and retry a limited
+  number of times » (migration guides). LIA read that verdict nowhere, and the mechanical
+  repair of the native JSON door closed `{"items":[` into a valid empty extraction: a
+  failure filed as « nothing found » (the failing test came first).
+  `output_truncation.is_schema_unmatched` reads it, and `settle_native_result` rejects the
+  answer before any parse and any repair, complete JSON included. It is neither a truncation
+  nor a refusal, the two verdicts nothing resends (ADR-275): the same request may be
+  answered the next time, so `get_structured_output_with_retry` asks again within its bound,
+  and a caller that does not retry degrades as for any unusable answer. The vendor says the
+  same of strict tools; LIA sends none to Claude.
+- **A request carries both halves of a search the provider runs, or neither**: the rule and
+  the defect it closes are ADR-404's (amendment 2026-12-21).
+- **The refusal category `cryptanalysis`** joins the closed vocabulary of
+  `output_refusal.py` (Opus 5.5 and the 5.6 pair state it; the SDK's type does not list it
+  yet). An unknown category is still read as the bare refusal.
+- **The tariffs are the list prices**, the 5.5 pair's: 4 / 0.20 / 20 USD per million tokens
+  for Opus 5.6, 2 / 0.10 / 10 for Sonnet 5.6, the cache read at 0.05x the input, the whole
+  1M window at this one rate. The 5-minute and 1-hour cache writes (5 and 8, 2.50 and 4) are
+  the 1.25x and 2x multipliers already applied. No introductory rate is published, and the
+  batch discount is not expressed: LIA sends no batch.
+- **Opus 5.6 requires the vendor's 30-day data retention**, as the Fable 5 family already
+  did; Sonnet 5.6 does not. An account under the standard retention meets it. An
+  organization under zero data retention that the vendor has not admitted gets a 400 on every
+  request: the setting is the operator's account's, LIA neither reads nor changes it.
+
+**Stated limits.** The vendor advises using a JSON answer at `end_turn` only; LIA keeps the
+exception ADR-275 chose, a complete and valid JSON under the `max_tokens` verdict. It also
+advises about twice the expected output in `max_tokens`: a slot's budget is its
+administrator's (`llm_config_overrides`), and nothing here raises it.

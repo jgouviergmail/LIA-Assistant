@@ -287,10 +287,10 @@ class HitlInterruptPayload(BaseModel):
 **Fichier** : `apps/api/src/domains/agents/services/hitl/scope_detector.py`
 
 Détecte les opérations à scope dangereux nécessitant une confirmation renforcée.
-`detect_for_each_scope` est lu par la préparation FOR_EACH, l'orchestrateur et
-l'exécuteur parallèle ; dans `src/`, `detect_dangerous_scope` n'est atteint que par
-`should_escalate_to_destructive_confirm`, qu'aucun code de production n'appelle (voir le statut de
-Destructive Confirm ci-dessous).
+`detect_for_each_scope` est lu par l'orchestrateur, sur le plafond de la boucle, puis par la
+préparation FOR_EACH, sur ce que la boucle traitera vraiment ; dans `src/`,
+`detect_dangerous_scope` n'est atteint que par `should_escalate_to_destructive_confirm`,
+qu'aucun code de production n'appelle (voir le statut de Destructive Confirm ci-dessous).
 
 **Critères de détection** :
 - Opérations bulk (3+ items)
@@ -404,8 +404,11 @@ Interaction HITL pour les opérations bulk itératives via le pattern FOR_EACH.
 Planner génère ExecutionStep avec for_each
     → task_orchestrator détecte FOR_EACH pattern + évalue thresholds
     → Pré-exécute les providers UNE FOIS (for_each_hitl_prep.pre_execute_for_each_providers)
-    → Réénonce les claims avec les comptes MESURÉS (refresh_for_each_scope_claims —
-      le payload dit le compte réel, jamais le plafond for_each_max)
+    → Relève au compte MESURÉ un plafond que personne n'a demandé (with_measured_caps) :
+      ce qui est approuvé est ce qui s'exécute, dans la limite de
+      settings.for_each_max_hard_limit ; un nombre donné par la personne reste
+    → Réénonce les claims avec ce que la boucle traitera (refresh_for_each_scope_claims —
+      les éléments trouvés, dans la limite de son plafond)
     → Re-décide avec ces comptes (still_requiring_approval, même règle) : une
       LECTURE mesurée sous FOR_EACH_WARNING_THRESHOLD ne demande plus rien
       (mesuré 2026-11-15, E13 : 5 tickets lus un à un demandaient une
@@ -438,6 +441,21 @@ Planner génère ExecutionStep avec for_each
 > le ctx est gardé par `plan_id` + `turn_id` (un ctx d'un turn abandonné ne matche jamais) et
 > purgé au résultat final de l'orchestrateur.
 
+**Ce que dit la question** (2026-12-25, `for_each_confirmation.py`) :
+
+- **Une phrase entière par acte** (`core/i18n_hitl.py`, `act_send`, `act_create`, `act_update`,
+  `act_delete`, `act_read`, `act_other`), chaque langue plaçant le compte où sa grammaire le met.
+  Une boucle qui ne fait que lire le dit : c'est le catalogue qui le décide
+  (`plan_predicates.tool_is_mutation`), et « Cette action va affecter 50 éléments » a été dit d'une
+  lecture. Des étapes qui ne font pas la même chose ne reçoivent plus le verbe de la première.
+- **Chaque élément est nommé par ce que l'étape source en a dit.** Une boucle parcourt souvent des
+  identifiants seuls (`document_ids`) : `for_each_hitl_prep` retrouve dans le même résultat l'objet
+  qui porte cette référence (`documents[].document_id`) et en montre les champs de
+  `FOR_EACH_PREVIEW_FIELDS`. Une référence que nul objet ne porte, ou que deux portent, est
+  comptée sans être nommée : rien ne l'est au jugé.
+- **L'élément d'un autre domaine que l'acte est montré par ses propres valeurs** : un e-mail à
+  chacun de N contacts listait N lignes identiques « 📧 Email » sans nommer personne.
+
 > **v1.14.5 Change — Cancel Produces "OK, annule"**: When a user refuses a FOR_EACH HITL confirmation, the cancel result (now built by `for_each_confirm_node._cancel_result`, historically `_build_cancel_result()`) sets `draft_action_result` with `action: "cancel"` in the state. This triggers the response_node fast path (the same path used for draft cancellations), which produces a clean localized cancellation message (e.g., "OK, annule"). Previously, the cancel fell through to the initiative_node and response_node without proper context, producing broken or misleading error messages.
 
 **Utilitaires FOR_EACH** :
@@ -445,23 +463,20 @@ Planner génère ExecutionStep avec for_each
 ```python
 # apps/api/src/domains/agents/orchestration/for_each_utils.py
 
-def parse_for_each_reference(ref: str) -> tuple[str, str]:
+def parse_for_each_reference(for_each_ref: str) -> tuple[str | None, str | None]:
     """Extrait step_id et field_path depuis "$steps.get_contacts.contacts"."""
     ...
 
-def get_for_each_provider_step_id(for_each_ref: str) -> str:
+def get_for_each_provider_step_id(for_each_ref: str) -> str | None:
     """Extrait uniquement step_id depuis la référence FOR_EACH."""
     ...
 
-def is_for_each_ready_for_expansion(
-    for_each_ref: str,
-    completed_steps: dict[str, Any]
-) -> bool:
-    """Vérifie si le provider step est complété et FOR_EACH peut être expand."""
-    ...
-
-def count_items_at_path(data: Any, field_path: str) -> int:
-    """Compte le nombre d'items à la path spécifiée pour HITL pre-execution."""
+def items_walked(
+    for_each_ref: str, step_results: dict[str, dict[str, Any]]
+) -> list[Any] | None:
+    """Les éléments que la boucle parcourt : la même lecture pour la boucle qui s'exécute,
+    pour le compte que la personne approuve et pour la coupe que la réponse énonce.
+    None quand il n'y a rien à lire (source absente, en échec, champ non renvoyé)."""
     ...
 ```
 
@@ -724,9 +739,9 @@ Multi-step modification :
  Modifications multiples, autorisation requise. Je valide ?"
 ```
 
-**Implémentation** :
+**Implémentation** (schéma simplifié de `HitlQuestionGenerator.generate_plan_approval_question_stream`, qui rend les mots au fil de l'eau ; la variante non diffusée n'avait aucun appelant et a été retirée le 22/12/2026, ADR-107) :
 ```python
-async def generate_plan_approval_question(
+async def generate_plan_approval_question_stream(
     plan_summary: PlanSummary,
     approval_reasons: list[str],
     user_language: str | None = None,  # the declared language when absent (ADR-323)
@@ -760,20 +775,27 @@ async def generate_plan_approval_question(
     # Create LLM
     llm = create_llm(llm_type="hitl_plan_approval_question_generator")
 
-    # Invoke avec streaming
+    # Les mots seuls, puis le verdict du fournisseur (llm/answer_text)
     full_question = ""
-    async for chunk in llm.astream([
+    async for words in streamed_answer(llm.astream([
         SystemMessage(content=prompt),
         HumanMessage(content=json.dumps(context))
-    ]):
-        if hasattr(chunk, "content"):
-            full_question += chunk.content
+    ])):
+        full_question += words
 
     # Markdown normalization (7 regex patterns)
     normalized = normalize_markdown(full_question)
 
     return normalized
 ```
+
+**Une question est toujours posée** (2026-12-22). Si l'appel échoue, quelle que soit l'erreur du
+fournisseur, ou si sa réponse est coupée, déclinée ou vide, `StreamingService` pose la question
+écrite de l'interaction (`get_fallback_question`, six langues), à la suite de ce qui était déjà
+affiché ; `hitl_streaming_fallback_total{type, error_type}` la compte. Seules les erreurs natives
+de Python étaient rattrapées avant : une vraie panne de fournisseur cassait le tour, et une
+réponse vide laissait une carte sans question. `hitl_question_ttft_seconds` se mesure au premier
+mot, jamais au premier fragment d'un modèle qui réfléchit d'abord.
 
 ---
 
@@ -827,6 +849,9 @@ async def approval_gate_node(state: MessagesState, config: RunnableConfig) -> di
 > - **Response classification / resumption**: `HitlResponseClassifier` +
 >   `services/orchestration/service._parse_approval_decision()` +
 >   `services/hitl/resumption_strategies.py` (replay-safe, ADR-092).
+>   The person's words are read by the structured door alone, at most
+>   `HITL_REPLY_READINGS_MAX` times; what cannot be read raises `UnreadReplyError`, and every
+>   caller answers it with the decision that carries nothing out (ADR-153, amendment 2026-12-22).
 > - **Question generation**: `services/hitl/question_generator.py` streamed by
 >   `StreamingService` through the interaction registry (`services/hitl/registry.py`).
 
@@ -1088,7 +1113,7 @@ envoyé pouvait diverger de la dernière version affichée. La boucle est désor
 - la branche `edit` vit dans `nodes/draft_edit.py` (`edited`) et DIT ce qu'une modification
   n'a pas pu faire, la carte restant telle quelle : un refus du brouillon
   (`DraftEditRefused` : trop long, texte qui ressemble à un secret, résultat que l'outil du
-  brouillon refuse, réponse du modèle coupée à son budget →
+  brouillon refuse, réponse du modèle coupée, déclinée ou vide →
   `HitlMessages.get_draft_edit_refused`), ou une modification qui n'a rien changé
   (`get_draft_edit_changed_nothing`, avec ce que la carte permet de changer). Seule une panne
   du modificateur annule encore la carte ;
@@ -1101,6 +1126,13 @@ envoyé pouvait diverger de la dernière version affichée. La boucle est désor
   enregistré avec l'ancien. Des lignes que la plage de la carte ne tient pas sont refusées et
   dites, comme l'outil les refuse avant la carte, sur Google comme sur OneDrive (un lecteur A1
   pur, `domains/connectors/sheet_ranges.py`, lu par `agents/drive/write_checks.checked_write`) ;
+- la carte d'un nouvel événement nomme son agenda, et une correction peut en nommer un autre
+  (ADR-132, amendement du 25/12/2026) : le modèle écrit un NOM (`calendar`),
+  `agents/draft_destination.settle_calendar` le cherche parmi les agendas lus à la préparation
+  de la carte (`PendingDraftInfo.destinations`, à côté du contenu approuvé et publiés nulle
+  part), et change ensemble l'adresse, le nom affiché et la preuve de source. Ce qui n'est pas
+  fait est dit au-dessus de la carte (`edit_notice`, effacé par la réponse suivante) : agenda
+  inconnu ou ambigu, événement qui existe déjà, lot approuvé d'avance ;
 - garde de sécurité : `draft_edit_iteration >= settings.api_max_items_per_request` → cancel.
 
 **Invariant garanti : le contenu exécuté est exactement le dernier contenu affiché à
@@ -1137,6 +1169,8 @@ row = format_hitl_item_preview(
 ```
 
 The helper consumes `DRAFT_DISPLAY_REGISTRY` (see ADR-085) for emoji, label-extraction fields, optional secondary datetime, and the localized capitalized noun. Output format is invariant across the two paths: `{emoji} {Noun_capitalized} : {label} - {datetime_with_day_name}`. For `ForEachConfirmationInteraction`, a static helper `_steps_to_draft_type(steps)` resolves the FOR_EACH `tool_name` to a canonical `DraftType` string (e.g. `cancel_reminder_tool` → `"reminder_delete"`); when the mapping fails (non-draft domains like places/weather/routes), a legacy generic renderer takes over.
+
+An operation of LIA (`application_action`, one draft type for every operation) is named by its own declared card (ADR-410): `application/cards/door.operation_line` writes its emoji, its title, then its card's first facts under their labels (`🔔 Créer un rappel - Rappel : Appeler le dentiste - Prochain rappel : jeudi 15 janvier 2099 à 04:03`), an ellipsis marking those left out. What the cards of a lot warn of is said once each under the list (`lot_warnings`).
 
 ### Draft Modification Service (v1.11.4)
 

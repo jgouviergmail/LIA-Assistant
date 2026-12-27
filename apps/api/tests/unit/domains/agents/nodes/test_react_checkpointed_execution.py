@@ -701,7 +701,13 @@ def test_native_read_sidecars_preserve_exact_values_with_production_checkpoint_s
 
 @pytest.mark.parametrize(
     "marker",
-    [{"has_more": True}, {"nextPageToken": "next"}, {"complete": False}, {"truncated": True}],
+    [
+        {"has_more": True},
+        {"nextPageToken": "next"},
+        {"complete": False},
+        {"truncated": True},
+        {"next_offset": 40},
+    ],
 )
 def test_explicit_incomplete_reads_are_not_cacheable(marker: dict[str, object]) -> None:
     assert react_read_reuse.read_evidence({"success": True, "data": {"items": [1], **marker}}) == {

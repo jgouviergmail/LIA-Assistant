@@ -42,6 +42,7 @@ from src.domains.tool_assists.contact_card import (
 )
 from src.domains.tool_assists.door import AssistRun
 from src.domains.workbench.schemas.contacts import Contact, ContactAddress, ContactValue
+from tests.helpers.lia_own_mail import LIA_MAILBOX, from_lia, install_lia_addresses
 
 pytestmark = pytest.mark.unit
 
@@ -174,6 +175,8 @@ def test_a_value_past_its_bound_is_dropped() -> None:
 class _Mailbox:
     """The provider, with an HTML body that holds the signature."""
 
+    SEARCH_HITS_ARE_WHOLE = True
+
     def __init__(self, hits: int = 2, html: str | None = "<p>Thanks</p><p>Acme Ltd</p>") -> None:
         self.hits = hits
         self.html = html
@@ -181,7 +184,13 @@ class _Mailbox:
         self.size = 0
 
     async def search_emails(
-        self, query: str, *, max_results: int, use_cache: bool, headers_only: bool
+        self,
+        query: str,
+        *,
+        max_results: int,
+        use_cache: bool,
+        headers_only: bool,
+        page_token: str | None = None,
     ) -> dict[str, Any]:
         self.query, self.size = query, max_results
         return {"messages": [{"id": f"m{index}"} for index in range(self.hits)]}
@@ -500,3 +509,34 @@ async def test_lia_s_own_sms_command_email_never_reaches_the_model(
     await complete_contact(_run(), "c1")
 
     assert "command" not in read and code not in prompts[0]
+
+
+async def test_an_e_mail_lia_sent_from_its_own_mailbox_never_reaches_the_model(
+    mailbox: _Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-23, § 10: a contact filed for LIA's own mailbox lists LIA's e-mails, and
+    this assist is a model: LIA's words hold no signature of anyone's."""
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    read: list[str] = []
+    listed = mailbox.search_emails
+
+    async def search(query: str, **kwargs: Any) -> dict[str, Any]:
+        page = await listed(query, **kwargs)
+        own = from_lia({"id": "own", "subject": "Rappel"}, to="ana@acme.example")
+        return {"messages": [own, *page["messages"]]}
+
+    fetch = mailbox.get_message
+
+    async def get_message(message_id: str, *, use_cache: bool) -> dict[str, Any]:
+        read.append(message_id)
+        return await fetch(message_id, use_cache=use_cache)
+
+    monkeypatch.setattr(mailbox, "search_emails", search)
+    monkeypatch.setattr(mailbox, "get_message", get_message)
+    _answers(monkeypatch, FoundValues(values=[_found("organization", "Acme Ltd")]))
+    run = _run()
+
+    await complete_contact(run, "c1")
+
+    assert "own" not in read and read
+    assert asked == [run.user_id]

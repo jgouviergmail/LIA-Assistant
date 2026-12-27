@@ -1,4 +1,9 @@
-"""Exact reminder confirmation cannot silently move its approved first occurrence."""
+"""Exact reminder confirmation cannot silently move its approved first occurrence.
+
+Nor outlive it: a reminder nobody can create once its hour has passed is not offered for
+longer. The approval ends with the first occurrence, its card says so, and a later answer is
+told that the time allowed ran out — never that something changed, when nothing did.
+"""
 
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -8,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
+from src.core.date_contract import require_ahead
 from src.core.exceptions import ResourceConflictError
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.authorization import authorize_actor, load_actor
@@ -39,8 +45,7 @@ async def prepare_reminder_creation(
     actor = await load_actor(db, actor_id)
     timezone = actor.timezone or DEFAULT_USER_DISPLAY_TIMEZONE
     arming = resolve_reminder_creation(validated, timezone)
-    if arming.trigger_at <= datetime.now(UTC):
-        raise ValueError("A new reminder requires a future first occurrence")
+    require_ahead(arming.trigger_at, timezone)
     identity = command_id or uuid4()
     patch = ReminderCreatePatch(
         reminder_to_create=ReminderCreationValues(
@@ -53,7 +58,7 @@ async def prepare_reminder_creation(
     )
     await require_application_tools(db)
     await load_actor(db, actor_id)
-    return build_action_content(
+    draft = build_action_content(
         actor_id,
         REMINDER_CREATE_OPERATION,
         patch,
@@ -61,6 +66,7 @@ async def prepare_reminder_creation(
         patch.model_dump(mode="json", exclude_unset=True),
         command_id=identity,
     )
+    return draft.model_copy(update={"expires_at": min(draft.expires_at, arming.trigger_at)})
 
 
 async def execute_reminder_creation(
@@ -82,11 +88,13 @@ async def execute_reminder_creation(
     current = authorize_actor(actor)
     if (current.timezone or DEFAULT_USER_DISPLAY_TIMEZONE) != proposal.user_timezone:
         raise ResourceConflictError("reminder", detail={"error_code": "STALE_STATE"})
+    # Before the schedule is resolved again: a recurrence whose first occurrence has passed
+    # resolves to its next one, which reads as a change nobody made.
+    await _require_current_creation(db, actor_id, draft, proposal)
     source_data = ReminderCreate.model_validate(proposal.configuration.model_dump(mode="json"))
     arming = resolve_reminder_creation(source_data, proposal.user_timezone)
-    if arming.trigger_at != proposal.trigger_at or arming.trigger_at <= datetime.now(UTC):
+    if arming.trigger_at != proposal.trigger_at:
         raise ResourceConflictError("reminder", detail={"error_code": "STALE_STATE"})
-    await _require_current_creation(db, actor_id, draft, proposal)
     created = await ReminderService(db).create_reminder(
         actor_id,
         source_data,
@@ -115,8 +123,7 @@ async def _require_current_creation(
     actor = await load_actor(db, actor_id)
     if (actor.timezone or DEFAULT_USER_DISPLAY_TIMEZONE) != proposal.user_timezone:
         raise ResourceConflictError("reminder", detail={"error_code": "STALE_STATE"})
-    now = datetime.now(UTC)
-    if now >= draft.expires_at:
+    # The reminder's own hour, whatever end the envelope states: a draft prepared before
+    # its approval was bounded may still be waiting.
+    if datetime.now(UTC) >= min(draft.expires_at, proposal.trigger_at):
         raise CommandRejected("EXPIRED")
-    if proposal.trigger_at <= now:
-        raise ResourceConflictError("reminder", detail={"error_code": "STALE_STATE"})

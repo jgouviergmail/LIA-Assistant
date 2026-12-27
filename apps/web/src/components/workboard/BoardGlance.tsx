@@ -29,15 +29,11 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { columnIcon, laneIcon } from '@/lib/workboard/icons';
+import { columnIcon, laneIcon, laneKindOf } from '@/lib/workboard/icons';
+import { laneFilter, laneLabel, laneViews, readerHasCategories } from '@/lib/workboard/lanes';
 import { useWorkboardLanesStore } from '@/stores/workboardLanesStore';
 import { FilterChip } from '@/components/ui/filter-chip';
-import {
-  CONDITIONAL_STATUSES,
-  TICKET_STATUSES,
-  type BoardFilters,
-  type LaneRow,
-} from '@/types/workboard';
+import { CONDITIONAL_STATUSES, TICKET_STATUSES, type BoardFilters } from '@/types/workboard';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -153,11 +149,6 @@ function PillList({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-/** Every column of a lane: an aggregate over the whole board, never a page. */
-function laneTotal(lane: LaneRow): number {
-  return Object.values(lane.counts_by_status).reduce((sum, count) => sum + count, 0);
-}
-
 /** The figures themselves. Mounted only while the block is open. */
 function Figures({ lng, ready, stamp, onNarrow }: Omit<BoardGlanceProps, 'defaultOpen'>) {
   const { t } = useTranslation(lng);
@@ -180,8 +171,9 @@ function Figures({ lng, ready, stamp, onNarrow }: Omit<BoardGlanceProps, 'defaul
     status => !CONDITIONAL_STATUSES.has(status) || (summary.counts_by_status[status] ?? 0) > 0
   );
   const showCost = Boolean(user?.tokens_display_enabled) && summary.runs_total > 0;
-  // Absent from an API that predates categories: that reads as « none ».
-  const lanes = summary.lanes ?? [];
+  // Absent from an API that predates the lanes: that reads as « none ».
+  const lanes = laneViews(summary.lanes ?? [], user?.id, false);
+  const categorized = readerHasCategories(summary.lanes ?? [], user?.id);
 
   return (
     <div className="space-y-4">
@@ -239,30 +231,22 @@ function Figures({ lng, ready, stamp, onNarrow }: Omit<BoardGlanceProps, 'defaul
       </PillList>
 
       {lanes.length > 0 && (
-        <PillList label={t('workboard.summary.by_category')}>
+        <PillList label={t('workboard.summary.by_lane')}>
           {lanes.map(lane => (
-            <li key={lane.category_id ?? 'unfiled'}>
+            <li key={lane.key}>
               <FilterChip
                 size="compact"
                 className="h-auto min-h-8 bg-background sm:h-auto sm:min-h-9"
-                lead={laneIcon(lane.category_id !== null, 'text-primary')}
+                lead={laneIcon(laneKindOf(lane), 'text-primary')}
                 label={
                   <span className="min-w-0 break-words text-left">
-                    {lane.name ?? t('workboard.lanes.unfiled')}
+                    {laneLabel(lane, t, categorized)}
                   </span>
                 }
                 trail={
-                  <span className="font-semibold tabular-nums">
-                    {formatNumber(laneTotal(lane))}
-                  </span>
+                  <span className="font-semibold tabular-nums">{formatNumber(lane.total)}</span>
                 }
-                onToggle={() =>
-                  onNarrow(
-                    lane.category_id === null
-                      ? { uncategorized: true }
-                      : { category: [lane.category_id] }
-                  )
-                }
+                onToggle={() => onNarrow(laneFilter(lane))}
               />
             </li>
           ))}

@@ -39,6 +39,15 @@ typedef struct {
  */
 esp_err_t voice_media_make(voice_media_t *media, turn_gate_t *gate);
 
+/**
+ * @brief A session is over, its microphone stopped: the renderer lets go of the session's stream
+ *        (its decoder's thread, its converter, what it still held of the voice) and the speaker's
+ *        device closes. The sound port is then as after a start: the next session's microphone
+ *        finds its clock (voice_speaker.h), and nothing of a session is kept by the next one.
+ *        At every session's end, whatever the wire; nothing when no stream was played.
+ */
+void voice_media_rest(voice_media_t *media);
+
 #ifdef __cplusplus
 }
 #endif

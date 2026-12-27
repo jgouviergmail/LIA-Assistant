@@ -33,7 +33,6 @@ import asyncio
 import re
 import time
 from contextlib import suppress
-from functools import lru_cache
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -42,19 +41,17 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from src.core.config import settings
 from src.core.i18n import get_language_name, resolve_language
 from src.core.llm_config_helper import llm_call_timeout_seconds
-from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts import load_prompt
+from src.domains.agents.registry.domain_taxonomy import home_domain
+from src.infrastructure.llm.client_retries import may_be_asked_again
 from src.infrastructure.llm.factory import get_llm
-from src.infrastructure.llm.structured_output import (
-    StructuredOutputError,
-    StructuredOutputTruncatedError,
-    get_structured_output,
-)
+from src.infrastructure.llm.structured_output import StructuredOutputError, get_structured_output
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.owner_identity import owner_identity_block
 
 from .for_each_rules import validate_for_each_patterns as validate_for_each_patterns
+from .plan_instant_check import passed_instant_rejection
 from .plan_link_check import unadmitted_link_rejection
 
 # Pure plan predicates extracted to plan_predicates.py (file-size ratchet):
@@ -81,6 +78,7 @@ from .validation_models import SemanticIssueType as SemanticIssueType
 from .validation_models import SemanticValidationOutput as SemanticValidationOutput
 from .validation_models import SemanticValidationResult as SemanticValidationResult
 from .validation_models import programmatic_rejection
+from .validator_lines import validator_lines as validator_lines
 
 logger = get_logger(__name__)
 
@@ -95,38 +93,29 @@ logger = get_logger(__name__)
 # ============================================================================
 
 
-@lru_cache(maxsize=1)
-def validator_lines() -> dict[str, str]:
-    """The verdicts of the deterministic rules, read once from the store.
-
-    The planner reads them on replan, so they are prompt text and live in
-    ``semantic_validator_lines`` (prompt audit 2026-09-12, lot B).
-
-    Returns:
-        Verdict key → str.format template.
-    """
-    return dict(parse_prompt_sections(read_prompt_file("semantic_validator_lines"), 2))
-
-
-def _reference_rejection(plan: ExecutionPlan, start_time: float) -> SemanticValidationResult | None:
-    """The deterministic verdict on the plan's references, before any model call.
+def _parameter_rejection(plan: ExecutionPlan, start_time: float) -> SemanticValidationResult | None:
+    """The deterministic verdict on what the plan's parameters hold, before any model call.
 
     First the ghost dependencies: a ``$steps`` reference must use the result key
     its step produces (``$steps.step_2.events`` when step_2 is a weather tool,
     which produces ``weathers``, is rejected). Then the chained values the runtime
     guard would refuse for their meaning (ADR-335), named with the fields that pass.
-    Each is plan-caused, so each is rejected and re-planned before execution.
+    Then the instants something fires at that have passed (ADR-346). Each is
+    plan-caused, so each is rejected and re-planned before execution.
 
     Args:
         plan: The plan to check.
         start_time: ``time.time()`` at validation entry.
 
     Returns:
-        The rejection, or None when every reference resolves and passes.
+        The rejection, or None when every reference resolves and passes and every
+        instant is ahead.
     """
     refs_valid, refs_feedback = validate_steps_references(plan)
     if refs_valid:
-        return unadmitted_link_rejection(plan, validator_lines(), start_time)
+        return unadmitted_link_rejection(
+            plan, validator_lines(), start_time
+        ) or passed_instant_rejection(plan, validator_lines(), start_time)
     logger.warning(
         "semantic_validation_ghost_dependency",
         step_count=len(plan.steps),
@@ -268,11 +257,7 @@ def should_trigger_semantic_validation(
         return False, "well_formed_cross_domain_mutation"
 
     # 1. Multi-domain in plan: coordination needs verification
-    plan_domains = set()
-    for step in plan.steps:
-        if step.agent_name:
-            domain = step.agent_name.removesuffix("_agent")
-            plan_domains.add(domain)
+    plan_domains = {home_domain(step.agent_name) for step in plan.steps if step.agent_name}
     if len(plan_domains) > 1:
         return True, f"multi_domain:{','.join(sorted(plan_domains))}"
 
@@ -998,11 +983,12 @@ class PlanSemanticValidator:
             insufficient_result.validation_duration_seconds = time.time() - start_time
             return insufficient_result
 
-        # Pre-LLM reference rules: a ghost dependency, then a chained value whose
-        # meaning its parameter does not accept (ADR-335). Both force a re-plan.
-        reference_rejection = _reference_rejection(plan, start_time)
-        if reference_rejection is not None:
-            return reference_rejection
+        # Pre-LLM rules on what the parameters hold: a ghost dependency, a chained value
+        # whose meaning its parameter does not accept (ADR-335), an instant to fire at
+        # that has passed (ADR-346). Each forces a re-plan.
+        parameter_rejection = _parameter_rejection(plan, start_time)
+        if parameter_rejection is not None:
+            return parameter_rejection
 
         # =====================================================================
         # PLACEHOLDER CONTACT VALIDATION: Pre-LLM detection of fabricated emails
@@ -1165,16 +1151,14 @@ class PlanSemanticValidator:
                     ),
                     timeout=self._timeout_seconds,
                 )
-            except StructuredOutputTruncatedError:
-                # The retry below squares a residual EMPTY-answer rate; it
-                # cannot complete an answer the output budget cut, so it would
-                # only be paid twice before the same fail-open (ADR-275).
-                raise
             except StructuredOutputError as first_error:
                 # deepseek-v4-flash keeps a residual empty-answer rate on this
                 # call (measured 2/9 on 2026-07-17 even after the prompt-conflict
                 # fix): ONE retry squares the residual (~4 %) before the
-                # fail-open fallback below would give the plan a free pass.
+                # fail-open fallback below would give the plan a free pass. What
+                # it cannot heal falls open at once (ADR-221, ADR-275).
+                if not may_be_asked_again(self._llm, first_error, 0):
+                    raise
                 logger.warning(
                     "semantic_validation_retry",
                     error_type=type(first_error).__name__,

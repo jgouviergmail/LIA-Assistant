@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
+from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY, home_domain
 from src.domains.agents.registry.semantic_inventory import collect_static_manifests
 from src.domains.agents.semantic.expansion_service import get_expansion_service
 from src.domains.agents.semantic.registry_integrity import INTERNAL_SOURCE_DOMAINS
@@ -82,8 +82,7 @@ def registry() -> Any:
 
 
 def _manifest_domain(manifest: Any) -> str:
-    agent = getattr(manifest, "agent", None) or ""
-    return agent.removesuffix("_agent")
+    return home_domain(getattr(manifest, "agent", None) or "")
 
 
 @pytest.mark.unit

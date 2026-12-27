@@ -19,10 +19,17 @@ from __future__ import annotations
 
 import pytest
 
+from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.services.hitl.interactions.draft_critique import (
     DraftCritiqueInteraction,
 )
 from src.domains.shared.markdown_literal import read_as_markdown
+from tests.unit.domains.agents.application.cards.drafts import (
+    reminder_creation,
+    reminder_removal,
+    reshaped,
+    routine_removal,
+)
 
 
 def _batch(draft_type: str) -> list[dict]:
@@ -31,12 +38,12 @@ def _batch(draft_type: str) -> list[dict]:
         {
             "draft_id": "d1",
             "draft_type": draft_type,
-            "draft_content": {"to": "matheo@example.com", "subject": "Je t'aime"},
+            "draft_content": {"to": "leo@example.com", "subject": "Compte rendu"},
         },
         {
             "draft_id": "d2",
             "draft_type": draft_type,
-            "draft_content": {"to": "hua@example.com", "subject": "Je t'aime"},
+            "draft_content": {"to": "hua@example.com", "subject": "Compte rendu"},
         },
     ]
 
@@ -186,11 +193,65 @@ def test_email_batch_shows_distinct_recipients(
         batch_total=2,
         user_language="fr",
     )
-    assert "matheo@example.com" in read_as_markdown(msg), msg
+    assert "leo@example.com" in read_as_markdown(msg), msg
     assert "hua@example.com" in read_as_markdown(msg), msg
     # The two item rows must not be identical.
     rows = [line for line in msg.splitlines() if line.startswith("- ")]
     assert len(rows) == 2 and rows[0] != rows[1], rows
+
+
+def test_a_lot_of_actions_says_what_each_one_is(interaction: DraftCritiqueInteraction) -> None:
+    """A loop's reminders are approved from this list alone: their words and hours stand in it."""
+    words = ("Relire le compte rendu de mars", "Relire le compte rendu d'avril")
+    sides = ("after", "intent")
+    drafts = [
+        {
+            "draft_type": "application_action",
+            "draft_content": reshaped(
+                reminder_creation(),
+                {f"{side}.reminder_to_create.configuration.content": said for side in sides},
+            ),
+        }
+        for said in words
+    ]
+
+    msg = read_as_markdown(
+        interaction._generate_batch_critique("application_action", drafts, len(drafts), "fr")
+    )
+
+    rows = [line for line in msg.splitlines() if line.startswith("- ")]
+    assert len(rows) == len(words)
+    for row, said in zip(rows, words, strict=True):
+        assert "Créer un rappel" in row and said in row and "15 janvier 2099" in row
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "zh-CN"])
+def test_a_lot_of_actions_says_once_what_each_card_warns_of(
+    interaction: DraftCritiqueInteraction, language: str
+) -> None:
+    """A card alone says what goes with the thing removed: approved together, it is said too."""
+    removals = [routine_removal("Veille"), reminder_removal(weekly=True), routine_removal("Bilan")]
+    drafts = [{"draft_type": "application_action", "draft_content": each} for each in removals]
+    labels = get_draft_preview_labels(language)
+    warned = [labels["card.note.run_history_removed"], labels["card.note.series_removed"]]
+
+    msg = interaction._generate_batch_critique("application_action", drafts, len(drafts), language)
+
+    paragraphs = msg.split("\n\n")
+    assert [each for each in paragraphs if each[3:] in warned] == [f"⚠️ {said}" for said in warned]
+    assert paragraphs.index(f"⚠️ {warned[0]}") > next(
+        at for at, each in enumerate(paragraphs) if "Bilan" in each
+    )
+
+
+def test_a_lot_of_actions_that_warn_of_nothing_warns_of_nothing(
+    interaction: DraftCritiqueInteraction,
+) -> None:
+    drafts = [{"draft_type": "application_action", "draft_content": reminder_creation()}]
+
+    msg = interaction._generate_batch_critique("application_action", drafts, 1, "fr")
+
+    assert msg.count("⚠️") == 1 and msg.startswith("⚠️")
 
 
 async def test_the_streamed_batch_keeps_its_no_break_spaces(

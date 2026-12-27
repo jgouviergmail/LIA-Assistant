@@ -219,6 +219,8 @@ async def fetch_user_rag_context(
             session_id=thread_id_for_rag,
             conversation_id=runtime_source_conversation_id(context),
             run_id=run_id,
+            # The message asked for none of these passages: the search is told so.
+            unasked=True,
         )
         if rag_result and rag_result.chunks:
             observe(
@@ -296,6 +298,8 @@ async def fetch_memory_profile(
             conversation_id=runtime_source_conversation_id(_ctx),
             include_debug=True,
             subjects=subjects,
+            # The profile a turn's answer reads: its memory judge may add to it.
+            judged=True,
         )
     except (ValueError, KeyError, RuntimeError, AttributeError, OSError) as e:
         logger.warning(

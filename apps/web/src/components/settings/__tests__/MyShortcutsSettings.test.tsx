@@ -34,8 +34,10 @@ const AVAILABILITY: SettingsSearchAvailability = {
   ragSpacesEnabled: true,
   imageGenerationEnabled: true,
   telephonyEnabled: true,
+  residentEnabled: true,
   hapticsSupported: true,
   debugUserAccess: true,
+  livedIn: true,
 };
 
 /**

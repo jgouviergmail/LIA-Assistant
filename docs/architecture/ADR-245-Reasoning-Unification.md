@@ -288,3 +288,58 @@ from the catalogue. They are absent from `sync_diff.COMPARED_FIELDS`, so an
 point, since the catalogue marks `temperature` unsupported on a model that
 accepts it. Trusting those columns would have traded a latent defect for an
 active one.
+
+## Amendment 2026-12-22 — a model shows only the levels it runs
+
+Owner's rule, the same day: « un modèle ne doit exposer que les valeurs qui lui sont
+applicables ».
+
+**What was met.** A slot whose shipped default asks for no thinking (`briefing`) was moved,
+in the admin dialog, to a model that cannot stop reasoning, nothing else touched. The dialog
+emptied the level under the entry « Default (model) » and saved nothing for it. The server
+reads an empty level as the SLOT's default level (the inheritance of the 2026-09-05
+amendment), here `none`, which that model does not offer. The runtime served it at `low`, as
+designed. The boot audit refused it at every start (forty-one error lines in one night on
+the development instance), the card showed no reasoning at all, and the reopened dialog
+showed an empty list: saving again stored nothing again.
+
+**The cause.** One fact, the level a slot runs at, had four readers and three readings:
+« nothing stored » was the model's own default for the page, the slot's default for the
+merge, and a choice somebody made for the audit; only the translator read it through the
+ladder. It is not a transient state: it reproduces with every source current.
+
+Three decisions:
+
+1. **What a level becomes on a model is published**, by the function that serves it:
+   `GET /llm-config/metadata` carries `reasoning_applied_levels`, for every level of the
+   ladder the one `reasoning/coerce.coerce` returns for that model
+   (`LLMConfigService._reasoning_metadata`). The page holds no rule of its own; a test holds
+   every published level to the ladder the same payload offers.
+2. **The page keeps what the slot asks and derives what the selected model runs**, at every
+   render (`formAsShown`, `configDialogHelpers.ts`): what it shows is what it saves, and no
+   transition (opening, a model picked, a name typed, a provider changed) decides it. A model
+   that can stop shows « none » again after one that cannot: the ask is never lost. The card
+   reads the same (`reasoningThatRuns`). The entry « Default (model) » is gone with its key
+   in six languages: it stored nothing, so it promised a default it did not apply.
+3. **The boot audit holds a CHOSEN level to the ladder**: a shipped default against its own
+   model, or a level an administrator stored (`llm_config_helper.chosen_reasoning_level`). A level a slot
+   merely inherits on another model is the designed state, served by the translator and
+   counted there (`llm_reasoning_coerced_total`); the demonstrator relies on it when its
+   operator sets no level (`provisioning/demo_llm.py`).
+
+**The write path is unchanged.** It rejects a submitted level the model does not offer; a
+write naming a model and no level keeps inheriting. Refusing that inheritance at write time
+was considered and rejected: it would refuse the demonstrator's own provisioning, and a slot
+on a model that does not reason has no level it could store instead.
+
+**Known limit.** `validate_thinking_token_budget` judges the configured level, not the served
+one: a write naming only a model whose ladder serves the slot's light default at a heavy
+depth is not held to the budget floor. The dialog cannot produce it (it saves the served
+level); a direct API write can.
+
+**Verification.** `test_metadata_reasoning_contract.py` (the published map equals the
+runtime's coercion for every default model and every ladder shape), `test_config_cache_audit.py`
+(inherited: silent; stored or shipped: refused), the dialog's own journey in
+`AdminLLMConfigSection.test.tsx` (the model changed and nothing else: the list shows the
+served level, holds the model's levels alone, and the save carries it). On the development
+instance the audit reports `llm_effective_matrix_validated` again, with `briefing` unchanged.

@@ -15,6 +15,52 @@ Array = np.ndarray
 TAU = 2.0 * np.pi
 
 
+@dataclass(frozen=True)
+class Measures:
+    """What sets the two BIPs apart, in units; everything else is the same part."""
+
+    # half width of the shell around the screen; half width and half height of its opening
+    head: float
+    opening: tuple[float, float]
+    # distance from the axis where an ear starts, then a shoulder, a leg and its hip
+    ear: float
+    shoulder: float
+    leg: float
+    hip: float
+    # half width and half depth of the body, and how big a boot is across
+    trunk: tuple[float, float]
+    boot: float
+    # the lettering: how wide, and how high it is printed
+    print: tuple[float, float]
+    # height of the roll around the neck and its radius, for who wears one
+    collar: tuple[float, float] | None = None
+
+
+MALE = Measures(
+    head=0.9700,
+    opening=(0.758, 0.4850),
+    ear=0.866,
+    shoulder=0.602,
+    leg=0.3205,
+    hip=0.288,
+    trunk=(0.522, 0.405),
+    boot=1.0,
+    print=(0.2135, 0.5445),
+)
+FEMALE = Measures(
+    head=0.886,
+    opening=(0.664, 0.4930),
+    ear=0.784,
+    shoulder=0.535,
+    leg=0.280,
+    hip=0.252,
+    trunk=(0.424, 0.372),
+    boot=0.93,
+    print=(0.1920, 0.5200),
+    collar=(0.640, 0.052),
+)
+
+
 @dataclass
 class MeshData:
     """A mesh ready for Blender: positions, faces, per-vertex UV and per-face material slot."""
@@ -157,7 +203,7 @@ class Surface:
 HEAD_Z = 1.3275
 HEAD_INSIDE = np.array([0.0, 0.0, HEAD_Z])
 SCREEN_Z = 1.3217
-OPEN_A, OPEN_B, OPEN_N = 0.758, 0.4850, 4.1
+OPEN_N = 4.1
 LIP = 0.034
 FRONT_Y, EQUATOR_Y, BACK_DEPTH = -0.665, -0.01, 0.60
 HEAD_COLS = 160
@@ -180,15 +226,16 @@ def _smooth_rows(grid: Array, first: int, last: int, passes: int) -> Array:
     return grid
 
 
-def head_surface() -> tuple[Surface, int]:
+def head_surface(m: Measures) -> tuple[Surface, int]:
     """Outer shell from the screen lip over the side to the back; returns it and the equator row."""
     al = np.arange(HEAD_COLS) * TAU / HEAD_COLS
-    x0, z0 = ring(al, OPEN_A + LIP, OPEN_B + LIP, OPEN_B + LIP, OPEN_N, OPEN_N)
-    x1, z1 = ring(al, 0.9700, 0.8130, 0.6840, 3.67, 4.2)
+    across, up = m.opening
+    x0, z0 = ring(al, across + LIP, up + LIP, up + LIP, OPEN_N, OPEN_N)
+    x1, z1 = ring(al, m.head, 0.8130, 0.6840, 3.67, 4.2)
     z0, z1 = z0 + SCREEN_Z, z1 + HEAD_Z
-    up, down = np.maximum(np.sin(al), 0) ** 1.5, np.maximum(-np.sin(al), 0) ** 1.5
-    m_front = 2.75 - 0.68 * up - 0.30 * down
-    m_back = 2.7 - 0.3 * up
+    above, below = np.maximum(np.sin(al), 0) ** 1.5, np.maximum(-np.sin(al), 0) ** 1.5
+    m_front = 2.75 - 0.68 * above - 0.30 * below
+    m_back = 2.7 - 0.3 * above
     y0 = FRONT_Y + bow(x0, z0)
     rows = []
     front, back = 30, 34
@@ -208,26 +255,27 @@ def head_surface() -> tuple[Surface, int]:
     return Surface(grid), front
 
 
-def head_grid(surface: Surface) -> Array:
+def head_grid(surface: Surface, m: Measures) -> Array:
     """Ring grid of the whole shell: inner wall, rounded lip, then the outer surface."""
     al = np.arange(HEAD_COLS) * TAU / HEAD_COLS
+    across, up = m.opening
     rows = []
-    wx, wz = ring(al, OPEN_A, OPEN_B, OPEN_B, OPEN_N, OPEN_N)
+    wx, wz = ring(al, across, up, up, OPEN_N, OPEN_N)
     y_edge = FRONT_Y + bow(wx, wz + SCREEN_Z)
     for depth in (0.16, 0.08):
         rows.append(np.stack([wx, y_edge + LIP + depth, wz + SCREEN_Z], 1))
     for k in range(0, 8):
         t = k / 8 * np.pi / 2
         off = LIP * (1 - np.cos(t))
-        x, z = ring(al, OPEN_A + off, OPEN_B + off, OPEN_B + off, OPEN_N, OPEN_N)
+        x, z = ring(al, across + off, up + off, up + off, OPEN_N, OPEN_N)
         y = FRONT_Y + bow(x, z + SCREEN_Z) + LIP * (1 - np.sin(t))
         rows.append(np.stack([x, y, z + SCREEN_Z], 1))
     return np.concatenate([np.array(rows), surface.grid])
 
 
-def head_shell(surface: Surface) -> MeshData:
+def head_shell(surface: Surface, m: Measures) -> MeshData:
     """White shell around the screen, closed at the back."""
-    return loft(head_grid(surface), False, True)
+    return loft(head_grid(surface, m), False, True)
 
 
 def cap(surface: Surface, equator: int) -> MeshData:
@@ -249,7 +297,7 @@ def cap(surface: Surface, equator: int) -> MeshData:
     return loft(np.array(rows), True, False)
 
 
-def screen() -> MeshData:
+def screen(m: Measures) -> MeshData:
     """Black bezel (slot 1) and domed glass (slot 0); UV carries the front coordinates."""
     cols = 128
     al = np.arange(cols) * TAU / cols
@@ -257,7 +305,7 @@ def screen() -> MeshData:
     slots: list[int] = []
 
     def add(inset: float, back: float, slot: int) -> None:
-        a, b = OPEN_A - inset, OPEN_B - inset
+        a, b = m.opening[0] - inset, m.opening[1] - inset
         x, z = ring(al, a, b, b, OPEN_N, OPEN_N)
         rows.append(np.stack([x, FRONT_Y + bow(x, z + SCREEN_Z) + back, z + SCREEN_Z], 1))
         slots.append(slot)
@@ -275,7 +323,7 @@ def screen() -> MeshData:
     ):
         add(inset, back, 1)
     inset0, back0 = 0.0305, 0.030
-    ga, gb = OPEN_A - inset0, OPEN_B - inset0
+    ga, gb = m.opening[0] - inset0, m.opening[1] - inset0
     steps = 40
     for k in range(steps):
         rho = 1 - (k / steps) ** 1.25
@@ -290,9 +338,9 @@ def screen() -> MeshData:
     return data
 
 
-def ear(side: int) -> list[MeshData]:
+def ear(side: int, m: Measures) -> list[MeshData]:
     """Blue headphone: a bevelled base and its domed button, along the X axis."""
-    origin = np.array([side * 0.866, -0.165, 1.3025])
+    origin = np.array([side * m.ear, -0.165, 1.3025])
     axis = np.array([side, 0.0, 0.0])
     base = fillet(
         [
@@ -323,7 +371,7 @@ def ear(side: int) -> list[MeshData]:
 
 # --------------------------------------------------------------------------- body
 
-BODY_Z, BODY_A, BODY_D, BODY_LOW, BODY_TOP = 0.660, 0.522, 0.405, 0.3325, 0.170
+BODY_Z, BODY_LOW, BODY_TOP = 0.660, 0.3325, 0.170
 BODY_P, BODY_N = 2.35, 2.25
 BODY_Y = -0.045  # the body sits under the middle of the head
 
@@ -333,29 +381,31 @@ def _body_scale(z: Array) -> Array:
     return np.maximum(1 - np.abs((z - BODY_Z) / h) ** BODY_P, 0) ** (1 / BODY_P)
 
 
-def body() -> MeshData:
+def body(m: Measures) -> MeshData:
     """White bowl under the head."""
     cols = 112
     th = np.arange(cols) * TAU / cols
+    wide, deep = m.trunk
     rows = []
     for lat in np.linspace(-np.pi / 2 * 0.985, np.pi / 2 * 0.985, 56):
         sz, cz = np.sin(lat), np.cos(lat)
-        m = (abs(sz) ** BODY_P + cz**BODY_P) ** (1 / BODY_P)
-        g, h = cz / m, sz / m
-        x, y = ring(th, BODY_A * g, BODY_D * g, BODY_D * g, BODY_N, BODY_N)
+        k = (abs(sz) ** BODY_P + cz**BODY_P) ** (1 / BODY_P)
+        g, h = cz / k, sz / k
+        x, y = ring(th, wide * g, deep * g, deep * g, BODY_N, BODY_N)
         y = y + BODY_Y
         z = BODY_Z + h * (BODY_LOW if h < 0 else BODY_TOP)
         rows.append(np.stack([x, y, np.full_like(x, z)], 1))
     return loft(np.array(rows), True, True)
 
 
-def body_front(x: Array, z: Array) -> tuple[Array, Array]:
+def body_front(x: Array, z: Array, m: Measures) -> tuple[Array, Array]:
     """Point and outward normal of the belly in front of (x, z)."""
+    wide, deep = m.trunk
 
     def depth(px: Array, pz: Array) -> Array:
         g = _body_scale(pz)
-        inner = np.maximum(1 - np.abs(px / np.maximum(BODY_A * g, 1e-6)) ** BODY_N, 1e-6)
-        return BODY_Y - BODY_D * g * inner ** (1 / BODY_N)
+        inner = np.maximum(1 - np.abs(px / np.maximum(wide * g, 1e-6)) ** BODY_N, 1e-6)
+        return BODY_Y - deep * g * inner ** (1 / BODY_N)
 
     x, z = np.asarray(x, float), np.asarray(z, float)
     e = 1e-3
@@ -376,14 +426,29 @@ def neck() -> MeshData:
     return lathe(np.array(prof), np.array([0.0, BODY_Y, 0.0]), np.array([0.0, 0.0, 1.0]), 64)
 
 
+def collar(m: Measures) -> Array:
+    """The path of a soft roll around the neck, under the chin: it lies on the body, lower in
+    front than at the nape."""
+    if m.collar is None:
+        raise ValueError("a BIP without a collar")
+    height, radius = m.collar
+    wide, deep = m.trunk
+    th = np.arange(44) * TAU / 44
+    z = height + 0.045 * (1 + np.sin(th)) / 2
+    g = _body_scale(z)
+    x, y = ring(th, 1.0, 1.0, 1.0, BODY_N, BODY_N)
+    sunk = 0.30 * radius
+    return np.stack([x * (wide * g - sunk), y * (deep * g - sunk) + BODY_Y, z], 1)
+
+
 # --------------------------------------------------------------------------- limbs
 
-SHOULDER = np.array([0.602, -0.03, 0.6875])
+ARM_Y, ARM_Z = -0.03, 0.6875
 ARM_ANGLE, ARM_BEND, ARM_CUT = np.radians(19.0), np.radians(7.0), np.radians(7.0)
 ELBOW_S, WRIST_S, TIP_S = 0.150, 0.382, 0.517
 
 
-def arm_frame(side: int, s: float) -> tuple[Array, Array, Array]:
+def arm_frame(side: int, s: float, m: Measures) -> tuple[Array, Array, Array]:
     """Centre of the arm at distance `s` from the shoulder, its direction and its outward normal."""
 
     def angle(at: Array) -> Array:
@@ -392,21 +457,21 @@ def arm_frame(side: int, s: float) -> tuple[Array, Array, Array]:
 
     steps = np.linspace(0, s, 65)
     a = angle((steps[:-1] + steps[1:]) / 2)
-    x = SHOULDER[0] + np.sum(np.sin(a) * np.diff(steps))
-    z = SHOULDER[2] - np.sum(np.cos(a) * np.diff(steps))
+    x = m.shoulder + np.sum(np.sin(a) * np.diff(steps))
+    z = ARM_Z - np.sum(np.cos(a) * np.diff(steps))
     end = float(angle(np.array(s)))
-    centre = np.array([side * x, SHOULDER[1], z])
+    centre = np.array([side * x, ARM_Y, z])
     along = np.array([side * np.sin(end), 0.0, -np.cos(end)])
     outward = np.array([side * np.cos(end), 0.0, np.sin(end)])
     return centre, along, outward
 
 
-def arm_tube(side: int, profile: Array, seg: int = 72) -> MeshData:
+def arm_tube(side: int, profile: Array, m: Measures, seg: int = 72) -> MeshData:
     """Revolve a (radius, distance) profile around the slightly bent axis of the arm."""
     th = np.arange(seg) * TAU / seg
     rings = []
     for r, s in profile:
-        centre, along, outward = arm_frame(side, float(s))
+        centre, along, outward = arm_frame(side, float(s), m)
         t = (
             np.clip((s - ELBOW_S) / (WRIST_S - ELBOW_S), 0, 1) * ARM_CUT
         )  # the cuff is cut at a slant
@@ -416,7 +481,7 @@ def arm_tube(side: int, profile: Array, seg: int = 72) -> MeshData:
     return loft(np.array(rings), True, True)
 
 
-def arm(side: int) -> dict[str, MeshData]:
+def arm(side: int, m: Measures) -> dict[str, MeshData]:
     """Blue sleeve, white forearm and blue mitten, each a separate rigid part."""
     sleeve = fillet(
         [
@@ -454,13 +519,13 @@ def arm(side: int) -> dict[str, MeshData]:
     hand = [(0.1440 * np.cos(a), 0.378 + 0.1440 * np.sin(a)) for a in inner]
     hand += [(0.1440 * np.cos(a) ** 0.94, 0.378 + 0.139 * np.sin(a) ** 0.97) for a in t]
     return {
-        "sleeve": arm_tube(side, densify(sleeve, 0.02)),
-        "forearm": arm_tube(side, densify(fillet(barrel, 4), 0.02)),
-        "hand": arm_tube(side, np.array(hand)),
+        "sleeve": arm_tube(side, densify(sleeve, 0.02), m),
+        "forearm": arm_tube(side, densify(fillet(barrel, 4), 0.02), m),
+        "hand": arm_tube(side, np.array(hand), m),
     }
 
 
-LEG_X, LEG_Y = 0.3205, -0.02
+LEG_Y = -0.02
 DOME_Z, DOME_H, DOME_R, DOME_D = 0.057, 0.345, 0.2590, 0.262
 
 
@@ -470,9 +535,9 @@ def _foot_outline(
     return ring(th, half, back, front, n, n)
 
 
-def leg(side: int) -> dict[str, MeshData]:
+def leg(side: int, m: Measures) -> dict[str, MeshData]:
     """White dome, blue toe-capped boot with its sole, and the blue hip sleeve."""
-    cx = side * LEG_X
+    cx = side * m.leg
     cols = 96
     th = np.arange(cols) * TAU / cols
 
@@ -544,13 +609,21 @@ def leg(side: int) -> dict[str, MeshData]:
         ],
         8,
     )
+
+    def sized(rows: Array) -> Array:
+        """Around the axis of the leg: a smaller boot is as tall."""
+        if m.boot == 1.0:
+            return rows
+        axis = np.array([cx, LEG_Y, 0.0])
+        return axis + (rows - axis) * [m.boot, m.boot, 1.0]
+
     return {
-        "dome": loft(dome, True, True),
-        "sole": loft(np.array(sole_rows), True, True),
-        "boot": loft(np.array(boot_rows), False, False),
+        "dome": loft(sized(dome), True, True),
+        "sole": loft(sized(np.array(sole_rows)), True, True),
+        "boot": loft(sized(np.array(boot_rows)), False, False),
         "hip": lathe(
             densify(hip, 0.02),
-            np.array([side * 0.288, -0.015, 0.335]),
+            np.array([side * m.hip, -0.015, 0.335]),
             np.array([side * -0.12, 0.0, 1.0]),
             72,
         ),

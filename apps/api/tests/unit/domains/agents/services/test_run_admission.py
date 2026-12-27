@@ -20,7 +20,12 @@ from typing import Any
 import pytest
 
 from src.core.config import settings
-from src.core.field_names import FIELD_ERROR, FIELD_ERROR_CODE, FIELD_SUCCESS
+from src.core.field_names import (
+    FIELD_ERROR,
+    FIELD_ERROR_CODE,
+    FIELD_FOR_EACH_LEFT_OUT,
+    FIELD_SUCCESS,
+)
 from src.domains.agents.services import nothing_new
 from src.domains.agents.services.answer_annotations import take_answer_declarations
 from src.domains.agents.services.nothing_new import (
@@ -129,6 +134,17 @@ async def test_a_failure_beside_a_degradation_still_voids_the_declaration(
         pytest.param(
             {"messages": [], "held_plan": {"not_run": {"step_2": "its act was not confirmed"}}},
             id="a step left unrun",
+        ),
+        pytest.param(
+            {
+                "messages": [],
+                "completed_steps": {
+                    "step_2": {
+                        FIELD_FOR_EACH_LEFT_OUT: {"found": 25, "left": 15, "reason": "limit"}
+                    }
+                },
+            },
+            id="a list left short",
         ),
     ],
 )

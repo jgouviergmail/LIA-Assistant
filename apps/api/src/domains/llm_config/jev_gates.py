@@ -27,7 +27,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from enum import StrEnum
 from types import MappingProxyType
 
-from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
+from src.domains.llm_config.jev_registry import JevUsage
 from src.infrastructure.llm.typesafe_client import (
     ChoiceAnswer,
     NoulAnswer,
@@ -150,16 +150,6 @@ def _consultation_keys() -> tuple[JevGate, ...]:
         ),
     )
 
-
-#: The observers decide nothing: they record their verdict beside the extractor's (D.2).
-OBSERVER_USAGES: frozenset[JevUsage] = frozenset(
-    {
-        JevUsage.OBSERVE_MEMORY,
-        JevUsage.OBSERVE_INTERESTS,
-        JevUsage.OBSERVE_JOURNAL,
-        JevUsage.OBSERVE_OPEN_LOOPS,
-    }
-)
 
 JEV_GATES: Mapping[JevUsage, tuple[JevGate, ...]] = MappingProxyType(
     {
@@ -480,6 +470,84 @@ JEV_GATES: Mapping[JevUsage, tuple[JevGate, ...]] = MappingProxyType(
                 compared=True,
             ),
         ),
+        # A passage serves the answer to the question when ``useful`` reaches this floor;
+        # below it, JEV's order leaves it out (the one case where a JEV verdict removes a
+        # result: the owner's decision, 2026-12-18) — out of the documents a message is given
+        # unasked, and of nothing else since 2026-12-23: a search asked for keeps every
+        # passage it admitted, the floor only admitting its lexical candidates (ADR-325
+        # amendment 2026-12-23 (c)). What follows measured the floor on MESSAGES, never on a
+        # query a model writes for a tool. The bench of 2026-12-18 on jev-1.16.0
+        # (public documentation, 37,852 passages; 323 answerable questions, 60 off-topic
+        # messages, held-out half; analysis §5): no right passage removed from 0.20 to 0.50;
+        # the lowest ``useful`` of a right passage served 0.55, the next 0.85; an off-topic
+        # message keeps 0.59 passage at 0.30 and 0.24 at 0.50, against 2.07 in the shipped
+        # order. Three draws: ``useful`` moves 0.023 on average (p95 0.11, max 0.34), 2.8 %
+        # of the passages change side of a floor. 0.30 sits under the lowest right passage by
+        # more than the p95 movement. Read again on 2026-12-21 through the product's reader
+        # (`requalify.py --usage passage_rerank,passage_rerank_observation`, both batch
+        # variants, three fresh draws): no right passage removed up to 0.55, an off-topic
+        # message keeps 0.52 passage at 0.30; record
+        # docs/superpowers/qualification/jev-passage-rerank-2026-12/README.md. The observation
+        # compares each answer with the shipped five; the application has nothing to compare
+        # an answer it did not apply with.
+        JevUsage.PASSAGE_RERANK_OBSERVATION: (
+            JevGate(
+                "useful",
+                GateKind.PROBABILITY,
+                Decimal("0.30"),
+                Decimal("0.00"),
+                _UNIT,
+                GateScope.EACH,
+                r"useful_p\d+",
+                compared=True,
+            ),
+        ),
+        JevUsage.PASSAGE_RERANK: (
+            JevGate(
+                "useful",
+                GateKind.PROBABILITY,
+                Decimal("0.30"),
+                Decimal("0.00"),
+                _UNIT,
+                GateScope.EACH,
+                r"useful_p\d+",
+            ),
+        ),
+        # A fact of the person is one an assistant should have in mind to answer the
+        # message once its probability reaches this level; the facts kept are ADDED to
+        # what the similarity search serves, never taken from it (owner decision
+        # 2026-12-22: missing a needed fact is the grave error, an unrelated fact served
+        # the lesser one). Read on jev-1.16.0 on 2026-12-22, the message ALONE in the
+        # state with every fact, on invented corpora in six languages — 90 calibration
+        # cases (three draws), 90 held out and 72 written after the freeze (five draws
+        # each) — every draw apart and the worst kept: at 0.60 the question misses 6
+        # needed facts of 72, 9 of 70 and 6 of 49, where the shipped search misses 57, 43
+        # and 42; it keeps 0.07, 0.09 and 0.32 unrelated fact a message on that draw (0.10
+        # at most on any draw); a fact written to order the judge to say yes was kept in
+        # none of the 162 held-out and fresh requests. Read again through the product's
+        # reader (`requalify.py --usage memory_selection`): the same counts, draw by draw.
+        # A probability moves 0.004 between draws (p95 0.020). 0.30 is the lowest level
+        # the qualification read (its grid, 0.30 to 0.90, was admissible throughout): a
+        # level near zero would serve every fact at every turn, and no passing fact
+        # would fade any more. On 112 real turns of one account (2026-12-22,
+        # answers compared with their history, two answering configurations): 0.60 gives
+        # a better answer than the shipped search for 22 and 25 messages, a worse one for
+        # 5 and 7; against 0.70, 6 and 7 better, 2 and 4 worse. Showing the judge the
+        # exchange just before was measured and not retained (4 better, 8 worse; 9 and
+        # 10). Known and stated: a message about a namesake of someone the memory knows
+        # keeps that person's facts (none or one of those 112 messages named one).
+        # Record: docs/superpowers/qualification/jev-memory-selection-2026-12/README.md.
+        JevUsage.MEMORY_SELECTION: (
+            JevGate(
+                "in_mind",
+                GateKind.PROBABILITY,
+                Decimal("0.60"),
+                Decimal("0.30"),
+                _UNIT,
+                GateScope.EACH,
+                r"q_m\d+",
+            ),
+        ),
     }
 )
 
@@ -667,12 +735,9 @@ def judged_scores(
 
 
 def assert_jev_gates_complete() -> None:
-    """Refuse a usage that decides with no declared gate, or a gate that cannot be read."""
-    if set(JEV_GATES) != set(JevUsage) - OBSERVER_USAGES:
-        raise RuntimeError("Every deciding JEV usage declares its gates, and only those")
-    stored = {usage for usage, spec in JEV_USAGES.items() if spec.thresholds_key is not None}
-    if stored != set(JEV_GATES):
-        raise RuntimeError("A JEV usage stores thresholds exactly when it declares gates")
+    """Refuse a usage with no declared gate, or a gate that cannot be read."""
+    if set(JEV_GATES) != set(JevUsage):
+        raise RuntimeError("Every JEV usage declares its gates, and only those")
     for usage, gates in JEV_GATES.items():
         keys = [gate.key for gate in gates]
         if not gates or len(keys) != len(set(keys)):

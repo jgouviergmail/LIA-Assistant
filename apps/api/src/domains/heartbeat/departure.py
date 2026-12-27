@@ -359,13 +359,15 @@ async def fetch_departure_advice(
         user: The account row (zone, language, home location).
         settings: The application settings.
         calendar_events: What the first pass fetched; ``start_raw`` and
-            ``end_raw`` carry the provider's own instants.
+            ``end_raw`` carry the provider's own instants. The days ahead the work
+            reads (``ahead``) are no trip of this pass, nor what fills it.
 
     Returns:
         ``{event_title, event_start_local, event_start_at, eta_minutes,
         leave_by_local, minutes_until_leave, destination, plan_key}``, plus
         ``occupied_by`` when something fills the time until leaving — or None.
     """
+    calendar_events = [e for e in calendar_events or () if not e.get("ahead")]
     if not getattr(settings, "heartbeat_departure_enabled", False) or not calendar_events:
         return None
 

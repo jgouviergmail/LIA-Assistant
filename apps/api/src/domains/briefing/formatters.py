@@ -365,7 +365,7 @@ def _format_email_internal_date(
             include_year=True,
             time_first=True,
         )
-    except ValueError, TypeError, OSError:
+    except ValueError, TypeError, OSError, OverflowError:
         return "?"
 
 

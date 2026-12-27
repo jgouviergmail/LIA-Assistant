@@ -54,22 +54,6 @@ def research_sources(value: object, ctx: RenderContext) -> str:
     )
 
 
-def research_questions(value: object, ctx: RenderContext) -> str:
-    items = [
-        f"<li>{escape_html(text)}</li>"
-        for question in list_values(value)
-        if (text := scalar_text(question))
-    ]
-    return (
-        render_section_header(
-            V3Messages.get_related_questions(ctx.language), "help_outline", "indigo"
-        )
-        + render_research_list(items, ctx, preview=3)
-        if items
-        else ""
-    )
-
-
 def research_result(data: Mapping[str, object], ctx: RenderContext) -> str:
     title = render_linked_title(
         data.get("title"), data.get("url"), class_name="lia-web-search__result-title"

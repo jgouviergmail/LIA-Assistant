@@ -32,6 +32,7 @@ Example:
 
 import json
 from collections import defaultdict
+from collections.abc import Collection, Mapping
 from copy import deepcopy
 from typing import Any
 
@@ -47,9 +48,10 @@ from src.domains.agents.orchestration.for_each_utils import (
     PATTERN_ITEM_INDEX_IN_TEXT,
     PATTERN_ITEM_REF,
     PATTERN_PATH_SPLIT,
-    extract_step_references,
+    get_for_each_provider_step_id,
     item_reference_parameters,
-    parse_for_each_reference,
+    items_walked,
+    steps_read_by,
 )
 from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
 from src.domains.agents.semantic.manifest_semantics import available_manifest
@@ -69,8 +71,6 @@ logger = structlog.get_logger(__name__)
 #: guard accepts (prod 2026-07-23: a weather call received location="null",
 #: geocoded a city by that name and answered for Cappaghnanool, IE).
 _ABSENT = object()
-
-#: `$item_index` written inside a longer text (an exact value becomes the integer).
 
 
 def _item_value(item: object, reference: str) -> object:
@@ -159,6 +159,32 @@ def _native_item_values(tool_name: str) -> bool:
     """Read the offered contract once per expansion, never infer ownership from a name."""
     manifest = available_manifest(tool_name)
     return manifest is not None and manifest.mcp_origin is None
+
+
+def _waits_for(graph: Mapping[str, set[str]], step_id: str, other: str) -> bool:
+    """Whether a step waits for another one, directly or through the steps between them."""
+    waited: set[str] = set()
+    frontier = {step_id}
+    while frontier:
+        waited |= frontier
+        frontier = {dep for step in frontier for dep in graph.get(step, ())} - waited
+    return other in waited
+
+
+def _reordered(step: ExecutionStep, replaced: Mapping[str, list[str]]) -> ExecutionStep:
+    """A step ordered after what replaced the steps it was ordered after.
+
+    Args:
+        step: A step of the plan.
+        replaced: The steps that left the plan, each with those that took its place.
+
+    Returns:
+        The step itself when it was ordered after none of them.
+    """
+    if not any(dep in replaced for dep in step.depends_on):
+        return step
+    depends_on = [new for dep in step.depends_on for new in replaced.get(dep, [dep])]
+    return step.model_copy(update={"depends_on": depends_on})
 
 
 class CyclicDependencyError(Exception):
@@ -258,79 +284,56 @@ class DependencyGraph:
 
         Dependencies come from:
         1. Explicit depends_on field
-        2. Implicit refs in CONDITIONAL condition expressions
+        2. The steps whose result it reads: parameters, condition, the list it iterates over
         3. Implicit CONDITIONAL branching (on_success/on_fail steps depend on CONDITIONAL)
+        4. The order of the list, in a sequential plan, for a step nothing connects
         """
-        graph: dict[str, set[str]] = defaultdict(set)
-
-        # Pre-compute valid step_ids for filtering obsolete refs after FOR_EACH expansion
-        valid_step_ids = set(self.steps_by_id.keys())
-
+        graph: dict[str, set[str]] = {}
         for step in self.plan.steps:
-            # Add explicit depends_on
-            if step.depends_on:
-                graph[step.step_id].update(step.depends_on)
+            named = steps_read_by(step) | set(step.depends_on)
+            known = named & self.steps_by_id.keys()
+            self._log_obsolete_refs_if_any(step.step_id, named, known)
+            # Never itself: a step that reads its own result runs when its turn comes and
+            # fails there, alone, where a cycle would bring the whole plan down.
+            graph[step.step_id] = known - {step.step_id}
 
-            # CONDITIONAL steps implicitly depend on condition references
-            if step.step_type == StepType.CONDITIONAL and step.condition:
-                referenced_steps = self._extract_step_references(step.condition)
-                valid_refs = referenced_steps & valid_step_ids
-                self._log_obsolete_refs_if_any(step.step_id, referenced_steps, valid_refs)
-                graph[step.step_id].update(valid_refs)
-
-            # TOOL steps implicitly depend on $steps references in parameters
-            if step.parameters:
-                params_str = json.dumps(step.parameters)
-                referenced_steps = self._extract_step_references(params_str)
-                valid_refs = referenced_steps & valid_step_ids
-                self._log_obsolete_refs_if_any(step.step_id, referenced_steps, valid_refs)
-                graph[step.step_id].update(valid_refs)
-
-            # Ensure all steps are in graph (even with no deps)
-            if step.step_id not in graph:
-                graph[step.step_id] = set()
-
-        # Add implicit dependencies from CONDITIONAL branching
-        # Steps referenced in on_success/on_fail depend on the CONDITIONAL step
         for step in self.plan.steps:
             if step.step_type == StepType.CONDITIONAL:
-                if step.on_success and step.on_success in graph:
-                    graph[step.on_success].add(step.step_id)
-                if step.on_fail and step.on_fail in graph:
-                    graph[step.on_fail].add(step.step_id)
+                for branch in (step.on_success, step.on_fail):
+                    if branch in graph:
+                        graph[branch].add(step.step_id)
 
-        # =================================================================
-        # SEQUENTIAL MODE: Chain implicit dependencies
-        # =================================================================
-        # When execution_mode is "sequential", steps should execute in list
-        # order even if LLM forgot to specify depends_on.
-        # This is a safety net for plans where the LLM didn't explicitly
-        # chain dependencies (e.g., local_query_engine_tool needs search results).
-        #
-        # Algorithm: For each step without explicit depends_on, add implicit
-        # dependency on the previous step in the list (if any).
-        # This preserves explicit depends_on when present but chains
-        # unconnected steps sequentially.
-        # =================================================================
-        if getattr(self.plan, "execution_mode", "sequential") == "sequential":
-            step_ids = [s.step_id for s in self.plan.steps]
-            for i, step in enumerate(self.plan.steps):
-                if i > 0:
-                    # If this step has no dependencies AND no Jinja/$ references
-                    # to previous steps, add implicit dependency on previous step
-                    explicit_deps = graph.get(step.step_id, set())
-                    if not explicit_deps:
-                        # No explicit dependencies - chain to previous step
-                        prev_step_id = step_ids[i - 1]
-                        graph[step.step_id].add(prev_step_id)
-                        logger.debug(
-                            "sequential_implicit_dependency_added",
-                            step_id=step.step_id,
-                            depends_on=prev_step_id,
-                            reason="execution_mode=sequential, no explicit deps",
-                        )
+        if self.plan.execution_mode == "sequential":
+            self._chain_unconnected_steps(graph)
+        return graph
 
-        return dict(graph)
+    def _chain_unconnected_steps(self, graph: dict[str, set[str]]) -> None:
+        """Order each step nothing connects after the one written before it, in place.
+
+        A sequential plan runs in the order of its list, even where the planner forgot a
+        ``depends_on`` (a query over what an earlier search put in the registry). The step it
+        follows is the closest one before it that does not itself wait for it: a plan written
+        out of order runs in the order it needs instead of closing a cycle.
+
+        Args:
+            graph: Each step's dependencies, as built so far.
+        """
+        written = [step.step_id for step in self.plan.steps]
+        for position, step_id in enumerate(written):
+            if graph[step_id]:
+                continue
+            before = reversed(written[:position])
+            previous = next(
+                (other for other in before if not _waits_for(graph, other, step_id)), None
+            )
+            if previous is not None:
+                graph[step_id].add(previous)
+                logger.debug(
+                    "sequential_implicit_dependency_added",
+                    step_id=step_id,
+                    depends_on=previous,
+                    reason="execution_mode=sequential, no explicit deps",
+                )
 
     @profile_performance(func_name="dependency_graph_reverse", log_threshold_ms=50.0)
     def _build_reverse_graph(self) -> dict[str, set[str]]:
@@ -355,30 +358,6 @@ class DependencyGraph:
 
         return dict(reverse)
 
-    def _extract_step_references(self, condition: str) -> set[str]:
-        """
-        Extract step_ids referenced in condition expression.
-
-        Delegates to shared extract_step_references() from for_each_utils.
-
-        Args:
-            condition: Python expression or Jinja template string
-
-        Returns:
-            Set of referenced step_ids.
-
-        Examples:
-            >>> graph._extract_step_references("len($steps.search.contacts) > 0")
-            {"search"}
-
-            >>> graph._extract_step_references("$steps.a.x > $steps.b.y")
-            {"a", "b"}
-
-            >>> graph._extract_step_references("{% for g in steps.group.groups %}")
-            {"group"}
-        """
-        return extract_step_references(condition)
-
     def _log_obsolete_refs_if_any(
         self,
         step_id: str,
@@ -386,11 +365,13 @@ class DependencyGraph:
         valid_refs: set[str],
     ) -> None:
         """
-        Log when obsolete step references are filtered.
+        Log the steps a step names and the plan does not have: it waits for none of them.
 
         This occurs after FOR_EACH expansion: original step_id (e.g., step_2)
         is replaced by expanded IDs (step_2_item_0, step_2_item_1, etc.).
         Parameters may still reference the original step_id which no longer exists.
+        It also occurs when the planner names a step it did not write: an order after
+        nothing is no order, and a read of it fails in the step that reads.
 
         These references are safely filtered because:
         1. FOR_EACH results are aggregated under the original step_id
@@ -398,8 +379,8 @@ class DependencyGraph:
 
         Args:
             step_id: The step whose dependencies are being analyzed.
-            referenced_steps: All step references found in parameters/conditions.
-            valid_refs: References that exist in current plan (after filtering).
+            referenced_steps: Every step it names: what it reads and what it is ordered after.
+            valid_refs: Those that exist in the current plan (after filtering).
 
         See also:
             - for_each_aggregation.aggregate_for_each_results() for aggregation logic
@@ -732,28 +713,23 @@ class DependencyGraph:
     def expand_for_each_steps(
         self,
         step_results: dict[str, Any],
+        loops: Collection[str] | None = None,
     ) -> tuple[list[ExecutionStep], dict[str, list[str]]]:
         """
-        Expand for_each steps into multiple concrete steps at runtime.
-
-        This method is called AFTER the provider step completes, to dynamically
-        expand the consumer step into N parallel sub-steps (one per item).
+        Unfold loops of the plan into one step per item.
 
         Args:
             step_results: Results from completed steps, keyed by step_id.
                           Contains the arrays to iterate over.
+            loops: The loops to unfold, whose list is there to read; None for every one. A
+                   loop left out stays a loop: its source has not run, or it waits for an
+                   answer. A loop over one that found nothing to walk is unfolded with it,
+                   into nothing: its own list will never come.
 
         Returns:
             Tuple of:
-            - List of expanded ExecutionStep objects (originals replaced)
-            - Dict mapping original step_id to list of expanded step_ids
-
-        Algorithm:
-            1. Find steps with for_each field
-            2. Resolve for_each reference to get array from step_results
-            3. Apply for_each_max limit (safety cap)
-            4. Clone step N times with $item substituted
-            5. Update depends_on for downstream steps
+            - The plan's steps, each unfolded loop replaced by its items' steps
+            - Dict mapping each unfolded loop's step_id to its items' step_ids
 
         Example:
             Original: step_2 with for_each="$steps.step_1.places"
@@ -767,228 +743,94 @@ class DependencyGraph:
             Downstream steps depending on step_2 now depend on ALL expanded steps.
 
         Notes:
-            - Uses JinjaEvaluator for $item substitution (Phase 3)
             - Respects for_each_max limit (default 10, max 100)
-            - Original step is removed, replaced by expanded steps
+            - An empty list leaves no step: no items to iterate means no execution
         """
-        from copy import deepcopy
-
-        from src.domains.agents.orchestration.plan_schemas import ExecutionStep
-
-        expanded_steps: list[ExecutionStep] = []
-        expansion_map: dict[str, list[str]] = {}  # original_id → [expanded_ids]
-        for_each_step_ids = set()
-
-        # Pass 1: Identify for_each steps and expand them
+        expansion_map: dict[str, list[str]] = {}
+        steps: list[ExecutionStep] = []
         for step in self.plan.steps:
-            if not step.is_for_each_step:
-                expanded_steps.append(step)
+            source = get_for_each_provider_step_id(step.for_each or "")
+            asked = loops is None or step.step_id in loops or expansion_map.get(source or "") == []
+            if not step.for_each or not asked:
+                steps.append(step)
                 continue
+            items = self._item_steps(step, items_walked(step.for_each, step_results) or [])
+            expansion_map[step.step_id] = [item.step_id for item in items]
+            steps.extend(items)
+        return [_reordered(step, expansion_map) for step in steps], expansion_map
 
-            # This is a for_each step - expand it
-            for_each_step_ids.add(step.step_id)
-            array_ref = step.for_each  # e.g., "$steps.step_1.places"
-
-            # Resolve the array reference
-            items = self._resolve_for_each_reference(array_ref, step_results)
-
-            if not items:
-                logger.warning(
-                    "for_each_empty_array",
-                    step_id=step.step_id,
-                    for_each=array_ref,
-                    reason="Array is empty or could not be resolved",
-                )
-                # Keep original step but mark as skipped? Or remove entirely?
-                # Decision: Remove - no items to iterate means no execution
-                expansion_map[step.step_id] = []
-                continue
-
-            # Apply for_each_max limit (safety cap)
-            max_items = min(step.for_each_max, len(items))
-            if len(items) > step.for_each_max:
-                logger.warning(
-                    "for_each_max_applied",
-                    step_id=step.step_id,
-                    original_count=len(items),
-                    capped_count=max_items,
-                    for_each_max=step.for_each_max,
-                )
-            items = items[:max_items]
-
-            # Expand step into N copies
-            native = _native_item_values(step.tool_name)
-            expanded_ids: list[str] = []
-            for idx, item in enumerate(items):
-                expanded_id = step.item_step_id(idx)
-                expanded_ids.append(expanded_id)
-
-                # Clone step with modified id and parameters
-                expanded_params = self._substitute_item_in_params(
-                    params=step.parameters,
-                    item=item,
-                    item_index=idx,
-                    native=native,
-                )
-
-                # Propagate parent registry_id for correlated display
-                # The FIELD_REGISTRY_ID is added to items in structured_data by parallel_executor
-                if isinstance(item, dict) and FIELD_REGISTRY_ID in item:
-                    expanded_params[FIELD_CORRELATION_PARENT_ID] = item[FIELD_REGISTRY_ID]
-                    logger.info(
-                        "for_each_correlation_parent_propagated",
-                        step_id=step.step_id,
-                        expanded_id=expanded_id,
-                        parent_registry_id=item[FIELD_REGISTRY_ID],
-                    )
-                elif isinstance(item, dict):
-                    logger.warning(
-                        "for_each_item_missing_registry_id",
-                        step_id=step.step_id,
-                        expanded_id=expanded_id,
-                        item_key_count=len(item),
-                    )
-
-                expanded_step = ExecutionStep(
-                    step_id=expanded_id,
-                    step_type=step.step_type,
-                    agent_name=step.agent_name,
-                    tool_name=step.tool_name,
-                    parameters=expanded_params,
-                    depends_on=deepcopy(step.depends_on),
-                    condition=step.condition,
-                    on_success=step.on_success,
-                    on_fail=step.on_fail,
-                    # Clear for_each fields - this is now a concrete step
-                    for_each=None,
-                    for_each_max=step.for_each_max,
-                    on_item_error=step.on_item_error,
-                    delay_between_items_ms=step.delay_between_items_ms,
-                )
-                # The guard reads the item it chains, not only its value (ADR-335).
-                expanded_step.attach_item_references(
-                    item_reference_parameters(step.parameters, step.for_each, idx)
-                )
-                expanded_steps.append(expanded_step)
-
-            expansion_map[step.step_id] = expanded_ids
-
-            logger.info(
-                "for_each_step_expanded",
-                original_step_id=step.step_id,
-                expanded_count=len(expanded_ids),
-                expanded_ids=expanded_ids,
-                for_each_max=step.for_each_max,
+    def _item_steps(self, loop: ExecutionStep, items: list[Any]) -> list[ExecutionStep]:
+        """The steps a loop becomes: one per item, up to the most it was allowed."""
+        if len(items) > loop.for_each_max:
+            logger.warning(
+                "for_each_max_applied",
+                step_id=loop.step_id,
+                original_count=len(items),
+                capped_count=loop.for_each_max,
+                for_each_max=loop.for_each_max,
             )
+        native = _native_item_values(loop.tool_name)
+        steps = [
+            self._item_step(loop, item, index, native=native)
+            for index, item in enumerate(items[: loop.for_each_max])
+        ]
+        logger.info(
+            "for_each_step_expanded",
+            original_step_id=loop.step_id,
+            expanded_count=len(steps),
+            expanded_ids=[step.step_id for step in steps],
+            for_each_max=loop.for_each_max,
+        )
+        return steps
 
-        # Pass 2: Update depends_on for downstream steps
-        # Steps that depended on original for_each step must now depend on ALL expanded steps
-        final_steps: list[ExecutionStep] = []
-        for step in expanded_steps:
-            if step.depends_on:
-                new_depends_on = []
-                for dep in step.depends_on:
-                    if dep in expansion_map:
-                        # Replace dependency on for_each step with ALL expanded steps
-                        new_depends_on.extend(expansion_map[dep])
-                    else:
-                        new_depends_on.append(dep)
-
-                if new_depends_on != step.depends_on:
-                    # Create new step with updated depends_on
-                    step = ExecutionStep(
-                        step_id=step.step_id,
-                        step_type=step.step_type,
-                        agent_name=step.agent_name,
-                        tool_name=step.tool_name,
-                        parameters=step.parameters,
-                        depends_on=new_depends_on,
-                        condition=step.condition,
-                        on_success=step.on_success,
-                        on_fail=step.on_fail,
-                        for_each=step.for_each,
-                        for_each_max=step.for_each_max,
-                        on_item_error=step.on_item_error,
-                        delay_between_items_ms=step.delay_between_items_ms,
-                    )
-
-            final_steps.append(step)
-
-        return final_steps, expansion_map
-
-    def _resolve_for_each_reference(
-        self,
-        array_ref: str,
-        step_results: dict[str, Any],
-    ) -> list[Any]:
-        """
-        Resolve for_each reference to actual array.
+    def _item_step(
+        self, loop: ExecutionStep, item: Any, index: int, *, native: bool
+    ) -> ExecutionStep:
+        """One item's step: the loop's own, its time and its settings kept, on that item.
 
         Args:
-            array_ref: Reference string like "$steps.step_1.places" or "$steps.step_1.contacts[*]"
-            step_results: Completed step results
+            loop: The loop.
+            item: The item, as its source returned it.
+            index: The item's position in the list.
+            native: Preserve the native consumer's selected JSON values.
 
         Returns:
-            List of items to iterate over
-
-        Examples:
-            "$steps.step_1.places" → step_results["step_1"]["places"]
-            "$steps.step_1.contacts" → step_results["step_1"]["contacts"]
+            A concrete step, which iterates over nothing.
         """
-        # Use shared parse_for_each_reference for DRY
-        step_id, field_path = parse_for_each_reference(array_ref)
-
-        if not step_id or not field_path:
-            logger.error(
-                "for_each_invalid_reference",
-                array_ref=array_ref,
-                expected_format="$steps.step_id.field_path",
+        step_id = loop.item_step_id(index)
+        parameters = self._substitute_item_in_params(
+            params=loop.parameters, item=item, item_index=index, native=native
+        )
+        # Propagate parent registry_id for correlated display
+        # The FIELD_REGISTRY_ID is added to items in structured_data by parallel_executor
+        if isinstance(item, dict) and FIELD_REGISTRY_ID in item:
+            parameters[FIELD_CORRELATION_PARENT_ID] = item[FIELD_REGISTRY_ID]
+            logger.info(
+                "for_each_correlation_parent_propagated",
+                step_id=loop.step_id,
+                expanded_id=step_id,
+                parent_registry_id=item[FIELD_REGISTRY_ID],
             )
-            return []
-
-        # Get step result
-        if step_id not in step_results:
-            logger.error(
-                "for_each_step_not_found",
-                array_ref=array_ref,
-                step_id=step_id,
-                available_steps=list(step_results.keys()),
-            )
-            return []
-
-        result = step_results[step_id]
-
-        # Navigate field path (supports nested like "data.items")
-        for part in field_path.split("."):
-            if isinstance(result, dict):
-                result = result.get(part)
-            elif isinstance(result, list) and part.isdigit():
-                idx = int(part)
-                result = result[idx] if idx < len(result) else None
-            else:
-                result = getattr(result, part, None)
-
-            if result is None:
-                logger.warning(
-                    "for_each_field_not_found",
-                    array_ref=array_ref,
-                    step_id=step_id,
-                    field_path=field_path,
-                    failed_at=part,
-                )
-                return []
-
-        # Ensure result is a list
-        if not isinstance(result, list):
+        elif isinstance(item, dict):
             logger.warning(
-                "for_each_not_array",
-                array_ref=array_ref,
-                actual_type=type(result).__name__,
+                "for_each_item_missing_registry_id",
+                step_id=loop.step_id,
+                expanded_id=step_id,
+                item_key_count=len(item),
             )
-            # Wrap single item in list for consistency
-            return [result] if result is not None else []
-
-        return result
+        step = loop.model_copy(
+            update={
+                "step_id": step_id,
+                "parameters": parameters,
+                "depends_on": list(loop.depends_on),
+                "for_each": None,
+            }
+        )
+        # The guard reads the item it chains, not only its value (ADR-335).
+        step.attach_item_references(
+            item_reference_parameters(loop.parameters, loop.for_each, index)
+        )
+        return step
 
     def _substitute_item_in_params(
         self,

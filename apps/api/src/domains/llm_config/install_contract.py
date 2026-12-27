@@ -18,7 +18,6 @@ from src.domains.llm_config.constants import LLM_DEFAULTS
 CURRENT_CORE_LLM_TYPES: tuple[str, ...] = (
     "planner",
     "query_analyzer",
-    "query_agent",
     "semantic_validator",
     "response",
     "hitl_classifier",
@@ -26,7 +25,7 @@ CURRENT_CORE_LLM_TYPES: tuple[str, ...] = (
 )
 
 #: Audited derivation result — the questionnaire collects one key for each.
-#: The defaults are production's configuration of 2026-12-05: five of the seven
+#: The defaults are production's configuration of 2026-12-05: four of the six
 #: core slots answer on anthropic, the response and the ReAct loop on deepseek.
 #: The guard derives this contract from the defaults, so a provider change
 #: requires an explicit review.

@@ -17,6 +17,7 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from prometheus_client import REGISTRY
 
 from src.core.config import settings as app_settings
 from src.core.constants import DYNAMIC_CONTEXT_MARKER, INTERACTIVE_PAGE_BYTES_PER_OUTPUT_TOKEN
@@ -25,8 +26,10 @@ from src.domains.attachments.models import AttachmentOrigin
 from src.domains.document_generation import document_store
 from src.domains.document_generation import service as document_service
 from src.domains.interactive_pages import service as svc
+from src.domains.interactive_pages.data_slot import DATA_ELEMENT, DATA_PLACEHOLDER, encoded
 from src.domains.interactive_pages.document import PageRefusal, page_frame
 from src.domains.interactive_pages.schemas import PageContent, PageMode, PageSource
+from src.domains.interactive_pages.verdict import NotRun, PageDefect, PageVerdict
 from src.infrastructure.llm.structured_output import StructuredOutputTruncatedError
 from tests.helpers.attachment_publication import CapturingAttachmentRepository as _FakeRepo
 from tests.helpers.attachment_publication import publication_session as _fake_db_context
@@ -38,6 +41,33 @@ _OWNER = uuid.UUID("00000000-0000-0000-0000-000000000001")
 _CONVERSATION = "00000000-0000-0000-0000-00000000c001"
 _RUNTIME = "00000000-0000-0000-0000-00000000c002"
 PAGE = '<!doctype html><html lang="fr"><head><title>Morpion</title></head><body><p>🎃</p></body></html>'
+
+
+CLEAN_RUN = PageVerdict(ran=True, settled=True)
+
+
+def _counted(metric: str, **labels: str) -> float:
+    return REGISTRY.get_sample_value(metric, labels) or 0.0
+
+
+class FakeRuns:
+    """The run of a page, scripted: each call answers the next verdict, a clean one after."""
+
+    def __init__(self) -> None:
+        self.verdicts: list[PageVerdict] = []
+        self.calls: list[tuple[str, Any]] = []
+
+    async def __call__(self, source: str, data: Any) -> PageVerdict:
+        self.calls.append((source, data))
+        return self.verdicts.pop(0) if self.verdicts else CLEAN_RUN
+
+
+@pytest.fixture(autouse=True)
+def runs(monkeypatch: pytest.MonkeyPatch) -> FakeRuns:
+    """No test of the service starts a browser: the run is the boundary, faked here."""
+    fake = FakeRuns()
+    monkeypatch.setattr(svc, "run_page", fake)
+    return fake
 
 
 @pytest.fixture(autouse=True)
@@ -258,6 +288,305 @@ async def test_a_storage_failure_queues_no_card() -> None:
         await svc.produce_page(_request(PageMode.CREATE))
     failing.assert_called_once()
     assert document_store.peek_pending_documents(_RUNTIME) == []
+
+
+DATA_PAGE = (
+    '<!doctype html><html lang="fr"><head><title>Fiches</title></head><body><main></main>'
+    f"{DATA_ELEMENT}<script>(function(){{render();}})();</script></body></html>"
+)
+PAGE_DATA = svc.PageData(
+    text=encoded([{"file": "camille.pdf", "records": [{"score": "16,28"}]}]),
+    told="The record type of the data: one score of one sheet",
+)
+
+
+class TestPageBuiltOnData:
+    """The writer writes the element, the host fills it: no figure is typed by a model."""
+
+    async def test_the_host_puts_the_data_in_the_page_and_in_its_file(self, storage: Path) -> None:
+        with patch.object(svc, "_call_page_llm", AsyncMock(return_value=_written(DATA_PAGE))):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=PAGE_DATA))
+
+        assert page.source == DATA_PAGE.replace(DATA_PLACEHOLDER, PAGE_DATA.text)
+        stored = (storage / _FakeRepo.snapshot["file_path"]).read_bytes()
+        assert stored.endswith(page.source.encode())
+        assert b"16,28" in stored
+
+    async def test_a_page_that_reads_no_data_element_is_refused_before_any_file(self) -> None:
+        # Its script could show nothing of the data: a page that says nothing is never shown.
+        with (
+            patch.object(svc, "_call_page_llm", AsyncMock(return_value=_written(PAGE))),
+            pytest.raises(svc.PageRefusedError) as err,
+        ):
+            await svc.produce_page(_request(PageMode.CREATE, data=PAGE_DATA))
+
+        assert err.value.refusal is PageRefusal.NO_DATA_ELEMENT
+        assert _FakeRepo.snapshot == {}
+        assert document_store.peek_pending_documents(_RUNTIME) == []
+
+    def test_the_writer_is_told_the_element_and_the_data_only_when_there_is_data(self) -> None:
+        with_data_values = svc.prompt_values(_request(PageMode.CREATE, data=PAGE_DATA))
+        told = str(with_data_values["data"])
+
+        assert DATA_ELEMENT in told
+        assert PAGE_DATA.told in told
+        # The writer is never handed the data itself: the element is the host's to fill.
+        assert "16,28" not in svc.load_page_prompt().format(**with_data_values)
+        assert svc.prompt_values(_request(PageMode.CREATE))["data"] == ""
+
+    async def test_a_revision_reads_the_page_without_its_data_and_keeps_the_data(self) -> None:
+        filled = DATA_PAGE.replace(DATA_PLACEHOLDER, PAGE_DATA.text)
+        base = PageSource(html=filled, title="Fiches")
+        request = _request(PageMode.REVISE, base=base, data=PAGE_DATA, instructions="fond clair")
+        revised = DATA_PAGE.replace("<main></main>", "<main class='clair'></main>")
+
+        assert svc.prompt_values(request)["current_page"] == DATA_PAGE
+        with patch.object(svc, "_call_page_llm", AsyncMock(return_value=_written(revised))):
+            page = await svc.produce_page(request)
+
+        assert page.source == revised.replace(DATA_PLACEHOLDER, PAGE_DATA.text)
+
+    def test_a_page_whose_data_the_host_cannot_put_back_is_handed_whole_to_the_writer(self) -> None:
+        # The element holds something the call has no data for (a page somebody pasted,
+        # its own settings in the element): taken out, it would be gone from the revision.
+        own = DATA_PAGE.replace(DATA_PLACEHOLDER, '{"theme": "sombre"}')
+        request = _request(PageMode.REVISE, base=PageSource(html=own, title="Fiches"))
+
+        assert svc.prompt_values(request)["current_page"] == own
+
+    async def test_the_ceiling_of_a_page_weighs_its_code_never_its_data(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(app_settings, "interactive_page_max_bytes", len(DATA_PAGE) + 100)
+        heavy = svc.PageData(text=encoded([{"text": "x" * 5000}]), told="")
+
+        with patch.object(svc, "_call_page_llm", AsyncMock(return_value=_written(DATA_PAGE))):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=heavy))
+
+        assert len(page.source) > app_settings.interactive_page_max_bytes
+
+    async def test_showing_a_page_that_carries_data_keeps_it_whole(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(app_settings, "interactive_page_max_bytes", len(DATA_PAGE) + 100)
+        filled = DATA_PAGE.replace(DATA_PLACEHOLDER, encoded([{"text": "x" * 5000}]))
+        base = PageSource(html=filled, title="Fiches")
+
+        page = await svc.produce_page(_request(PageMode.SHOW, base=base))
+
+        assert page.source == filled
+
+    async def test_a_mode_that_writes_nothing_puts_no_data_in_the_page(self) -> None:
+        # Shown as it is means as it is: data handed with such a call changes nothing.
+        base = PageSource(html=DATA_PAGE, title="Fiches")
+
+        page = await svc.produce_page(_request(PageMode.SHOW, base=base, data=PAGE_DATA))
+
+        assert page.source == DATA_PAGE
+
+    async def test_a_page_too_heavy_to_be_kept_with_its_message_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A page travels with its message: one the archive would drop is refused, with
+        # no file, rather than shown once and lost at the next reload.
+        monkeypatch.setattr(app_settings, "widget_persist_max_bytes", 4096)
+        heavy = svc.PageData(text=encoded([{"text": "x" * 5000}]), told="")
+
+        with (
+            patch.object(svc, "_call_page_llm", AsyncMock(return_value=_written(DATA_PAGE))),
+            pytest.raises(svc.PageRefusedError) as err,
+        ):
+            await svc.produce_page(_request(PageMode.CREATE, data=heavy))
+
+        assert err.value.refusal is PageRefusal.TOO_HEAVY
+        assert _FakeRepo.snapshot == {}
+
+
+SHEETS = [
+    {
+        "file": "camille-t1.pdf",
+        "document": {"period": "Trimestre 1"},
+        "records": [{"discipline": "Nage libre", "score": "16,28"}],
+        "remarks": [],
+    }
+]
+SHEETS_DATA = svc.PageData(text=encoded(SHEETS), told="The record type: one score of a sheet")
+AT_FAULT = PageVerdict(
+    ran=True, defects=(PageDefect.PRESS_FAULT,), faults_pressing=3, controls=2, settled=True
+)
+LESS_AT_FAULT = PageVerdict(ran=True, defects=(PageDefect.OVERFLOW,), settled=True)
+CORRECTED_PAGE = DATA_PAGE.replace("render();", "render(state);")
+
+
+class TestAPageIsRunBeforeItIsShown:
+    """A written page is run; found at fault, it goes back to its writer once."""
+
+    async def test_a_clean_page_is_shown_as_written_with_its_verdict(self, runs: FakeRuns) -> None:
+        writer = AsyncMock(return_value=_written(DATA_PAGE))
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        writer.assert_awaited_once()
+        filled = DATA_PAGE.replace(DATA_PLACEHOLDER, SHEETS_DATA.text)
+        # The page is run as it will be shown, its data in it, and held to that data.
+        assert runs.calls == [(filled, SHEETS)]
+        assert page.run is CLEAN_RUN
+        assert (page.corrected, page.found_first) == (False, None)
+
+    async def test_a_page_at_fault_goes_back_to_its_writer_with_the_facts_of_its_run(
+        self, runs: FakeRuns
+    ) -> None:
+        runs.verdicts = [AT_FAULT, CLEAN_RUN]
+        writer = AsyncMock(side_effect=[_written(DATA_PAGE), _written(CORRECTED_PAGE, stem="v2")])
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        assert writer.await_count == 2
+        again: svc.PageRequest = writer.await_args_list[1].args[0]
+        assert again.mode is PageMode.REVISE
+        # The writer reads the page it wrote, without the data the host put in it.
+        assert svc.prompt_values(again)["current_page"] == DATA_PAGE
+        assert again.instructions.startswith("un morpion d'Halloween\n\nCHECK OF THE CURRENT PAGE")
+        assert "- 3 script failure(s) while its 2 control(s) were pressed." in again.instructions
+        assert again.data is SHEETS_DATA
+        # The corrected page is the one shown: run again, its data in it, and filed.
+        corrected = CORRECTED_PAGE.replace(DATA_PLACEHOLDER, SHEETS_DATA.text)
+        assert [source for source, _ in runs.calls][1] == corrected
+        assert page.source == corrected
+        assert page.stored is not None and page.stored.filename == "v2.html"
+        assert page.run is CLEAN_RUN
+        assert (page.corrected, page.found_first) == (True, AT_FAULT)
+
+    async def test_a_correction_that_is_still_at_fault_but_less_is_kept(
+        self, runs: FakeRuns
+    ) -> None:
+        runs.verdicts = [AT_FAULT, LESS_AT_FAULT]
+        writer = AsyncMock(side_effect=[_written(DATA_PAGE), _written(CORRECTED_PAGE)])
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        assert page.run is LESS_AT_FAULT
+        assert page.corrected is True
+        assert writer.await_count == 2, "a page goes back to its writer once"
+
+    async def test_a_correction_that_gains_nothing_is_not_kept(self, runs: FakeRuns) -> None:
+        runs.verdicts = [AT_FAULT, AT_FAULT]
+        writer = AsyncMock(side_effect=[_written(DATA_PAGE), _written(CORRECTED_PAGE)])
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        assert page.source == DATA_PAGE.replace(DATA_PLACEHOLDER, SHEETS_DATA.text)
+        assert page.run is AT_FAULT
+        assert (page.corrected, page.found_first) == (False, AT_FAULT)
+
+    @pytest.mark.parametrize(
+        "failure",
+        [StructuredOutputTruncatedError("cut", provider="p", schema_name="PageContent"), OSError()],
+    )
+    async def test_a_correction_that_fails_leaves_the_first_page_shown(
+        self, runs: FakeRuns, failure: Exception
+    ) -> None:
+        runs.verdicts = [AT_FAULT]
+        writer = AsyncMock(side_effect=[_written(DATA_PAGE), failure])
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        assert page.source == DATA_PAGE.replace(DATA_PLACEHOLDER, SHEETS_DATA.text)
+        assert len(runs.calls) == 1, "nothing is run that was not written"
+        assert (page.run, page.corrected, page.found_first) == (AT_FAULT, False, AT_FAULT)
+
+    async def test_a_correction_that_cannot_be_shown_leaves_the_first_page_shown(
+        self, runs: FakeRuns
+    ) -> None:
+        # The rewrite lost its data element: nothing of it would read the data.
+        runs.verdicts = [AT_FAULT]
+        writer = AsyncMock(side_effect=[_written(DATA_PAGE), _written(PAGE)])
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        assert page.source == DATA_PAGE.replace(DATA_PLACEHOLDER, SHEETS_DATA.text)
+        assert len(runs.calls) == 1
+        assert (page.corrected, page.found_first) == (False, AT_FAULT)
+
+    async def test_a_page_whose_run_did_not_happen_is_shown_as_written(
+        self, runs: FakeRuns
+    ) -> None:
+        away = PageVerdict.not_run(NotRun.UNAVAILABLE)
+        runs.verdicts = [away]
+        writer = AsyncMock(return_value=_written())
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE))
+
+        writer.assert_awaited_once()
+        assert page.source == PAGE
+        assert page.run is away
+
+    async def test_a_page_built_on_no_data_is_run_and_corrected_all_the_same(
+        self, runs: FakeRuns
+    ) -> None:
+        runs.verdicts = [AT_FAULT, CLEAN_RUN]
+        fixed = PAGE.replace("🎃", "🎃🎃")
+        writer = AsyncMock(side_effect=[_written(), _written(fixed)])
+        with patch.object(svc, "_call_page_llm", writer):
+            page = await svc.produce_page(_request(PageMode.CREATE))
+
+        assert runs.calls == [(PAGE, None), (fixed, None)]
+        again: svc.PageRequest = writer.await_args_list[1].args[0]
+        assert svc.prompt_values(again)["current_page"] == PAGE
+        assert page.source == fixed
+
+    async def test_data_that_is_no_dataset_holds_the_page_to_nothing(self, runs: FakeRuns) -> None:
+        # A page somebody pasted keeps its own things in its data element: it is run, and
+        # held to work.
+        with patch.object(svc, "_call_page_llm", AsyncMock(return_value=_written(DATA_PAGE))):
+            await svc.produce_page(_request(PageMode.CREATE, data=PAGE_DATA))
+
+        assert [data for _, data in runs.calls] == [None]
+
+    @pytest.mark.parametrize(
+        ("verdicts", "outcome"),
+        [
+            ([CLEAN_RUN], "clean"),
+            ([AT_FAULT, CLEAN_RUN], "corrected"),
+            ([AT_FAULT, LESS_AT_FAULT], "improved"),
+            ([AT_FAULT, AT_FAULT], "kept_first"),
+            ([PageVerdict.not_run(NotRun.DISABLED)], "not_run"),
+        ],
+    )
+    async def test_what_became_of_a_written_page_is_counted(
+        self, runs: FakeRuns, verdicts: list[PageVerdict], outcome: str
+    ) -> None:
+        runs.verdicts = list(verdicts)
+        before = _counted("interactive_page_runs_total", outcome=outcome)
+        faults = _counted("interactive_page_run_defects_total", defect="press_fault")
+        writer = AsyncMock(side_effect=[_written(DATA_PAGE), _written(CORRECTED_PAGE)])
+        with patch.object(svc, "_call_page_llm", writer):
+            await svc.produce_page(_request(PageMode.CREATE, data=SHEETS_DATA))
+
+        assert _counted("interactive_page_runs_total", outcome=outcome) == before + 1
+        # A fault is counted where the first run finds it, once, whatever comes after.
+        found = 1 if verdicts[0] is AT_FAULT else 0
+        assert (
+            _counted("interactive_page_run_defects_total", defect="press_fault") == faults + found
+        )
+
+    def test_every_outcome_a_page_may_have_is_one_the_counter_names(self) -> None:
+        assert {outcome.value for outcome in svc.PageOutcome} == {
+            "clean",
+            "corrected",
+            "improved",
+            "kept_first",
+            "not_run",
+        }
+
+    @pytest.mark.parametrize("mode", [PageMode.SHOW, PageMode.CODE])
+    async def test_a_page_nobody_wrote_just_now_is_not_run(
+        self, runs: FakeRuns, mode: PageMode
+    ) -> None:
+        page = await svc.produce_page(_request(mode, base=PageSource(html=PAGE, title="Morpion")))
+
+        assert runs.calls == []
+        assert page.run is None
 
 
 class TestWriterCall:

@@ -164,7 +164,9 @@ class ListTasksTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         # Cap at the domain setting (settings.tasks_tool_default_max_results)
         security_cap = settings.tasks_tool_default_max_results
         if max_results > security_cap:
-            logger.warning(
+            # A clamp is a mechanical repair, never a defect (ADR-184): the bound is published
+            # to the planner and to the loop's schema; a model that still exceeds it is said at INFO.
+            logger.info(
                 "tasks_list_limit_capped",
                 requested_max_results=raw_max_results,
                 capped_max_results=security_cap,
@@ -642,7 +644,7 @@ _create_task_draft_tool_instance = CreateTaskDraftTool()
 async def create_task_tool(
     title: Annotated[str, "Task title (required)"],
     notes: Annotated[str | None, "Task notes/description (optional)"] = None,
-    due: Annotated[str | None, "Due date in RFC 3339 format (e.g., '2025-01-15T00:00:00Z')"] = None,
+    due: Annotated[str | None, "Due date in RFC 3339 format (YYYY-MM-DDTHH:MM:SSZ)"] = None,
     task_list_id: Annotated[str | None, TASK_LIST_NEW_DESCRIPTION] = None,
     importance: Annotated[str | None, TASK_IMPORTANCE_DESCRIPTION] = None,
     reminder: Annotated[str | None, TASK_REMINDER_DESCRIPTION] = None,

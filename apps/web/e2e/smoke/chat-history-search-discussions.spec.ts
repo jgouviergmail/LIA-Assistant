@@ -169,3 +169,92 @@ test('a word found in another discussion opens it at the message, the word marke
   await expect(page.getByText('Historique annexe')).toBeVisible();
   await expect(page.getByText(copy.history_view)).toHaveCount(0);
 });
+
+test('a search of several words marks each of them where it stands, in any order', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  // The server finds a message holding EVERY word, wherever each stands (ADR-417
+  // amendment 2026-12-24): the page marks the words, never the search as one string.
+  const user = await authenticate({ language: 'fr' });
+  const fixture = discussionFixture(user.id, { annexTitle: 'Travaux' });
+  const searches: URLSearchParams[] = [];
+  /** Both words again, the other way round and written otherwise. */
+  const keptWithBoth: DiscussionSearchResult = {
+    ...KEPT,
+    content: 'La toiture ? Oui, et son DEVIS aussi.',
+  };
+  await mockApi([
+    ...fixture.routes,
+    {
+      url: '**/api/v1/conversations/me/search?*',
+      method: 'GET',
+      handler: async route => {
+        searches.push(new URL(route.request().url()).searchParams);
+        await route.fulfill({
+          json: { results: [IN_ANNEX, keptWithBoth], has_more: false, next_cursor: null },
+        });
+      },
+    },
+    {
+      url: '**/api/v1/conversations/me/messages*',
+      handler: async route => {
+        if (!new URL(route.request().url()).searchParams.has('before')) {
+          await route.fallback();
+          return;
+        }
+        await route.fulfill({
+          json: {
+            conversation_id: ANNEX_DISCUSSION_ID,
+            messages: [
+              {
+                id: IN_ANNEX.message_id,
+                role: IN_ANNEX.role,
+                content: IN_ANNEX.content,
+                created_at: IN_ANNEX.created_at,
+              },
+            ],
+            total_count: 1,
+            has_more: false,
+            next_cursor: null,
+          },
+        });
+      },
+    },
+  ]);
+  await page.goto('/fr/dashboard/chat');
+  await expect(page.getByText('Historique principal')).toBeVisible();
+
+  // Out of order, a dash between them, an accent the message does not hold.
+  await page
+    .getByRole('searchbox', { name: fr.conversations.search_placeholder })
+    .fill('toiture - dévis');
+  await page.getByRole('button', { name: copy.search_all }).click();
+  await expect(page.getByText(copy.remote_count_other.replace('{{count}}', '2'))).toBeVisible();
+  expect(searches).toHaveLength(1);
+  expect(searches[0].get('q')).toBe('toiture - dévis');
+
+  // « Le devis de la toiture est arrivé »: both words marked, in the order of the text.
+  const annexResult = page.getByRole('button', {
+    name: /^Ouvrir la discussion Travaux à ce message du /,
+  });
+  await expect(annexResult.locator('mark.lia-search-mark')).toHaveText(['devis', 'toiture']);
+  // The words as the message wrote them, whichever comes first — and no dash marked.
+  const results = page.getByRole('list').filter({ has: annexResult }).getByRole('listitem');
+  await expect(results.nth(1).locator('mark.lia-search-mark')).toHaveText(['toiture', 'DEVIS']);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('ul[role="list"]')
+        .withTags(['wcag2a', 'wcag2aa'])
+        .analyze()
+    ).violations
+  ).toEqual([]);
+
+  // Opened, the message itself marks both words.
+  await annexResult.click();
+  await expect(page.getByText(copy.history_view)).toBeVisible();
+  const opened = page.locator(`[data-message-id="${IN_ANNEX.message_id}"]`);
+  await expect(opened.locator('mark.lia-search-mark')).toHaveText(['devis', 'toiture']);
+});

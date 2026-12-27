@@ -342,7 +342,7 @@ async def test_the_card_counts_the_sleeps_and_keeps_the_words_a_standby_could_no
     with ExitStack() as stack:
         for seam in _closing_patches(archive=archive):
             stack.enter_context(seam)
-        stack.enter_context(patch(f"{MODULE}.safe_fire_and_forget", MagicMock()))
+        stack.enter_context(patch(f"{SCHEDULER}.safe_fire_and_forget", MagicMock()))
         await close_voice_session(
             db,
             session=_session(),

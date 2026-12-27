@@ -1,9 +1,11 @@
 """What the assistant may change in the person's notification grid (ADR-406).
 
-A change is a list of switches — an event, one of its channels (push, toast, banner), on or
-off — each named once, the others keeping their value: the same unit as the settings' own
-write (`PATCH /notifications/preferences`), so the assistant and the screen change the grid
-the same way. The list is bounded by the grid itself (every channel of every event once).
+A change is a list of switches — an event, one of its channels (push, toast, banner,
+e-mail), on or off — each named once, the others keeping their value: the same unit as the
+settings' own write (`PATCH /notifications/preferences`), so the assistant and the screen
+change the grid the same way. The list is bounded by the grid itself (every channel of
+every event once). The e-mail channel is offered only while the account has an active
+mailbox for LIA: the grid says so, and the settings' own door refuses it otherwise.
 """
 
 from enum import StrEnum
@@ -34,13 +36,18 @@ _SWITCH = SemanticDisposition("control", "One switch of the notification grid")
 _EVENT = SemanticDisposition(
     "control", "Which kind of notification a switch governs: a closed vocabulary, no object"
 )
-_CHANNEL = SemanticDisposition("control", "Which channel of that kind: push, toast or banner")
+_CHANNEL = SemanticDisposition(
+    "control", "Which channel of that kind: push, toast, banner or e-mail"
+)
 _POSITION = SemanticDisposition("control", "The switch's new position: on or off")
-_ROW = SemanticDisposition("description", "One kind of notification and its three channels")
+_ROW = SemanticDisposition("description", "One kind of notification and its channels")
 _KIND = SemanticDisposition("description", "The kind of notification the row is about")
 _GROUP = SemanticDisposition("description", "The grid section the kind belongs to")
 _STATE = SemanticDisposition("description", "Whether this channel tells the person, as set")
 _OFFERED = SemanticDisposition("description", "Whether this instance offers the banner at all")
+_EMAIL_OFFERED = SemanticDisposition(
+    "description", "Whether the e-mail channel is offered to this account now"
+)
 
 
 def _model_disposition(disposition: SemanticDisposition) -> JsonDict:
@@ -83,7 +90,8 @@ class NotificationChannelChange(BaseModel):
     channel: Annotated[NotificationChannel, _CHANNEL] = Field(
         description=(
             "push: outside the app (devices, ntfy, Telegram); toast: a passing bubble in the "
-            "open app; banner: the strip under the header, kept until read."
+            "open app; banner: the strip under the header, kept until read; email: an e-mail "
+            "from LIA's own mailbox to the person's address, only while email_available."
         )
     )
     enabled: Annotated[StrictBool, _POSITION] = Field(
@@ -118,7 +126,7 @@ class NotificationPreferencesPatch(BaseModel):
 
 
 class NotificationGridRow(BaseModel):
-    """One row of the grid as the assistant reads it: a kind and its three channels."""
+    """One row of the grid as the assistant reads it: a kind and its channels."""
 
     model_config = ConfigDict(json_schema_extra=_model_disposition(_ROW))
 
@@ -133,6 +141,9 @@ class NotificationGridRow(BaseModel):
     banner: Annotated[bool, _STATE] = Field(
         description="Inside the app: the banner under the header, until read."
     )
+    email: Annotated[bool, _STATE] = Field(
+        description="Outside the app: an e-mail from LIA's own mailbox, as the person set it."
+    )
 
 
 class NotificationGridProjection(BaseModel):
@@ -143,6 +154,12 @@ class NotificationGridProjection(BaseModel):
     )
     banner_enabled: Annotated[bool, _OFFERED] = Field(
         description="Whether this instance offers the banner (its switch outranks a row's)."
+    )
+    email_available: Annotated[bool, _EMAIL_OFFERED] = Field(
+        description=(
+            "Whether the e-mail channel is offered to this account now (its mailbox for LIA "
+            "active): switching it on is refused otherwise."
+        )
     )
 
     @classmethod
@@ -156,10 +173,12 @@ class NotificationGridProjection(BaseModel):
                     push=row.push,
                     toast=row.toast,
                     banner=row.banner,
+                    email=row.email,
                 )
                 for row in grid.events
             ],
             banner_enabled=grid.banner_enabled,
+            email_available=grid.email_available,
         )
 
 

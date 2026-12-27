@@ -150,6 +150,15 @@ const CHECKS: Check[] = [
     bg: p => blend(p['primary'], p['background'], 0.15),
     min: AA,
   },
+  // A chosen option card (`choiceGround`, `ui/option-card.tsx`): its description's grey on the
+  // accent's wash over the CARD's ground. Over the page's ground the same wash left it at 4.28
+  // in the light theme (axe, 2026-12-24), which is why the wash stands on the card.
+  {
+    label: 'muted-foreground on primary/10 wash over card (chosen option card)',
+    fg: p => p['muted-foreground'],
+    bg: p => blend(p['primary'], p['card'], 0.1),
+    min: AA,
+  },
   // Solid primary button + its /90 hover over the lightest underlay (card).
   {
     label: 'primary-foreground on primary',

@@ -1,0 +1,226 @@
+[
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    if (strncmp(url, SECURE_SCHEME, strlen(SECURE_SCHEME)) != 0) {",
+    "mutant": "    if (strncmp(url, SECURE_SCHEME, 2) != 0) {",
+    "test": "test_ws_framing",
+    "proves": "a credential never leaves in the clear"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "        if (port > PORT_MAX) {\n            return 0;\n        }\n",
+    "mutant": "",
+    "test": "test_ws_framing",
+    "proves": "a port too large is not cut to another one"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": " || (!with_port && *after != '/')) {",
+    "mutant": ") {",
+    "test": "test_ws_framing",
+    "proves": "a host is read up to its path, never into a query"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    if (len == 0 || len >= sizeof(out->host) || port == 0",
+    "mutant": "    if (len == 0 || len > sizeof(out->host) || port == 0",
+    "test": "test_ws_framing",
+    "proves": "a host name keeps room for its end"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    out[at++] = (uint8_t)(FIN | opcode);",
+    "mutant": "    out[at++] = opcode;",
+    "test": "test_ws_framing",
+    "proves": "a message sent is said whole"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    if (len < LENGTH_16) {",
+    "mutant": "    if (len <= LENGTH_16) {",
+    "test": "test_ws_framing",
+    "proves": "a length of 126 takes the longer form"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "        const bool in_16_bits = len <= UINT16_MAX;",
+    "mutant": "        const bool in_16_bits = len <= UINT16_MAX + 1u;",
+    "test": "test_ws_framing",
+    "proves": "a length past 16 bits takes the longest form"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "        out[i] = (uint8_t)in[i] ^ mask[i % WS_MASK_BYTES];",
+    "mutant": "        out[i] = (uint8_t)in[i] ^ mask[0];",
+    "test": "test_ws_framing",
+    "proves": "a payload is masked as the server unmasks it"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    return len > 0 && (size_t)len < max ? (size_t)len : 0;",
+    "mutant": "    return len > 0 && (size_t)len <= max ? (size_t)len : 0;",
+    "test": "test_ws_framing",
+    "proves": "an opening request cut short is never sent"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    out->accepted = out->status == HTTP_SWITCHING && answered;",
+    "mutant": "    out->accepted = out->status == HTTP_SWITCHING;",
+    "test": "test_ws_framing",
+    "proves": "only the answer to this very opening opens the socket"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    out->accepted = out->status == HTTP_SWITCHING && answered;",
+    "mutant": "    out->accepted = answered;",
+    "test": "test_ws_framing",
+    "proves": "a refusal opens nothing, whatever its headers"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "        if ((c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c) != name[i]) {",
+    "mutant": "        if (c != name[i]) {",
+    "test": "test_ws_framing",
+    "proves": "a header is known whatever its capitals"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    if ((head[0] & RESERVED) != 0 || (head[1] & MASKED) != 0) {",
+    "mutant": "    if ((head[0] & RESERVED) != 0) {",
+    "test": "test_ws_framing",
+    "proves": "a masked frame from a server breaks the stream"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": " && (head[1] & LENGTH) <= WS_CONTROL_MAX;",
+    "mutant": ";",
+    "test": "test_ws_framing",
+    "proves": "a control frame never writes past its room"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "        r->len = 0; /* a message begins, whatever became of the one before */\n",
+    "mutant": "",
+    "test": "test_ws_framing",
+    "proves": "a message never ended leaves nothing in the next"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    r->too_long = r->too_long || n > r->max - r->len;",
+    "mutant": "    r->too_long = n > r->max - r->len;",
+    "test": "test_ws_framing",
+    "proves": "a message too long is dropped whole, never handed with a hole"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    return r->too_long ? WS_READ_TOO_LONG : WS_READ_MESSAGE;",
+    "mutant": "    return WS_READ_MESSAGE;",
+    "test": "test_ws_framing",
+    "proves": "a message dropped is said"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    return reader->head_len > 0; /* kept until its frame's last byte (end_frame) */",
+    "mutant": "    return reader->in_payload;",
+    "test": "test_ws_framing",
+    "proves": "a stream cut inside a frame's head is known as stalled"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "        reason[i] = c >= 0x20 && c < 0x7F ? c : '?';",
+    "mutant": "        reason[i] = c;",
+    "test": "test_ws_framing",
+    "proves": "a provider's words cannot write a line of the log of their own"
+  },
+  {
+    "file": "components/voice_link/src/ws_framing.c",
+    "original": "    const size_t kept = words < max ? words : max - 1;",
+    "mutant": "    const size_t kept = words < max ? words : max;",
+    "test": "test_ws_framing",
+    "proves": "a provider's words keep to their room"
+  },
+  {
+    "file": "components/voice_link/src/ws_close.c",
+    "original": "                 end->timed_out ? \"no answer\" : error);",
+    "mutant": "                 error);",
+    "test": "test_ws_close",
+    "proves": "a server that never answered is told as such"
+  },
+  {
+    "file": "components/voice_link/src/ws_close.c",
+    "original": "    } else if (end->timed_out) {\n        snprintf(out, max, \"network stalled\");\n",
+    "mutant": "",
+    "test": "test_ws_close",
+    "proves": "a network that stopped is told as such"
+  },
+  {
+    "file": "components/voice_link/src/ws_close.c",
+    "original": "    if (end->close_code != 0) {",
+    "mutant": "    if (end->close_code != 0 && end->reason[0] != '\\0') {",
+    "test": "test_ws_close",
+    "proves": "a close without words still gives its code"
+  },
+  {
+    "file": "components/companion_app/src/refusals.c",
+    "original": "    {\"phone_call_in_progress\", NOTICE_ON_THE_PHONE},",
+    "mutant": "    {\"phone_call_in_progress\", NOTICE_BUSY},",
+    "test": "test_refusals",
+    "proves": "a phone call under way is said as one, not as another conversation"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    case LISTEN_EV_LINK_STALLED:\n        say_waiting(l, a, now, false);\n        break;\n",
+    "mutant": "",
+    "test": "test_listening",
+    "proves": "a network that stalls is said, never a mute face"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    case LISTEN_EV_LINK_STALLED:\n        say_waiting(l, a, now, false);\n",
+    "mutant": "    case LISTEN_EV_LINK_STALLED:\n        l->last_speech_ms = now;\n        say_waiting(l, a, now, false);\n",
+    "test": "test_listening",
+    "proves": "a network that stalls does not keep a silent session open"
+  },
+  {
+    "file": "components/voice_link/src/feed_pace.c",
+    "original": "    return (int64_t)chunks * frames < (int64_t)AUDIO_SAMPLE_RATE_HZ / 1000 * VOICE_MIC_SETTLE_MS;",
+    "mutant": "    return (int32_t)(chunks * (uint32_t)frames) < (int64_t)AUDIO_SAMPLE_RATE_HZ / 1000 * VOICE_MIC_SETTLE_MS;",
+    "test": "test_feed_pace",
+    "proves": "the microphone is never held back again, however long the session"
+  },
+  {
+    "file": "components/voice_link/src/feed_pace.c",
+    "original": "    return (int64_t)chunks * frames < (int64_t)AUDIO_SAMPLE_RATE_HZ / 1000 * VOICE_MIC_SETTLE_MS;",
+    "mutant": "    return (int64_t)chunks * frames + frames < (int64_t)AUDIO_SAMPLE_RATE_HZ / 1000 * VOICE_MIC_SETTLE_MS;",
+    "test": "test_feed_pace",
+    "proves": "the codec's start is held back to its last chunk"
+  },
+  {
+    "file": "components/voice_link/src/read_ahead.c",
+    "original": "    return waits <= ahead->least + step;",
+    "mutant": "    return waits <= ahead->least + step || step > 0;",
+    "test": "test_read_ahead",
+    "proves": "an answer sent at once takes one step, not all of it, while the core has not rested"
+  },
+  {
+    "file": "components/voice_link/src/read_ahead.c",
+    "original": "    return waits <= ahead->least + step;",
+    "mutant": "    return waits <= step;",
+    "test": "test_read_ahead",
+    "proves": "each rest gives one step more, whatever waits already"
+  },
+  {
+    "file": "components/voice_link/src/read_ahead.c",
+    "original": "    if (rested || waits < ahead->least) {",
+    "mutant": "    if ((rested && waits == 0) || waits < ahead->least) {",
+    "test": "test_read_ahead",
+    "proves": "a rest is what gives the next step"
+  },
+  {
+    "file": "components/voice_link/src/read_ahead.c",
+    "original": "    if (rested || waits < ahead->least) {",
+    "mutant": "    if (rested) {",
+    "test": "test_read_ahead",
+    "proves": "what waited before a cut gives the next answer nothing, and what is heard makes room again"
+  }
+]

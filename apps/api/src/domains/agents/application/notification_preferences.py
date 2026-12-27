@@ -79,13 +79,21 @@ async def prepare_notification_preferences(
 
     Raises:
         ValueError: A switch of an event this account does not receive (an incident for
-            someone who is no administrator).
+            someone who is no administrator), or the e-mail switched on for an account
+            that has no active mailbox for LIA (the settings' own door refuses it at the
+            write: said here, before any change is prepared).
     """
     validated = NotificationPreferencesPatch.model_validate(patch.model_dump(exclude_unset=True))
-    current = _switches(await read_notification_preferences(db, actor_id))
+    grid = await read_notification_preferences(db, actor_id)
+    current = _switches(grid)
     requested = validated.requested()
     if not requested.keys() <= current.keys():
         raise ValueError("A notification event this account does not receive")
+    if not grid.email_available and any(
+        change.channel is NotificationChannel.EMAIL and change.enabled
+        for change in validated.changes
+    ):
+        raise ValueError("The e-mail channel needs an active mailbox for LIA")
     return build_action_content(
         actor_id,
         NOTIFICATION_PREFERENCES_UPDATE_OPERATION,

@@ -264,7 +264,7 @@ function JournalRow({
     <li className="rounded-lg border border-border bg-card p-3">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span className="text-sm font-medium text-foreground">
-          <MarkedText text={entry.title} query={words} />
+          <MarkedText text={entry.title} query={words} everyWord />
         </span>
         <Badge variant="outline" className="text-xs">
           {t(`journals.themes.${entry.theme}`, entry.theme)}
@@ -280,7 +280,7 @@ function JournalRow({
         <time dateTime={entry.created_at}>{writtenInstant(entry.created_at, lng, DAY)}</time>
       </p>
       <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">
-        <MarkedText text={entry.content} query={words} />
+        <MarkedText text={entry.content} query={words} everyWord />
       </p>
     </li>
   );

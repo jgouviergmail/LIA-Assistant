@@ -360,6 +360,13 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     pids_limit: 128
+    # No visitor's address in any log (owner, 2026-12-20): Postfix writes every
+    # recipient into its mail log, and this relay sends nothing but the
+    # verification email, so its log would be a list of the visitors' addresses.
+    # The demo page promises the address is erased with the account each night.
+    # A failed delivery is still said by the application, without the address.
+    logging:
+      driver: none
 
   demo-instance-otel:
     image: otel/opentelemetry-collector-contrib:0.161.0@sha256:fd328de2552466ad78385e1b1289c3f2402b1c45f265b252aab1955b42845ac1

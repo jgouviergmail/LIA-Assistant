@@ -22,17 +22,19 @@ from sqlalchemy import Select, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only, raiseload
 
+from src.core.config import settings
 from src.domains.shared.display_queries import display_name_key, read_display_page
 from src.domains.shared.display_query import DisplayQuery
 from src.domains.workboard.board_queries import (
     BoardFilters,
     is_late,
     needs_me_stmt,
-    visible_predicate,
+    personal_predicate,
     waits_on,
 )
 from src.domains.workboard.constants import OPEN_STATUSES
 from src.domains.workboard.models import WorkboardTicket
+from src.domains.workboard.schemas import BoardSummary, LaneRow
 
 if TYPE_CHECKING:
     from src.domains.workboard.repository import WorkboardRepository
@@ -127,9 +129,11 @@ async def read_attention(
 ) -> AttentionFigures:
     """Read what needs attention on the board, every figure an exact aggregate.
 
-    Composed from the repository's own statements — the visibility predicate,
-    the filters and the « needs me » set — so the dashboard card, the board and
-    the hub can never disagree about what a figure means (ADR-185).
+    Composed from the repository's own statements — the filters and the «
+    needs me » set — so the dashboard card, the board and the hub can never
+    disagree about what a figure means (ADR-185). Over the person's OWN tickets:
+    the card and the briefing built on it speak to them unasked, and what other
+    accounts filed in a built-in lane is on an administrator's board only.
 
     Args:
         repo: The repository.
@@ -141,19 +145,24 @@ async def read_attention(
         The counts and the first tickets waiting on the person.
     """
     db = repo.db
-    counts = await repo.counts_by_status(user_id, BoardFilters())
     open_statuses = tuple(sorted(OPEN_STATUSES))
-    lia_stmt = repo.filtered_stmt(user_id, BoardFilters(statuses=open_statuses, assignee="lia"))
-    peer_stmt = repo.filtered_stmt(user_id, BoardFilters(statuses=open_statuses, assignee="peer"))
-    me_stmt = repo.filtered_stmt(user_id, BoardFilters(statuses=open_statuses, assignee="me"))
+
+    def own(filters: BoardFilters) -> Select[tuple[WorkboardTicket]]:
+        return repo.filtered_stmt(user_id, filters, personal=True)
+
+    lia_stmt = own(BoardFilters(statuses=open_statuses, assignee="lia"))
+    peer_stmt = own(BoardFilters(statuses=open_statuses, assignee="peer"))
+    me_stmt = own(BoardFilters(statuses=open_statuses, assignee="me"))
+    open_stmt = own(BoardFilters(statuses=open_statuses))
     # Independent, possibly overlapping sets, in the same database round trip.
     holder_counts = select(
         count_over(lia_stmt).scalar_subquery(),
         count_over(peer_stmt).scalar_subquery(),
         count_over(me_stmt).scalar_subquery(),
+        count_over(open_stmt).scalar_subquery(),
     )
-    held_by_lia, held_by_peers, held_by_me = (await db.execute(holder_counts)).one()
-    overdue_tickets = repo.filtered_stmt(user_id, BoardFilters(overdue=True))
+    held_by_lia, held_by_peers, held_by_me, open_total = (await db.execute(holder_counts)).one()
+    overdue_tickets = own(BoardFilters(overdue=True))
     overdue = int((await db.execute(count_over(overdue_tickets))).scalar() or 0)
     statements = {
         "needs_me": select(WorkboardTicket).where(
@@ -163,7 +172,7 @@ async def read_attention(
         "held_by_lia": lia_stmt,
         "held_by_peers": peer_stmt,
         "overdue": overdue_tickets,
-        "open_total": repo.filtered_stmt(user_id, BoardFilters(statuses=open_statuses)),
+        "open_total": open_stmt,
     }
     groups: dict[str, list[WorkboardTicket]] = {key: [] for key in statements}
     for key, ticket in (await db.execute(_preview_stmt(statements, limit))).all():
@@ -175,7 +184,7 @@ async def read_attention(
         held_by_lia=int(held_by_lia),
         held_by_peers=int(held_by_peers),
         overdue=overdue,
-        open_total=sum(counts.get(status, 0) for status in open_statuses),
+        open_total=int(open_total),
         needs_me_first=groups["needs_me"][:limit],
         previews={key: tickets[:2] for key, tickets in groups.items()},
     )
@@ -291,6 +300,41 @@ async def read_board_summary(
     )
 
 
+async def build_board_summary(
+    repo: WorkboardRepository, lanes: list[LaneRow], user_id: UUID, now: datetime
+) -> BoardSummary:
+    """The board at a glance as the API publishes it, with the caps this instance enforces (lot 18).
+
+    Args:
+        repo: The repository — the one visibility predicate and filter.
+        lanes: The lanes of the WHOLE visible board, with their exact counts.
+        user_id: Whose board.
+        now: The instant lateness is judged against.
+
+    Returns:
+        Every figure an aggregate over its whole set, the caps published (ADR-184).
+    """
+    figures = await read_board_summary(repo, user_id, now)
+    return BoardSummary(
+        total=sum(figures.counts_by_status.values()),
+        counts_by_status=figures.counts_by_status,
+        overdue=figures.overdue,
+        held_by_lia=figures.held_by_lia,
+        held_by_me=figures.held_by_me,
+        needs_me=figures.needs_me,
+        lanes=lanes,
+        owned=figures.owned,
+        max_tickets=settings.workboard_max_tickets_per_user,
+        max_runs_per_ticket=settings.workboard_max_runs_per_ticket,
+        runs_total=figures.runs_total,
+        tokens_in=figures.tokens_in,
+        tokens_out=figures.tokens_out,
+        tokens_cache=figures.tokens_cache,
+        google_requests=figures.google_requests,
+        cost_eur=float(figures.cost_eur),
+    )
+
+
 async def read_needs_me(
     db: AsyncSession,
     user_id: UUID,
@@ -366,7 +410,7 @@ async def read_needs(
             waiting.label("waiting"),
             late.label("late"),
         )
-        .where(visible_predicate(user_id), or_(waiting, late))
+        .where(personal_predicate(user_id), or_(waiting, late))
         .order_by(
             waiting.desc().nulls_last(),
             WorkboardTicket.due_at.asc().nulls_last(),

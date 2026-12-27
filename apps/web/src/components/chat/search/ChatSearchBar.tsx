@@ -17,14 +17,15 @@
  *   with them as words to read (`KeptRow`, ADR-417): who said it and where,
  *   and no control, since no thread holds it any more.
  *
- * Excerpts are rendered as React segments (`prefix`/`<mark>`/`suffix`) built
- * by `buildSearchExcerpt` — no HTML injection anywhere.
+ * Excerpts are rendered as React segments (text and `<mark>` around every word
+ * searched) from what `buildSearchExcerpt` locates — no HTML injection anywhere.
  */
 
 import { useEffect, useRef } from 'react';
 import { History, Loader2, Search, X } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
+import { MarkedRanges } from '@/components/ui/marked-text';
 import type { DiscussionSearchResult } from '@/hooks/useConversation';
 import { buildSearchExcerpt, searchPlainText } from '@/lib/search-excerpt';
 import { getIntlLocale, type Language } from '@/i18n/settings';
@@ -88,11 +89,7 @@ function Excerpt({ row, excerptTerm }: { row: DiscussionSearchResult; excerptTer
   const excerpt = buildSearchExcerpt(row.content, excerptTerm);
   if (!excerpt) return <>{searchPlainText(row.content).slice(0, 120)}</>;
   return (
-    <>
-      {excerpt.prefix}
-      <mark className="lia-search-mark">{excerpt.match}</mark>
-      {excerpt.suffix}
-    </>
+    <MarkedRanges text={excerpt.text} ranges={excerpt.marks} markClassName="lia-search-mark" />
   );
 }
 

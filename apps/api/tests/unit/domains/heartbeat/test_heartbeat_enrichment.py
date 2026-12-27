@@ -68,6 +68,8 @@ def _target(topic: str | None) -> MagicMock:
     target.decision_tokens_cache = 0
     target.decision_tokens_cache_write = 0
     target.billing_records = ()
+    # Written in one call, as without the work (a worked message carries its text).
+    target.prepared_message = None
     return target
 
 
@@ -98,6 +100,30 @@ class TestEnrichment:
         # decision + message: the enrichment calls no model
         assert result.tokens_in == 10 + 20
         assert result.tokens_out == 5 + 10
+
+    @pytest.mark.parametrize("message", ["", " \n"])
+    async def test_links_alone_are_no_notification(self, message: str) -> None:
+        """The model wrote nothing: its sources under an empty message told the person
+        that something had been found, and never what."""
+        task = HeartbeatProactiveTask()
+        with (
+            patch(
+                "src.domains.heartbeat.proactive_task.generate_heartbeat_message",
+                new=AsyncMock(return_value=(message, 20, 10, 0, 0, ())),
+            ),
+            patch.object(
+                task,
+                "_fetch_interest_facts",
+                new=AsyncMock(return_value=("FACTS...", ["https://a24.com/x"], ["k1"])),
+            ),
+            patch.object(task, "_get_user_personality", new=AsyncMock(return_value=None)),
+        ):
+            result = await task.generate_content(uuid.uuid4(), _target("Cinéma A24"), "fr")
+
+        assert not result.success
+        assert "a24.com" not in (result.content or "")
+        # What it cost is billed all the same.
+        assert result.tokens_in == 10 + 20
 
     async def test_enrichment_failure_falls_open(self) -> None:
         task = HeartbeatProactiveTask()

@@ -62,7 +62,7 @@ DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
     ),
     # A voice lookup, under the phone call's or the live session's run.
     "domains/agents/telephony/live_tools.py": (_VOICE_SESSION,),
-    "infrastructure/scheduler/voice_session_closing.py": (_VOICE_SESSION,),
+    "infrastructure/scheduler/voice_learning.py": (_VOICE_SESSION,),
     # A billed image, joined to the act that showed it — a turn, or the cards.
     "domains/connectors/media_attribution.py": (_CHAT_TURN, _BRIEFING_ACT),
     "domains/briefing/service.py": (_BRIEFING_ACT, _OUT_OF_TURN_FUNNEL),
@@ -84,6 +84,9 @@ DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
     # turn, driven through the chat's own door, filed its decision, and the check
     # joins it rather than filing a second act.
     "infrastructure/scheduler/workboard_contract.py": (_CHAT_TURN,),
+    # A lived-in account's session (2026-12-24): its own loop, filed once by the module
+    # that runs it. Each turn it starts with LIA is a chat turn, filed as one.
+    "domains/agents/api/resident_mind.py": ("domains/agents/api/resident_mind.py",),
     # The out-of-turn funnel files what it bills, and the surfaces that open an
     # accounting around a whole act bill their model calls through it.
     "infrastructure/proactive/tracking.py": (_OUT_OF_TURN_FUNNEL,),

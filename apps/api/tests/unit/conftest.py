@@ -314,6 +314,8 @@ _INSTALLED_SEAMS: tuple[tuple[str, str], ...] = (
     ("src.domains.shared.peer_release_sink", "_releaser"),
     ("src.domains.shared.action_sink", "_recorder"),
     ("src.domains.shared.inbox_moves", "_listener"),
+    ("src.domains.shared.lia_own_mail", "_reader"),
+    ("src.domains.shared.connector_unlink", "_parts"),
     # The boot installs the catalogue here (``set_global_registry``), and every native
     # invocation's fresh capability admission reads it: a registry a test left behind
     # sent the next file's real tools to the database (lot 4 qualification, 2026-11-30).
@@ -330,6 +332,12 @@ _MUTED_SEAMS: tuple[tuple[str, str, str], ...] = (
     # The inbox analysis' listener writes its rows in the database (2026-12-03): a test that
     # only meant to move a mail never reaches it.
     ("src.domains.shared.inbox_moves", "_listener", "_NOBODY"),
+    # The reader of LIA's own mailbox address reads the connector in the database
+    # (2026-12-24): a test that only meant to list a mailbox never reaches it.
+    ("src.domains.shared.lia_own_mail", "_reader", "_NOBODY"),
+    # What a domain removes with a connector deletes its rows in the database
+    # (2026-12-24): a test that only meant to unlink a connector never reaches it.
+    ("src.domains.shared.connector_unlink", "_parts", "_NOBODY"),
 )
 
 #: Per-conversation in-memory stores: a dict keyed by conversation id, shared by

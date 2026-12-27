@@ -192,6 +192,44 @@ static void the_cross_is_two_bars_through_the_middle(void)
     CHECK(leftmost >= 1 && leftmost <= 6);
 }
 
+/* A star: five points, one of them straight up, the same on its left and on its right. */
+static void the_star_has_five_points_one_up(void)
+{
+    const float centre = 0.5f * (float)N - 0.5f;
+    CHECK(at(EYES_SPRITE_STAR, N / 2, N / 2) == 255);
+    /* Along a circle through the points, past the notches: five arcs of light, as many of dark. */
+    enum { AROUND = 720 };
+    const float radius = 0.36f * (float)N;
+    bool lit[AROUND];
+    int points = 0;
+    int share = 0;
+    for (int i = 0; i < AROUND; i++) {
+        const float angle = 6.2831853f * (float)i / (float)AROUND; /* clockwise from the top */
+        const int x = (int)lroundf(centre + radius * sinf(angle));
+        const int y = (int)lroundf(centre - radius * cosf(angle));
+        lit[i] = at(EYES_SPRITE_STAR, x, y) > 127;
+        share += lit[i] ? 1 : 0;
+        points += i > 0 && lit[i] && !lit[i - 1] ? 1 : 0;
+    }
+    points += lit[0] && !lit[AROUND - 1] ? 1 : 0;
+    CHECK(points == 5);
+    CHECK(share > AROUND / 10 && share < AROUND / 2);
+    for (int point = 0; point < 5; point++) { /* a point every fifth of a turn, from the top */
+        CHECK(lit[point * AROUND / 5]);
+        CHECK(!lit[point * AROUND / 5 + AROUND / 10]);
+    }
+    CHECK(at(EYES_SPRITE_STAR, N / 2, 2) > 0 && at(EYES_SPRITE_STAR, N / 2, N - 6) == 0);
+    int asymmetric = 0;
+    for (int y = 0; y < N; y++) {
+        for (int x = 0; x < N / 2; x++) {
+            const int left = at(EYES_SPRITE_STAR, x, y);
+            const int right = at(EYES_SPRITE_STAR, N - 1 - x, y);
+            asymmetric += abs(left - right) > 3 ? 1 : 0;
+        }
+    }
+    CHECK(asymmetric == 0);
+}
+
 static void drawn_at_its_own_size_a_shape_is_its_mask(void)
 {
     memset(s_frame, 0, sizeof(s_frame));
@@ -507,6 +545,7 @@ int main(void)
     RUN(the_spiral_has_several_arms_along_a_radius);
     RUN(the_drop_is_round_below_and_pointed_above);
     RUN(the_cross_is_two_bars_through_the_middle);
+    RUN(the_star_has_five_points_one_up);
     RUN(drawn_at_its_own_size_a_shape_is_its_mask);
     RUN(nothing_is_drawn_without_a_kind_or_a_size);
     RUN(drawing_adds_to_what_is_there_without_overflow);

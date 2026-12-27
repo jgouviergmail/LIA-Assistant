@@ -1,9 +1,14 @@
-"""The person's unread mail for the heartbeat decision: what is still theirs to deal with.
+"""The inbox's unread mail for the heartbeat decision: what is still theirs to deal with.
 
 Two roads bring mail to a decision — a search of today's unread mail, and the EXACT new
 messages a Gmail delta or a push wake names (ADR-261). New is not unread: only mail the
 mailbox still marks unread is listed, read FRESH on the delta roads — a copy cached when
 the mail arrived still says « unread » of a message the person opened since.
+
+Unread is not waiting either: a message the person, or a rule of theirs, archived, filed,
+trashed or reported as spam was dealt with, unopened (owner's rule, 2026-12-27). The search
+names the inbox, for the three providers: Outlook says of no message whether it is there.
+Gmail says it of each message a delta or a wake names, and one that left takes no place.
 
 Unread is not unanswered either (ADR-379): a message answered from a phone's notification
 may stay marked unread. Each candidate is situated in its conversation through the one
@@ -21,21 +26,18 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-import structlog
-
-from src.core.constants import GMAIL_FORMAT_METADATA, PUSH_WAKE_MAIL_MAX_MESSAGES
+from src.core.constants import PUSH_WAKE_MAIL_MAX_MESSAGES
 from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY
 from src.core.mail_reply_state import REPLY_STATE_KEY, ReplyState
-from src.core.mail_vocabulary import is_unread
+from src.core.mail_vocabulary import is_in_inbox, is_unread
 from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import reply_states_of
+from src.domains.connectors.readable_mail import latest_readable_mail, search_readable_mail
 from src.domains.heartbeat.context_sources import resolve_user_tz
-from src.domains.heartbeat.wake_context import wake_or_delta_messages
+from src.domains.heartbeat.wake_context import read_named_mail, wake_or_delta_messages
 from src.domains.push_channels.wake import WakePayload
-from src.domains.shared.sms_command_mail import without_sms_commands
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.infrastructure.owner_identity_reader import load_owner_identity
-
-logger = structlog.get_logger(__name__)
 
 
 def format_email_date(internal_date: str | int | None, user_tz: ZoneInfo) -> str:
@@ -57,37 +59,60 @@ def format_email_date(internal_date: str | int | None, user_tz: ZoneInfo) -> str
         if dt.date() == now_local.date():
             return dt.strftime("%H:%M")
         return dt.strftime("%Y-%m-%d %H:%M")
-    except ValueError, TypeError, OSError:
+    except ValueError, TypeError, OSError, OverflowError:
         return "?"
 
 
-async def _whole_messages(
-    client: Any, user_id: UUID, messages: list[dict[str, Any]], *, cached: bool
+async def _latest_mail(
+    client: Any,
+    user_id: UUID,
+    wake: WakePayload | None,
+    *,
+    count: int,
+    today: str,
+    lia_addresses: frozenset[str],
 ) -> list[dict[str, Any]]:
-    """Each listed message with its headers: a road that names ids alone is completed.
+    """The latest ``count`` messages of the inbox a decision looks at, the newest first.
 
-    A search just read the mailbox and cached each hit (Apple's lists ids): the cache
-    answers. A delta only names ids: its messages are read fresh.
+    LIA's own traffic is read past, never announced: its SMS command e-mails (spec
+    2026-11-18: their subject is the sending code, and the decision is a model) and what it
+    exchanged with the person from its own mailbox (spec 2026-12-23: it would notify its own
+    notification).
+
+    Args:
+        client: The open mailbox client.
+        user_id: The account.
+        wake: The push wake that woke this tick, when one did (ADR-261).
+        count: How many messages the decision looks at.
+        today: The person's own date, as a mailbox query writes it.
+        lia_addresses: The addresses of the account's mailbox for LIA; empty for none.
+
+    Returns:
+        The messages, with their headers.
     """
-    whole: list[dict[str, Any]] = []
-    for message in messages:
-        if not set(message.keys()) <= {"id", "threadId"}:
-            whole.append(message)
-            continue
-        try:
-            read = await client.get_message(
-                message["id"], format=GMAIL_FORMAT_METADATA, use_cache=cached
-            )
-        except Exception:
-            logger.debug(
-                "heartbeat_email_fetch_message_failed",
-                message_id=message.get("id"),
-                user_id=str(user_id),
-            )
-            continue
-        if read:
-            whole.append(read)
-    return whole
+    # The delta fast-path names the EXACT new inbox mail since the last tick, and a push
+    # wake carries the delta its sweep already read; None => the search road (first run,
+    # other provider, expired anchor, Redis down) — always fail-open.
+    named = await wake_or_delta_messages(wake, client, user_id)
+    if named is None:
+        # Every provider accepts the Gmail-style query (normalised internally). It names
+        # the inbox: Gmail reads every place but the trash and the spam otherwise.
+        found = await search_readable_mail(
+            client, f"is:unread in:inbox after:{today}", count=count, lia_addresses=lia_addresses
+        )
+        return found.messages
+
+    async def read(message: dict[str, Any]) -> dict[str, Any] | None:
+        """A wake's message is whole; a delta names an id, read FRESH."""
+        if not set(message) <= {"id", "threadId"}:
+            return message
+        return await read_named_mail(client, message["id"])
+
+    # Gmail alone names messages, and says of each whether it is still in the inbox.
+    latest = await latest_readable_mail(
+        named, read, count=count, lia_addresses=lia_addresses, takes_a_place=is_in_inbox
+    )
+    return [message for message in latest if is_in_inbox(message)]
 
 
 def _summary(
@@ -114,7 +139,7 @@ def _summary(
 async def unread_mail_summaries(
     client: Any, user_id: UUID, user: Any, settings: Any, wake: WakePayload | None
 ) -> list[dict[str, str]] | None:
-    """Today's unread mail of an open client still awaiting the person, prompt-sized.
+    """The unread mail of an open client's inbox still awaiting the person, prompt-sized.
 
     Args:
         client: The open mailbox client.
@@ -132,30 +157,25 @@ async def unread_mail_summaries(
     # mail must not take the place of mail still waiting behind it.
     scan_max = max(max_emails, PUSH_WAKE_MAIL_MAX_MESSAGES)
     user_tz = resolve_user_tz(user)
-    # The delta fast-path names the EXACT new inbox mail since the last tick, and a push
-    # wake carries the delta its sweep already read; None => the search road (first run,
-    # other provider, expired anchor, Redis down) — always fail-open.
-    messages = await wake_or_delta_messages(wake, client, user_id, scan_max)
-    searched = messages is None
-    if searched:
-        # Today's unread mail, on the person's own date. Every provider accepts the
-        # Gmail-style query (normalised internally).
-        today = datetime.now(user_tz).strftime("%Y/%m/%d")
-        result = await client.search_emails(
-            query=f"is:unread after:{today}", max_results=scan_max, use_cache=True
-        )
-        messages = result.get("messages", [])
-    if not messages:
-        return None
-    whole = await _whole_messages(client, user_id, messages, cached=searched)
-    # LIA's own SMS command e-mails are never announced (spec 2026-11-18): their subject is
-    # the sending code, and the decision is a model.
-    readable, _commands = without_sms_commands(whole)
+    # Which mailbox is LIA's own: asked once, for the reading and for where each mail stands.
+    lia_addresses = await lia_addresses_of(user_id)
+    latest = await _latest_mail(
+        client,
+        user_id,
+        wake,
+        count=scan_max,
+        today=datetime.now(user_tz).strftime("%Y/%m/%d"),
+        lia_addresses=lia_addresses,
+    )
     # NEW is not UNREAD: a delta lists every message that reached the inbox, and a cached
     # page may hold one opened since.
-    unread = [message for message in readable if is_unread(message)]
+    unread = [message for message in latest if is_unread(message)]
+    if not unread:
+        return None
     attach_mail_authorship(unread, await load_owner_identity(user_id))
-    states = await reply_states_of(client, unread, user_timezone=user_tz.key)
+    states = await reply_states_of(
+        client, unread, lia_addresses=lia_addresses, user_timezone=user_tz.key
+    )
     waiting = [
         message
         for message in unread

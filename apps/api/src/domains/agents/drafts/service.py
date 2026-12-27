@@ -54,6 +54,7 @@ from src.domains.agents.data_registry.models import (
     RegistryItemType,
 )
 from src.domains.agents.draft_source import SourceDestination, SourceTarget
+from src.domains.agents.drafts.disclosure import disclosed
 from src.domains.agents.drafts.models import (
     ContactDeleteDraftInput,
     ContactDraftInput,
@@ -138,6 +139,8 @@ class DraftService:
             UnifiedToolOutput with DRAFT RegistryItem
         """
         user_language = resolve_language(user_language)
+        # What a lived-in account writes to somebody says so, before anyone approves it.
+        content = disclosed(draft_type, content, user_language)
         # Create the Draft object
         from src.core.card_composition import bind_composition_draft
 

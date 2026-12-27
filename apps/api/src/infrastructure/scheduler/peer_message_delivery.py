@@ -44,6 +44,7 @@ from src.core.config import settings
 from src.core.constants import PEERS_DELIVERY_BATCH_SIZE
 from src.core.i18n import get_language_name
 from src.core.llm_usage import LLMBillingRecord
+from src.core.time_utils import resolve_user_timezone
 from src.domains.agents.prompts import load_prompt
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.peers.capability_notifications import maintain_capability_transfers
@@ -57,6 +58,8 @@ from src.domains.users.models import User
 from src.infrastructure.async_utils import safe_fire_and_forget
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
 from src.infrastructure.database import get_db_context
+from src.infrastructure.llm.answer_text import answered_text
+from src.infrastructure.llm.message_view import present_label
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import (
     UsageTokens,
@@ -138,7 +141,7 @@ async def _delivery_prompt(
     system_prompt = load_prompt("peer_message_delivery_prompt").format(
         personality_instruction=personality or default_personality_prompt(),
         language=get_language_name(recipient.language),
-        current_datetime=datetime.now(tz=UTC).strftime("%d/%m/%Y %H:%M"),
+        current_datetime=present_label(resolve_user_timezone(recipient)),
         psyche_context=psyche_block,
         sender_name=sender_name,
         directive=directive,
@@ -200,7 +203,7 @@ async def _generate_delivery_text(
         )
         records = capture.get_billing_records(model_name)
         return _DeliveryText(
-            result.text,
+            answered_text(result),
             UsageTokens(
                 capture.tokens_in,
                 capture.tokens_out,

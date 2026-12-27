@@ -26,9 +26,8 @@ from src.domains.training.schemas import AttemptContent
 from src.domains.training.types import TrainingSlot
 from src.infrastructure.cache.pricing_cache import PricingCacheData, capture_pricing_snapshot
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.llm.answer_text import answered_text
 from src.infrastructure.llm.factory import get_llm
-from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.providers.adapter import configured_api_key
 from src.infrastructure.llm.single_attempt import single_async_attempt
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
@@ -212,14 +211,16 @@ def read_answer(
     policy: TrainingPolicy,
     content: AttemptContent,
 ) -> TrainingAnswer:
-    """Record observed usage before refusing a truncated, tool-bearing or malformed reply.
+    """Record observed usage before refusing an unfinished, tool-bearing or malformed reply.
 
     Raises:
-        InvocationRefused: A truncated or tool-bearing reply, or one outside its contract.
+        InvocationRefused: A reply cut, declined, empty or tool-bearing, or one outside its
+            contract.
     """
     facts.usage_known = not tokens_from_response(response).is_empty and _priced(
         model_name_of_response(response) or model, pricing
     )
-    if is_output_truncated(response) or response.tool_calls:
+    words = answered_text(response)
+    if not words or response.tool_calls:
         raise InvocationRefused("training_incomplete_answer")
-    return policy.read_answer(purpose, coerce_content_to_text(response.content), content)
+    return policy.read_answer(purpose, words, content)

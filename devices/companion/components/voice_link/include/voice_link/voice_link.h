@@ -7,7 +7,9 @@
  * now. The link's core owns the task, the media and the half-duplex gate whatever the wire.
  *
  * Half duplex (turn_gate.h): the microphone sends silence while the voice is heard; the person
- * takes the turn by touching the screen (voice_link_interrupt).
+ * takes the turn by touching the screen (voice_link_interrupt). The full-duplex trial
+ * (voice_capture.h) leaves the microphone open on the LiveKit wire, on a board that can: the
+ * touch still cuts the voice short.
  *
  * One task owns the session: the SDK's and the sockets' callbacks only copy and post to it, and
  * everything the device says to the provider leaves from it. The callbacks below run on that
@@ -42,6 +44,8 @@ typedef enum {
     VOICE_LINK_END_CONNECTION_LOST, /**< The connection failed, or no voice within the wait. */
     VOICE_LINK_END_REFUSED,         /**< A wire or a credential this device cannot join. */
     VOICE_LINK_END_RESUMPTION_FAILED, /**< The connection was lost, and could not be resumed. */
+    VOICE_LINK_END_NO_MICROPHONE,   /**< The device's own microphone did not start: a session
+                                         that hears nobody is ended, never left open. */
 } voice_link_end_t;
 
 /** What a session is joined with: the door's answer, copied by voice_link_join. */
@@ -123,6 +127,20 @@ bool voice_link_leave(void);
 bool voice_link_interrupt(void);
 
 /**
+ * @brief Whether the echo canceller is at work now: the microphone is left open (the full-duplex
+ *        trial, VOICE_FULL_DUPLEX_TRIAL, on a board that can) and the speaker sounds the
+ *        agent's voice, its tail included (the capture's own reading of the gate): false in
+ *        half duplex, and with no session.
+ *        The canceller takes close to half of the face's core then, and only then: whoever
+ *        makes room for it asks this. From any task.
+ */
+bool voice_link_cancelling(void);
+
+/** @brief Whether the network takes nothing of what is said, for now (VOICE_WS_SLOW_MS): the
+ *  session goes on, and ends by itself if it lasts. On a WebSocket wire; from any task. */
+bool voice_link_stalled(void);
+
+/**
  * @brief Answer the provider's lookup `call_id` with LIA's text, in its protocol's words.
  *
  * @return false when no session is under way or it cannot be held.
@@ -132,6 +150,10 @@ bool voice_link_tool_result(const char *call_id, const char *text);
 /** @brief The provider's own id of the session's conversation, "" when its wire names none:
  *  what the end hands LIA (for the vendor's bill). From any task. */
 void voice_link_conversation_id(char *out, size_t out_size);
+
+/** @brief How the last session ended, in words ("close 1008: quota exceeded", "network
+ *  stalled"), "" when its on_ended said it all: for LIA's books and the log, never a screen. */
+void voice_link_how_it_ended(char *out, size_t out_size);
 
 /** @brief The person's volume, 0 to 100 % (0 mutes); kept for the next sessions. */
 void voice_link_set_volume(int percent);

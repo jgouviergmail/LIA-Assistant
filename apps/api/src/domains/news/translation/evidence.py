@@ -1,6 +1,7 @@
 """One authorized source read and an explicitly bounded metadata preview."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +13,11 @@ from src.domains.news.repository import NewsRepository
 from src.domains.news.schemas import NewsStoredContent
 from src.domains.news.translation.boundaries import complete_boundary
 from src.domains.news.translation.schemas import (
+    NewsBlockMark,
     NewsContentRef,
+    NewsFigureMark,
+    NewsLanguageMark,
+    NewsListedPart,
     NewsLocaleView,
     NewsReadContext,
     TranslatedUnit,
@@ -24,6 +29,11 @@ from src.infrastructure.web_content.html import NewsBlock
 
 TITLE_BLOCK = "news_title"
 PREVIEW_BLOCK = "news_preview"
+#: What a list shows of an article, and the block a mark names each part by.
+_LISTED: tuple[tuple[NewsListedPart, str], ...] = (
+    ("title", TITLE_BLOCK),
+    ("preview", PREVIEW_BLOCK),
+)
 
 
 async def read_source(
@@ -56,13 +66,90 @@ def source_blocks(
     return tuple(blocks)
 
 
+def figure_marks(view: NewsLocaleView, blocks: Sequence[NewsBlock]) -> tuple[NewsFigureMark, ...]:
+    """The figures in doubt among the blocks a surface gives away from the article's page.
+
+    Args:
+        view: The admitted view the blocks come from.
+        blocks: What the surface gives away.
+
+    Returns:
+        Their marks, each with the publisher's own words, in the article's order.
+    """
+    given = {block.id for block in blocks}
+    return tuple(
+        mark for mark in view.marks if isinstance(mark, NewsFigureMark) and mark.block_id in given
+    )
+
+
+def listed_doubts(view: NewsLocaleView) -> dict[NewsListedPart, str]:
+    """The parts a list shows whose figure is in doubt, each with the publisher's own words.
+
+    Args:
+        view: An admitted view.
+
+    Returns:
+        The words by part, the title first; empty when no figure of theirs is in doubt.
+    """
+    words = {
+        mark.block_id: mark.original for mark in view.marks if isinstance(mark, NewsFigureMark)
+    }
+    return {part: words[block] for part, block in _LISTED if block in words}
+
+
+@dataclass(frozen=True, slots=True)
+class NewsListedWords:
+    """What a list is given of an article, and which of it holds a figure in doubt."""
+
+    title: str | None
+    preview: str | None
+    figures_to_check: tuple[NewsListedPart, ...]
+
+
+def listed_words(view: NewsLocaleView) -> NewsListedWords:
+    """The one rule for what leaves an article's page for the lists.
+
+    A part left in another language is not given: a list is read in the reader's own, and the
+    article's page alone names that language. A figure in doubt is given with its doubt.
+
+    Args:
+        view: An admitted view.
+
+    Returns:
+        The title and the lead a list may show, and the parts among them to say in doubt.
+    """
+    foreign = {mark.block_id for mark in view.marks if isinstance(mark, NewsLanguageMark)}
+    title = None if TITLE_BLOCK in foreign else view.title
+    preview = None if PREVIEW_BLOCK in foreign else view.preview
+    given = {"title": title, "preview": preview}
+    return NewsListedWords(
+        title=title,
+        preview=preview,
+        figures_to_check=tuple(part for part in listed_doubts(view) if given[part] is not None),
+    )
+
+
 def assemble_view(
     publication: TranslationPublication,
     units: Sequence[tuple[TranslationUnitSpec, TranslatedUnit]],
     *,
+    marks: tuple[NewsBlockMark, ...],
     now: datetime,
 ) -> NewsLocaleView:
-    """Reconstruct the validated spans in source order; never show an individual chunk."""
+    """Reconstruct the validated spans in source order; never show an individual chunk.
+
+    Args:
+        publication: What was asked, with the blocks kept in the reader's language.
+        units: Every unit of the plan with its validated answer, in order.
+        marks: What the judgement could not vouch for, said beside the blocks concerned.
+        now: The publication instant.
+
+    Returns:
+        The whole view: the translation is what is shown, a mark never replaces it.
+
+    Raises:
+        ValueError: An answer does not cover its unit.
+    """
     texts: dict[str, list[str]] = {}
     for spec, result in units:
         if [span.id for span in spec.spans] != [block.id for block in result.blocks]:
@@ -90,4 +177,5 @@ def assemble_view(
         treatment=(
             "original" if not units else "mixed" if publication.preserved_blocks else "translated"
         ),
+        marks=marks,
     )

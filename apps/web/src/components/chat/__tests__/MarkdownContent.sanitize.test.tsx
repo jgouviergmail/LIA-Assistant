@@ -59,6 +59,15 @@ describe('MarkdownContent — XSS vectors stripped', () => {
     expect(container.querySelector('form')).toBeNull();
   });
 
+  it('renders malformed surrogates instead of throwing (parse5 CVE-2026-133245)', () => {
+    // An HTML block: its text goes through parse5, which a Markdown paragraph's does not.
+    const { container } = render(
+      <MarkdownContent content={'<div>before \uDC00\uDC00 after</div>'} />
+    );
+    expect(container.textContent).toContain('before');
+    expect(container.textContent).toContain('after');
+  });
+
   it('drops event handlers on newly allowed tags (ADR-177)', () => {
     const { container } = render(
       <MarkdownContent content={'<mark onmouseover="alert(1)">x</mark>'} />

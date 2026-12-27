@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.constants import PEERS_IMAGE_SHARE_COMMENT_MAX_CHARS
 from src.core.exceptions import (
     BaseAPIException,
     ResourceConflictError,
@@ -19,6 +20,7 @@ from src.domains.agents.application.authorization import load_actor
 from src.domains.agents.application.availability import require_application_tools
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
+from src.domains.agents.application.outward_words import outward_words
 from src.domains.agents.application.peer_image_schemas import (
     PeerImageInput,
     PeerImagePatch,
@@ -112,7 +114,8 @@ async def prepare_peer_image(
     db: AsyncSession, actor_id: UUID, request: PeerImageInput, *, command_id: UUID | None = None
 ) -> ApplicationActionDraftContent:
     selected = PeerImageInput.model_validate(request.model_dump())
-    selected = selected.model_copy(update={"comment": _clean_comment(selected.comment)})
+    words = outward_words(_clean_comment(selected.comment), PEERS_IMAGE_SHARE_COMMENT_MAX_CHARS)
+    selected = selected.model_copy(update={"comment": words})
     await _image_access(db, actor_id)
     scope = await _image_selection(db, actor_id, selected)
     await _image_access(db, actor_id)

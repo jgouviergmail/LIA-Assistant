@@ -13,8 +13,10 @@ from src.domains.heartbeat.source_policy import (
     HEARTBEAT_SOURCE_DEPENDENCIES,
     HEARTBEAT_SOURCE_ORDER,
     disabled_sources_for,
+    refused_among,
     sanitize_disabled_sources,
 )
+from src.domains.moments.kinds import MOMENT_KIND_SPECS
 from src.domains.moments.preferences import (
     MOMENT_KIND_ORDER,
     disabled_kinds_for,
@@ -57,7 +59,28 @@ def heartbeat_settings_response(
                 available=frozenset(available_sources)
             ).items()
         },
+        moment_kind_switched_off=_kinds_waiting_on_switches(user),
     )
+
+
+def _kinds_waiting_on_switches(user: User) -> dict[str, list[str]]:
+    """Kinds the person left on that rest on a source they switched off, and which.
+
+    The sweep serves none of them (``refused_among``), so the panel says why instead of
+    showing a live switch that yields nothing. A kind they refused too owes no note.
+
+    Args:
+        user: The account.
+
+    Returns:
+        Each such kind, with the refused sources it rests on.
+    """
+    refused_kinds = disabled_kinds_for(user)
+    return {
+        kind.value: list(missing)
+        for kind, spec in MOMENT_KIND_SPECS.items()
+        if kind.value not in refused_kinds and (missing := refused_among(user, spec.requires))
+    }
 
 
 def assert_heartbeat_preference_coverage() -> None:

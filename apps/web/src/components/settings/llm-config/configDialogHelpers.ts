@@ -18,7 +18,8 @@ import type {
   ReasoningEffortValue,
 } from '@/types/llm-config';
 import {
-  coerceReasoningEffortForModel,
+  modelReasons,
+  reasoningEffortAsServed,
   reasoningEffortIsVisible,
   reasoningIsActive,
 } from './reasoningHelpers';
@@ -201,6 +202,40 @@ export function hasWritingBudgets(config: LLMTypeConfig): boolean {
   return typeof config.defaults.writing_input_tokens === 'number';
 }
 
+/** The level a slot RUNS at on its model. A slot moved to another model keeps
+ * its own default level, which that model serves through its ladder: on a
+ * model whose capabilities are known and that reasons, the level is read as
+ * served. Elsewhere it is the stored one, untouched. */
+export function reasoningThatRuns(
+  config: LLMTypeConfig,
+  caps: ModelCapabilities | undefined
+): ReasoningEffortValue {
+  const stored = config.effective.reasoning_effort;
+  return modelReasons(caps) ? reasoningEffortAsServed(stored, caps) : stored;
+}
+
+/** The form as the dialog reads it: what the slot asks, its reasoning level as
+ * the SELECTED model runs it.
+ *
+ * The form keeps what is asked: the stored level, the administrator's pick, or
+ * nothing, in which case a save inherits the slot default. The dialog shows and
+ * saves what that becomes on the model in the list, derived here at every
+ * render: no transition (opening, a model picked, a name typed, a provider
+ * changed) can leave a level the model does not offer on screen, because none
+ * of them decides it. A model that can stop reasoning shows « none » again
+ * after one that cannot: the ask was never lost. */
+export function formAsShown(
+  form: LLMTypeConfigUpdate,
+  caps: ModelCapabilities | undefined,
+  slotDefault: ReasoningEffortValue
+): LLMTypeConfigUpdate {
+  if (!modelReasons(caps)) return form;
+  return {
+    ...form,
+    reasoning_effort: reasoningEffortAsServed(form.reasoning_effort ?? slotDefault, caps),
+  };
+}
+
 /** Fill the form from the effective config. Writing budgets expose stored overrides. */
 export function formFromConfig(config: LLMTypeConfig): LLMTypeConfigUpdate {
   const form: LLMTypeConfigUpdate = {
@@ -224,10 +259,10 @@ export function formFromConfig(config: LLMTypeConfig): LLMTypeConfigUpdate {
   return form;
 }
 
-/** Provider switch wipes model + reasoning_effort: both are provider/model
- * scoped — a stale value would be persisted as-is and crash the typed
- * reasoning builder once a model is re-picked. (The TTS provider_config wipe
- * stays with the caller, which owns that piece of state.) */
+/** Provider switch wipes the model, and the level with it: the next model is
+ * picked from another provider's list, and is shown serving the slot default
+ * (`formAsShown`). (The TTS provider_config wipe stays with the caller, which
+ * owns that piece of state.) */
 export function formAfterProviderChange(
   form: LLMTypeConfigUpdate,
   provider: string
@@ -235,20 +270,16 @@ export function formAfterProviderChange(
   return { ...form, provider, model: '', reasoning_effort: null };
 }
 
-/** Model switch keeps reasoning_effort only when the NEW model accepts it —
- * its level on the new ladder, its budget inside the new range — otherwise it
- * drops to null (= the model's own default). A level the new model does not
- * offer would be 422'd at save, or coerced to something else at runtime. */
+/** Model switch keeps what the slot asks. It used to empty a level the new
+ * model lacks, « the model's own default » in its own words: an empty level is
+ * the SLOT's default one, which the model may lack just as much (the admin
+ * screen, 2026-12-22: « none » kept on a model that cannot stop reasoning).
+ * What the new model makes of the ask is `formAsShown`'s to say. */
 export function formAfterModelChange(
   form: LLMTypeConfigUpdate,
-  modelId: string,
-  newCaps: ModelCapabilities | undefined
+  modelId: string
 ): LLMTypeConfigUpdate {
-  return {
-    ...form,
-    model: modelId,
-    reasoning_effort: coerceReasoningEffortForModel(form.reasoning_effort, newCaps),
-  };
+  return { ...form, model: modelId };
 }
 
 /** Save-time reasoning coherence — the chokepoint that survives every way the
@@ -258,11 +289,14 @@ export function formAfterModelChange(
  * attempt), free-text models, dynamic Ollama tags. When the catalogue never
  * loaded there is nothing to prove against — the form is returned untouched.
  *
- * It drops only what the admin cannot see: `reasoningEffortIsVisible`, not
+ * It touches only what the admin cannot see: `reasoningEffortIsVisible`, not
  * `reasoningEffortMatchesModel`. A value the widget IS showing — a budget
  * outside the published range, typically — stays in the payload so the backend
  * can say why in a message this dialog already surfaces; nulling it here threw
- * away the level too, silently, on a save the admin had just asked for. */
+ * away the level too, silently, on a save the admin had just asked for.
+ *
+ * What it cannot show goes as the selected model serves it, and as nothing
+ * only where nothing is proven (a model that does not reason, or unknown). */
 export function formForSave(
   form: LLMTypeConfigUpdate,
   selectedModelCaps: ModelCapabilities | undefined,
@@ -270,7 +304,10 @@ export function formForSave(
 ): LLMTypeConfigUpdate {
   if (!catalogueLoaded) return form;
   if (reasoningEffortIsVisible(form.reasoning_effort, selectedModelCaps)) return form;
-  return { ...form, reasoning_effort: null };
+  return {
+    ...form,
+    reasoning_effort: reasoningEffortAsServed(form.reasoning_effort, selectedModelCaps),
+  };
 }
 
 // --- Override diff ---------------------------------------------------------------

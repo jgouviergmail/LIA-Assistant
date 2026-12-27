@@ -1,0 +1,1129 @@
+{
+  "src": {
+    "welcome": "3d54a05f4c24",
+    "first_steps": "1b13884cd9dd",
+    "pages": "5ff66f39751a",
+    "chat": "db6094898ac2",
+    "day": "5732c32b6a15",
+    "mail": "98bc823551d0",
+    "planning": "87fd9a56e853",
+    "people": "77a1982a1aea",
+    "outside": "ebcdcab89ac3",
+    "documents": "c461bbbb7f5b",
+    "create": "995050192bc1",
+    "meetings": "d0c93c23d751",
+    "workboard": "b94c992d0c4f",
+    "practice": "3b03d99f4363",
+    "voice": "012b21a64e6d",
+    "proactive": "5cfe5ecf631d",
+    "routines": "7bcbd4ca0a58",
+    "devices": "3f1c2b2c5ee1",
+    "together": "5024e9db41ed",
+    "extend": "d09781f99c23",
+    "look": "95b1580f42dd",
+    "memory": "136f9ecddabb",
+    "trust": "56c1e815c601"
+  },
+  "welcome": {
+    "scene": {
+      "ask": ["What does my day look like?"],
+      "work": ["Your calendar", "The weather", "Your mail"],
+      "answer": [
+        "Three appointments, rain around 4 pm, and an email from Emma waiting for your reply."
+      ]
+    }
+  },
+  "first_steps": {
+    "hello": {
+      "title": "Say hello to LIA",
+      "text": "Write as you would to anyone: a question, an idea, a favour. There is no command to learn."
+    },
+    "accounts": {
+      "title": "Link your accounts",
+      "text": "Google, Microsoft or Apple: with your mailbox, your calendar and your contacts, LIA becomes truly useful."
+    },
+    "place": {
+      "title": "Say where you live",
+      "text": "Your address is used for the weather, your journeys and the places near you. It is stored encrypted."
+    },
+    "style": {
+      "title": "Choose a tone",
+      "text": "Warm, direct or funny: the personality changes the way LIA talks to you, never the facts."
+    },
+    "notifications": {
+      "title": "Allow notifications",
+      "text": "Your reminders and LIA's messages then reach you even when the app is closed."
+    },
+    "home": {
+      "title": "Arrange your home page",
+      "text": "At first, you may see only the weather there. Add your calendar, your emails and your tasks, in the order you like."
+    },
+    "security": {
+      "title": "Protect your account",
+      "text": "With a passkey, you sign in with your face, your fingerprint or your device's code."
+    }
+  },
+  "pages": {
+    "home": "Your day at a glance: weather, calendar, mail, tasks, and a word from LIA.",
+    "feed": "What is new for you, the latest first.",
+    "chat": "Your conversation with LIA: you ask, LIA searches and prepares.",
+    "tools": "Your mail, calendar, tasks, contacts and files, to handle yourself.",
+    "sms": "The texts from your iPhone, passed on to LIA and easy to find again.",
+    "relations": "One card per person: what you exchanged, and what is left to do.",
+    "weather": "The weather at home or where you are, the days ahead and the warnings.",
+    "media": "The TV guide, the films in cinemas and the streaming services.",
+    "news": "The articles from the sites you follow, in your language.",
+    "meetings": "Record a meeting, LIA writes the minutes.",
+    "workboard": "The board for what takes time: move it forward yourself, or hand it to LIA.",
+    "spaces": "Your documents, which LIA consults to answer you.",
+    "writing": "A workshop to write and polish your texts with LIA.",
+    "focus": "A timer to get one thing done at a time.",
+    "theatre": "Rehearse a delicate conversation before having it for real.",
+    "language": "Practise a language in real situations: at the station, the café, the pharmacy.",
+    "health": "Your steps and your heart rate, day after day.",
+    "world": "A house and a garden to explore, where you meet other people.",
+    "notifications": "What LIA has flagged for you, and its suggestions.",
+    "settings": "Your accounts, your preferences, your memory and your security.",
+    "faq": "The user guide, and the answers to common questions."
+  },
+  "chapters": {
+    "chat": {
+      "title": "Chat with LIA",
+      "promise": "Write the way you talk: LIA understands, searches and prepares, then lets you decide.",
+      "cases": [
+        {
+          "title": "Ask for several things at once",
+          "say": "Which emails need a reply, and when am I free this week?",
+          "then": "LIA opens your mailbox and your calendar, puts the two together and answers in one go."
+        },
+        {
+          "title": "Carry on without repeating yourself",
+          "then": "“Reply to the second one”, “and tomorrow?”: LIA follows the conversation and knows what you mean."
+        },
+        {
+          "title": "Show instead of explaining",
+          "then": "Attach a photo or a document to your message, or paste a screenshot: LIA reads them and answers."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Write or speak",
+          "text": "Open [[page:chat]] and type your request. Would you rather talk? Tap the microphone at the top of the chat: your words are sent as soon as you pause."
+        },
+        {
+          "title": "Let LIA search",
+          "text": "Each step appears while LIA works. You can change pages or close the tab: the answer will be waiting."
+        },
+        {
+          "title": "Decide",
+          "text": "Before sending an email or touching your calendar, LIA shows you what is ready: [[label:chat.hitl.actions.confirm]], [[label:chat.hitl.actions.edit]] or [[label:chat.hitl.actions.cancel]]. You can also answer in your own words."
+        },
+        {
+          "title": "Sort your subjects",
+          "text": "The name of the discussion, in the middle of the chat's header, opens the list. Create one discussion per subject: they follow you on all your devices."
+        }
+      ],
+      "settings": {
+        "usage-preferences": "Say whether you write often or now and then: LIA adapts so that your exchanges cost less.",
+        "display-mode": "Choose what answers look like: with cards, laid out, or as plain text.",
+        "chat-shortcuts": "Save the requests you make often, and find them again by typing / in the chat."
+      },
+      "tips": [
+        "Type / at the start of an empty message: ready-made requests appear, such as your unread emails or the weekend weather.",
+        "To find an exchange again, use the search at the top of the chat. Type a few words you remember, in any order: it finds the messages that hold them all. It can look through all your discussions.",
+        "LIA can be wrong. For a decision that matters, ask where the information comes from."
+      ],
+      "scene": {
+        "ask": ["Any important emails?"],
+        "work": ["Your mail", "Your calendar"],
+        "answer": ["Emma suggests lunch on Thursday, and you are free at 12:30."],
+        "follow": ["Tell Emma yes"],
+        "done": ["Reply ready to confirm"]
+      }
+    },
+    "day": {
+      "title": "Start your day",
+      "promise": "A home page that sums things up, and a feed that gathers what is new.",
+      "cases": [
+        {
+          "title": "Catch up over coffee",
+          "then": "[[page:home]] brings together the cards you choose: your weather, your appointments, your unread emails, your tasks. LIA sums it all up in a few sentences, and can read them aloud."
+        },
+        {
+          "title": "See what has changed",
+          "then": "[[page:feed]] stacks up what is new: important emails, articles, appointments, films. A line marks where you left off."
+        },
+        {
+          "title": "Ask for an update in the chat",
+          "say": "Give me an overview of my day",
+          "then": "LIA checks your calendar, your emails and the weather, then answers in the conversation."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Open your home page",
+          "text": "The cards fill in one by one. Click an appointment or an email to open it."
+        },
+        {
+          "title": "Choose your cards",
+          "text": "The [[label:dashboard.briefing.customize]] button leads to [[setting:briefing-grid]]. Show, hide or move each card: a hidden card no longer looks anything up."
+        },
+        {
+          "title": "Set up your feed",
+          "text": "In [[setting:feed]], choose the subjects to show and how often they are updated."
+        }
+      ],
+      "settings": {
+        "briefing-grid": "Choose the cards of your home page and their order.",
+        "feed": "Choose what the feed shows you, and how often it is updated."
+      },
+      "tips": [
+        "At first the page is almost empty, and that is normal: link your accounts in [[setting:connectors]], then show their cards in [[setting:briefing-grid]].",
+        "LIA's word on the home page is written by an AI model, and its cost is shown. The feed uses none."
+      ],
+      "scene": {
+        "briefing": [
+          "Good morning! Two appointments today, and rain around 5 pm: take an umbrella."
+        ],
+        "tiles": [
+          "[[page:weather]]",
+          "14 °C, showers",
+          "Calendar",
+          "2 appointments",
+          "Mail",
+          "3 unread",
+          "Tasks",
+          "1 for today"
+        ]
+      }
+    },
+    "mail": {
+      "title": "Handle your email",
+      "promise": "Find, sum up, reply: LIA prepares, and no email goes out to anyone without your agreement.",
+      "cases": [
+        {
+          "title": "Catch up on your mailbox",
+          "say": "Sum up my unread emails and tell me which ones need a reply",
+          "then": "LIA reads them, keeps the essentials and points out the ones that are counting on you."
+        },
+        {
+          "title": "Reply quickly and well",
+          "say": "Reply to Emma's last email that I'll be there on Thursday",
+          "then": "LIA writes the reply and shows it to you. You confirm, or ask for a change."
+        },
+        {
+          "title": "Find a piece of information",
+          "say": "Find the email that gives me the entry code of the building",
+          "then": "LIA searches your mailbox, opens the messages and gives you the answer, not just a list."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Link your mailbox",
+          "text": "In [[setting:connectors]], choose Google, Microsoft or Apple, sign in with your provider and accept. Only one mail service is active at a time."
+        },
+        {
+          "title": "Ask in the chat",
+          "text": "Search, sum up, reply, forward, tidy up: write what you want. LIA reads attachments too."
+        },
+        {
+          "title": "Read it over and confirm",
+          "text": "The message appears in full, with its recipient. [[label:chat.hitl.actions.edit]] lets you say what to change."
+        },
+        {
+          "title": "Or do it yourself",
+          "text": "[[page:tools]] opens your mailbox like any mail app. The yellow stars show where LIA can help."
+        }
+      ],
+      "settings": {
+        "connectors": "Link your mailbox: without it, LIA can neither read nor reply.",
+        "mail-analysis": "Switch it on first: LIA then sorts each new email (urgent, action expected, information…) and sums it up above your inbox.",
+        "writing-style": "When you ask, LIA learns how you write, then drafts your emails in your style."
+      },
+      "tips": [
+        "Apple asks for an app-specific password: you create it on your Apple account, and can withdraw it at any time.",
+        "Waiting for a reply? On the mail card of [[page:home]], ask LIA to watch for it: for two weeks, a message tells you when it arrives.",
+        "What you do yourself in [[page:tools]] costs nothing and uses no AI model."
+      ],
+      "scene": {
+        "ask": ["Tell Emma I'll be there on Thursday"],
+        "draft": ["Email to Emma", "Hi Emma,", "With pleasure, see you Thursday at noon!"],
+        "done": ["Email sent"]
+      }
+    },
+    "planning": {
+      "title": "Organise your calendar",
+      "promise": "Appointments, tasks and reminders: say what you want, LIA finds the right moment.",
+      "cases": [
+        {
+          "title": "Set up an appointment",
+          "say": "Find a free hour on Thursday for lunch with Paul and add it to my calendar",
+          "then": "LIA checks when you are free, suggests a slot and creates the event once you confirm."
+        },
+        {
+          "title": "Forget nothing",
+          "say": "Remind me tomorrow at 9 to call the dentist",
+          "then": "The reminder reaches your devices at the right time, and you can postpone it with one tap."
+        },
+        {
+          "title": "See the week coming",
+          "say": "What's coming up this week?",
+          "then": "Your appointments and your tasks, day by day, in a single answer."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Link your calendar",
+          "text": "In [[setting:connectors]], connect Google, Microsoft or Apple. Tasks come from Google or Microsoft."
+        },
+        {
+          "title": "Check your time",
+          "text": "[[setting:timezone]] fills itself in when you first sign in. Have a look at it if a time seems off."
+        },
+        {
+          "title": "Ask, then confirm",
+          "text": "LIA shows you the event or the reminder before saving it. A click or a word is enough to say yes."
+        },
+        {
+          "title": "Keep an eye on it",
+          "text": "[[page:tools]] shows your calendar by day, week or month. You can also create, change or delete an appointment there yourself."
+        }
+      ],
+      "settings": {
+        "connectors": "Link your calendar and your tasks, so that LIA can read and update them.",
+        "timezone": "So that “tomorrow at 9” really is 9 where you are.",
+        "reminders": "Find, change or delete your reminders by hand."
+      },
+      "tips": [
+        "A reminder rings at the time you set; a task stays on your list until you tick it.",
+        "Does your appointment have an address? LIA can tell you when to leave, based on the traffic: switch on [[setting:heartbeat]], and give your address in [[setting:location]].",
+        "To know whether you are free, LIA reads every calendar you own, not just the main one."
+      ],
+      "scene": {
+        "ask": ["Set up lunch with Paul on Thursday, and remind me"],
+        "agenda": ["9:30", "Team meeting", "11:00", "Dentist", "12:30", "Lunch with Paul"],
+        "reminder": ["Reminder", "Lunch with Paul in 30 minutes"]
+      }
+    },
+    "people": {
+      "title": "Keep up with people",
+      "promise": "Before a call or a meeting, find everything that links you to someone.",
+      "cases": [
+        {
+          "title": "Prepare a conversation",
+          "say": "Prepare my call with Emma",
+          "then": "LIA gathers your latest emails, your meetings and what is still open, then sums it up for you."
+        },
+        {
+          "title": "Keep your promises",
+          "then": "You write “I must call the plumber back”: LIA notes it in [[setting:open-loops]]. If you have switched on [[setting:heartbeat]], a message reminds you at the right time."
+        },
+        {
+          "title": "Look back",
+          "say": "When did Paul last write to me?",
+          "then": "LIA searches your mailbox and gives you the date, with what the message said."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Open a card",
+          "text": "[[page:relations]] shows one card per person. Inside: contact details, emails, meetings, calls and commitments, all in one place."
+        },
+        {
+          "title": "Keep the people close to you on top",
+          "text": "Tap the star on a card: it stays at the top of the page, even with no recent exchange."
+        },
+        {
+          "title": "Bring duplicates together",
+          "text": "“Dad” and “John Martin” are the same person? Group them at the bottom of the card you want to keep. You can undo it."
+        },
+        {
+          "title": "Act from the card",
+          "text": "Write, call, follow up on a commitment: LIA prepares the request in the chat, and you are the one who sends it."
+        }
+      ],
+      "settings": {
+        "connectors": "Link your contacts: their email address is how LIA finds your exchanges.",
+        "open-loops": "The list of what you owe others, and of what they owe you."
+      },
+      "tips": [
+        "Two people with the same first name? LIA asks which one you mean instead of guessing.",
+        "The summary at the top of a card is written once a day at most, and only when you open it.",
+        "The calls on a card are the ones LIA made for you, not the ones from your phone."
+      ],
+      "scene": {
+        "ask": ["Prepare my call with Emma"],
+        "work": ["Her card", "Your emails", "Your meetings"],
+        "card": ["Emma", "Last exchange: Tuesday", "You owe her: the quote", "Birthday: Saturday"]
+      }
+    },
+    "outside": {
+      "title": "Weather, news and going out",
+      "promise": "The weather ahead, the articles to read, tonight's film, the right restaurant.",
+      "cases": [
+        {
+          "title": "Choose your evening",
+          "say": "What's good on TV tonight?",
+          "then": "LIA reads the guide and makes suggestions. In [[page:media]], set a reminder or keep a film for later."
+        },
+        {
+          "title": "Read what matters",
+          "then": "[[page:news]] gathers the sites you follow, translated into your language. Not sure about an article? LIA can check its facts."
+        },
+        {
+          "title": "Find a place",
+          "say": "Find an Italian restaurant open tonight near my home",
+          "then": "Address, reviews, opening hours and route: LIA starts from the address you gave."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Give your address",
+          "text": "[[setting:location]] is used for the weather, your journeys and the places around you. You can also share where you are right now."
+        },
+        {
+          "title": "Choose your sources",
+          "text": "In [[setting:news]], add the sites you like to read. In [[setting:media]], give your country and your channels."
+        },
+        {
+          "title": "Get a warning",
+          "text": "Switch on [[setting:weather-alerts]]: LIA then tells you about frost, strong wind or an official warning, at the thresholds you set."
+        }
+      ],
+      "settings": {
+        "location": "Your address and position, for the weather, your journeys and nearby places.",
+        "weather-alerts": "Switch them on first: LIA then warns you when the weather crosses the threshold you chose.",
+        "news": "The sites you follow, your topics and how articles are sorted.",
+        "media": "Your country, your channels, your genres and your streaming services."
+      },
+      "tips": [
+        "The weather, places, routes and Wikipedia work right away: you have nothing to connect.",
+        "Paste the address of a web page in the chat and ask for a summary: LIA will read it for you.",
+        "LIA searches the web too, if your server has its own search engine. If not, link Brave Search or Perplexity in [[setting:connectors]]."
+      ],
+      "scene": {
+        "tiles": [
+          "[[page:weather]]",
+          "18 °C, sunny spells",
+          "[[page:news]]",
+          "12 articles",
+          "[[page:media]]",
+          "A film at 9 pm",
+          "Around you",
+          "3 restaurants"
+        ],
+        "ask": ["Where can I eat Italian tonight, close to home?"],
+        "answer": ["Rosa's, an 8-minute walk away, open until 11 pm."]
+      }
+    },
+    "documents": {
+      "title": "Get answers from your documents",
+      "promise": "Hand your documents to LIA: you ask the question, the answer comes from your files.",
+      "cases": [
+        {
+          "title": "Find a clause",
+          "say": "What does my insurance contract say about water damage?",
+          "then": "LIA searches your documents and answers with what they say, without you opening them again."
+        },
+        {
+          "title": "Compare two sources",
+          "say": "Compare the PDF quote with what Paul wrote to me by email",
+          "then": "LIA brings your documents and your emails together in the same answer."
+        },
+        {
+          "title": "Keep a good answer",
+          "then": "Tap the bookmark under a message: the answer is kept in [[setting:generated-assets]], and LIA can use it again."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Create a space",
+          "text": "In [[page:spaces]], create one space per subject: home, work, health…"
+        },
+        {
+          "title": "Add your documents",
+          "text": "PDF, Word, Excel or a photo of a sheet of paper: drop them in, or link a Google Drive or OneDrive folder."
+        },
+        {
+          "title": "Ask your question in the chat",
+          "text": "LIA consults the active spaces. Pause a space to set it aside without deleting anything."
+        }
+      ],
+      "settings": {
+        "generated-assets": "Find, keep or delete the files LIA created and the answers you kept.",
+        "connectors": "Link Google Drive or OneDrive to follow a whole folder."
+      },
+      "tips": [
+        "The more focused a space, the better the answer: switch on only the ones you need right now.",
+        "A document stuck in error? A sentence under its name explains why."
+      ],
+      "scene": {
+        "files": ["Home insurance.pdf", "Boiler invoice.pdf", "Lease.docx"],
+        "ask": ["Who do I call if there's a leak?"],
+        "answer": ["Your insurer: the number is in your home insurance contract."]
+      }
+    },
+    "create": {
+      "title": "Write and create",
+      "promise": "A text, a picture, a table, a presentation, a small game: describe it, LIA makes it.",
+      "cases": [
+        {
+          "title": "Prepare a document",
+          "say": "Make me a five-slide presentation on renewable energy",
+          "then": "LIA writes it and gives you a real PowerPoint file. Word, Excel and PDF work too."
+        },
+        {
+          "title": "Illustrate an idea",
+          "say": "Draw a birthday card with an astronaut fox",
+          "then": "The picture appears in the chat. “Add some stars” is enough to touch it up."
+        },
+        {
+          "title": "Build a small tool",
+          "say": "Make me a quiz on the capitals of Europe",
+          "then": "Game, calculator or countdown: the page opens in the conversation, ready to use."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Describe what you want",
+          "text": "Say what it is for and who will read it. Give the format if you have one in mind."
+        },
+        {
+          "title": "Collect your file",
+          "text": "It arrives under the answer, ready to download. You also find it in [[setting:generated-assets]]."
+        },
+        {
+          "title": "Rework a text in peace",
+          "text": "[[page:writing]] is a workshop: you write, LIA suggests, and nothing changes without your agreement."
+        }
+      ],
+      "settings": {
+        "image-generation": "The quality, size and format of your pictures.",
+        "documents": "Say whether your documents should have pictures or animations.",
+        "generated-assets": "Every file created for you, with its expiry date."
+      },
+      "tips": [
+        "A file created by LIA expires: mark the ones you want to keep in [[setting:generated-assets]].",
+        "A picture costs more than an answer. The settings show its price for each quality."
+      ],
+      "scene": {
+        "ask": ["Prepare a presentation about bees"],
+        "page": ["Bees", "Why they matter", "What threatens them", "What we can do"],
+        "files": ["Bees.pptx", "Notes.docx"]
+      }
+    },
+    "meetings": {
+      "title": "Keep a record of a meeting",
+      "promise": "Put your phone on the table: LIA listens, then writes the minutes.",
+      "cases": [
+        {
+          "title": "Stop taking notes",
+          "then": "Start the recording and enjoy the conversation. At the end, you get minutes with the decisions and the things to do."
+        },
+        {
+          "title": "Use an existing recording",
+          "then": "A voice memo or an MP3 file? Import it into [[page:meetings]]: LIA transcribes it the same way."
+        },
+        {
+          "title": "Find a decision",
+          "say": "What did we decide about the budget at the last meeting?",
+          "then": "LIA goes back over your minutes and answers, even months later."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Start",
+          "text": "On a computer, the button is at the top right. On a phone, it is in the menu, behind the LIA logo."
+        },
+        {
+          "title": "Keep LIA on screen",
+          "text": "A phone cuts the microphone when you switch apps. What has already been said is saved as you go."
+        },
+        {
+          "title": "Read it over and share",
+          "text": "Correct a name, change the format, download the PDF or send it to yourself by email."
+        }
+      ],
+      "settings": {
+        "meetings": "The format of the minutes, and how long to keep the sound."
+      },
+      "tips": [
+        "Always tell the people present before you record.",
+        "By default, the sound is deleted as soon as the minutes are ready.",
+        "LIA never makes up a name: an unknown voice stays “S2” until you name it."
+      ],
+      "scene": {
+        "speech": ["We approve the budget, and Paul books the room for the 12th."],
+        "minutes": ["Minutes", "Decision: budget approved", "To do: Paul books the room"],
+        "done": ["Minutes ready"]
+      }
+    },
+    "workboard": {
+      "title": "Run a project",
+      "promise": "For what takes more than a moment: move it forward yourself, or hand a part of it to LIA.",
+      "cases": [
+        {
+          "title": "Delegate some research",
+          "say": "Create a ticket to compare three electric bikes and hand it to LIA",
+          "then": "LIA works on its own and leaves the result on the ticket."
+        },
+        {
+          "title": "Move forward in stages",
+          "then": "Moving house, planning a trip: split your ticket into sub-tickets and move them from column to column."
+        },
+        {
+          "title": "Share a task",
+          "then": "Hand a ticket to someone from [[setting:peer-connections]]: it appears on their board too."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Create a ticket",
+          "text": "In [[page:workboard]], give a title, a date, and a few words on what you expect."
+        },
+        {
+          "title": "Choose who takes it on",
+          "text": "You, LIA, or one of your connections. LIA takes its tickets one after the other."
+        },
+        {
+          "title": "Answer the questions",
+          "text": "If your agreement is needed, the ticket moves to [[label:workboard.columns.confirming]] with the question. A simple “yes” as a comment is enough."
+        },
+        {
+          "title": "Validate",
+          "text": "The finished work waits for you in [[label:workboard.columns.validating]]. Accept it, or ask for more."
+        }
+      ],
+      "settings": {},
+      "tips": [
+        "A reminder rings and is gone; a ticket lives until the job is done.",
+        "A ticket can also show what LIA's work has cost: on a large screen, click the dollar sign at the top.",
+        "A problem to report, an idea to suggest? Create a ticket in the [[label:workboard.lanes.bugs]] or [[label:workboard.lanes.ideas]] lane: the person who runs your server reads it, and you will hear what becomes of it."
+      ],
+      "scene": {
+        "ask": ["Compare three electric bikes"],
+        "board": [
+          "[[label:workboard.columns.todo]]",
+          "[[label:workboard.columns.in_progress]]",
+          "[[label:workboard.columns.validating]]",
+          "Three bikes"
+        ],
+        "done": ["Comparison ready"]
+      }
+    },
+    "practice": {
+      "title": "Practise at your own pace",
+      "promise": "Focus, rehearse a conversation, speak a language, track your steps.",
+      "cases": [
+        {
+          "title": "Move forward without drifting",
+          "then": "[[page:focus]] starts a timer on a single task. At the end, you note what has moved."
+        },
+        {
+          "title": "Prepare a delicate conversation",
+          "then": "In [[page:theatre]], LIA plays the other person. A coach then goes over your words and suggests better ones."
+        },
+        {
+          "title": "Dare to speak another language",
+          "then": "[[page:language]] puts you in a real situation. The words you learn come back just before you forget them."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Choose an activity",
+          "text": "They are gathered in the menu, under [[label:navigation.training]]. Nothing starts until you press the button."
+        },
+        {
+          "title": "Write or speak",
+          "text": "Theatre and languages are played in writing. To play aloud, link a Live voice in [[setting:connectors]]."
+        },
+        {
+          "title": "Track your fitness",
+          "text": "[[page:health]] shows your steps and your heart rate, sent by your iPhone or another device."
+        }
+      ],
+      "settings": {
+        "health-metrics": "Link your phone, and decide whether LIA may read your measurements."
+      },
+      "tips": [
+        "What you say in [[page:theatre]] or in [[page:language]] does not feed LIA's memory.",
+        "LIA does not read your health measurements until you allow it."
+      ],
+      "scene": {
+        "tiles": [
+          "[[page:focus]]",
+          "25 minutes",
+          "[[page:theatre]]",
+          "Asking for help",
+          "[[page:language]]",
+          "At the café",
+          "[[page:health]]",
+          "6,240 steps"
+        ],
+        "answer": ["Great session: 25 minutes, and your outline is finished."]
+      }
+    },
+    "voice": {
+      "title": "Talk with LIA",
+      "promise": "Dictate, listen to the answers, or have a real spoken conversation.",
+      "cases": [
+        {
+          "title": "Dictate instead of typing",
+          "then": "Tap the microphone at the top of the chat and speak: your request goes as soon as you pause."
+        },
+        {
+          "title": "Have a live conversation",
+          "then": "In Live, you speak and LIA answers right away. You can interrupt and, depending on the model you chose, show your camera."
+        },
+        {
+          "title": "Listen to your radio",
+          "then": "A station just for you: your day, then the news from the media you follow, with music."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Turn on LIA's voice",
+          "text": "The voice button, at the top of the screen, switches on [[label:voice.toggle.comments]]. Then choose the voice in [[setting:voice-mode]]."
+        },
+        {
+          "title": "Try the microphone",
+          "text": "Your browser asks for permission the first time: accept, then speak normally."
+        },
+        {
+          "title": "Add Live if you like",
+          "text": "You need a key from a voice provider, to link in [[setting:connectors]]. That provider bills you for the conversation."
+        }
+      ],
+      "settings": {
+        "voice-mode": "LIA's voice, how yours is transcribed, and the wake word “Dis LIA” (in French only, still on trial).",
+        "live-mode": "How a spoken conversation unfolds.",
+        "avatar": "An animated face accompanies LIA's voice (experimental).",
+        "radio": "What your radio talks about, its voices and its sources."
+      },
+      "tips": [
+        "LIA transcribes the language of your account. To dictate in another one, change [[setting:language]] first.",
+        "Your radio is written and read just for you, so it uses up your allowance as long as it plays: set its automatic stop."
+      ],
+      "scene": {
+        "ask": ["What's the weather tomorrow morning? If it's dry, remind me at 7 to go running."],
+        "answer": ["Dry until 9: perfect for a run."],
+        "done": ["Reminder set for 7:00"]
+      }
+    },
+    "proactive": {
+      "title": "Let LIA take the first step",
+      "promise": "Time to leave, a promise to keep, an article you will like: LIA gives you a nudge.",
+      "cases": [
+        {
+          "title": "Leave on time",
+          "then": "Heavy traffic on your route? LIA tells you when to leave for your next appointment."
+        },
+        {
+          "title": "Keep a promise",
+          "then": "You meant to call the plumber back: a word from LIA reminds you, without insisting."
+        },
+        {
+          "title": "Discover",
+          "then": "LIA spots what you are passionate about and points you to a recent article on one of your subjects."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Allow your device",
+          "text": "In [[setting:notifications]], switch on notifications, then accept the request from your browser or your phone."
+        },
+        {
+          "title": "Switch it on, then choose",
+          "text": "In [[setting:heartbeat]], turn on the switch, which is off at first. Then tick what LIA may talk to you about, and the hours when you are happy to hear from it."
+        },
+        {
+          "title": "Give your opinion",
+          "text": "A thumbs up or down under the message is enough: LIA adjusts what comes next."
+        },
+        {
+          "title": "Find everything again",
+          "text": "[[page:notifications]] keeps the messages you received, and the suggestions waiting for your answer."
+        }
+      ],
+      "settings": {
+        "notifications": "Allow your devices, and choose what arrives where.",
+        "heartbeat": "Switch it on first. You then decide on the subjects, the hours and the pace.",
+        "proactive-discussions": "Switch it on first: LIA then asks how you are and opens a conversation at the right time.",
+        "interests": "The subjects LIA has spotted: keep them, or block them.",
+        "habits": "What LIA has understood of your rhythm, to correct if need be."
+      },
+      "tips": [
+        "LIA waits while you are in a meeting or writing. Only the time-to-leave notice can reach you while you write.",
+        "One subject too many? Block it in [[setting:interests]]: LIA will not come back to it."
+      ],
+      "scene": {
+        "morning": ["Before you go out", "Rain around 8:30: take an umbrella."],
+        "noon": ["Leave at 1:30 pm", "A 30-minute drive to your 2 pm appointment."],
+        "evening": ["An article for you", "A photography exhibition opens on Saturday."]
+      }
+    },
+    "routines": {
+      "title": "Automate a request",
+      "promise": "What you ask for often can arrive ready-made, at the time you choose.",
+      "cases": [
+        {
+          "title": "Get your morning update",
+          "say": "Every morning at 7:30, send me my weather and my appointments",
+          "then": "LIA prepares the routine, shows it to you, and runs it every day once you have confirmed."
+        },
+        {
+          "title": "Watch a page",
+          "then": "A price, an ad, an item back in stock: give the address of a public page, and LIA tells you when it changes."
+        },
+        {
+          "title": "React to an event",
+          "then": "An email from Emma, a new document, an overdue task: the routine starts at the right moment, not at a fixed time."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Create the routine",
+          "text": "In [[setting:scheduled-actions]], start from a template, or write your request as you would in the chat."
+        },
+        {
+          "title": "Choose when",
+          "text": "Days and a time, or a condition: an email that arrives, a page that changes."
+        },
+        {
+          "title": "Try it",
+          "text": "The [[label:scheduled_actions.test_now]] button, a triangle next to the routine, runs it right away: you see the result before relying on it."
+        }
+      ],
+      "settings": {
+        "scheduled-actions": "Create, pause or change your routines.",
+        "timezone": "The times of your routines follow this time zone.",
+        "act-authorizations": "What LIA may do without asking you, act by act."
+      },
+      "tips": [
+        "A routine that fails tells you the first time, and stops by itself after several failures in a row.",
+        "Each run counts towards your usage: choose the pace you really need."
+      ],
+      "scene": {
+        "ask": ["Every Monday, sum up my week"],
+        "rule": ["Monday, 8:00", "Summary of the week"],
+        "result": ["Your week", "Four appointments, two tasks to finish."]
+      }
+    },
+    "devices": {
+      "title": "Take LIA everywhere",
+      "promise": "Phone, Telegram, calls, texts: find LIA wherever you are.",
+      "cases": [
+        {
+          "title": "Keep it in your pocket",
+          "then": "Add LIA to your home screen, or install the app: your discussions are the same everywhere."
+        },
+        {
+          "title": "Write from Telegram",
+          "then": "Send a message or a voice note, as you would to a friend. The answer arrives in the same place."
+        },
+        {
+          "title": "Have a call made",
+          "say": "Call the bakery and ask if they have a Yule log left for Saturday",
+          "then": "LIA shows you the number and the purpose of the call. You confirm, LIA calls, then tells you about it."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Install LIA",
+          "text": "On iPhone, in Safari: Share, then Add to Home Screen. On Android, your browser offers it."
+        },
+        {
+          "title": "Link Telegram",
+          "text": "In [[setting:channels]], open the bot with its link, then send it the command displayed. That's all."
+        },
+        {
+          "title": "Prepare calls",
+          "text": "They go through your own telephony accounts, to link in [[setting:connectors]]: those providers bill you."
+        }
+      ],
+      "settings": {
+        "notifications": "Allow each device that should notify you.",
+        "channels": "Link Telegram, to chat outside the app.",
+        "sms": "Have your iPhone's texts forwarded, to find them here.",
+        "telephony-identity": "Your verified number, so that LIA can call you.",
+        "telephony-calls": "The calls made for you, with their summary.",
+        "external-access": "Write to LIA from Siri, a shortcut or a device of your own.",
+        "external-audio-access": "Speak to LIA out loud from a device of yours."
+      },
+      "tips": [
+        "On iPhone, notifications need LIA on the home screen, or the app.",
+        "On the phone, LIA introduces itself as an assistant calling on your behalf, and never accepts an expense for you.",
+        "LIA can also have a mailbox of its own, so you write to it from your mail client: the [[label:settings.connectors.lia_mailbox.label]] card is in [[setting:connectors]] once the person who runs your server has turned this feature on."
+      ],
+      "scene": {
+        "tiles": [
+          "Phone",
+          "The app",
+          "Telegram",
+          "Messages and voice notes",
+          "Calls",
+          "LIA calls for you",
+          "[[setting:sms]]",
+          "Find them here"
+        ],
+        "ask": ["Call the garage: is my car ready?"],
+        "answer": ["Yes, it's waiting for you. The garage closes at 6 pm."]
+      }
+    },
+    "together": {
+      "title": "Share with the people close to you",
+      "promise": "Connect with other people who use LIA: a message to pass on, two calendars to compare.",
+      "cases": [
+        {
+          "title": "Pass on a message",
+          "say": "Tell Lea I'm ten minutes late",
+          "then": "Lea's assistant gives her your message, in your name and in her language."
+        },
+        {
+          "title": "Find a time that suits you both",
+          "say": "When are Lea and I both free this week?",
+          "then": "If Lea shares her availability with you, LIA compares your calendars."
+        },
+        {
+          "title": "Meet somewhere else",
+          "then": "[[page:world]] is a house to explore: walk around, play and write to the people who are there."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Make yourself visible",
+          "text": "In [[setting:peer-connections]], switch on [[label:settings.peers.discovery.toggle_label]]. Without it, nobody can find you."
+        },
+        {
+          "title": "Look for the person",
+          "text": "Type their full name or email address, then send your request. That person must be visible too."
+        },
+        {
+          "title": "Choose what you share",
+          "text": "Nothing is shared at first. Your availability, your appointments, your tasks: you decide, person by person."
+        }
+      ],
+      "settings": {
+        "peer-connections": "Your connections, what each one can see, and who has looked."
+      },
+      "tips": [
+        "A message to a connection leaves right away, with no confirmation card.",
+        "Blocking someone is silent: the person is not told and can no longer find you."
+      ],
+      "scene": {
+        "ask": ["Tell Lea I'll be there in ten minutes"],
+        "people": ["You", "Lea", "I'll be there in ten minutes"],
+        "done": ["Message passed on to Lea"]
+      }
+    },
+    "extend": {
+      "title": "Add abilities",
+      "promise": "Teach LIA a method, or link other services, without any programming.",
+      "cases": [
+        {
+          "title": "Pass on a method",
+          "say": "Create a skill to write my site visit reports",
+          "then": "LIA asks you a few questions, then offers a skill to install with one click."
+        },
+        {
+          "title": "Pick from the library",
+          "then": "From [[setting:skills]], look for a public skill, read what it contains, then install it."
+        },
+        {
+          "title": "Link another service",
+          "then": "Notion, GitHub and many more: add their server in [[setting:mcp-servers]], then ask LIA to use it."
+        }
+      ],
+      "steps": [
+        {
+          "title": "See what is already there",
+          "text": "[[setting:skills]] shows two groups: [[label:settings.skills.admin_section_title]], such as the weekly review or sorting your inbox, and [[label:settings.skills.user_section_title]], the ones you add."
+        },
+        {
+          "title": "Add, then switch on",
+          "text": "A switch pauses a skill without deleting it."
+        },
+        {
+          "title": "Use it",
+          "text": "Describe what you need, LIA picks the right one. Some can also be started by typing / in the chat."
+        }
+      ],
+      "settings": {
+        "skills": "Your skills: add, switch on, share.",
+        "plugins": "Packages that install several skills and servers at once.",
+        "admin-mcp-servers": "The services already set up for everyone.",
+        "mcp-servers": "The services you link yourself.",
+        "sandbox-egress": "The sites that a script written by LIA, or a skill, is allowed to reach."
+      },
+      "tips": [
+        "Always read a skill before you switch it on, especially when someone sent it to you.",
+        "Switch off what you do not use: LIA considers every active skill with each message."
+      ],
+      "scene": {
+        "ask": ["Do my weekly review"],
+        "answer": ["Here is what got done, what is still open, and what is left for you to decide."]
+      }
+    },
+    "look": {
+      "title": "Make the app your own",
+      "promise": "A tone, a face, colours, a text size: make yourself at home.",
+      "cases": [
+        {
+          "title": "Change the tone",
+          "then": "Choose a personality in [[setting:personality]], from the most sober to the funniest. The facts stay the same."
+        },
+        {
+          "title": "Read without straining",
+          "then": "Enlarge the text, change the font or switch to dark mode: the whole interface follows."
+        },
+        {
+          "title": "Keep the essentials at hand",
+          "then": "Pin your favourite settings in [[setting:my-shortcuts]]: a small menu offers them on every screen."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Check your language",
+          "text": "[[setting:language]] changes the interface, the answers and the dictation."
+        },
+        {
+          "title": "Choose a tone and a companion",
+          "text": "[[setting:personality]] sets the way LIA speaks, [[setting:eyes-style]] the look of the animated companion."
+        },
+        {
+          "title": "Adjust the display",
+          "text": "[[setting:theme]] offers several palettes, in light, dark or absolute black."
+        }
+      ],
+      "settings": {
+        "language": "The language of the interface, the answers and the messages.",
+        "personality": "The way LIA speaks, from the most sober to the funniest.",
+        "eyes-style": "The look of the animated companion.",
+        "theme": "The colours, and light or dark mode.",
+        "font": "The shape of the letters, across the interface.",
+        "font-size": "The size of the text, everywhere in the app.",
+        "my-shortcuts": "Your favourite settings, always one click away.",
+        "psyche": "LIA's mood, and what it changes in the answers.",
+        "haptics": "A small vibration when something succeeds."
+      },
+      "tips": [
+        "Your settings follow you: change the theme on your phone, it changes on your computer too.",
+        "Is the companion in the way? Hover over it or touch it to move it, resize it or hide it. A small dot brings it back.",
+        "Can't find a setting? The search at the top of the [[page:settings]] page understands your own words."
+      ],
+      "scene": {
+        "tiles": [
+          "[[setting:personality]]",
+          "Enthusiastic",
+          "[[setting:theme]]",
+          "[[label:settings.theme.themes.forest.label]]",
+          "[[setting:font-size]]",
+          "18 px",
+          "[[setting:language]]",
+          "English"
+        ],
+        "answer": ["There you go, make yourself at home."]
+      }
+    },
+    "memory": {
+      "title": "What LIA remembers about you",
+      "promise": "LIA remembers what matters, and you can read, correct or erase all of it.",
+      "cases": [
+        {
+          "title": "Stop repeating yourself",
+          "say": "Remember that I don't eat seafood",
+          "then": "LIA remembers it and takes it into account, even months later."
+        },
+        {
+          "title": "Set a rule",
+          "say": "From now on, answer me in three sentences at most",
+          "then": "LIA reads your rules again with each message and applies them in all your discussions."
+        },
+        {
+          "title": "Talk about the people close to you",
+          "say": "Write to my sister that I'm arriving on Saturday",
+          "then": "You once said “my sister is Lea”: LIA now knows who to write to."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Speak naturally",
+          "text": "LIA remembers as you talk: the people close to you, your tastes, your projects."
+        },
+        {
+          "title": "Check",
+          "text": "[[setting:memories]] sorts everything into four parts, from the strongest to the weakest: [[label:memories.categories.procedural]], [[label:memories.parts.lasting_title]], [[label:memories.lifetimes.title]] (they fade with time) and [[label:memories.exchanges.title]]."
+        },
+        {
+          "title": "Correct or pin",
+          "text": "Change a sentence, delete it, or pin it: a pinned memory does not fade with time."
+        }
+      ],
+      "settings": {
+        "memories": "Everything LIA knows about you, to read and correct.",
+        "journals": "The notes LIA takes on how you work together.",
+        "writing-style": "How you write, which LIA learns when you ask, for emails that sound like you."
+      },
+      "tips": [
+        "Deleting a discussion does not delete the memories: remove them in [[setting:memories]].",
+        "LIA remembers neither passwords nor card numbers, even if you ask."
+      ],
+      "scene": {
+        "ask": ["By the way, I don't eat meat"],
+        "memory": ["To remember", "Does not eat meat"],
+        "later": ["Any dinner idea for Saturday?"],
+        "answer": ["Spinach lasagne, without meat, just as you like it."]
+      }
+    },
+    "trust": {
+      "title": "Stay in control",
+      "promise": "See what LIA does, protect your account, and take your data back whenever you want.",
+      "cases": [
+        {
+          "title": "See what was done",
+          "then": "[[label:dashboard.quick_access_compact.actions]], on [[page:home]], lists every action and every consultation, with its result."
+        },
+        {
+          "title": "Choose what needs your agreement",
+          "then": "[[label:chat.hitl.actions.confirm_always]], on a confirmation card, saves you from confirming every time. You can go back on it in [[setting:act-authorizations]]."
+        },
+        {
+          "title": "Keep your budget under control",
+          "then": "[[page:home]] shows your usage for the month. On a large screen, the dollar icon at the top adds the cost under each answer."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Add a passkey",
+          "text": "In [[setting:security-auth]], create a passkey: no more password to remember, and a fake site can do nothing with it."
+        },
+        {
+          "title": "Check your devices",
+          "text": "[[setting:security-devices]] shows every open session. Sign out the one you do not recognise."
+        },
+        {
+          "title": "Take your data with you",
+          "text": "[[setting:security-export]] prepares a complete archive: discussions, memory, files and settings."
+        }
+      ],
+      "settings": {
+        "security-auth": "Passkey and security code, for a well-protected account.",
+        "act-authorizations": "What LIA does without asking you, act by act.",
+        "security-devices": "The devices signed in to your account.",
+        "vault": "Your access to websites, kept sealed so that LIA can sign in.",
+        "browser-sign-ins": "The websites LIA stays signed in to for you.",
+        "user-consumption-export": "The detail of your usage, to open in a spreadsheet.",
+        "security-export": "All your data, in an archive to download."
+      },
+      "tips": [
+        "What an email or a web page says is read as information, never as an order from you.",
+        "The person who runs your server may have technical access to the data: use LIA on a server you trust.",
+        "Want to delete your account? First download your data with [[setting:security-export]], then ask the person who runs your server: it is permanent."
+      ],
+      "scene": {
+        "card": ["Edit a spreadsheet", "Budget: add the Insurance line"],
+        "tiles": ["Consulted", "Your calendar, 9:12", "Done", "Budget edited, 9:13"]
+      }
+    }
+  }
+}

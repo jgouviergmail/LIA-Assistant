@@ -5,12 +5,13 @@
  * (registry doctrine: silent fallbacks are how features die invisibly).
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, it, expect } from 'vitest';
 
 import {
+  DRAWN_EYE_STYLE_IDS,
   EYE_STYLE_IDS,
   HYBRID_EYE_STYLE_IDS,
   MODEL_EYE_STYLE_IDS,
@@ -22,7 +23,7 @@ import {
   isValidEyeStyle,
   isRigEyeStyle,
 } from '@/components/eyes/eye-styles';
-import { MODELS } from '@/components/eyes/model/catalogue';
+import { bodyVariant, MODELS, modelAssets } from '@/components/eyes/model/catalogue';
 import { STYLE_GEOMETRY } from '@/components/eyes/rig/poses';
 import enTranslations from '../../../../locales/en/translation.json';
 import frTranslations from '../../../../locales/fr/translation.json';
@@ -39,9 +40,10 @@ function readEyesCss(): string {
 }
 
 describe('eye-style registry', () => {
-  it('selects Bip for new installations through the hybrid renderer', () => {
-    expect(DEFAULT_EYE_STYLE).toBe('bip');
-    expect(EYE_STYLE_RENDERERS[DEFAULT_EYE_STYLE]).toBe('hybrid');
+  it('selects Bip 3D for new installations through the model renderer', () => {
+    expect(DEFAULT_EYE_STYLE).toBe('bip3d');
+    expect(EYE_STYLE_RENDERERS[DEFAULT_EYE_STYLE]).toBe('model');
+    expect(isModelEyeStyle(DEFAULT_EYE_STYLE)).toBe(true);
   });
 
   it('retains separate native geometry for raw rig hosts', () => {
@@ -81,8 +83,7 @@ describe('eye-style registry', () => {
   it('has unique ids and contains the default', () => {
     expect(new Set(EYE_STYLE_IDS).size).toBe(EYE_STYLE_IDS.length);
     expect(EYE_STYLE_IDS).toContain(DEFAULT_EYE_STYLE);
-    expect(EYE_STYLE_IDS).toHaveLength(15);
-    expect(MODEL_EYE_STYLE_IDS).toEqual(['bip3d']);
+    expect(EYE_STYLE_IDS).toEqual([...MODEL_EYE_STYLE_IDS, ...DRAWN_EYE_STYLE_IDS]);
     expect(HYBRID_EYE_STYLE_IDS).toEqual([
       'spirit',
       'moss',
@@ -128,17 +129,48 @@ describe('eye-style registry', () => {
     }
   });
 
-  it('a 3D companion is a renderer of its own, never the default, playing a drawn character', () => {
+  it('every drawn companion has its 3D one, and nothing is taken away', () => {
+    expect(new Set<string>(MODEL_EYE_STYLE_IDS)).toEqual(
+      new Set(DRAWN_EYE_STYLE_IDS.map(id => `${id}3d`))
+    );
+  });
+
+  it('a 3D companion is a renderer of its own, playing a drawn character or a native face', () => {
     const eyesCss = readEyesCss();
     for (const id of MODEL_EYE_STYLE_IDS) {
       expect(EYE_STYLE_RENDERERS[id]).toBe('model');
       expect(isModelEyeStyle(id)).toBe(true);
       expect(isRigEyeStyle(id)).toBe(false);
-      expect(id).not.toBe(DEFAULT_EYE_STYLE);
-      expect(HYBRID_EYE_STYLE_IDS).toContain(MODELS[id].acting);
+      const { acting, body, faceStyle } = MODELS[id];
+      expect(RIG_EYE_STYLE_IDS).toContain(faceStyle);
+      if (body === 'monitor') {
+        // a screen has no character to play: it is the face it shows
+        expect(acting).toBeUndefined();
+        expect(`${faceStyle}3d`).toBe(id);
+      } else {
+        expect(HYBRID_EYE_STYLE_IDS).toContain(acting);
+        expect(`${body}3d`).toBe(id);
+      }
     }
     expect(isModelEyeStyle('bip')).toBe(false);
     expect(eyesCss).toContain('.lia-model-layer {');
+  });
+
+  it('publishes every body, what it wears and its still picture', () => {
+    for (const id of MODEL_EYE_STYLE_IDS)
+      for (const variant of ['female', 'male'] as const) {
+        const files = modelAssets(id, variant);
+        for (const file of Object.values(files))
+          expect(existsSync(join(process.cwd(), 'public', file)), file).toBe(true);
+        // who has one body for everyone has one set of files
+        expect(files).toEqual(modelAssets(id, bodyVariant(id, variant)));
+      }
+    for (const id of MODEL_EYE_STYLE_IDS) {
+      const her = modelAssets(id, 'female'),
+        his = modelAssets(id, 'male');
+      // every character has its feminine version; a screen has no gender
+      expect(her.body === his.body, id).toBe(MODELS[id].body === 'monitor');
+    }
   });
 
   it('the stylesheet declares no silhouette radius at all any more', () => {

@@ -41,8 +41,8 @@ export function InitiativeJournal({ lng }: InitiativeJournalProps) {
 
       {/* The wording is handed DOWN rather than stacked on top: each journal
           renders its own header, so an outer heading here gave every list TWO
-          titles — « Actions menées d'elle-même » above « Journal des actions »,
-          « Sources consultées d'elle-même » above « Ce que LIA a consulté » —
+          titles — « Actions menées de sa propre initiative » above « Journal des actions »,
+          « Sources consultées de sa propre initiative » above « Ce que LIA a consulté » —
           and two <h2> for one list (reported from the dev instance,
           2026-09-07). One heading each, saying what THIS tab holds. */}
       <EffectsJournal

@@ -33,7 +33,9 @@ CLAIM_ATTESTERS = frozenset(
         "domains/conversations/reservation_repository.py",
         "domains/devops/repository.py",
         "domains/focus/attempts.py",
+        "domains/lia_mailbox/repository.py",
         "domains/rag_spaces/file_repository.py",
+        "domains/resident/repository.py",
         "domains/training/executions.py",
         "domains/users/file_writers.py",
     }

@@ -19,70 +19,11 @@ rendered rule file is at hand (`test_evidence_recipes.py`).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 
-from src.core.constants import DIAGNOSTICS_CONTEXT_WINDOW_MINUTES
+from src.domains.diagnostics.evidence_recipes_llm import LLM_RECIPES
+from src.domains.diagnostics.evidence_recipes_upkeep import UPKEEP_RECIPES
+from src.domains.diagnostics.evidence_types import EvidenceRecipe, LogRecipe
 from src.domains.diagnostics.logql import DiagService
-
-
-@dataclass(frozen=True)
-class LogRecipe:
-    """Which log lines to read for an incident (bounded by the LogQL builder).
-
-    Attributes:
-        service: Compose service whose stream is read (closed enum).
-        events: structlog event names kept; EMPTY means every line of the
-            service — for containers that do not log structlog JSON (the backup
-            sidecar), where the level and the raw line are all there is.
-        levels: Levels kept when a line carries one; a line without a level
-            label (non-structlog container) is kept regardless.
-    """
-
-    service: DiagService = DiagService.API
-    events: tuple[str, ...] = ()
-    levels: tuple[str, ...] = ("error", "warning")
-
-
-@dataclass(frozen=True)
-class EvidenceRecipe:
-    """The evidence worth fetching for one correlation key.
-
-    Attributes:
-        correlation_key: The alertname a check mirrors, else its check id.
-        prom_queries: Catalogue query ids rendered with ``window_minutes``.
-        logs: What to read from Loki, or None for no log excerpt.
-        window_minutes: Look-back for both sources (clamped by the builders).
-        reason_for_none: Written justification when the recipe fetches nothing
-            — the boot assert refuses an empty recipe that stays silent.
-    """
-
-    correlation_key: str
-    prom_queries: tuple[str, ...] = ()
-    logs: LogRecipe | None = None
-    window_minutes: int = DIAGNOSTICS_CONTEXT_WINDOW_MINUTES
-    reason_for_none: str = ""
-
-
-_EMBEDDING_BREAKDOWNS: tuple[str, ...] = (
-    "embedding_outcomes_by_result",
-    "embedding_calls_by_status",
-    "embedding_shaper_by_outcome",
-    "embedding_errors_by_reason",
-)
-
-_EMBEDDING_LOGS = LogRecipe(
-    events=(
-        "gemini_embedding_failed",
-        "max_retries_exceeded",
-        # A refusal that named a delay its caller does not serve: the
-        # operation ended without a retry (ADR-254 amendment 2026-11-10).
-        "embedding_retry_not_attempted",
-        "rag_injection_failed",
-        "system_rag_injection_failed",
-    ),
-)
-
-_LLM_LOGS = LogRecipe(events=("llm_api_call_failed", "circuit_breaker_opened"))
 
 _HTTP_LOGS = LogRecipe(events=("request_failed", "internal_server_error", "unhandled_exception"))
 
@@ -201,8 +142,8 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             logs=_HTTP_LOGS,
         ),
         EvidenceRecipe(
-            "SSELatencyP95High",
-            prom_queries=("api_latency_p95", "http_request_rate", "llm_errors_by_kind"),
+            "ChatFirstAnswerSlow",
+            prom_queries=("chat_first_answer_p95", "api_latency_p95", "llm_errors_by_kind"),
             logs=LogRecipe(events=("sse_stream_error", "llm_api_call_failed")),
         ),
         EvidenceRecipe(
@@ -283,147 +224,7 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             ),
         ),
         # ---- LLM & embeddings -------------------------------------------
-        EvidenceRecipe(
-            "LLMAPIFailureRateHigh",
-            prom_queries=("llm_failure_rate", "llm_errors_by_kind", "circuit_breakers_open"),
-            logs=_LLM_LOGS,
-        ),
-        EvidenceRecipe(
-            "LLMCallsWithoutUsage", prom_queries=("llm_errors_by_kind",), logs=_LLM_LOGS
-        ),
-        EvidenceRecipe(
-            "GoogleApiCallsUnaccounted",
-            prom_queries=("google_api_unaccounted_by_api",),
-            logs=LogRecipe(events=("google_api_call_unaccounted",)),
-        ),
-        # A chain refused for its meaning at execution: the guard's refusal names
-        # the consumer, the plan check's rejection and the routing's bypass say
-        # whether the pre-execution net saw it (ADR-335 amendment 2026-12-06).
-        EvidenceRecipe(
-            "SemanticLinkRefusedAtExecution",
-            prom_queries=("semantic_link_refusals_by_door",),
-            logs=LogRecipe(
-                events=(
-                    "semantic_param_guard_blocked",
-                    "semantic_validation_unadmitted_link",
-                    "route_from_semantic_validator_max_iterations_bypass",
-                )
-            ),
-        ),
-        EvidenceRecipe(
-            "LLMCacheWriteLifetimeUnreported",
-            prom_queries=(
-                "llm_cache_write_lifetime_unreported_by_model",
-                "llm_cache_writes_by_lifetime",
-            ),
-            logs=LogRecipe(events=("llm_cache_write_breakdown_missing",)),
-        ),
-        # A provider refused a request shape: the census says which schema and whether the
-        # tolerant form saved it, the door's own lines say the status and the form tried.
-        EvidenceRecipe(
-            "StructuredOutputFormRefused",
-            prom_queries=("structured_output_forms_by_schema", "llm_errors_by_kind"),
-            logs=LogRecipe(
-                events=("structured_output_form_refused", "structured_output_form_rescued")
-            ),
-        ),
-        # A page refused an answer the server served (ADR-411): the door's own line names
-        # the route and the validator's issue code, and how long ago each origin started
-        # says whether a deployment stands just before it.
-        EvidenceRecipe(
-            "WebAnswerRefused",
-            prom_queries=("origin_container_uptime",),
-            logs=LogRecipe(events=("web_answer_refused",)),
-        ),
-        # The inbox analysis got no usable answer: which step fails, whether any succeeds,
-        # and why each mail's step ended (the sweep's lines carry the error type).
-        EvidenceRecipe(
-            "MailAnalysisModelFailing",
-            prom_queries=("mail_analysis_steps_by_outcome", "llm_errors_by_kind"),
-            logs=LogRecipe(
-                events=(
-                    "mail_analysis_sort_failed",
-                    "mail_analysis_brief_failed",
-                    "mail_analysis_row_failed",
-                )
-            ),
-        ),
-        EvidenceRecipe(
-            "circuit_breakers",
-            prom_queries=("circuit_breakers_open", "llm_errors_by_kind"),
-            logs=LogRecipe(events=("circuit_breaker_opened", "circuit_breaker_rejected_request")),
-        ),
-        EvidenceRecipe(
-            "EmbeddingOperationsFailing",
-            prom_queries=("embedding_failure_rate", *_EMBEDDING_BREAKDOWNS),
-            logs=_EMBEDDING_LOGS,
-        ),
-        # A selector stays unready because its embeddings keep being refused: the
-        # recovery's own lines say how often it tried and what it met, the
-        # embedding breakdowns say what the provider answered. INFO is read so
-        # that a recovery which succeeded meanwhile is seen.
-        EvidenceRecipe(
-            "SemanticToolSelectorNotReady",
-            prom_queries=("semantic_tool_selector_ready", *_EMBEDDING_BREAKDOWNS),
-            logs=LogRecipe(
-                events=(
-                    "v3_semantic_services_initialization_failed",
-                    "semantic_tool_selector_recovery_started",
-                    "semantic_tool_selector_retry_failed",
-                    "semantic_tool_selector_recovered",
-                    "semantic_tool_selector_recovery_stopped",
-                    *_EMBEDDING_LOGS.events,
-                ),
-                levels=("info", "warning", "error"),
-            ),
-        ),
-        # The reaper logs each sweep that re-drove a source at INFO: that line
-        # is the evidence (how many, how often), so INFO is read here. A lease
-        # that could not be renewed while the documents embedded is what
-        # precedes a recovery, and says why.
-        EvidenceRecipe(
-            "RagSourceRecoveryLoop",
-            prom_queries=("background_job_errors",),
-            logs=LogRecipe(
-                events=(
-                    "rag_mail_sync_jobs_recovered",
-                    "rag_sync_jobs_recovered",
-                    "rag_mail_sync_dead_lettered",
-                    "rag_sync_dead_lettered",
-                    "rag_source_lease_renewal_failed",
-                    "rag_source_lease_renewal_refused",
-                ),
-                levels=("info", "warning", "error"),
-            ),
-        ),
-        EvidenceRecipe(
-            "SystemKnowledgeIndexationFailing",
-            prom_queries=_EMBEDDING_BREAKDOWNS,
-            logs=LogRecipe(
-                events=(
-                    "gemini_embedding_failed",
-                    "max_retries_exceeded",
-                    "system_rag_startup_failed",
-                    "system_rag_startup_error",
-                )
-            ),
-        ),
-        # A ledger that records nothing: the write census says whether the
-        # store failed (redis_unavailable / failed) or nothing reached it, and
-        # the gate's decision census says which branch swallows every turn.
-        # The two events are the only trace a failure leaves (the ledger is
-        # advisory and never raises) — at warning / error, the levels
-        # production ships; a debug line here was a trace nobody could read.
-        EvidenceRecipe(
-            "RecurrenceLedgerSilent",
-            prom_queries=(
-                "recurrence_ledger_writes_by_outcome",
-                "recurrence_extraction_by_outcome",
-            ),
-            logs=LogRecipe(
-                events=("recurrence_record_scheduling_failed", "recurrence_record_failed"),
-            ),
-        ),
+        *LLM_RECIPES,
         # ---- push wakes (ADR-261, ADR-304) ------------------------------
         # Wakes queued and none served: the sweep does not run. Its own log
         # says whether a wake timed out, failed, or was never served at all.
@@ -451,6 +252,36 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
                     "weather_alert_decision_not_recorded",
                 ),
             ),
+        ),
+        # ---- LIA's own mailbox (ADR-427) ----------------------------------
+        # No tick ended and no mailbox was served: the tick census says whether
+        # passes FAIL (the job errors beside it) or nothing runs at all (the
+        # scheduler); the mailbox census and its lines, whether the provider
+        # refuses the readings.
+        EvidenceRecipe(
+            "LiaMailboxSweepStalled",
+            prom_queries=(
+                "lia_mailbox_sweep_ticks",
+                "lia_mailbox_sweeps_by_outcome",
+                "background_job_errors",
+            ),
+            logs=LogRecipe(events=("lia_mailbox_sweep_failed", "lia_mailbox_read_refused")),
+        ),
+        # An e-mail naming its owner whose block could not be read: the census
+        # says which of the two reasons, beside what was proven meanwhile. No
+        # line is read: nothing of an e-mail is logged, the reason is the label.
+        EvidenceRecipe(
+            "LiaMailboxVerdictBlockUnread",
+            prom_queries=("lia_mailbox_arrivals_by_verdict",),
+        ),
+        # A lived-in account failing in a row (ADR-430): its rest doubles each
+        # time, so a day is read. How its sessions ended, which failures the
+        # models met, and the lines of a session that broke or ran out of time.
+        EvidenceRecipe(
+            "ResidentSessionsFailing",
+            prom_queries=("resident_sessions_by_end", "llm_errors_by_kind"),
+            logs=LogRecipe(events=("resident_session_broke", "resident_loop_timeout")),
+            window_minutes=1440,
         ),
         EvidenceRecipe(
             "PhoneIngestionDeliveryUncertain",
@@ -632,6 +463,8 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
                 ),
             ),
         ),
+        # ---- the upkeep nobody waits for (ADR-119, 2026-12-26) ----------
+        *UPKEEP_RECIPES,
         # ---- schedulers -------------------------------------------------
         EvidenceRecipe(
             "scheduler_tick",
@@ -698,6 +531,13 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             # Alloy logs why a batch failed (its own logfmt lines: no level label,
             # so every line of the window is read).
             logs=LogRecipe(service=DiagService.PROMTAIL),
+        ),
+        EvidenceRecipe(
+            "TracesNotDelivered",
+            prom_queries=("trace_delivery_losses", "dependency_up"),
+            # Tempo logs why it refused a batch; the API's own exporter lines about an
+            # unreachable store are withheld (``logging.UnreachableTraceStoreFilter``).
+            logs=LogRecipe(service=DiagService.TEMPO),
         ),
         # ---- transparency registers (ADR-263) ---------------------------
         EvidenceRecipe(

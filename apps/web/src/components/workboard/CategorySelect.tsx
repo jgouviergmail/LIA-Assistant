@@ -1,38 +1,43 @@
 'use client';
 /**
- * A ticket's category, as a control (ADR-276).
+ * Where a ticket is filed, as a control (ADR-276).
  *
  * The third vocabulary of the board's one list (`GlyphSelect`), beside the
  * column and the holder: where a card cannot be dragged into another lane — a
  * phone, the detail panel, the creation form — this list is how a ticket is
- * filed. Its items are the reader's OWN categories and « no category »: a
- * ticket may only be filed under a category of its owner, so somebody else's
- * lane is never offered — the server would refuse it.
+ * filed. Its items are the lane of what is filed nowhere — under the name the
+ * board gives it —, the reader's OWN categories, and — where the caller offers
+ * them — the two built-in lanes: a ticket may only be filed under a category
+ * of its owner, so somebody else's lane is never offered — the server would
+ * refuse it.
  *
- * `null` is the value of « filed under nothing ». The listbox underneath
- * refuses an empty value, so the sentinel stays inside this component and
- * never reaches a caller.
+ * The value is a lane's KEY (`lanes.laneKey`): `unfiled`, a category's id, or
+ * a built-in lane's own value — what the board itself names a lane by.
  */
 import { useTranslation } from 'react-i18next';
 
 import { GlyphSelect } from '@/components/workboard/GlyphSelect';
 import { laneIcon } from '@/lib/workboard/icons';
-import type { CategoryOption } from '@/types/workboard';
-
-/** The listbox's value for « no category » — never seen outside this file. */
-const NONE = 'none';
+import { UNFILED_LANE, unfiledLabel } from '@/lib/workboard/lanes';
+import type { CategoryOption, FeedbackLane } from '@/types/workboard';
 
 /** A lane's mark on an item of the list, at the size of the line it sits on. */
 const GLYPH = 'h-3.5 w-3.5 shrink-0 text-primary';
 
 export interface CategorySelectProps {
-  /** The category the ticket is filed under; null for none. */
-  value: string | null;
+  /** The key of the lane the ticket is filed in (`laneKey`). */
+  value: string;
   /** The reader's own categories, in their order. */
   categories: readonly CategoryOption[];
+  /**
+   * The built-in lanes offered after the categories. A ticket filed in one is
+   * held by the administration: a caller offering them says so beside the list.
+   */
+  feedbackLanes?: readonly FeedbackLane[];
   /** The accessible name — a card in a list needs to say WHICH ticket. */
   label: string;
-  onChange: (categoryId: string | null) => void;
+  /** The chosen lane, by its key. */
+  onChange: (lane: string) => void;
   disabled?: boolean;
   className?: string;
   /** Visually hide the label; it stays in the accessibility tree. */
@@ -47,6 +52,7 @@ export interface CategorySelectProps {
 export function CategorySelect({
   value,
   categories,
+  feedbackLanes = [],
   label,
   onChange,
   disabled,
@@ -57,17 +63,28 @@ export function CategorySelect({
   focusKey,
 }: CategorySelectProps) {
   const { t } = useTranslation();
-  // A category that is not among the reader's own — deleted a moment ago —
-  // reads as « none », which is where the server is about to put the ticket.
-  const selected = categories.some(category => category.id === value) ? value : null;
   const items = [
-    { value: NONE, glyph: laneIcon(false, GLYPH), text: t('workboard.categories.none') },
+    {
+      value: UNFILED_LANE,
+      glyph: laneIcon('unfiled', GLYPH),
+      // The lane's own name on the board: « to categorize » for a reader
+      // who has a category, « tickets » otherwise.
+      text: unfiledLabel(t, categories.length > 0),
+    },
     ...categories.map(category => ({
       value: category.id,
-      glyph: laneIcon(true, GLYPH),
+      glyph: laneIcon('category', GLYPH),
       text: category.name,
     })),
+    ...feedbackLanes.map(lane => ({
+      value: lane,
+      glyph: laneIcon(lane, GLYPH),
+      text: t(`workboard.lanes.${lane}`),
+    })),
   ];
+  // A lane the list does not offer — a category deleted a moment ago — reads
+  // as the unfiled one, which is where the server is about to put the ticket.
+  const selected = items.some(item => item.value === value) ? value : UNFILED_LANE;
   return (
     <GlyphSelect
       id={id}
@@ -75,11 +92,11 @@ export function CategorySelect({
       label={label}
       labelGlyph={labelGlyph}
       hideLabel={hideLabel}
-      value={selected ?? NONE}
+      value={selected}
       items={items}
       disabled={disabled}
       className={className}
-      onChange={chosen => onChange(chosen === NONE ? null : chosen)}
+      onChange={onChange}
     />
   );
 }

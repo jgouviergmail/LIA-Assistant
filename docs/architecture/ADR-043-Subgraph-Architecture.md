@@ -1,7 +1,7 @@
 # ADR-043: Subgraph Architecture
 
-**Status**: ✅ IMPLEMENTED (2025-12-21), sous-graphes de domaine retirés par [ADR-371](ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) (2026-11-06) : seul l'agent navigateur reste un nœud du graphe
-**Deciders**: Équipe architecture LIA
+**Status**: ✅ IMPLEMENTED (2025-12-21); domain sub-graphs removed by [ADR-371](ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) (2026-11-06), which left the browser agent as the only graph node; the wrapper and its builder removed on 2026-12-22 (amendment below)
+**Deciders**: LIA architecture team
 **Technical Story**: LangGraph hierarchical agent orchestration with domain isolation
 **Related ADRs**: ADR-009, ADR-010, ADR-018, ADR-021
 
@@ -9,14 +9,14 @@
 
 ## Context and Problem Statement
 
-L'application nécessitait une architecture multi-agents sophistiquée :
+The application needed a sophisticated multi-agent architecture:
 
-1. **Domain Isolation** : Chaque domaine (Gmail, Contacts, Calendar) a ses propres outils
-2. **Supervision Pattern** : Orchestration centralisée des agents spécialisés
-3. **Parallel Execution** : Exécution concurrente de plusieurs agents
-4. **State Sharing** : Partage d'état cohérent entre graphe parent et subgraphs
+1. **Domain Isolation**: each domain (Gmail, Contacts, Calendar) has its own tools
+2. **Supervision Pattern**: centralised orchestration of the specialised agents
+3. **Parallel Execution**: several agents running concurrently
+4. **State Sharing**: a consistent state shared between the parent graph and the subgraphs
 
-**Question** : Comment structurer une architecture de subgraphs LangGraph pour orchestrer efficacement des agents spécialisés ?
+**Question**: how to structure a LangGraph subgraph architecture that orchestrates specialised agents efficiently?
 
 ---
 
@@ -24,10 +24,10 @@ L'application nécessitait une architecture multi-agents sophistiquée :
 
 ### Must-Have (Non-Negotiable):
 
-1. **Hierarchical Graph Structure** : Parent graph supervisant les subgraphs
-2. **Domain Agent Isolation** : Outils spécifiques par domaine
-3. **Callback Propagation** : Metrics et observabilité propagés aux subgraphs
-4. **State Consistency** : MessagesState unifié avec custom reducers
+1. **Hierarchical Graph Structure**: a parent graph supervising the subgraphs
+2. **Domain Agent Isolation**: tools specific to each domain
+3. **Callback Propagation**: metrics and observability propagated to the subgraphs
+4. **State Consistency**: one unified MessagesState with custom reducers
 
 ### Nice-to-Have:
 
@@ -348,28 +348,28 @@ cleanup_dict_by_turn_id(agent_results, current_turn_id, keep_last=2)
 ### Consequences
 
 **Positive**:
-- ✅ **Domain Isolation** : Chaque agent a ses propres outils
-- ✅ **Supervisor Pattern** : Orchestration centralisée
-- ✅ **Callback Propagation** : 100% des tokens trackés (vs 35% avant fix)
-- ✅ **State Consistency** : Custom reducers pour messages et registry
-- ✅ **Lazy Loading** : Agents initialisés à la demande
-- ✅ **Turn Isolation** : Résultats isolés par tour
+- ✅ **Domain Isolation**: each agent has its own tools
+- ✅ **Supervisor Pattern**: centralised orchestration
+- ✅ **Callback Propagation**: 100% of the tokens tracked (vs 35% before the fix)
+- ✅ **State Consistency**: custom reducers for messages and registry
+- ✅ **Lazy Loading**: agents initialised on demand
+- ✅ **Turn Isolation**: results isolated per turn
 
 **Negative**:
-- ⚠️ Complexité du routing multi-niveaux
-- ⚠️ Debugging des subgraphs plus difficile
+- ⚠️ Multi-level routing is complex
+- ⚠️ Subgraphs are harder to debug
 
 ---
 
 ## Validation
 
 **Acceptance Criteria**:
-- [x] ✅ Graph parent avec nodes système
-- [x] ✅ Subgraphs par domaine (contacts, emails, calendar, etc.)
-- [x] ✅ Agent wrappers avec callback propagation
-- [x] ✅ MessagesState unifié avec reducers
-- [x] ✅ Routing conditionnel multi-niveaux
-- [x] ✅ Turn-based isolation des résultats
+- [x] ✅ Parent graph with system nodes
+- [x] ✅ Subgraphs per domain (contacts, emails, calendar, etc.)
+- [x] ✅ Agent wrappers with callback propagation
+- [x] ✅ Unified MessagesState with reducers
+- [x] ✅ Multi-level conditional routing
+- [x] ✅ Turn-based isolation of the results
 - [x] ✅ Lazy agent initialization via registry
 
 ---
@@ -385,4 +385,15 @@ cleanup_dict_by_turn_id(agent_results, current_turn_id, keep_last=2)
 
 ---
 
-**Fin de ADR-043** - Subgraph Architecture Decision Record.
+## Amendment 2026-12-22 — no sub-graph is compiled by domain any more
+
+The wrapper this ADR describes (`create_agent_wrapper_node`), the generic builder under it and
+the three `langgraph_subgraph_*` series it produced are removed: since
+[ADR-371](ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) a domain is its manifests, and the
+one agent still compiled that way was never run
+([ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendment 2026-12-22 (b)). A task that needs a
+loop of its own runs it inside its tool, through `ReactSubAgentRunner`.
+
+---
+
+**End of ADR-043** - Subgraph Architecture Decision Record.

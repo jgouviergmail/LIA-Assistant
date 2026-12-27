@@ -133,7 +133,7 @@ async def test_native_update_requires_confirmation_and_rechecks_after_source_io(
                 == {
                     "writer_off": "CAPABILITY_DISABLED",
                     "commit_unknown": "COMPLETION_UNKNOWN",
-                    "late_clock": "STALE_STATE",
+                    "late_clock": "EXPIRED",
                 }[intervention]
             )
         assert "Private original" not in str(result.result_data)

@@ -191,7 +191,10 @@ door; `test_cost_bearer_declaration` compares the declaration to the sum
 - **Dashboard tile**: Shows usage gauges when limits are configured
 - **Chat blocking**: Disables input + voice when blocked, shows alert banner
 - **Admin section**: Searchable table with inline block toggle + edit modal
-- **SSE error**: HTTP 429 and SSE `usage_limit_exceeded` error handling
+- **SSE error**: HTTP 429 and SSE `usage_limit_exceeded` error handling. A ceiling travels as its code
+  (`usage_limit_exceeded`, `instance_budget_exhausted`); the page words it through ONE table
+  (`apps/web/src/lib/spend-ceiling.ts`), the same sentence in the toast and in the thread, whichever road
+  the refusal took. The text beside the code is technical and stays in the log.
 
 ## References
 

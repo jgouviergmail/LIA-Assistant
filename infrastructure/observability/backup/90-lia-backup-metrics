@@ -1,0 +1,55 @@
+#!/bin/sh
+# ===================================================================
+# What a restore needs, recorded after each successful dump (ADR-119)
+# ===================================================================
+# A hook of the postgres-backup sidecar (docker-compose.prod.yml), called by
+# the image's backup.sh through run-parts with the event as its first argument.
+# After `post-backup` it writes, for node-exporter's textfile collector, when
+# the last dump succeeded and what it weighs; BackupStale reads both. The
+# sidecar's own health page cannot answer: it holds the last run in memory, so
+# a restart forgets a failure and a schedule that stopped never fails.
+#
+# It never fails the backup: run-parts stops at the first hook that does, and
+# the health page's own hook comes after this one. What it could not write
+# grows old instead, which is what the alert reads.
+#
+# run-parts skips, in silence, a file it may not execute and a name holding
+# anything but letters, digits, `-` and `_` (test_backup_metrics_wiring_guard.py).
+# ===================================================================
+
+[ "$1" = "post-backup" ] || exit 0
+
+METRICS_DIR="${LIA_BACKUP_METRICS_DIR:-/backup-metrics}"
+RECORD="$METRICS_DIR/lia_backup.prom"
+# Beside the record, so that `mv` is atomic; not `*.prom`, or it would be read.
+PARTIAL="$METRICS_DIR/.lia_backup.partial"
+
+give_up() {
+    echo "lia-backup-metrics: $1; the former record stays and will grow old" >&2
+    exit 0
+}
+
+# Several databases may be dumped (POSTGRES_DB takes a list): the lightest one
+# is told, since one empty dump is one database lost.
+SIZE=""
+for DB in $(printf '%s' "$POSTGRES_DB" | tr ',' ' '); do
+    DUMP="${BACKUP_DIR:-/backups}/last/${DB}-latest${BACKUP_SUFFIX:-.sql.gz}"
+    BYTES="$(stat -L -c %s "$DUMP" 2>/dev/null)" || give_up "no dump at $DUMP"
+    if [ -z "$SIZE" ] || [ "$BYTES" -lt "$SIZE" ]; then
+        SIZE="$BYTES"
+    fi
+done
+[ -n "$SIZE" ] || give_up "POSTGRES_DB names no database"
+[ -d "$METRICS_DIR" ] || give_up "$METRICS_DIR is not mounted"
+
+{
+    echo "# HELP lia_backup_last_success_timestamp_seconds When the last PostgreSQL dump succeeded."
+    echo "# TYPE lia_backup_last_success_timestamp_seconds gauge"
+    echo "lia_backup_last_success_timestamp_seconds $(date +%s)"
+    echo "# HELP lia_backup_last_size_bytes Compressed weight of the last dump, the lightest database's."
+    echo "# TYPE lia_backup_last_size_bytes gauge"
+    echo "lia_backup_last_size_bytes $SIZE"
+} > "$PARTIAL" 2>/dev/null || give_up "cannot write in $METRICS_DIR"
+chmod 644 "$PARTIAL" || give_up "cannot open $PARTIAL to node-exporter"
+mv -f "$PARTIAL" "$RECORD" || give_up "cannot replace $RECORD"
+exit 0

@@ -98,6 +98,14 @@ class TestTheReactPrompt:
         the answer — the pass had destroyed a complete answer."""
         assert "restates every finding" in load_prompt("react_recovery_directive")
 
+    def test_the_pass_never_answers_the_draft_it_replaces(self) -> None:
+        """Measured on dev (2026-12-25): shown « the answer above » and told to replace
+        it, a model corrected it for the person, who had never seen it (« my previous
+        answer claimed this check without having made it »)."""
+        directive = load_prompt("react_recovery_directive")
+        assert "the answer above, which the person never sees" in directive
+        assert "never of this pass nor of the answer it replaces" in directive
+
     def test_the_directive_names_the_ladder_the_prompt_defines(self) -> None:
         """The recovery directive refers to the ladder by the prompt's own name."""
         assert "RECOVERY LADDER" in load_prompt("react_recovery_directive")

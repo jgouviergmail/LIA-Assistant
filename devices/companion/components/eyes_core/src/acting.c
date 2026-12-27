@@ -55,8 +55,8 @@ void eyes_acting_update(eyes_t *e, float dt_ms, float dt_s, float gaze_y)
             }
         }
     }
-    e->trail_x = eyes_follow(e->trail_x, e->look_x.value, dt_ms, cfg->gaze_lead_ms);
-    e->lid_look_y = eyes_follow(e->lid_look_y, gaze_y, dt_ms, cfg->gaze_lid_lag_ms);
+    e->trail_x = eyes_follow(e, e->trail_x, e->look_x.value, dt_ms, cfg->gaze_lead_ms);
+    e->lid_look_y = eyes_follow(e, e->lid_look_y, gaze_y, dt_ms, cfg->gaze_lid_lag_ms);
 }
 
 void eyes_acting_blow(eyes_t *e, int side, float blow)

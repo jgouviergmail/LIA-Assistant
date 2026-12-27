@@ -659,8 +659,9 @@ the browser (owner decision D5): no read tool is offered to a Live voice.
   delegation is the graph's, WHOLE — measured on the vendor's real engine:
   the async call is an empty agent entry with `tool_calls`, its
   acknowledgement another, then a second pair and the restitution), draws the
-  card with the EXACT figures, files the decision and learns from the
-  voice-only rows — the browser's own closing.
+  card with the EXACT figures, files the decision and learns from each thing
+  the person said in the voice-only rows (`voice_learning`) — the browser's
+  own closing.
 - **The bill**: each delegated turn under its own run id, the session's own
   under `phone_call_<hex>`; `GET /telephony/calls` sums them
   (`session_run_ids_by_key`, two batched reads for the page) and names the

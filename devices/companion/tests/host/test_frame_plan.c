@@ -279,6 +279,44 @@ static void a_band_fills_a_transfer_without_overflowing_it(void)
     CHECK(odd == 0);
 }
 
+/* The scan comes back from the top: what it meets first is sent first. */
+static void rectangles_go_in_the_order_the_scan_meets_them(void)
+{
+    eyes_rect_t rects[] = {
+        {200, 130, 150, 200}, /* the right eye */
+        {10, 400, 80, 30},    /* a notice, under the face */
+        {20, 130, 152, 198},  /* the left eye, on the same row */
+        {300, 20, 40, 16},    /* the dot, above */
+    };
+    const frame_plan_span_t span = frame_plan_order(rects, 4);
+    CHECK(rects[0].x == 300 && rects[0].y == 20 && rects[0].w == 40 && rects[0].h == 16);
+    CHECK(rects[1].x == 20 && rects[1].y == 130 && rects[1].w == 152 && rects[1].h == 198);
+    CHECK(rects[2].x == 200 && rects[2].y == 130 && rects[2].w == 150 && rects[2].h == 200);
+    CHECK(rects[3].x == 10 && rects[3].y == 400 && rects[3].w == 80 && rects[3].h == 30);
+    CHECK(span.top == 20);
+    CHECK(span.bottom == 429);
+    CHECK(span.pixels == 150 * 200 + 80 * 30 + 152 * 198 + 40 * 16);
+}
+
+/* The lowest row is the lowest of any, not the last one's: a tall rectangle that starts higher
+ * may end lower. */
+static void the_rows_spanned_are_those_of_all_the_rectangles(void)
+{
+    eyes_rect_t rects[] = {{0, 100, 10, 300}, {50, 200, 10, 20}};
+    const frame_plan_span_t span = frame_plan_order(rects, 2);
+    CHECK(span.top == 100);
+    CHECK(span.bottom == 399);
+    CHECK(rects[0].y == 100 && rects[1].y == 200);
+    /* One rectangle is its own span, left as it is; none spans nothing. */
+    eyes_rect_t one[] = {{7, 9, 30, 12}};
+    const frame_plan_span_t alone = frame_plan_order(one, 1);
+    CHECK(alone.top == 9 && alone.bottom == 20 && alone.pixels == 360);
+    CHECK(one[0].x == 7 && one[0].y == 9 && one[0].w == 30 && one[0].h == 12);
+    const frame_plan_span_t none = frame_plan_order(one, 0);
+    CHECK(none.bottom < none.top && none.pixels == 0);
+    CHECK(one[0].x == 7);
+}
+
 int main(void)
 {
     RUN(black_stays_black_and_full_is_white);
@@ -295,5 +333,7 @@ int main(void)
     RUN(no_pixel_is_sent_twice_and_none_is_forgotten);
     RUN(coverage_becomes_pixels_whatever_its_length_and_place);
     RUN(a_band_fills_a_transfer_without_overflowing_it);
+    RUN(rectangles_go_in_the_order_the_scan_meets_them);
+    RUN(the_rows_spanned_are_those_of_all_the_rectangles);
     return test_summary("test_frame_plan");
 }

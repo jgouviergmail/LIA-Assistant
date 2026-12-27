@@ -23,11 +23,13 @@ from email import encoders
 from email.message import Message
 from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from typing import Final
 
 __all__ = [
     "MESSAGE_ENVELOPE_HEADROOM_BYTES",
     "OutgoingAttachment",
+    "alternative_body",
     "attachment_part",
     "encoded_size",
     "max_file_bytes",
@@ -132,6 +134,23 @@ def plain_text_bodies(text: str) -> tuple[str, str]:
     """
     escaped = html.escape(text)
     return f'<pre style="white-space:pre-wrap;font-family:inherit">{escaped}</pre>', text
+
+
+def alternative_body(html_body: str, text_body: str) -> Message:
+    """One body in two forms: its text, then its HTML.
+
+    Args:
+        html_body: The HTML form, already safe to draw.
+        text_body: The same words as plain text.
+
+    Returns:
+        A ``multipart/alternative``, the richest form last: a mail client shows the last
+        one it can draw.
+    """
+    body = MIMEMultipart("alternative")
+    body.attach(MIMEText(text_body, "plain", "utf-8"))
+    body.attach(MIMEText(html_body, "html", "utf-8"))
+    return body
 
 
 def with_attachments(body: Message, attachments: Sequence[OutgoingAttachment]) -> Message:

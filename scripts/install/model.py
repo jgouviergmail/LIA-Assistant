@@ -182,6 +182,10 @@ class PublicAnswers:
     # News (ADR-402): each person's chosen sources, read in their language; no
     # instance credential, each paid act billed to its person.
     news: bool = False
+    # LIA's own mailbox (ADR-427): an instance ceiling; each person may connect a Gmail
+    # account created for LIA through the instance's Google OAuth client, configured
+    # after installation like the Google connectors. Older answers keep it disabled.
+    lia_mailbox: bool = False
     # Composio (ADR-413): a capability ceiling only — each person connects their
     # own Composio key; no instance key and no Compose service.
     composio: bool = False

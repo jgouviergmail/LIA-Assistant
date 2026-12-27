@@ -1,0 +1,105 @@
+{
+  "id": "validation",
+  "nav": "Validation et cartes",
+  "icon": "user-check",
+  "title": "Validation humaine, brouillons et cartes",
+  "lede": "Ce qui agit en ton nom passe par un brouillon que tu relis. Ce qu'un outil trouve devient un élément du registre de données, que la page dessine en carte et que la conversation peut désigner au tour suivant.",
+  "facts": [
+    ["draft_types", "types de brouillon"],
+    ["registry_types", "types de cartes"]
+  ],
+  "bricks": ["t.hitl", "t.dataregistry", "t.response", "t.toolsys", "f.hitl", "f.context", "f.documents", "f.provenance"],
+  "tables": [
+    {"key": "draft_types", "title": "Types de brouillon", "note": "Membres de DraftType : chacun a son exécuteur et son affichage."},
+    {"key": "hitl_types", "title": "Types d'interaction de validation", "note": "Membres de HitlInteractionType. L'approbation de plan est automatique, et la confirmation destructive n'est émise par aucun nœud."}
+  ],
+  "diagrams": [
+    {
+      "title": "Du brouillon à l'acte",
+      "caption": "Une carte de confirmation a un seul auteur, le moteur de rendu. Le modèle ne fait que poser la question.",
+      "nw": 168,
+      "gx": 64,
+      "gy": 90,
+      "nodes": [
+        {"id": "tool", "c": 0, "r": 0.5, "t": "Outil à confirmer", "s": "Politique brouillon ou confirmation", "icon": "wrench", "brick": "t.toolsys"},
+        {"id": "draft", "c": 1, "r": 0, "t": "Service de brouillons", "s": "Une commande différée", "icon": "file-text", "brick": "t.hitl", "path": ["apps/api/src/domains/agents/drafts/service.py", "apps/api/src/domains/agents/drafts/models.py"]},
+        {"id": "spec", "c": 1, "r": 1, "t": "Carte décrite une fois", "s": "Lignes, notes, blocs", "icon": "scroll-text", "path": ["apps/api/src/domains/agents/drafts/card_spec.py", "apps/api/src/domains/agents/drafts/preview_rows.py"]},
+        {"id": "render", "c": 2, "r": 0, "t": "Dessin par surface", "s": "Carte dans le chat, texte sur un ticket", "icon": "app-window", "path": ["apps/api/src/domains/agents/drafts/card_html.py", "apps/api/src/domains/agents/drafts/preview_renderer.py"]},
+        {"id": "seq", "c": 2, "r": 1, "t": "Séquence de brouillons", "s": "Relus un par un", "icon": "list-checks", "path": ["apps/api/src/domains/agents/nodes/draft_sequence.py"]},
+        {"id": "stand", "c": 3, "r": 0, "t": "Accords permanents", "s": "Répondent avant la carte", "icon": "key-round", "path": ["apps/api/src/domains/agents/nodes/draft_standing.py", "apps/api/src/domains/agents/authority/standing.py", "apps/api/src/domains/agents/authority/message_waiver.py"]},
+        {"id": "hitl", "c": 3, "r": 1, "t": "Interruption", "s": "Le graphe s'arrête et sauvegarde", "icon": "user-check", "kind": "hitl", "bricks": ["f.hitl"], "path": ["apps/api/src/domains/agents/nodes/hitl_dispatch_node.py", "apps/api/src/domains/agents/services/hitl"]},
+        {"id": "you", "c": 4, "r": 0, "t": "Toi", "s": "Confirmer, modifier, annuler", "icon": "smile", "kind": "ext"},
+        {"id": "cls", "c": 4, "r": 1, "t": "Lecture de ta réponse", "s": "Bouton ou phrase libre", "icon": "scan-search", "path": ["apps/api/src/domains/agents/services/hitl_classifier.py"]},
+        {"id": "exec", "c": 3, "r": 2, "t": "Exécuteur de brouillons", "s": "Un exécuteur par type", "icon": "zap", "path": ["apps/api/src/domains/agents/services/draft_executor.py", "apps/api/src/domains/agents/services/draft_executor_registry.py"]},
+        {"id": "result", "c": 2, "r": 2, "t": "Carte de résultat", "s": "Ce qui a été fait, dit une fois", "icon": "badge-check", "path": ["apps/api/src/domains/agents/drafts/result_renderer.py", "apps/api/src/domains/agents/drafts/display.py"]},
+        {"id": "ledger", "c": 1, "r": 2, "t": "Registre des effets", "s": "Soldé depuis le résultat", "icon": "scroll", "kind": "store", "brick": "t.registers"}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "tool", "b": "draft"},
+        {"a": "draft", "b": "spec"},
+        {"a": "spec", "b": "render"},
+        {"a": "draft", "b": "seq", "l": "un par un"},
+        {"a": "seq", "b": "stand", "l": "accord ?"},
+        {"a": "stand", "b": "hitl", "l": "sinon"},
+        {"a": "render", "b": "stand"},
+        {"a": "hitl", "b": "you", "l": "carte"},
+        {"a": "you", "b": "cls", "l": "réponse"},
+        {"a": "cls", "b": "hitl", "l": "décision"},
+        {"a": "hitl", "b": "exec", "l": "confirmé"},
+        {"a": "exec", "b": "result"},
+        {"a": "result", "b": "ledger", "l": "solde"}
+      ],
+      "scenarios": []
+    },
+    {
+      "title": "Registre de données, contexte et références",
+      "caption": "Ce qu'une réponse a montré est enregistré : « le deuxième » ou « le mail de Marc » désignent un objet réel, pas une phrase.",
+      "nw": 168,
+      "gx": 64,
+      "gy": 90,
+      "nodes": [
+        {"id": "out", "c": 0, "r": 0.5, "t": "Sortie d'outil", "s": "Données structurées, mises à jour", "icon": "braces", "brick": "t.toolsys", "path": ["apps/api/src/domains/agents/tools/output.py"]},
+        {"id": "reg", "c": 1, "r": 0, "t": "Registre de données", "s": "Un élément par objet retourné", "icon": "boxes", "kind": "store", "brick": "t.dataregistry", "path": ["apps/api/src/domains/agents/data_registry/models.py", "apps/api/src/domains/agents/data_registry/state.py"]},
+        {"id": "merge", "c": 1, "r": 1, "t": "Porte de fusion", "s": "Deux lectures d'un même objet", "icon": "link", "path": ["apps/api/src/domains/agents/data_registry/merge.py"]},
+        {"id": "trust", "c": 1, "r": 2, "t": "Confiance du contenu", "s": "Le texte d'un tiers est une donnée", "icon": "shield-check", "path": ["apps/api/src/domains/agents/data_registry/trust.py", "apps/api/src/domains/agents/data_registry/record_reach.py"]},
+        {"id": "sse", "c": 2, "r": 0, "t": "Événement du flux", "s": "Envoyé avant le texte du modèle", "icon": "radio", "brick": "t.sse"},
+        {"id": "cards", "c": 3, "r": 0, "t": "Cartes de la réponse", "s": "Tout ce que la source a fourni", "icon": "app-window", "brick": "t.response", "path": ["apps/api/src/domains/agents/display", "apps/api/src/domains/agents/formatters"]},
+        {"id": "page", "c": 4, "r": 0, "t": "Affichage web", "s": "Une coquille, une matière par famille", "icon": "monitor", "brick": "t.web", "path": ["apps/web/src/lib/registry-items.ts"]},
+        {"id": "store", "c": 2, "r": 1, "t": "Magasin de contexte", "s": "Résultats gardés d'un tour à l'autre", "icon": "database", "kind": "store", "bricks": ["f.context"], "path": ["apps/api/src/domains/agents/context/store.py", "apps/api/src/domains/agents/context/manager.py"]},
+        {"id": "shown", "c": 3, "r": 1, "t": "Éléments montrés", "s": "Ce que les réponses ont affiché", "icon": "list-checks", "path": ["apps/api/src/domains/agents/context/shown_items.py"]},
+        {"id": "resolver", "c": 2, "r": 2, "t": "Résolveur de références", "s": "« Le deuxième », « le dernier »", "icon": "compass", "bricks": ["f.context"], "path": ["apps/api/src/domains/agents/context/resolver.py", "apps/api/src/domains/agents/services/reference_resolver.py"]},
+        {"id": "match", "c": 3, "r": 2, "t": "Désignation par description", "s": "Les mots qui nomment l'élément", "icon": "scan-search", "path": ["apps/api/src/domains/agents/context/descriptor_match.py", "apps/api/src/domains/agents/services/descriptive_reference.py"]},
+        {"id": "next", "c": 4, "r": 1.5, "t": "Tour suivant", "s": "Un objet réel entre dans le plan", "icon": "workflow", "brick": "t.planner"},
+        {"id": "docs", "c": 0, "r": 1.8, "t": "Documents et pages", "s": "Rendu pur, fichier gardé avec son origine", "icon": "file-text", "bricks": ["f.documents"], "path": ["apps/api/src/domains/document_generation", "apps/api/src/domains/interactive_pages"], "adr": [226, 370, 279]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "out", "b": "reg"},
+        {"a": "reg", "b": "merge"},
+        {"a": "merge", "b": "trust"},
+        {"a": "reg", "b": "sse"},
+        {"a": "sse", "b": "cards"},
+        {"a": "cards", "b": "page"},
+        {"a": "reg", "b": "store", "l": "contexte"},
+        {"a": "cards", "b": "shown", "l": "montré"},
+        {"a": "store", "b": "resolver"},
+        {"a": "shown", "b": "match"},
+        {"a": "resolver", "b": "next", "frm": "b", "to": "b", "arc": 30},
+        {"a": "match", "b": "next"},
+        {"a": "out", "b": "docs", "l": "fichier"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Plusieurs brouillons se relisent un par un", "d": "Chaque décision est gardée, et la dernière réponse solde un seul lot ordonné. Seul un lot déjà approuvé reste groupé.", "door": "nodes/draft_sequence.py", "file": "apps/api/src/domains/agents/nodes/draft_sequence.py", "adr": [288]},
+    {"t": "Un brouillon se décrit une fois et se dessine par surface", "d": "La surface est décidée à un seul endroit, jamais par l'appelant.", "door": "drafts/card_spec.py", "file": "apps/api/src/domains/agents/drafts/card_spec.py", "adr": [289]},
+    {"t": "Chaque type de brouillon a son affichage, vérifié au démarrage", "d": "Un registre déclaratif par type : l'application refuse de démarrer sur une entrée manquante.", "door": "assert_registry_completeness", "file": "apps/api/src/domains/agents/drafts/display.py", "adr": [85], "sym": ["assert_registry_completeness"]},
+    {"t": "Un élément désigné par ce qu'il est", "d": "L'analyse dit comment il est désigné ; un seul appariement décide lequel, parmi les éléments réellement affichés. Plusieurs conviennent : la question est posée, sans modèle.", "door": "context/descriptor_match.py", "file": "apps/api/src/domains/agents/context/descriptor_match.py", "adr": [367]},
+    {"t": "Les éléments du registre se rencontrent par une porte", "d": "La lecture la plus récente reste l'élément ; sa carte garde une lecture plus riche du même tour.", "door": "data_registry/merge.py", "file": "apps/api/src/domains/agents/data_registry/merge.py", "adr": [22, 12]},
+    {"t": "Une carte montre tout ce qui a été reçu, et n'invente rien", "d": "Le modèle lit une vue sémantique versionnée ; une action appartient au message qui a montré sa source.", "door": "display/card_collection.py", "file": "apps/api/src/domains/agents/display/card_collection.py", "adr": [332]},
+    {"t": "La réponse place ses images et ses vidéos", "d": "Le modèle les place par marqueur depuis un catalogue ; l'hôte les dessine et n'écrit jamais d'adresse.", "door": "data_registry/media.find_media", "file": "apps/api/src/domains/agents/data_registry/media.py", "adr": [421], "sym": ["find_media"]},
+    {"t": "Une réponse en HTML est tenue à un vocabulaire déclaré", "d": "Un seul normaliseur écrit le flux de jetons et le texte archivé. La directive enseigne exactement ce vocabulaire.", "door": "display/response_vocabulary.py", "file": "apps/api/src/domains/agents/display/response_vocabulary.py", "adr": [177]}
+  ]
+}

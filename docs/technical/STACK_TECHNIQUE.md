@@ -104,21 +104,21 @@ Ce document constitue la **reference officielle** des versions de toutes les tec
 
 | Technologie | Version | Role |
 |-------------|---------|------|
-| **langchain-core** | 1.5.6 | Core abstractions |
-| **langchain** | 1.3.15 | LLM framework |
-| **langgraph** | 1.2.14 | Agent orchestration |
-| **langgraph-checkpoint** | 4.2.0 | Checkpoint serialization |
-| **langgraph-checkpoint-postgres** | 3.1.2 | State persistence |
-| **langgraph-prebuilt** | 1.1.0 | Prebuilt agent components |
+| **langchain-core** | 1.9.3 | Core abstractions |
+| **langchain** | 1.5.3 | LLM framework |
+| **langgraph** | 1.3.0 | Agent orchestration |
+| **langgraph-checkpoint** | 4.4.1 | Checkpoint serialization |
+| **langgraph-checkpoint-postgres** | 3.2.1 | State persistence |
+| **langgraph-prebuilt** | 1.1.3 | Prebuilt agent components |
 
 ### LLM Providers
 
 | Technologie | Version | Provider |
 |-------------|---------|----------|
-| **langchain-openai** | 1.5.2 | OpenAI GPT-4/5 |
-| **langchain-anthropic** | 1.5.6 | Claude |
-| **langchain-google-genai** | 4.3.4 | Gemini |
-| **langchain-deepseek** | 1.1.0 | DeepSeek |
+| **langchain-openai** | 1.8.8 | OpenAI GPT-4/5 |
+| **langchain-anthropic** | 1.9.0 | Claude |
+| **langchain-google-genai** | 4.4.3 | Gemini |
+| **langchain-deepseek** | 1.2.1 | DeepSeek |
 | **openai** | 2.54.0 | OpenAI SDK |
 | **anthropic** | 0.122.0 | Claude SDK direct |
 | **tiktoken** | 0.13.x | Token counting |
@@ -127,7 +127,7 @@ Ce document constitue la **reference officielle** des versions de toutes les tec
 
 | Technologie | Version | Role |
 |-------------|---------|------|
-| **langchain-google-genai** | 4.3.4 | Google gemini-embedding-001 (1536 dims par defaut, configurable 768/1536/3072, RETRIEVAL task types) |
+| **langchain-google-genai** | 4.4.3 | Google gemini-embedding-001 (1536 dims par defaut, configurable 768/1536/3072, RETRIEVAL task types) |
 
 ### Observabilite
 
@@ -248,7 +248,7 @@ compose files are held equal to it by `test_self_host_compose_contract.py`.
 
 ### LangGraph & Checkpointing
 
-> **Important**: `langgraph-checkpoint-postgres` 3.1.0 requiert PostgreSQL 14+ avec support JSON.
+> **Important**: `langgraph-checkpoint-postgres` requiert PostgreSQL 14+ avec support JSON.
 > Compatible avec pgvector 0.4.2+.
 
 ### Embeddings

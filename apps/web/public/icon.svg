@@ -1,15 +1,30 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Variation 3: LIA in circle badge style -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="LIA">
+  <title>LIA</title>
   <defs>
-    <linearGradient id="grad3" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#1d4ed8;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#7c3aed;stop-opacity:1" />
+    <linearGradient id="lia-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f6bff"/>
+      <stop offset="0.55" stop-color="#5a3df0"/>
+      <stop offset="1" stop-color="#8b3cf2"/>
+    </linearGradient>
+    <radialGradient id="lia-glow" cx="0.22" cy="0.16" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lia-ink" gradientUnits="userSpaceOnUse" x1="127.2" y1="256.0" x2="384.8" y2="256.0">
+      <stop offset="0" stop-color="#2a55ee"/>
+      <stop offset="1" stop-color="#5b34e6"/>
+    </linearGradient>
+    <linearGradient id="lia-disc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f1f3ff"/>
     </linearGradient>
   </defs>
-
-  <rect width="32" height="32" rx="8" fill="url(#grad3)"/>
-  <circle cx="16" cy="16" r="10" fill="white"/>
-
-  <!-- LIA text -->
-  <text x="16" y="20" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#2563eb" text-anchor="middle">LIA</text>
+  <rect width="512" height="512" rx="116" fill="url(#lia-tile)"/>
+  <rect width="512" height="512" rx="116" fill="url(#lia-glow)"/>
+  <circle cx="256.0" cy="256.0" r="184" fill="url(#lia-disc)"/>
+  <g fill="url(#lia-ink)">
+    <path transform="translate(128.82 311.47) scale(0.078585 -0.078585)" d="M119.9 0V1490H463.1V281.1H1090.1V0Z"/>
+    <path transform="translate(214.19 311.47) scale(0.078585 -0.078585)" d="M463.1 1490V0H119.9V1490Z"/>
+    <path transform="translate(254.37 311.47) scale(0.078585 -0.078585)" d="M47.7 0 547.2 1490H1004.9L1519.2 0H1134.5L920.9 664.9Q872.6 822.8 826.5 1002.6Q780.5 1182.4 733.4 1379.5H809.5Q764.1 1181.8 722.1 1001.4Q680.1 821.1 634 664.9L428.7 0ZM381.3 322.9V586.3H1185.7V322.9Z"/>
+  </g>
 </svg>

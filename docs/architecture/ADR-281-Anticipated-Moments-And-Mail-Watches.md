@@ -212,6 +212,13 @@ tick de l'exécuteur sort de sa vue et la veille se solde « non remplie ». C'e
 le bon résultat — la personne l'a vu — et c'est une différence de **données**,
 pas de prédicat.
 
+*Amendé le 2026-12-27 par [ADR-322](ADR-322-One-Clock-Per-Routine.md) : l'exécuteur ne
+lit plus la projection du briefing (`fetch_mails`) mais `briefing/awaited_mail`, soit la
+boîte de réception puis tous les dossiers sur les derniers jours. Une réponse qu'une
+règle a classée à son arrivée armait la veille puis se soldait « non remplie » : elle est
+désormais annoncée. Le prédicat est unique (`mail_watches.is_awaited`) et le test de
+concordance fait tourner le vrai lecteur ; les divergences de données y sont écrites.*
+
 ### La puce « Surveiller » demande avant d'écrire
 
 Le geste vit sur les cartes de courriel du briefing. Il **écrit**, là où les
@@ -558,3 +565,18 @@ Redis muet) ; `test_detection_pass.py::TestTheNextEnd` ;
 sans lecture ni ligne de registre, une lecture échouée relit à la passe suivante, la marque
 court jusqu'à la prochaine fin) ; `tests/unit/core/config/test_moment_settings.py` (un
 intervalle plus long que le regard en arrière est refusé). Sept mutants tués.
+
+## Amendement 2026-12-26 — un instant repose sur l'interrupteur de ses sources
+
+Règle du propriétaire : « on ne fait pas de notifications proactives sur les sources éteintes ».
+Les trois genres reposent sur l'agenda (`MomentKindSpec.requires`), mais le balayage ne lisait que
+le refus du genre : une personne qui avait éteint la source « Calendrier » des notifications
+proactives recevait encore un moment sur un événement de son agenda. Le balayage lit désormais aussi
+les interrupteurs des sources dont un genre dépend (`heartbeat/source_policy.refused_among`) :
+un genre dont la source est éteinte n'est ni détecté (aucune lecture de l'agenda, aucune ligne de
+registre) ni servi (une ligne déposée avant est fermée, `CANCELLED`, comme un genre refusé). Le
+panneau le dit avec la phrase des sources (`moment_kind_switched_off`, la note « Nécessite …, que tu
+as désactivé ») ; un connecteur absent garde la sienne. Le travail d'une notification (ADR-431) n'est
+pas borné par ces interrupteurs : ils décident de ce qui peut interrompre, jamais de ce qui peut
+aider. Tests : `test_moment_sweep.py::TestASwitchedOffSourceSilencesTheKindsOnIt`,
+`test_preference_commands.py`, `MomentKindSwitches.test.tsx`.

@@ -424,6 +424,66 @@ describe('« the essentials »', () => {
   });
 });
 
+describe('a figure the translation of a source could not vouch for', () => {
+  const SIGN = 'news.article.figures_to_check';
+  /** An article with a figure in doubt in each of these blocks. */
+  const holding = (id: number, ...blocks: string[]): NewsEvidenceArticle => ({
+    ...article(id),
+    marks: blocks.map(block_id => ({ kind: 'figures', block_id, original: '1200人' })),
+  });
+  const cited = () =>
+    within(screen.getByRole('list', { name: 'news.ai.sources' })).getAllByRole('listitem');
+
+  it.each(['digest', 'compare'] as const)(
+    'is said beside the source whose title holds it, and beside no other, in a %s',
+    action => {
+      mount(
+        view(action, [point('agreement', 'Les deux annoncent un accord.', 1, 2)], {
+          sources: [holding(1, 'news_title'), holding(2, 'news_preview')],
+          covered_articles: 2,
+          total_articles: 2,
+        })
+      );
+      const [first, second] = cited();
+      expect(within(first!).getByText(SIGN)).toBeVisible();
+      // It stands beside the link, which still names its article alone.
+      expect(within(first!).getByRole('link')).not.toHaveTextContent(SIGN);
+      // The lead is not what a source shows of itself.
+      expect(within(second!).queryByText(SIGN)).not.toBeInTheDocument();
+    }
+  );
+
+  it('is said beside the passage quoted from the block that holds it, and beside no other', async () => {
+    const quoted: NewsAIPoint = {
+      kind: 'reported',
+      text: 'L’enquête a réuni de nombreux participants.',
+      quotes: [
+        { article: 1, block: 'survey', quote: 'une enquête auprès de 12 000 personnes' },
+        { article: 1, block: 'method', quote: 'une méthode plus précise' },
+      ],
+    };
+    const { user } = mount(view('summarize', [quoted], { sources: [holding(1, 'survey')] }));
+    expect(screen.queryByText(SIGN)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'news.ai.passages_show' }));
+    const [survey, method] = [...document.querySelectorAll('q')].map(node => node.closest('li')!);
+    expect(within(survey!).getByText(SIGN)).toBeVisible();
+    expect(within(method!).queryByText(SIGN)).not.toBeInTheDocument();
+  });
+
+  it('is never said of a public page, whose words nobody translated', async () => {
+    // The page's number is its own: an article's marks never meet its passages.
+    const { user } = mount(
+      view('explain', [point('context', 'La prévision avait été réduite.', 2)], {
+        sources: [holding(1, 'b')],
+        web: web(),
+      })
+    );
+    await user.click(screen.getByRole('button', { name: 'news.ai.passages_show' }));
+    expect(document.querySelector('q')).toHaveTextContent('Passage 2');
+    expect(screen.queryByText(SIGN)).not.toBeInTheDocument();
+  });
+});
+
 describe('an answer the article does not hold', () => {
   it('says so, whatever the act', () => {
     const value = view('explain', [], { web: web({ status: 'empty', sources: [] }) });

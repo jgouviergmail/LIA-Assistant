@@ -12,6 +12,7 @@ export const item: NewsItem = {
   source_label: 'Public Science',
   title: 'Une découverte mesurée',
   preview: 'Les chercheurs publient leurs observations.',
+  figures_to_check: [],
   translation: 'ready',
   published_at: null,
   first_seen_at: '2026-12-01T08:00:00Z',

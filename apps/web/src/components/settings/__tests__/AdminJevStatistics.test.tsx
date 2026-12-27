@@ -1,9 +1,10 @@
 /**
  * The JEV screen's statistics (ADR-374): the share a threshold concludes, read from the
  * buckets as the slider moves; what the window says of each usage, in sight on its row;
- * a window with no decision says so; an observer's verdicts stand beside what its
- * extractor proposed; a gate whose unapplied answers the existing processing decides
- * says how many it confirmed at the threshold being read; every figure carries a name.
+ * a window with no decision says so; a gate whose unapplied answers the existing
+ * processing decides
+ * says how many it confirmed at the threshold being read; a usage that counts its own
+ * work shows each sum under its name; every figure carries a name.
  *
  * The i18n stub here renders interpolations (`key {json}`): the figures ARE the
  * interpolated values, and the global stub would echo the key alone.
@@ -72,11 +73,11 @@ function emailStatus(): JevUsageStatus {
   };
 }
 
-function observerStatus(): JevUsageStatus {
+function observingStatus(): JevUsageStatus {
   return {
-    usage: 'observe_memory',
-    label_key: 'settings.admin.jev.usages.observe_memory',
-    llm_type: 'jev_observe_memory',
+    usage: 'story_repeat',
+    label_key: 'settings.admin.jev.usages.story_repeat',
+    llm_type: 'jev_story_repeat',
     enabled: true,
     effective: true,
     readiness: 'ready',
@@ -176,8 +177,8 @@ function usageStatistics(over: Partial<JevUsageStatistics>): JevUsageStatistics 
     outcomes: {},
     operations: 0,
     concluded: 0,
+    tallies: {},
     gates: [],
-    agreement: null,
     ...over,
   };
 }
@@ -371,17 +372,61 @@ describe('JEV statistics', () => {
     expect(described && document.getElementById(described)).toHaveTextContent(/summary\.concluded/);
   });
 
-  it('counts an observer’s kept verdicts as observed, never as concluded', async () => {
+  it('shows what a usage counted of its own work, each sum under its name', async () => {
     serve(
-      [observerStatus()],
+      [emailStatus()],
       [
         usageStatistics({
-          usage: 'observe_memory',
+          // The server's order, zeros included: nothing counted is a fact of the period.
+          tallies: { added_facts: 1204, passing_facts_recalled: 0, safety_alerts: 3 },
+        }),
+      ]
+    );
+    const { user } = renderWithProviders(<AdminJevSection lng="en" />);
+    await user.click(await screen.findByText(FOLD));
+    const sums = await screen.findByRole('group', { name: new RegExp(`${PREFIX}\\.talliesTitle`) });
+    expect(within(sums).getByText(`${PREFIX}.talliesHelp`)).toBeVisible();
+    const names = within(sums)
+      .getAllByRole('term')
+      .map(term => term.textContent);
+    expect(names).toEqual([
+      `${PREFIX}.tallies.added_facts`,
+      `${PREFIX}.tallies.passing_facts_recalled`,
+      `${PREFIX}.tallies.safety_alerts`,
+    ]);
+    const figures = within(sums)
+      .getAllByRole('definition')
+      .map(figure => figure.textContent);
+    expect(figures).toEqual(['1,204', '0', '3']);
+  });
+
+  it('names a sum it has no words for as the server names it', async () => {
+    serve([emailStatus()], [usageStatistics({ tallies: { a_newer_sum: 2 } })]);
+    const { user } = renderWithProviders(<AdminJevSection lng="en" />);
+    await user.click(await screen.findByText(FOLD));
+    const sums = await screen.findByRole('group', { name: new RegExp(`${PREFIX}\\.talliesTitle`) });
+    expect(within(sums).getByRole('term')).toHaveTextContent('a_newer_sum');
+    expect(within(sums).getByRole('definition')).toHaveTextContent('2');
+  });
+
+  it('draws no block of sums for a usage that declares none', async () => {
+    serve([emailStatus()], [usageStatistics({ calls: 3 })]);
+    const { user } = renderWithProviders(<AdminJevSection lng="en" />);
+    await user.click(await screen.findByText(FOLD));
+    expect(await screen.findByText(`${PREFIX}.calls`)).toBeVisible();
+    expect(screen.queryByText(`${PREFIX}.talliesTitle`)).not.toBeInTheDocument();
+  });
+
+  it('counts an observing usage’s kept answers as observed, never as concluded', async () => {
+    serve(
+      [observingStatus()],
+      [
+        usageStatistics({
+          usage: 'story_repeat',
           calls: 5,
           outcomes: { observed: 4, timeout: 1 },
           operations: 5,
           concluded: 4,
-          agreement: [],
         }),
       ]
     );
@@ -452,7 +497,7 @@ describe('JEV statistics', () => {
 
   it('states the screen’s totals from the server’s own figures', async () => {
     serve(
-      [emailStatus(), { ...observerStatus(), enabled: false, effective: false }],
+      [emailStatus(), { ...observingStatus(), enabled: false, effective: false }],
       [usageStatistics({ operations: 12, concluded: 7, cost_eur: 0.004 })],
       { calls: 1500, cost_eur: 1.0312, operations: 1234 }
     );
@@ -492,46 +537,6 @@ describe('JEV statistics', () => {
         /statistics\.concludedLine \{"concluded":"3","operations":"4","share":"75%"\}/
       )
     ).toBeVisible();
-  });
-
-  it('shows an observer’s verdicts beside what its extractor proposed', async () => {
-    serve(
-      [observerStatus()],
-      [
-        usageStatistics({
-          usage: 'observe_memory',
-          calls: 7,
-          outcomes: { observed: 7 },
-          operations: 7,
-          concluded: 7,
-          agreement: [
-            { verdict: 'empty', bucket: 90, proposed: false, count: 2 },
-            { verdict: 'empty', bucket: 80, proposed: false, count: 1 },
-            { verdict: 'empty', bucket: 95, proposed: true, count: 1 },
-            { verdict: 'useful', bucket: 95, proposed: true, count: 3 },
-          ],
-        }),
-      ]
-    );
-    const { user } = renderWithProviders(<AdminJevSection lng="en" />);
-    await user.click(await screen.findByText(FOLD));
-    const table = await screen.findByRole('table', {
-      name: new RegExp(`${PREFIX}.agreementTitle`),
-    });
-    const empty = within(table).getByRole('row', { name: new RegExp(`${PREFIX}.verdicts.empty`) });
-    expect(
-      within(empty)
-        .getAllByRole('cell')
-        .map(cell => cell.textContent)
-    ).toEqual(['1', '3']);
-    const useful = within(table).getByRole('row', {
-      name: new RegExp(`${PREFIX}.verdicts.useful`),
-    });
-    expect(
-      within(useful)
-        .getAllByRole('cell')
-        .map(cell => cell.textContent)
-    ).toEqual(['3', '0']);
   });
 
   it('says once that the statistics could not be read, and keeps every switch and threshold', async () => {

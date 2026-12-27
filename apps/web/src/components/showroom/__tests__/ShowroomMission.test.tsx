@@ -271,7 +271,7 @@ describe('ShowroomMission', () => {
     expect(noopChange).toHaveBeenCalledTimes(1);
   });
 
-  it('reveals exactly four sources and renders the reasoning-free trace', async () => {
+  it('reveals exactly four sources and renders the storyboard trace', async () => {
     const { user } = renderMission();
     await user.click(screen.getByRole('button', { name: 'showroom.start' }));
     for (let i = 0; i < 4; i += 1) {
@@ -279,10 +279,11 @@ describe('ShowroomMission', () => {
     }
     const sources = screen.getByRole('list', { name: 'showroom.sources.title' });
     expect(within(sources).getAllByRole('listitem')).toHaveLength(4);
-    // Into planning: the storyboard trace appears, without any 💭 block.
+    // Into planning: the storyboard trace appears and opens on its steps.
     await user.click(screen.getByRole('button', { name: 'showroom.continue' }));
-    await user.click(screen.getByRole('button', { name: 'chat.trace.aria_toggle' }));
-    expect(screen.queryByText('chat.trace.reasoning_title')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'chat.trace.aria_toggle' });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('supports the edited-email path with a bounded marker only', async () => {

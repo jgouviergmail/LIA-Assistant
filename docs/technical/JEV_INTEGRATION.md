@@ -78,8 +78,8 @@ permissions, les invariants métier et les contrôles de LIA restent exécutés 
   pertinence n'accorde jamais un droit, n'approuve pas une action et ne prouve pas
   qu'une écriture a abouti. Le panneau distingue proposition, action et observation.
 - Mesurer les appels et les parcours complets séparément, en incluant erreurs,
-  replis et coûts. Un observateur conserve l'extraction existante et ajoute du
-  travail ; il n'est pas présenté comme une économie déjà acquise.
+  replis et coûts. Un usage qui observe laisse le traitement existant décider et
+  ajoute du travail ; il n'est pas présenté comme une économie déjà acquise.
 
 Les corpus, relectures adversariales et limites mesurées sont consignés dans les
 plans des [lots 1](../superpowers/plans/2026-09-28-jev-lot-1.md),
@@ -170,26 +170,30 @@ profit du défaut et journalisée (`jev_threshold_ignored`). Dès qu'un seuil qu
 défaut, l'usage est marqué « hors relevé qualifié » : la valeur n'est plus couverte
 par la qualification, et un nouveau défaut demande une requalification payante.
 L'empreinte de politique des classifications inclut les seuils déplacés, si bien
-qu'un jugement rendu sous un autre seuil n'est jamais servi par le cache. Les quatre
-observateurs ne décident rien et n'ont aucun seuil.
+qu'un jugement rendu sous un autre seuil n'est jamais servi par le cache. Tout usage
+déclare au moins une porte : il n'existe plus d'usage sans seuil depuis le retrait des
+quatre observateurs d'extraction (2026-12-23).
 
 ## Statistiques durables
 
 Quatre compteurs journaliers (UTC) gardent ce que Prometheus ne garde qu'une semaine :
 `jev_judgement_daily` (chaque réponse jugée par une porte, rangée dans son compartiment au
 centième), `jev_outcome_daily` (l'issue de chaque opération),
-`jev_observer_agreement_daily` (le verdict d'un observateur à côté de ce que son extracteur
-a proposé) et `jev_fallback_agreement_daily` (une réponse non appliquée à côté de ce que le
-traitement existant a ensuite décidé). Ils ne contiennent que des codes du registre et des
-comptes, aucune colonne utilisateur. Quatre portes seulement y écrivent, dans
+`jev_fallback_agreement_daily` (une réponse non appliquée à côté de ce que le traitement
+existant a ensuite décidé) et `jev_tally_daily` (ce qu'un usage compte de son propre
+travail : les sommes qu'il déclare au registre, `JevUsageSpec.tallies`, amendement
+ADR-374 du 2026-12-23). Ils ne contiennent que des codes du registre et des comptes,
+aucune colonne utilisateur. Quatre portes seulement y écrivent, dans
 [`jev_statistics_sink.py`](../../apps/api/src/domains/llm_config/jev_statistics_sink.py) :
 `count_jev_outcome` (le seul écrivain de `jev_decisions_total`, garde AST), appelée par
 chaque consommateur ; `record_judgements`, appelée par le moteur après chaque tentative
-payée réussie ; `record_observer_agreement`, appelée par l'observateur ;
-`record_fallback_agreement`, appelée par
+payée réussie ; `record_fallback_agreement`, appelée par
 [`compare_with_fallback`](../../apps/api/src/domains/llm_config/jev_fallback_agreement.py)
-une fois que le traitement existant a décidé. Une issue `disabled` n'alimente que le
-compteur Prometheus.
+une fois que le traitement existant a décidé ; `count_jev_tally`, appelée par l'usage qui
+compte — une quantité, sous un nom que son entrée du registre déclare, sinon rien n'est
+gardé. Une issue `disabled` n'alimente que le compteur Prometheus. Un cinquième compteur,
+`jev_observer_agreement_daily`, gardait le verdict des observateurs d'extraction à côté de
+ce que leur extracteur proposait ; il est parti avec eux (migration `0ee340e9929e`).
 
 Une confiance est rangée à `floor(score × 100)`, lu sur sa valeur décimale ; le jugement
 d'une marge l'est à sa distance à une réponse certaine, `ceil(min(p, 1 − p) × 100)`. Avec
@@ -210,13 +214,16 @@ côté des autres panneaux JEV.
 renvoie, pour chaque usage, les appels facturés, le coût et la latence médiane (un seul
 agrégat sur `token_usage_logs` par poste), les issues, les compartiments de chaque porte
 avec son seuil courant, pour une porte comparée ce que le traitement existant a confirmé ou
-tranché autrement, par compartiment, et, pour un observateur, son accord. Il renvoie aussi, sommés par
-le serveur, le nombre d'opérations de l'usage et combien ont **conclu**, puis les totaux
+tranché autrement, par compartiment, et les sommes que l'usage déclare (`tallies` : zéro là
+où rien n'a été compté, un objet vide pour un usage qui n'en déclare aucune). Il renvoie
+aussi, sommés par le serveur, le nombre d'opérations de l'usage et combien ont **conclu**,
+puis les totaux
 de la fenêtre (appels, coût, opérations) : l'écran n'additionne rien.
 
 « Conclu » est déclaré, jamais déduit : chaque usage nomme dans le registre
 (`JevUsageSpec.concluded_outcomes`) les issues sous lesquelles la réponse de JEV a été
-appliquée (pour un observateur, un verdict gardé à côté de son extracteur). Tout le reste
+appliquée (pour un usage qui observe, une réponse gardée à côté de ce que LIA a décidé).
+Tout le reste
 est un doute qu'un seuil a refusé ou un échec. Le démarrage refuse un usage qui n'en
 déclare aucune, et un garde tient chaque mot écrit là où son usage le classe
 (`test_jev_registry.py`) : un consommateur qui renommerait son issue laisserait sinon
@@ -287,12 +294,7 @@ les réponses que cette position laisserait passer, combien le traitement exista
 celles qu'il a tranchées lui-même, quel traitement existant décide là et ce qui compte pour
 une confirmation (`fallbackBasis`, une phrase par porte comparée, tenue par
 `test_jev_usage_translations.py`), et le montre tranche par tranche : un niveau se lit sans
-déplacer le seuil enregistré. L'accord d'un observateur compare son verdict
-à ce que l'extracteur a lui-même proposé, tel que sa propre analyse l'a déclaré : une sortie
-illisible compte comme une proposition, un extracteur arrêté avant d'analyser ne laisse
-aucune ligne. Sauter un extracteur reste interdit tant qu'un amendement n'a pas lu, pour
-cet extracteur, aucun « vide » confiant contredit par une proposition sur au moins
-200 observations en quatre semaines (ADR-374, décision 7).
+déplacer le seuil enregistré.
 
 ## Données, coûts et observation
 
@@ -380,11 +382,8 @@ pas la réussite ultérieure de la synthèse. Une même tentative garde le même
 identifiant lorsque le traitement appelant renseigne son action.
 
 Le traitement appelant indique l'origine du résultat. Pour un classement, le
-panneau montre les catégories retenues après validation. Pour une extraction, il
-montre la proposition du générateur avant validation métier. Une ancienne trace
-dont l'origine est indéterminée porte un libellé générique. Un tableau vide de l'observateur
-mémoire ne décrit pas une recherche de souvenirs : il indique l'absence de
-nouvelles écritures proposées. Une trace écrite par une version antérieure et
+panneau montre les catégories retenues après validation. Une trace dont l'origine
+est indéterminée porte un libellé générique. Une trace écrite par une version antérieure et
 devenue illisible (champ retiré, clé changée) est ignorée à la lecture ; elle ne
 fait jamais échouer le reste du flux.
 
@@ -574,8 +573,8 @@ La marche à suivre :
    fois sur un corpus écrit ensuite. Les niveaux retenus sont relus sur la version
    précédente : un créneau qu'un administrateur y laisse doit conclure moins, jamais à tort.
 5. **Déplacer la paire.** Les défauts de `jev_gates.py` (chaque commentaire dit sa preuve)
-   et le modèle des créneaux (`JEV_DECISION_MODEL`, que les dix-neuf créneaux de
-   `LLM_DEFAULTS` nomment), dans le même changement. La classification reprend ses
+   et le modèle des créneaux (`JEV_DECISION_MODEL`, que chaque créneau de décision de
+   `LLM_DEFAULTS` nomme), dans le même changement. La classification reprend ses
    enregistrements officiels par le chemin de production
    (`scripts/analysis/jev_classification_replay.py --model <version>`).
 6. **Lire l'instance avant la production.** Les corpus fixent les niveaux ; ils ne disent
@@ -660,15 +659,14 @@ sont définis dans les
 [consultations bornées](../../apps/api/src/domains/agents/services/planner/jev_bounded_consultation.py)
 et leur [point d'entrée](../../apps/api/src/domains/agents/services/planner/jev_consultation.py).
 
-Les usages `observe_memory`, `observe_interests`, `observe_journal` et
-`observe_open_loops` observent le prompt complet de leur extracteur. Ils ne
-suppriment aucune extraction, écriture ni opération annexe. Le diagnostic affiche
-la proposition du modèle existant avant validation, sans la présenter comme une
-écriture réussie. L'observation ajoute un coût et peut prolonger la clôture du tour.
-Sa comptabilité est autonome, attribuée au run parent ; son attente vient après
-les écritures et la comptabilisation existantes. Le
-[cycle de vie commun](../../apps/api/src/domains/agents/services/jev_extraction_observer.py)
-annule et rejoint chaque appel en cas d'interruption.
+Quatre usages (`observe_memory`, `observe_interests`, `observe_journal`,
+`observe_open_loops`) ont observé, de septembre à décembre 2026, le prompt complet de leur
+extracteur sans jamais rien décider. Ils sont retirés depuis le 2026-12-23
+([ADR-325](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md),
+amendement 2026-12-23 (b)) : une décision se livre désormais en un usage qui applique,
+allumé puis lu après coup. Les extracteurs tournent comme avant, seuls. La question qu'ils
+posaient reste dans la campagne de mesure
+(`apps/api/scripts/jev_practices/experiments/observers.py`).
 
 Le cache d'extraction des intérêts dépend du prompt effectif complet : conversation,
 intérêts existants, langue, politique et repère temporel. Réutiliser seulement le
@@ -839,11 +837,12 @@ n'avait listée (un biathlon à l'étranger lu « international », le prix d'un
 
 L'usage `memory_pin` (« Durée de vie des nouveaux souvenirs »,
 [ADR-415](../architecture/ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md))
-pose UNE question Noul à chaque fait que l'extraction s'apprête à créer : est-il
-pérenne, c'est-à-dire encore vrai et utile à savoir dans deux ans ? L'extraction décide
-de CE QUI mérite d'être retenu ; ce jugement décide de COMBIEN DE TEMPS, sur le fait
-lui-même et jamais sur son importance ni sur la fréquence à laquelle il servira (un fait
-ponctuel peut compter beaucoup). L'état transmis est le fait seul
+pose UNE question Noul à chaque fait que l'extraction s'apprête à créer, et à chaque
+correction d'un fait ponctuel : est-il pérenne, c'est-à-dire encore vrai et utile à
+savoir dans deux ans ? L'extraction décide de CE QUI mérite d'être retenu ; ce jugement
+décide de COMBIEN DE TEMPS, sur le fait lui-même et jamais sur son importance ni sur la
+fréquence à laquelle il servira (un fait ponctuel peut compter beaucoup). L'état transmis
+est le fait seul
 (`{"memory", "category"}`, [memory_pin_judgement.py](../../apps/api/src/domains/agents/services/memory_pin_judgement.py)),
 un fait par requête, les faits d'une même extraction jugés ensemble, avant que la
 transaction d'écriture s'ouvre.
@@ -852,12 +851,13 @@ La porte `lasting` est une probabilité (`GateKind.PROBABILITY`), le seul type d
 deux côtés décident : le fait naît épinglé dès que sa probabilité atteint le seuil, non
 épinglé en dessous. Son défaut est celui que déclare `jev_gates.py` (0,10 depuis la
 relecture sur `jev-1.16.0`, 0,35 sur `jev-1.14.0`), réglable sur toute l'étendue : à 0
-tout fait naît épinglé, à 1 seul un fait jugé certain l'est. Le jugement ne peut qu'ABAISSER une
-épingle, et seulement sur une réponse tranchée : une règle ou directive n'est jamais
-interrogée et naît toujours épinglée ; l'usage éteint, le créneau indisponible, un
-plafond atteint, une panne ou une réponse sans probabilité laissent le fait épinglé,
-comme tout souvenir l'était avant cet usage. Une correction garde l'épingle du fait
-qu'elle remplace, et ce que la personne crée elle-même naît épinglé.
+tout fait naît épinglé, à 1 seul un fait jugé certain l'est. Une réponse tranchée l'emporte
+sur la durée que l'extraction a proposée. Quand il n'y en a pas (l'usage éteint, le créneau
+indisponible, un plafond atteint, une panne, une réponse sans probabilité), la durée
+proposée tient, et le fait naît épinglé si l'extraction n'a rien dit (amendement du
+21 décembre 2026). La correction d'un fait ponctuel peut lui donner une épingle, jamais
+l'inverse. Une règle ou directive n'est jamais interrogée et naît toujours épinglée ; ce
+que la personne crée elle-même naît épinglé.
 
 Qualification du 10 décembre 2026, sur `jev-1.14.0`, deux tirages, deux corpus de
 48 faits inventés (`scripts/memories/pin_judge_corpus.py`) : sur le corpus de réglage,
@@ -965,6 +965,160 @@ gardés. Valence 135 tirages étiquetés sur 135 dans la bonne bande, initiative
 énergie 83/95, qualité 90/95 — les cinq autres sont un seul échange lu dans la bande
 OPPOSÉE, chacun sous le défaut de la porte, donc aucun comparé.
 
+## Reclassement des passages des espaces (observation, puis application)
+
+Deux usages, chacun son interrupteur, livrés éteints
+([ADR-325](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md),
+amendement 2026-12-21) : `passage_rerank_observation` (« Passages des espaces, observés »)
+puis `passage_rerank` (« Passages des espaces, reclassés »). L'administrateur passe de l'un
+à l'autre depuis l'écran JEV, sans redéploiement. Les deux partagent un créneau
+(`jev_passage_rerank`), un lecteur et ses deux fichiers de questions
+([jev_rerank.py](../../apps/api/src/domains/rag_spaces/jev_rerank.py)).
+
+Une recherche dans les espaces de la personne (jamais dans les espaces système) qu'un des
+deux usages demande lit aussi deux sortes de candidats qu'aucun seuil sémantique n'a admis
+([ADR-242](../architecture/ADR-242-RAG-Hybrid-Fusion-Semantic-Gate.md), amendements
+2026-12-21 (b) et 2026-12-24) : les meilleurs passages de la route lexicale hors du lot
+sémantique, et les passages les plus proches de la question dans les premiers documents
+admis, là où se trouve souvent la réponse à une question qui nomme son document. Chaque
+passage déclare la route par laquelle il arrive (`jev_rerank.CandidateRoad`). Une seule
+requête par recherche : la question et chaque texte de passage distinct, deux Nouls par
+passage — `answers` (le passage donne la réponse) et `useful` (il porte une information qui
+sert la réponse).
+
+La requête donne ses places dans un ordre unique (`jev_rerank.rerank_request`, ADR-325,
+amendement 2026-12-24) : les plus proches des passages admis et les candidats lexicaux, puis
+les candidats par document, puis le reste des passages admis, dans la limite de
+`JEV_PASSAGE_RERANK_MAX_PASSAGES` textes et des deux contextes du fournisseur, mesurés par le
+prédicat même du transport (`typesafe_client.fits_both_contexts`). Dans une écriture dense,
+environ 35 passages de 1 000 caractères la remplissent : ce qui ne tient pas part par la fin.
+Une recherche envoie donc au fournisseur 32 passages en moyenne pour cinq servis, 45 pour
+dix (23 et 24 avant cet amendement).
+
+La lecture trie par `answers + useful`, puis par l'ordre livré. Un passage dont
+`useful` n'atteint pas la porte (son défaut et sa mesure :
+[jev_gates.py](../../apps/api/src/domains/llm_config/jev_gates.py)) est écarté du contexte
+qu'un message reçoit d'office : c'est le seul endroit où un verdict JEV retire un résultat,
+une exception voulue par le propriétaire. Une recherche demandée — par un tour, avec l'outil
+de documents, ou par la personne, dans l'assistant de rédaction — garde tous les passages
+qu'elle a admis, dans l'ordre de JEV (amendement 2026-12-23 (c) : lu en production le jour
+de l'allumage, 2 des 17 recherches demandées par les tours n'avaient servi aucun passage, et
+une recherche demandée n'a pas de seconde chance). L'appelant déclare le cas
+(`retrieve_rag_context(unasked=True)`) ; un seul le fait, les documents donnés d'office à un
+message. Un candidat lexical ou par document, qu'aucun seuil sémantique n'a admis, n'entre
+que par la porte, dans les deux cas. La porte réglée à 0 garde tous les candidats. Un passage admis que la
+requête n'a pas eu la place de lire suit ceux que JEV a classés, dans l'ordre livré, quand la
+recherche est demandée : elle sert autant de passages qu'on lui en demande, quel que soit ce
+nombre. Il reste hors du contexte donné d'office, où un passage doit mériter sa place.
+
+- **Observation** : la recherche répond d'abord avec l'ordre livré ; la requête part
+  ensuite, en arrière-plan, sur un run à elle, facturée à la personne. Chaque passage est
+  rangé à côté de ce que LIA a servi (accord avec le traitement existant : dans les cinq
+  de JEV, dans les cinq servis). L'issue est « observed ».
+- **Application** : la requête part dans le tour, sur son run, et l'ordre servi est celui
+  de JEV. L'issue est « reranked » ; un échec, le plafond ou une réponse incomplète servent
+  l'ordre livré (« unavailable », « skipped », « unread »). La ligne de journal
+  `rag_rerank_completed` dit quelle règle a lu la réponse (`unasked`) : pour une recherche
+  demandée, `floored` ne compte que des candidats qu'aucun seuil n'a admis, jamais un
+  passage admis. `no_room` compte les candidats que personne n'a jugés, la requête étant
+  pleine. `lexical_kept` se lit dans l'ordre de JEV, avant la coupe au budget de texte ; ce que
+  la recherche rend vraiment est sur sa propre ligne, `rag_retrieval_complete` :
+  `document_candidates_returned` y compte les passages rendus que seule la lecture par
+  document a apportés.
+- Les deux allumés, l'application seule demande.
+
+Sous l'usage d'observation, l'écran affiche un compteur provisoire
+(`JevUsageSpec.observation_window`) : « Observation : jour N sur 7 · M observations sur 120 »,
+puis « OK : assez observé pour décider » après sept jours depuis la première observation, ou
+dès 120 recherches observées (le volume de sept jours mesuré en production le 18 décembre
+2026). Il compte depuis la première observation et non depuis l'interrupteur, et ne bascule
+rien ; l'observation est retirée une fois la décision prise.
+
+Qualification des 18 et 21 décembre 2026, sur `jev-1.16.0`
+([dossier](../superpowers/qualification/jev-passage-rerank-2026-12/README.md)) : sur le banc de
+la documentation publique (`apps/api/scripts/rag_bench/`), bon passage en premier 69,6 %
+contre 48,0 % pour l'ordre livré, dans les cinq 84,8 % contre 70,4 % ; aucun bon passage
+écarté jusqu'à 0,55, un message hors sujet reçoit 0,52 passage à 0,30 (2,07 sans
+reclassement) ; l'ordre des candidats dans la requête ne biaise rien. Depuis le 24 décembre
+2026, avec la requête ci-dessus, sur 323 questions tenues à l'écart, chacune demandée avant
+et après : bon passage servi pour 301 contre 287 à dix passages, aucune perdue, et pour 291
+contre 282 à cinq ; à 0,30, aucun bon passage écarté. Une recherche coûte environ 0,0006 €
+à cinq passages et 0,0008 € à dix, pour 224 et 257 ms depuis le poste. Se relit
+gratuitement :
+`python -m scripts.jev_practices.requalify --models jev-1.16.0 --usage
+passage_rerank,passage_rerank_observation` (dans un conteneur de l'image de dev).
+
+## Souvenirs à avoir en tête
+
+Un usage, son interrupteur, livré éteint
+([ADR-325](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md) et [ADR-313](../architecture/ADR-313-Long-Term-Memory-As-An-Active-Lookup.md),
+amendements 2026-12-22 et 2026-12-23) : `memory_selection` (« Souvenirs à avoir en tête,
+ajoutés »). L'administrateur l'allume et l'éteint depuis l'écran JEV, sans redéploiement. Il
+a un créneau (`jev_memory_selection`), un fichier de question
+(`jev_memory_in_mind_question.txt`) et un lecteur
+([memory_selection.py](../../apps/api/src/domains/agents/services/memory_selection.py)).
+
+La recherche par ressemblance sert à un tour les faits proches du message. Le juge lit, en
+une seule requête, le message et les faits de la personne les plus proches de lui — au plus
+`JEV_MEMORY_SELECTION_MAX_FACTS`, et autant qu'il en tient dans une requête : la taille est
+tenue par l'estimation du transport
+([jev_items.py](../../apps/api/src/infrastructure/llm/jev_items.py)), les faits les plus
+lointains sont laissés de côté, la requête n'est jamais refusée pour sa taille. Un Noul par
+fait : est-ce un fait qu'un assistant devrait avoir en tête pour répondre au message. Un fait
+est retenu à partir de la porte `in_mind` (son défaut, sa borne basse et sa mesure :
+[jev_gates.py](../../apps/api/src/domains/llm_config/jev_gates.py)). Le juge **ajoute** à ce
+que la recherche sert ; il ne retire rien. Les consignes ne lui sont jamais montrées (elles
+sont lues entières, ADR-415) ; les souvenirs douloureux le sont comme les autres : c'est le
+rendu du profil qui les traite à la réponse.
+
+- La requête part dans le tour, sur son run : tous les faits proches, ceux que le profil
+  sert compris, comme à la qualification. La réponse ne dépend donc pas de la construction
+  du profil qui a demandé. Aucune requête ne part quand aucun fait lu ne pourrait être
+  ajouté. Les faits retenus que le profil ne sert pas le rejoignent dans la limite de
+  `MEMORY_MAX_RESULTS`, comptent comme rappelés (ADR-415) et pèsent sur l'état émotionnel.
+  L'issue est « judged » ; un échec, le plafond de dépense ou une réponse incomplète rendent
+  le profil habituel (« unavailable », « skipped », « unread »).
+- Un tour qui construit son profil plusieurs fois (préchargement à l'entrée du routeur, mise
+  en place ReAct, complément du nœud de réponse) demande une seule fois ; une panne coûte le
+  délai du créneau une fois par tour.
+- Une décision écrit une ligne de journal `memory_selection_completed` : faits lus, retenus,
+  ajoutés (`additions`), servis et non retenus, faits ponctuels que le juge rappelle seul,
+  zone sensible atteinte par ses seuls ajouts, coupe au plafond — et jamais un mot d'un
+  message ni d'un souvenir.
+- Ce que l'usage a fait se compte aussi durablement, un jour à la fois
+  ([ADR-374](../architecture/ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md),
+  amendement 2026-12-23) : trois sommes que l'usage déclare au registre
+  (`JevUsageSpec.tallies`) et alimente par la porte `count_jev_tally` — `added_facts`,
+  `passing_facts_recalled`, `safety_alerts`. Elles sont comptées une fois par tour, par la
+  construction qui a demandé, sur ce que son profil a réellement gagné (après la coupe à la
+  place disponible, et pesé comme le profil se pèse : les faits seuls). L'écran les affiche
+  dans le volet de l'usage : « Souvenirs ajoutés », « Faits ponctuels rappelés », « Zone
+  sensible atteinte par un ajout ». C'est ce que lit l'analyse faite après coup : l'usage
+  s'allume sans fenêtre d'observation (règle du propriétaire, 2026-12-23).
+- Là où deux usages partagent un créneau (les passages reclassés), l'écran rend à chacun ses
+  appels, son coût et sa latence d'après le nom sous lequel chaque appel est inscrit
+  (`jev_<usage>`), jamais d'après le créneau seul (`jev_statistics_read._spend_owners`).
+
+L'instantané de debug d'un tour (`memory_context`) dit, pour chaque fait du profil, s'il
+vient de la recherche ou du juge, et la probabilité que le juge lui a donnée.
+
+Qualification du 22 décembre 2026, sur `jev-1.16.0`
+([dossier](../superpowers/qualification/jev-memory-selection-2026-12/README.md)) : sur des
+corpus inventés en six langues, au pire tirage, le juge retient 66 faits nécessaires sur 72,
+61 sur 70 et 43 sur 49, là où la recherche en sert 15, 27 et 7 ; sur 112 tours réels d'un
+compte, les réponses comparées sont meilleures pour 22 messages et moins bonnes pour 5.
+Limite connue et dite : un message qui parle d'un homonyme d'une personne présente dans les
+souvenirs fait retenir les faits de cette personne. Environ 0,0003 € et 170 ms pour 40
+faits, 0,0013 € et 310 ms pour 200, depuis le poste. Se relit gratuitement :
+`python -m scripts.jev_practices.requalify --models jev-1.16.0 --usage memory_selection`
+(dans un conteneur de l'image de dev).
+
+Joué sur l'instance de développement le 22 décembre 2026 (soixante tours : dix messages
+d'un corpus inventé, juge éteint puis allumé, sur les deux moteurs) : les faits nécessaires
+présents dans le profil passent de 8 à 26 sur 26, aucun fait servi n'est perdu, une requête
+par tour (médiane 182 à 189 ms, pire 370 ms), et le premier mot de la réponse n'arrive pas
+plus tard à la précision de la mesure.
+
 ## Qualification avant activation
 
 Le [bilan des lots 4 à 8](../superpowers/plans/2026-09-29-jev-lots-4-8.md)
@@ -976,8 +1130,7 @@ interdisent à ce stade de supprimer les extractions automatiquement.
 
 Avant chaque MEP, activer un seul usage sur dev, comparer des lectures OFF/ON à
 contexte égal, vérifier qualité et repli dans le debug, puis valider coûts et délais
-avec le rapport de parcours. L'observation des extractions ne constitue pas une
-optimisation de latence.
+avec le rapport de parcours.
 
 ### Relevé synthétique du 4 octobre 2026
 
@@ -1001,7 +1154,8 @@ Les 200 appels réussis de cette campagne ont coûté au total 0,012177060 USD,
 en incluant les reprises de langue et les expériences séparées. Les gardes étaient
 rejouées hors exécution : aucun e-mail ni enregistrement réel n'a été modifié.
 Les previews restaient alors des qualifications diagnostiques des données canoniques ;
-les observateurs continuent à laisser fonctionner leur extracteur génératif.
+les observateurs laissaient alors fonctionner leur extracteur génératif (ils sont retirés
+depuis le 2026-12-23).
 
 Le relevé agrégé de production du même jour, arrêté à 10:30:30 UTC, contient 29
 appels natifs : 28 succès et une réponse invalide comptabilisée. Les trois essais

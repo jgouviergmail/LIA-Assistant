@@ -1,53 +1,28 @@
 """
-Agent Registry - Centralized Agent Management.
+Agent Registry - the catalogue of what an agent turn may use.
 
-Provides a centralized registry for managing LangGraph agents with:
-- Automatic checkpointer injection (shared across all agents)
-- Automatic store injection (shared context store)
-- Lazy initialization (build on first access)
-- Singleton pattern (one registry per application)
-- Thread-safe registration and retrieval
+One registry per application (a singleton set at boot), holding:
+- the agent and tool manifests the planner and the ReAct loop read (the catalogue);
+- the tool instances the executor invokes;
+- the domain index built from those manifests;
+- the checkpointer and the store the graph is compiled with.
 
-This pattern follows LangGraph v1.0 best practices for multi-agent systems
-where agents share a common checkpointer and store for state persistence
-and context management.
-
-Architecture:
-    Application Level:
-        AgentService → AgentRegistry (singleton)
-                            ↓
-                    Checkpointer (PostgreSQL)
-                    Store (InMemory/Redis)
-                            ↓
-            ┌───────────────┼───────────────┐
-            ↓               ↓               ↓
-    contact_agent    email_agent    event_agent
-        (subgraph)      (subgraph)      (subgraph)
+A domain is its manifests (ADR-371): no compiled per-domain agent is registered
+here. The half of this class that built and cached such agents left with the
+generic agent builder (ADR-107 amendment 2026-12-22 (b)): nothing registered more
+than one, and nothing ever asked for it.
 
 Usage:
-    # Initialize registry once at app startup
-    registry = AgentRegistry(
-        checkpointer=postgres_checkpointer,
-        store=in_memory_store
-    )
+    # Once at app startup
+    registry = AgentRegistry(checkpointer=postgres_checkpointer, store=context_store)
+    initialize_catalogue(registry)
+    set_global_registry(registry)
 
-    # Register agent builders (lazy)
-    registry.register_agent("contact_agent", build_contact_agent)
-    registry.register_agent("email_agent", build_email_agent)
-
-    # Retrieve compiled agent (auto-injects deps)
-    agent = registry.get_agent("contact_agent")
-
-    # Agent can be used in graph nodes
-    async def contact_agent_node(state, config):
-        result = await agent.ainvoke(state, config)
-        return {"messages": result["messages"], ...}
-
-Compliance: LangGraph v1.0 + LangChain v1.0 best practices
+    # Anywhere
+    manifest = get_global_registry().get_tool_manifest("search_contacts_tool")
 """
 
 import threading
-from collections.abc import Callable
 from typing import Any
 
 from src.core.config import get_settings
@@ -61,86 +36,42 @@ from .catalogue import (
     ToolManifestNotFound,
 )
 from .domain_exemptions import is_platform_domain
-from .domain_taxonomy import DOMAIN_REGISTRY, is_mcp_domain
+from .domain_taxonomy import DOMAIN_REGISTRY, home_domain, is_mcp_domain
 
 logger = get_logger(__name__)
 
 
-class AgentRegistryError(Exception):
-    """Raised when agent registry operations fail."""
-
-    pass
-
-
-class AgentNotFoundError(AgentRegistryError):
-    """Raised when requested agent is not registered."""
-
-    pass
-
-
-class AgentAlreadyRegisteredError(AgentRegistryError):
-    """Raised when attempting to register an agent that already exists."""
-
-    pass
-
-
 class AgentRegistry:
     """
-    Centralized registry for LangGraph agents with dependency injection.
+    The catalogue of an agent turn, with the two dependencies the graph is compiled with.
 
-    This class manages the lifecycle of agents in a multi-agent system,
-    providing:
-    - Centralized agent registration and retrieval
-    - Automatic checkpointer injection (shared PostgreSQL persistence)
-    - Automatic store injection (shared context store)
-    - Lazy initialization (agents built on first access)
-    - Thread-safe operations (for concurrent requests)
-
-    Pattern: Registry + Factory with Dependency Injection
+    It holds the agent and tool manifests, the tool instances and the domain
+    index built from them; the checkpointer and the store are kept beside them
+    for whoever compiles the graph or reaches the context store.
 
     Attributes:
-        _checkpointer: Shared checkpointer for all agents (PostgreSQL)
-        _store: Shared store for context management (InMemory/Redis)
-        _builders: Registry of agent builder functions (lazy)
-        _agents: Cache of compiled agents (built on first access)
-        _lock: Thread lock for safe concurrent access
+        _checkpointer: The checkpointer the graph is compiled with (PostgreSQL).
+        _store: The store context tools reach (PostgreSQL in production).
 
     Example:
-        >>> # Startup
-        >>> registry = AgentRegistry(
-        ...     checkpointer=postgres_checkpointer,
-        ...     store=in_memory_store
-        ... )
-        >>> registry.register_agent("contact_agent", build_contact_agent)
-        >>> registry.register_agent("email_agent", build_email_agent)
-        >>>
-        >>> # Runtime (in AgentService)
-        >>> contact_agent = registry.get_agent("contact_agent")
-        >>> result = await contact_agent.ainvoke(state, config)
+        >>> registry = AgentRegistry(checkpointer=postgres_checkpointer, store=context_store)
+        >>> initialize_catalogue(registry)
+        >>> registry.get_tool_manifest("search_contacts_tool")
     """
 
     def __init__(self, checkpointer: Any | None = None, store: Any | None = None) -> None:
         """
-        Initialize agent registry with shared dependencies.
+        Initialize the registry with the graph's shared dependencies.
 
         Args:
-            checkpointer: Shared checkpointer for state persistence (e.g., PostgresCheckpointer).
-                         If None, agents will not persist state between runs.
-            store: Shared store for context management (e.g., InMemoryStore, RedisStore).
-                   If None, context tools will not have access to shared state.
-
-        Note:
-            Checkpointer and store are optional but highly recommended for production.
-            Without them:
-            - No state persistence (conversations lost on restart)
-            - No context sharing between agents
-            - HITL interrupts will not persist
+            checkpointer: Checkpointer for state persistence. If None, a graph
+                compiled from this registry does not persist state between runs
+                (conversations and pending HITL questions are lost).
+            store: Store for context management. If None, context tools have no
+                shared state to reach.
         """
         self._checkpointer = checkpointer
         self._store = store
-        self._builders: dict[str, Callable[[], Any]] = {}
-        self._agents: dict[str, Any] = {}
-        self._lock = threading.RLock()
 
         # Catalogue manifests (Phase 1 - Planner)
         self._tool_manifests: dict[str, ToolManifest] = {}
@@ -162,149 +93,6 @@ class AgentRegistry:
             has_checkpointer=checkpointer is not None,
             has_store=store is not None,
         )
-
-    def register_agent(self, name: str, builder: Callable[[], Any], override: bool = False) -> None:
-        """
-        Register an agent builder function.
-
-        The builder function will be called lazily on first access via get_agent().
-        This allows for efficient startup (agents built only when needed).
-
-        Args:
-            name: Unique agent identifier (e.g., "contact_agent", "email_agent").
-            builder: Callable that returns a compiled agent (no arguments).
-                    Should return result of build_generic_agent() or similar.
-            override: If True, allows overriding existing registration (default: False).
-
-        Raises:
-            AgentAlreadyRegisteredError: If agent already registered and override=False.
-            ValueError: If name or builder is invalid.
-
-        Example:
-            >>> from src.domains.agents.graphs import build_contact_agent
-            >>> registry.register_agent("contact_agent", build_contact_agent)
-        """
-        if not name or not isinstance(name, str):
-            raise ValueError(f"Invalid agent name: {name} (must be non-empty string)")
-
-        if not callable(builder):
-            raise ValueError(f"Invalid builder for agent '{name}': must be callable")
-
-        with self._lock:
-            if name in self._builders and not override:
-                raise AgentAlreadyRegisteredError(
-                    f"Agent '{name}' is already registered. "
-                    f"Use override=True to replace existing registration."
-                )
-
-            self._builders[name] = builder
-
-            # Clear cached agent if overriding
-            if override and name in self._agents:
-                del self._agents[name]
-                logger.info("agent_cache_cleared", agent_name=name, reason="override")
-
-            logger.info(
-                "agent_registered",
-                agent_name=name,
-                builder_name=builder.__name__ if hasattr(builder, "__name__") else "lambda",
-                override=override,
-            )
-
-    def get_agent(self, name: str) -> Any:
-        """
-        Retrieve a compiled agent by name (lazy initialization).
-
-        On first access:
-        1. Calls the registered builder function
-        2. Injects checkpointer and store (if available)
-        3. Caches the result for subsequent calls
-
-        On subsequent access:
-        - Returns cached agent (no rebuild)
-
-        Args:
-            name: Agent identifier (must be registered via register_agent()).
-
-        Returns:
-            Compiled agent ready for .ainvoke() / .astream().
-
-        Raises:
-            AgentNotFoundError: If agent not registered.
-
-        Example:
-            >>> agent = registry.get_agent("contact_agent")
-            >>> result = await agent.ainvoke(state, config)
-
-        Note:
-            The agent is built once and cached for the life of the process.
-        """
-        with self._lock:
-            # Check if already built (cache hit)
-            if name in self._agents:
-                logger.debug("agent_cache_hit", agent_name=name)
-                return self._agents[name]
-
-            # Check if builder registered
-            if name not in self._builders:
-                available = list(self._builders.keys())
-                raise AgentNotFoundError(
-                    f"Agent '{name}' not found in registry. "
-                    f"Available agents: {available}. "
-                    f"Did you forget to call register_agent()?"
-                )
-
-            # Build agent (lazy initialization)
-            logger.info("agent_building", agent_name=name)
-
-            try:
-                builder = self._builders[name]
-                agent = builder()
-
-                # Note: LangChain v1.0 agents don't have a .compile() method
-                # The checkpointer and store are injected at the graph level,
-                # not at the individual agent level. Agents are already compiled
-                # by build_generic_agent() or create_agent().
-                #
-                # The checkpointer and store will be provided when the agent
-                # is used within a parent graph via graph.compile(checkpointer=..., store=...)
-
-                # Cache the built agent
-                self._agents[name] = agent
-
-                logger.info(
-                    "agent_built_successfully",
-                    agent_name=name,
-                    agent_type=type(agent).__name__,
-                )
-
-                return agent
-
-            except Exception as e:
-                logger.error(
-                    "agent_build_failed",
-                    agent_name=name,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-                raise AgentRegistryError(
-                    f"Failed to build agent '{name}': {type(e).__name__}: {e}"
-                ) from e
-
-    def list_agents(self) -> list[str]:
-        """
-        List all registered agents.
-
-        Returns:
-            List of agent names (registered via register_agent()).
-
-        Example:
-            >>> agents = registry.list_agents()
-            >>> print(agents)
-            ['contact_agent', 'email_agent', 'event_agent']
-        """
-        with self._lock:
-            return list(self._builders.keys())
 
     # ========================================================================
     # Catalogue Manifest Management (Phase 1 - Planner)
@@ -546,7 +334,7 @@ class AgentRegistry:
         agent whose domain the taxonomy does not know.
 
         Architecture:
-            - Extracts domain from agent name (e.g., "contact_agent" -> "contacts")
+            - Asks ``home_domain`` where an agent lives (contact_agent -> contact)
             - Cross-references with DOMAIN_REGISTRY for validation
             - Builds bidirectional mappings for O(1) lookups
 
@@ -561,8 +349,6 @@ class AgentRegistry:
             }
 
         Design Notes:
-            - Generic extraction: agent_name.split("_")[0] -> domain
-            - Falls back to full agent_name if no underscore
             - Validates against DOMAIN_REGISTRY (warns if mismatch)
             - Thread-safe via catalogue_lock
 
@@ -578,10 +364,7 @@ class AgentRegistry:
 
             # Build agent index
             for agent_name, agent_manifest in self._agent_manifests.items():
-                # Extract domain from agent name
-                # Convention: "{domain}_agent" -> domain
-                # Examples: "contact_agent" -> "contacts", "email_agent" -> "email"
-                domain = self._extract_domain_from_agent_name(agent_name)
+                domain = home_domain(agent_name)
 
                 # Validate against DOMAIN_REGISTRY (skip warning for dynamic MCP domains)
                 if (
@@ -626,64 +409,6 @@ class AgentRegistry:
         new agents or tools dynamically (e.g., MCP tools at startup).
         """
         self._build_domain_index()
-
-    def _extract_domain_from_agent_name(self, agent_name: str) -> str:
-        """
-        Extract domain identifier from agent name.
-
-        Convention: "{domain}_agent" -> domain
-
-        Supports compound domains like "web_search_agent" -> "web_search"
-        by checking DOMAIN_REGISTRY for longest matching prefix.
-        Also supports dynamic MCP domains like "mcp_google_flights_agent"
-        -> "mcp_google_flights" (not in static DOMAIN_REGISTRY).
-
-        Args:
-            agent_name: Full agent name (e.g., "contact_agent", "web_search_agent")
-
-        Returns:
-            Domain identifier (e.g., "contacts", "web_search", "mcp_google_flights")
-
-        Examples:
-            >>> self._extract_domain_from_agent_name("contact_agent")
-            "contact"
-            >>> self._extract_domain_from_agent_name("web_search_agent")
-            "web_search"
-            >>> self._extract_domain_from_agent_name("mcp_google_flights_agent")
-            "mcp_google_flights"
-
-        Design Notes:
-            - Tries compound domains first (web_search before web)
-            - Checks for dynamic MCP domains before shorter static matches
-            - Validates against DOMAIN_REGISTRY for accuracy
-            - Falls back to first word if no registry match
-        """
-        parts = agent_name.split("_")
-        if len(parts) <= 1:
-            # No underscore - return full name (defensive)
-            logger.warning(
-                "domain_extraction_no_underscore",
-                agent=agent_name,
-                message="Agent name has no underscore, using full name as domain",
-            )
-            return agent_name
-
-        # Check for dynamic MCP domains first (not in static DOMAIN_REGISTRY).
-        # Must be checked before the DOMAIN_REGISTRY loop, otherwise
-        # "mcp_google_flights_agent" would match static "mcp" domain at i=1.
-        candidate_full = "_".join(parts[:-1])
-        if is_mcp_domain(candidate_full):
-            return candidate_full
-
-        # Try compound domains (longest to shortest prefix) in DOMAIN_REGISTRY
-        # For "web_search_agent": try "web_search" first, then "web"
-        for i in range(len(parts) - 1, 0, -1):
-            candidate = "_".join(parts[:i])
-            if candidate in DOMAIN_REGISTRY:
-                return candidate
-
-        # Fallback to first part (original behavior)
-        return parts[0]
 
     # ========================================================================
     # Semantic Tool Selector (Router Enhancement)
@@ -849,8 +574,7 @@ class AgentRegistry:
         with self._catalogue_lock:
             for tool_name, manifest in self._tool_manifests.items():
                 # Check if tool belongs to one of the requested domains
-                tool_domain = self._extract_domain_from_agent_name(manifest.agent)
-                if tool_domain not in domains:
+                if home_domain(manifest.agent) not in domains:
                     continue
 
                 # Check parameters for semantic_type requirements
@@ -900,31 +624,23 @@ class AgentRegistry:
         Get registry statistics.
 
         Returns:
-            Dictionary with registry stats (registered, built, catalogue, etc.).
+            Dictionary with registry stats (dependencies held, catalogue).
 
         Example:
             >>> stats = registry.get_stats()
-            >>> print(f"Registered: {stats['registered']}, Built: {stats['built']}")
             >>> print(f"Catalogue: {stats['catalogue']['agent_manifests']} agents, {stats['catalogue']['tool_manifests']} tools")
         """
-        with self._lock:
-            with self._catalogue_lock:
-                return {
-                    "registered": len(self._builders),
-                    "built": len(self._agents),
-                    "has_checkpointer": self._checkpointer is not None,
-                    "has_store": self._store is not None,
-                    "agents": {
-                        "registered": list(self._builders.keys()),
-                        "built": list(self._agents.keys()),
-                    },
-                    "catalogue": {
-                        "agent_manifests": len(self._agent_manifests),
-                        "tool_manifests": len(self._tool_manifests),
-                        "agents": list(self._agent_manifests.keys()),
-                        "tools": list(self._tool_manifests.keys()),
-                    },
-                }
+        with self._catalogue_lock:
+            return {
+                "has_checkpointer": self._checkpointer is not None,
+                "has_store": self._store is not None,
+                "catalogue": {
+                    "agent_manifests": len(self._agent_manifests),
+                    "tool_manifests": len(self._tool_manifests),
+                    "agents": list(self._agent_manifests.keys()),
+                    "tools": list(self._tool_manifests.keys()),
+                },
+            }
 
 
 # ============================================================================
@@ -946,9 +662,8 @@ def get_global_registry() -> AgentRegistry:
         Global AgentRegistry instance.
 
     Example:
-        >>> # In AgentService.__init__
         >>> registry = get_global_registry()
-        >>> agent = registry.get_agent("contact_agent")
+        >>> manifest = registry.get_tool_manifest("search_contacts_tool")
 
     Note:
         The global registry is initialized without checkpointer/store.
@@ -984,14 +699,14 @@ def set_global_registry(registry: AgentRegistry) -> None:
         >>> # In main.py or startup event
         >>> registry = AgentRegistry(
         ...     checkpointer=postgres_checkpointer,
-        ...     store=in_memory_store
+        ...     store=context_store
         ... )
-        >>> registry.register_agent("contact_agent", build_contact_agent)
+        >>> initialize_catalogue(registry)
         >>> set_global_registry(registry)
 
     Note:
         This should be called once during app startup, before any
-        agent access via get_global_registry().
+        catalogue access via get_global_registry().
     """
     global _global_registry
 
@@ -1016,10 +731,7 @@ def reset_global_registry() -> None:
 
 
 __all__ = [
-    "AgentAlreadyRegisteredError",
-    "AgentNotFoundError",
     "AgentRegistry",
-    "AgentRegistryError",
     "get_global_registry",
     "reset_global_registry",
     "set_global_registry",

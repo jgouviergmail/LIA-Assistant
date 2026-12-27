@@ -70,8 +70,10 @@ const ALL_AVAILABLE: SettingsSearchAvailability = {
   ragSpacesEnabled: true,
   imageGenerationEnabled: true,
   telephonyEnabled: true,
+  residentEnabled: true,
   hapticsSupported: true,
   debugUserAccess: true,
+  livedIn: true,
 };
 
 function resolve(dictionary: unknown, path: string): unknown {
@@ -179,7 +181,10 @@ describe('SETTINGS_SEARCH_META — describes the page it claims to describe', ()
     // external access: its interval, its depth, the kinds it shows and the cards removed.
     // 82 again (owner, 2026-12-18): the knowledge spaces' section left the settings —
     // their page is a destination of the header and was already the same screen.
-    expect(TOKENS).toHaveLength(82);
+    // 84 (2026-12-25, spec 2026-12-22): « Autonomous accounts » joined Administration /
+    // Users & Access, the accounts a model lives in; and « The model's notebook » joined
+    // Features / Identity & Memory, offered to such an account alone.
+    expect(TOKENS).toHaveLength(84);
   });
 
   it.each(Object.keys(LOCALES) as LocaleCode[])(
@@ -319,6 +324,12 @@ describe('isSectionAvailable', () => {
     expect(isSectionAvailable(gate, { ...ALL_AVAILABLE, debugUserAccess: false })).toBe(false);
   });
 
+  it('shows the notebook only to an account a model lives in', () => {
+    const gate = { kind: 'livedIn' } as const;
+    expect(isSectionAvailable(gate, ALL_AVAILABLE)).toBe(true);
+    expect(isSectionAvailable(gate, { ...ALL_AVAILABLE, livedIn: false })).toBe(false);
+  });
+
   it('keeps runtime-gated sections, because absence is not knowable here', () => {
     // The inactive tab is unmounted, so nothing can observe what it would
     // render. Dropping these would turn "empty today" into "does not exist".
@@ -381,6 +392,7 @@ describe('a section whose routes the operator can close is behind its capability
   const ADMIN_SECTION_FLAGS = [
     ['admin-skills', 'skillsEnabled'],
     ['rag-spaces-admin', 'ragSpacesEnabled'],
+    ['admin-residents', 'residentEnabled'],
   ] as const;
 
   it.each(SECTION_FLAGS)('%s is listed only where %s says so', (token, flag) => {

@@ -103,6 +103,33 @@ is not mounted today**: `create_agent_middleware_stack` adds it only when its ca
 agent's `primary_model`, and its one caller (`base_agent_builder`) never did, before or after this
 amendment — whether to wire it or remove it is an owner decision, still open.
 
+**Extended on 2026-12-22.** Three callers still answered a lost call with a second generation:
+
+- the reading of the person's reply to a confirmation (`hitl_classifier`) sent the whole request
+  again, raw, after any failure of the structured door;
+- the plan validator sent its own again, whatever had failed;
+- the planner received a failed plan as a VALUE, and its panic mode then asked for a whole new plan
+  with the wider catalogue.
+
+One rule now says whether the SAME structured request may go again, `client_retries.may_be_asked_again`:
+yes after an answer the model finished and nobody could use; no after one its provider cut or
+declined, nor after a request it refused; `caller_may_relaunch` when no answer came back. The panic
+mode is ANOTHER request: it follows any known end (a plan cut, declined, empty or in prose, a
+refused request), never a call that may have run, nor a 429 or a 5xx whose budget is spent
+(`planner/plan_answer.failed_planning`). Following a cut is deliberate: on 2026-12-06 a plan ran to
+its 100 000 tokens in 372 s for 0.0471 EUR, and the panic plan answered in 2.4 s for 0.0009 EUR.
+
+`test_answer_text_door_guard.py` reads the syntax tree of `src/` and refuses a failed model call
+that is asked again without one of these rules; the places that ask another request are declared
+with their reason. On the code of the day before it names the first two. The third is its stated
+blind spot: a failure handed over as a value.
+
+**The same evening**, the stack that could mount the failover chain left with the compiled
+agents ([ADR-107](ADR-107-Dead-Code-Remediation-S7.md), amendments 2026-12-22 (b) and (d)). The
+chain's policy and the function that builds it stay, in `infrastructure/llm/fallback_policy.py`,
+mounted on no call; the boot still announces the chain and the catalogue preflight still protects
+its models. Where the calls that run should enter it is the decision that remains open.
+
 ## Amendment 2026-10-29 — a connector request follows the same rule, and a create carries the provider's own idempotency
 
 Measured on 2026-10-28 (spec §0ter E4) with the real `GoogleCalendarClient.create_event` against a
@@ -207,3 +234,57 @@ configured in admin-llm-config take priority.
   slot (proven on the nine the code held), and a tool module reaching a model with no tool declared
   in `TOOL_LLM_SLOTS` (a net at module level: a new tool beside a declared one is its author's to
   add).
+
+## Amendment 2026-12-23 — a silent stream lasts as long as its slot allows
+
+**Found.** One clock was left that no slot set. LangChain's chat classes that watch an async
+stream cut it after `stream_chunk_timeout` seconds without a chunk, a bound of their own whose
+default LIA never touched: a slot granted more than that default lost a silent stream at the
+default, and a model may legitimately stay silent that long before its first token. It applied to
+the OpenAI wire already (OpenAI, DeepSeek, Qwen); the versions pinned on 2026-12-23 extend it to
+the opening of the stream, and to Claude.
+
+**Decision.** The silence bound is the timeout the client applies.
+`providers/adapter._under_slot_policies` gives every model `create_llm` builds, whose class
+declares the field, its slot's timeout as `stream_chunk_timeout`. A bound written in
+`provider_config` stands; a class that watches nothing is left as it is. The library's opening
+budget covers the SDK's own relaunches, so on a stream a refusal whose retry wait is longer than
+the slot's timeout reads as a timeout of the slot, which it is.
+
+**Proof.** `tests/unit/infrastructure/llm/providers/test_stream_silence.py`: every family's bound
+equals its slot's timeout, an explicit one stands, and a stream that stays silent ends at the
+slot's time, not at the library's.
+
+## Amendment 2026-12-23 (b) — a stream that closes before it said how it ended is no answer
+
+**Found.** A provider, or anything between it and LIA, can close a stream cleanly in the middle
+of an answer: no error, no end frame. Played that day on the client LIA builds for each family,
+on a transport with no network: every one of them handed over what had arrived as a complete
+message, and nothing downstream could tell. langchain-core 1.9.3 raises `IncompleteStreamError`
+for it on a model that requires a finish signal, and no integration LIA installs requires one by
+itself.
+
+**Decision.** The owner asked for it on 2026-12-23. `providers/adapter._under_slot_policies`
+requires the signal of every family whose streams name their end in a field LangChain reads
+(`STREAMS_NAME_THEIR_END`, complete at import): OpenAI, Anthropic, DeepSeek, Perplexity, Qwen. A
+dropped stream then fails as the provider's (`api_error` for the one reader), once its words
+were shown where they are shown as they come, and it is never sent again: a stream is not
+relaunched after its first byte.
+
+Two families are declared apart, each on a measured fact kept as a test, so that a library that
+closes the gap fails the test and the family can join the others:
+
+- Ollama names its end in `done_reason` alone, which LangChain does not read as a finish signal:
+  required there, the signal would refuse every stream it sends;
+- a question Gemini blocks comes back with no candidate, hence no end at all: required there,
+  the signal would turn that refusal into a provider failure.
+
+On those two a dropped stream is still handed over as it was. What an operator writes for a
+slot stands (`provider_config`: `require_finish_signal`, and `stream_chunk_timeout` above), so
+a compatible server that names no end can be exempted. OpenAI's own builder takes a fixed list
+of settings and dropped both: it passes them on since that day.
+
+**Proof.** `tests/unit/infrastructure/llm/providers/test_stream_end_signal.py`: a finished
+stream of each of the seven families is handed over whole; a dropped one raises for the five,
+asked once; the two exemptions hold their fact. Ten mutations of the factory were run in memory
+against it.

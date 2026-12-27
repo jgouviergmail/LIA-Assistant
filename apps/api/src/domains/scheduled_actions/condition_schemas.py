@@ -140,8 +140,8 @@ class ConditionConfig(BaseModel):
     Per-type params, all bounded, each refused on a type that does not read it:
     - ``task_overdue``: no params — fires on a NEW overdue task;
     - ``weather_change``: ``kinds`` ⊆ WEATHER_CONDITION_KINDS (default: all);
-    - ``mail_match``: ``query`` (2–120 chars) matched against the unread
-      inbox's subjects and senders;
+    - ``mail_match``: ``query`` (2–120 chars) matched against the subjects and
+      senders of the unread mail, the inbox's and what was filed in the last days;
     - ``document_added``: no params — fires on a Drive file newly in the
       recent list;
     - ``calendar_event``: ``within_hours`` (1–48, default 4) and optional

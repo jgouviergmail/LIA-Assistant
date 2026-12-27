@@ -6,7 +6,8 @@ instance:
 
 * the REQUEST hook decides which earlier thinking the request carries back
   (``anthropic_thinking``, on LangChain's messages -- where each one still says
-  which model wrote it), then hands the request body to
+  which model wrote it), leaves out the half of a search nothing completes
+  (``anthropic_server_tools``), then hands the request body to
   :func:`shape_claude_payload`, the one payload policy (where the breakpoints
   sit decides the bill), with the lifetime the caller declared
   (``prompt_cache_horizon``);
@@ -38,6 +39,7 @@ from pydantic import BaseModel
 from src.core.config import settings
 from src.infrastructure.llm.prompt_cache_horizon import extended_horizon_requested
 from src.infrastructure.llm.providers.anthropic_payload import shape_claude_payload
+from src.infrastructure.llm.providers.anthropic_server_tools import whole_server_exchanges
 from src.infrastructure.llm.providers.anthropic_thinking import replay_prior_turn_thinking
 from src.infrastructure.llm.usage_metadata import (
     STREAM_CACHE_WRITE_EXTENDED_KEY,
@@ -80,10 +82,12 @@ def _install_request_hook(llm: Any) -> None:
         # policy owns every breakpoint.
         kwargs.pop("cache_control", None)
         if convert is not None:
-            input_ = replay_prior_turn_thinking(
-                convert(input_).to_messages(),
-                receiver,
-                enabled=settings.prior_turn_thinking_replay_enabled,
+            input_ = whole_server_exchanges(
+                replay_prior_turn_thinking(
+                    convert(input_).to_messages(),
+                    receiver,
+                    enabled=settings.prior_turn_thinking_replay_enabled,
+                )
             )
         return shape_claude_payload(
             original(input_, stop=stop, **kwargs), extended_ttl=extended_horizon_requested()

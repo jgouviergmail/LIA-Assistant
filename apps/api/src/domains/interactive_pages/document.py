@@ -30,6 +30,7 @@ reaches every page already archived (``message_widgets``).
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -123,6 +124,10 @@ _WRAPPING_FENCE: Final = re.compile(r"\A\s*```[a-zA-Z]*[ \t]*\n(.*?)\n?```\s*\Z"
 #: Elements that hold another document. The policy shows none of them.
 _EMBEDDING_TAGS: Final = frozenset({"iframe", "frame", "frameset", "object", "embed"})
 
+#: What a page's registry item weighs beside its document and its title: its identifiers,
+#: its view and its meta (under 600 bytes, measured 2026-12-24).
+_ITEM_ENVELOPE_BYTES: Final = 1024
+
 
 def _allowed_tile_origins() -> tuple[str, ...]:
     """Origins of the map tile sources this deployment allows, each once."""
@@ -211,6 +216,38 @@ def page_file(source: str) -> bytes:
     return (file_prefix + source).encode("utf-8")
 
 
+def source_of_file(data: bytes) -> str:
+    """The page's own bytes in a stored ``.html`` file: what ``page_file`` was given.
+
+    Args:
+        data: The file's bytes.
+
+    Returns:
+        The page as written; the whole text of a file composed under an earlier policy,
+        since a second prefix is harmless and a lost page is not (``source_of``).
+    """
+    file_prefix, _ = _prefixes(_allowed_tile_origins())
+    return data.decode("utf-8").removeprefix(file_prefix)
+
+
+def kept_bytes(source: str, title: str) -> int:
+    """What a page weighs where it is kept: with its message, as JSON.
+
+    A page travels with the message that shows it, and the archive drops a widget past
+    its budget rather than keeping half of it. CPU-bound like ``refusal_of``.
+
+    Args:
+        source: The page as written, its data included.
+        title: Its title.
+
+    Returns:
+        An upper bound of the JSON size of the page's registry item: what
+        ``widget_persist_max_bytes`` is compared with.
+    """
+    held = json.dumps([page_frame(source).document, title], ensure_ascii=False)
+    return len(held.encode("utf-8")) + _ITEM_ENVELOPE_BYTES
+
+
 def source_of(document: str, source_offset: int) -> str:
     """The page's own bytes in a frame document.
 
@@ -238,6 +275,11 @@ class PageRefusal(str, Enum):
     EXTERNAL_SCRIPT = "external_script"
     #: The policy shows no other document, so the page would load with a hole.
     EMBEDDED_DOCUMENT = "embedded_document"
+    #: Built on data, it has no data element: nothing of it would read the data.
+    NO_DATA_ELEMENT = "no_data_element"
+    #: With its data it weighs more than a message keeps: shown once, it would be gone
+    #: at the next reload.
+    TOO_HEAVY = "too_heavy"
 
 
 class _PageReader(HTMLParser):

@@ -292,3 +292,54 @@ async def test_a_period_of_routine_turns_alone_reads_nothing_and_still_counts_th
 
     assert period is not None
     assert (period.items, period.total, period.replayed) == ([], 0, 2)
+
+
+async def test_a_period_ends_at_the_instant_its_reader_names(async_session: AsyncSession) -> None:
+    """A reader that marks what it read by an instant leaves the rest to its next read.
+
+    The consolidation settles « read up to » at the instant it started: what is said
+    while it runs belongs to the next pass, whole — in the page AND in the counts.
+    """
+    owner = await _account(async_session, "period-until")
+    _said(async_session, owner, "said before", minutes=1)
+    _said(async_session, owner, "said at the instant", minutes=5)
+    _said(async_session, owner, "said while the reader ran", minutes=6)
+    await async_session.flush()
+    read_at = _T0 + timedelta(minutes=5)
+
+    this_pass = await read_period(
+        async_session, owner.id, since=_T0, until=read_at, limit=10, words_max_chars=_WIDE
+    )
+    next_pass = await read_period(
+        async_session, owner.id, since=read_at, limit=10, words_max_chars=_WIDE
+    )
+
+    assert this_pass is not None and next_pass is not None
+    assert [item.words for item in this_pass.items] == ["said before", "said at the instant"]
+    assert (this_pass.total, this_pass.replayed) == (2, 0)
+    # No exchange is read twice and none is lost between two passes.
+    assert [item.words for item in next_pass.items] == ["said while the reader ran"]
+
+
+async def test_a_routine_that_runs_after_the_instant_leaves_no_turn_out_before_it(
+    async_session: AsyncSession,
+) -> None:
+    """The runs a period leaves out are the period's own: its bounds bound them too."""
+    owner = await _account(async_session, "period-until-routine")
+    _said(async_session, owner, "The person's own turn", minutes=1, run_id="run-reused")
+    _said(async_session, owner, "Morning brief", minutes=9, automated=True, run_id="run-reused")
+    _said(async_session, owner, "Evening brief", minutes=2, automated=True, run_id="run-evening")
+    await async_session.flush()
+
+    period = await read_period(
+        async_session,
+        owner.id,
+        since=_T0,
+        until=_T0 + timedelta(minutes=5),
+        limit=10,
+        words_max_chars=_WIDE,
+    )
+
+    assert period is not None
+    assert [item.words for item in period.items] == ["The person's own turn"]
+    assert (period.total, period.replayed) == (1, 1)

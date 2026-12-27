@@ -162,24 +162,16 @@ describe('deriveExpression — priority chain', () => {
     expect(frame.expression).toBe('searching');
   });
 
-  it('streaming progress + reasoning (or unknown) step shows thinking with gaze up', () => {
-    const reasoning = deriveExpression(
-      inputs({
-        chatStatus: 'streaming',
-        streamPhase: 'progress',
-        lastStepKind: 'reasoning',
-      })
-    );
-    expect(reasoning.expression).toBe('thinking');
-    expect(reasoning.gaze).toEqual({ x: -0.25, y: -0.3 });
-    const unknown = deriveExpression(
+  it('streaming progress with no tool at work shows thinking with gaze up', () => {
+    const waiting = deriveExpression(
       inputs({
         chatStatus: 'streaming',
         streamPhase: 'progress',
         lastStepKind: null,
       })
     );
-    expect(unknown.expression).toBe('thinking');
+    expect(waiting.expression).toBe('thinking');
+    expect(waiting.gaze).toEqual({ x: -0.25, y: -0.3 });
   });
 
   it('text streaming stays attentive without miming speech', () => {

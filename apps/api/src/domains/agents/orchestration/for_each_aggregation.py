@@ -11,9 +11,16 @@ and the response lost every confirmation and every result of the loop. A
 partial failure is now a success carrying its failed items
 (``FIELD_FOR_EACH_FAILED_ITEMS``) — the field states the partial, never the
 status (ADR-303) — and only a loop whose every item failed is a failure.
+
+It also carries what the loop LEFT of its list (``FIELD_FOR_EACH_LEFT_OUT``, 2026-12-25):
+the items it never ran have no entry of their own, so ten mails out of twenty-five were
+told as « your mails ». The turn's honesty block says it (:func:`loops_left_short`).
 """
 
 from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TypedDict
 
 import structlog
 
@@ -22,13 +29,33 @@ from src.core.field_names import (
     FIELD_ERROR_CODE,
     FIELD_FOR_EACH_AGGREGATE,
     FIELD_FOR_EACH_FAILED_ITEMS,
+    FIELD_FOR_EACH_LEFT_OUT,
+    FIELD_PARTIAL,
     FIELD_RESULT,
     FIELD_STEP_ID,
     FIELD_STEP_WORDS,
     FIELD_SUCCESS,
 )
+from src.core.tool_outcome import declared_completeness
+from src.domains.agents.orchestration.held_steps import ONE_PER_TURN
+from src.domains.agents.utils.shape_agnostic import read_field
 
 logger = structlog.get_logger(__name__)
+
+#: Why a loop left items of its list: it holds more of them than the loop handles in a turn,
+#: one failed and this loop goes no further, or an item asked the person while it holds the
+#: one resource they need.
+LIMIT, STOPPED = "limit", "stopped"
+_REASONS = (LIMIT, STOPPED, ONE_PER_TURN)
+
+
+class LeftOut(TypedDict):
+    """What a loop left of its list, as its aggregate carries it."""
+
+    found: int
+    left: int
+    reason: str
+
 
 #: The keys a loop keeps one value of per item: a step's words, and its result (the
 #: words of a tool without a result of its own, or the tool's own answer).
@@ -39,6 +66,7 @@ def aggregate_for_each_results(
     completed_steps: dict[str, dict[str, object]],
     original_step_id: str,
     expanded_step_ids: list[str],
+    left_out: LeftOut | None = None,
 ) -> None:
     """Write the aggregate of a FOR_EACH's items under its original step id.
 
@@ -56,6 +84,8 @@ def aggregate_for_each_results(
         completed_steps: Results of the completed steps, modified in place.
         original_step_id: The FOR_EACH step's id (e.g. ``"step_2"``).
         expanded_step_ids: Its items' ids, in item order.
+        left_out: What it left of its list. None when it left nothing, and when its items
+            are aggregated again: what the first aggregate said of the list still holds.
     """
     if not expanded_step_ids:
         logger.debug("for_each_aggregation_skipped_empty", original_step_id=original_step_id)
@@ -80,6 +110,9 @@ def aggregate_for_each_results(
         aggregated[FIELD_FOR_EACH_FAILED_ITEMS] = [
             _failed_item(item_id, result) for item_id, result in failed
         ]
+    aggregated.update(
+        _part_of_the_whole(succeeded, left_out or _left_of(completed_steps.get(original_step_id)))
+    )
     # The readers that list failures skip the aggregate by this marker: its
     # items are listed one by one, and an all-failed aggregate is not one more.
     aggregated[FIELD_FOR_EACH_AGGREGATE] = True
@@ -93,6 +126,78 @@ def aggregate_for_each_results(
         failed_count=len(failed),
         aggregated_keys=list(aggregated.keys()),
     )
+
+
+def loops_left_short(completed_steps: object, query_intelligence: object) -> dict[str, LeftOut]:
+    """The loops that left items of their list the person has to be told of.
+
+    A loop that handled the very number the request gave left nothing out: « my next two
+    meetings » says nothing of the others. The very number, never « at least »: it may count
+    another list (« a mail to each guest of my next meeting »).
+
+    Args:
+        completed_steps: The results of a plan's steps, by step id, as the run or the state
+            holds them.
+        query_intelligence: The request's analysis, which carries the number it gave.
+
+    Returns:
+        What each of those loops left, by step id; empty when none did.
+    """
+    if not isinstance(completed_steps, Mapping):
+        return {}
+    asked = read_field(query_intelligence, "cardinality_magnitude")
+    short: dict[str, LeftOut] = {}
+    for step_id, result in completed_steps.items():
+        left_out = _left_of(result)
+        if left_out is None:
+            continue
+        if left_out["reason"] == LIMIT and asked == left_out["found"] - left_out["left"]:
+            continue
+        short[step_id] = left_out
+    return short
+
+
+def _left_of(result: object) -> LeftOut | None:
+    """What a step's result says its loop left, or None.
+
+    The data of a tool, a third party's included, lies under its step's id and may hold this
+    very key, while what is read here reaches the model outside any quotes: two numbers and
+    a reason of ours, or nothing.
+
+    Args:
+        result: The entry of a step, whatever its shape.
+
+    Returns:
+        What the loop left, None when the entry says nothing of the kind.
+    """
+    said = read_field(result, FIELD_FOR_EACH_LEFT_OUT)
+    if not isinstance(said, Mapping):
+        return None
+    found, left, reason = said.get("found"), said.get("left"), said.get("reason")
+    if not isinstance(found, int) or not isinstance(left, int) or reason not in _REASONS:
+        return None
+    return LeftOut(found=found, left=left, reason=reason)
+
+
+def _part_of_the_whole(
+    succeeded: list[dict[str, object]], left_out: LeftOut | None
+) -> dict[str, object]:
+    """What an aggregate says when its successful items are not the whole of the list.
+
+    Args:
+        succeeded: The successful items' entries.
+        left_out: What the loop left of its list.
+
+    Returns:
+        The marks to add, none when the loop read everything.
+    """
+    said: dict[str, object] = {}
+    if any(declared_completeness(result) is False for result in succeeded):
+        # A scalar keeps the last item's value: the last one read whole said it of them all.
+        said[FIELD_PARTIAL] = True
+    if left_out is not None:
+        said[FIELD_FOR_EACH_LEFT_OUT] = left_out
+    return said
 
 
 def _merge_item_results(results: list[dict[str, object]]) -> dict[str, object]:

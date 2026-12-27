@@ -7,8 +7,9 @@ payload, in two configurations:
 - SINGLE: one persistent AsyncConnection (the pre-ADR-111 setup). With a
   non-pool connection the instrumented saver keeps upstream's shared instance
   lock, so every operation of every task serializes.
-- POOLED: an AsyncConnectionPool (max_size=8) with the pool-aware `_cursor`
-  override, so up to 8 operations run concurrently.
+- POOLED: an AsyncConnectionPool (max_size=8), whose cursor takes no shared lock
+  (the library's own since langgraph-checkpoint-postgres 3.2.1, an override of
+  LIA's until then), so up to 8 operations run concurrently.
 
 The numbers printed by this test are the before/after evidence quoted in the
 ADR-111 pull request. The assertion is deliberately loose (pooled must not be

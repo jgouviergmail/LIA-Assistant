@@ -1871,7 +1871,108 @@ function PageFreshnessScene({ active, labels }: SceneProps) {
   );
 }
 
+type DoubtPhase = 'text' | 'mark' | 'settled';
+const DOUBT_STEPS: readonly TimelineStep<DoubtPhase>[] = [
+  { at: 0, state: 'text' },
+  { at: 1200, state: 'mark' },
+  { at: 2400, state: 'settled' },
+];
+
+/**
+ * A figure a News translation could not check stays readable (ADR-402 amendment (t)):
+ * the article opens, a note under its passage gives the original, and the mention
+ * goes with the title — nothing is refused for a doubt.
+ */
+function DoubtBesidePassageScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(DOUBT_STEPS, { active });
+  const marked = phase !== 'text';
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="w-full max-w-[210px] space-y-1.5 rounded-md border border-border bg-background p-2">
+        <div className="flex items-center gap-1.5">
+          <SkeletonLine w="w-1/2" className="h-2" />
+          <MiniChip
+            className={cn(
+              'ml-auto px-1.5 py-0.5 text-px-9 transition-opacity duration-500 motion-reduce:transition-none',
+              marked ? 'opacity-100' : 'opacity-0'
+            )}
+          >
+            {labels.mark}
+          </MiniChip>
+        </div>
+        <SkeletonLine w="w-full" className="h-1.5" />
+        <SkeletonLine w="w-4/5" className="h-1.5" />
+        <div
+          className={cn(
+            'flex items-start gap-1 overflow-hidden rounded border border-border bg-muted/40 px-1.5 transition-all duration-500 ease-out motion-reduce:transition-none',
+            phase === 'settled' ? 'max-h-10 py-1 opacity-100' : 'max-h-0 py-0 opacity-0'
+          )}
+        >
+          <Info className="mt-px h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+          <span className="truncate text-px-9 text-muted-foreground">{labels.original}</span>
+        </div>
+        <SkeletonLine w="w-3/5" className="h-1.5" />
+      </div>
+    </div>
+  );
+}
+
+type PageTryPhase = 'writing' | 'running' | 'ready';
+const PAGE_TRY_STEPS: readonly TimelineStep<PageTryPhase>[] = [
+  { at: 0, state: 'writing' },
+  { at: 1100, state: 'running' },
+  { at: 2500, state: 'ready' },
+];
+
+/**
+ * A page the model writes in the chat is run before it is announced (ADR-370 amendment
+ * 2026-12-24): first the trial, then « ready » — a page that broke is said, never
+ * presented as finished.
+ */
+function PageRunsFirstScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(PAGE_TRY_STEPS, { active });
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="w-full max-w-[200px] space-y-1.5 rounded-md border border-border bg-background p-2">
+        {phase === 'ready' ? (
+          <div className="grid grid-cols-4 gap-1" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, index) => (
+              <span
+                key={index}
+                className={cn('h-3 rounded-sm', index === 7 ? 'bg-primary/70' : 'bg-muted')}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <SkeletonLine w="w-full" className="h-1.5" />
+            <SkeletonLine w="w-2/3" className="h-1.5" />
+          </div>
+        )}
+        <div className="flex items-center gap-1 text-px-9">
+          {phase === 'ready' ? (
+            <Check className="h-3 w-3 shrink-0 text-success" aria-hidden="true" />
+          ) : (
+            <Loader2
+              className={cn(
+                'h-3 w-3 shrink-0 text-muted-foreground',
+                phase === 'running' && 'animate-spin motion-reduce:animate-none'
+              )}
+              aria-hidden="true"
+            />
+          )}
+          <span className={phase === 'ready' ? 'text-foreground/80' : 'text-muted-foreground'}>
+            {phase === 'ready' ? labels.ready : labels.running}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const UNSEEN_SCENES: Readonly<Record<string, SceneComponent>> = {
+  doubt_beside_passage: DoubtBesidePassageScene,
+  page_runs_first: PageRunsFirstScene,
   skills_usage: SkillsUsageScene,
   one_line: OneLineScene,
   activity_timeline: ActivityTimelineScene,

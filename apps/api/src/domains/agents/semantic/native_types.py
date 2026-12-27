@@ -211,6 +211,17 @@ KNOWLEDGE_DOCUMENT_ID = SemanticType(
     source_domains=["document"],
 )
 
+DOCUMENT_DATASET_ID = SemanticType(
+    name="document_dataset_id",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description=(
+        "Reference of a dataset transcribed from the person's own documents and kept for "
+        "the artefacts built on it; never a document id, a file id or a space name"
+    ),
+    source_domains=["document"],
+)
+
 ALL_NATIVE_TYPES: tuple[SemanticType, ...] = (
     SMS_MESSAGE_ID,
     DATE,
@@ -234,6 +245,7 @@ ALL_NATIVE_TYPES: tuple[SemanticType, ...] = (
     DEVOPS_SESSION_ID,
     HUE_LIGHT_ID,
     KNOWLEDGE_DOCUMENT_ID,
+    DOCUMENT_DATASET_ID,
     CONTACT_GROUP_NAME,
     EMAIL_FILTER_ID,
 )

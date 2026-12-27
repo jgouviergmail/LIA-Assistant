@@ -408,20 +408,21 @@ class LiveConnectorService:
         async def locate(actor: User, provider: str) -> Connector:
             return await self.connector_of(actor, provider, language=language)
 
-        async def validate(
-            actor: User, connector: Connector, desired: LiveConnectorSettings
-        ) -> None:
+        async def authorize() -> None:
             if expected is not None:
                 # Locks may have waited while an operator withdrew the capability.
                 await require_capability_fresh(self.db, PlatformCapability.APPLICATION_TOOLS)
                 await require_capability_fresh(self.db, PlatformCapability.LIVE)
+
+        async def validate(
+            actor: User, connector: Connector, desired: LiveConnectorSettings
+        ) -> None:
             kind = ConnectorType(connector.connector_type)
+            api_key = await self.api_key_of(actor.id, kind)
+            # The key's read ends here: nothing is held while the provider answers (ADR-304).
+            await self.db.commit()
             await self._check_choice(
-                live_provider_of(kind, desired.model),
-                await self.api_key_of(actor.id, kind),
-                actor,
-                desired,
-                language=language,
+                live_provider_of(kind, desired.model), api_key, actor, desired, language=language
             )
 
         connector = await update_live_connector_settings(
@@ -430,6 +431,7 @@ class LiveConnectorService:
             provider_id,
             new_settings,
             locate=locate,
+            authorize=authorize,
             validate=validate,
             expected=expected,
             receipt=receipt,

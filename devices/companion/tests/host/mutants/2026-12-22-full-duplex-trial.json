@@ -1,0 +1,107 @@
+[
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "cadence->changes += cadence->held ? 0u : 1u; /* held: drawn at that rate already */",
+    "mutant": "cadence->changes += 1u; /* held: drawn at that rate already */",
+    "test": "test_cadence",
+    "proves": "held, a core that runs short changes no rate: nothing is counted"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "cadence->changes += cadence->held ? 0u : 1u; /* held: it stays at the slow rate */",
+    "mutant": "cadence->changes += 1u; /* held: it stays at the slow rate */",
+    "test": "test_cadence",
+    "proves": "held, a core that finds room again changes no rate: nothing is counted"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "cadence->changes += cadence_slowed(cadence) != was_slowed ? 1u : 0u;",
+    "mutant": "cadence->changes += cadence_slowed(cadence) != was_slowed ? 1u : 1u;",
+    "test": "test_cadence",
+    "proves": "a hold that changes no rate (held twice, slow already) is not a change"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "    cadence->held = held;",
+    "mutant": "    cadence->held = held || true;",
+    "test": "test_cadence",
+    "proves": "let go, the face goes back to what the core allows"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "return cadence->slow || cadence->held;",
+    "mutant": "return cadence->slow;",
+    "test": "test_cadence",
+    "proves": "held, the face is drawn at the slow rate whatever room the core has"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "return cadence->slow || cadence->held;",
+    "mutant": "return cadence->held;",
+    "test": "test_cadence",
+    "proves": "a core short of time slows the face with no hold at all"
+  },
+  {
+    "file": "components/display_out/src/cadence.c",
+    "original": "cadence_slowed(cadence) ? cadence->cfg.slow_rate_hz : cadence->cfg.full_rate_hz;",
+    "mutant": "cadence_slowed(cadence) ? cadence->cfg.full_rate_hz : cadence->cfg.slow_rate_hz;",
+    "test": "test_cadence",
+    "proves": "slowed means the slow rate's frames"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "    if (!with_reference) {",
+    "mutant": "    if (with_reference) {",
+    "test": "test_record_format",
+    "proves": "the speaker's signal is read only where it is asked for"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "        out->layout = \"MR\";\n        out->reference = true;",
+    "mutant": "        out->layout = \"MR\";\n        out->reference = false;",
+    "test": "test_record_format",
+    "proves": "the ES8311's frame says it carries the speaker's signal"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "        out->layout = \"MR\";",
+    "mutant": "        out->layout = \"RM\";",
+    "test": "test_record_format",
+    "proves": "the ES8311 gives its microphone first, the speaker's signal second"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "        out->bits = 32;",
+    "mutant": "        out->bits = 16;",
+    "test": "test_record_format",
+    "proves": "the ES7210's four samples are read as two wide channels"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "        out->places = 4;",
+    "mutant": "        out->places = 2;",
+    "test": "test_record_format",
+    "proves": "the ES7210 asked for the speaker's signal gives four samples a frame"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "        out->layout = \"RMNN\";",
+    "mutant": "        out->layout = \"MRNN\";",
+    "test": "test_record_format",
+    "proves": "the speaker's signal comes first in the ES7210's frame, the microphone second"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": "        out->layout = \"RMNN\";\n        out->reference = true;",
+    "mutant": "        out->layout = \"RMNN\";\n        out->reference = false;",
+    "test": "test_record_format",
+    "proves": "the ES7210's frame says it carries the speaker's signal"
+  },
+  {
+    "file": "components/board/src/record_format.c",
+    "original": ".places = 2, .layout = \"MN\"};",
+    "mutant": ".places = 2, .layout = \"MM\"};",
+    "test": "test_record_format",
+    "proves": "a plain frame names one microphone, the other sample left unused"
+  }
+]

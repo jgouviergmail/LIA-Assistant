@@ -18,25 +18,19 @@ class TestForEachConfirmationTranslations:
         translations = HitlMessages.get_for_each_confirm_translations("fr")
 
         assert "title" in translations
-        assert "operation_prefix" in translations
         assert "items_suffix" in translations
         assert "confirm_question" in translations
-        assert "mutation_send" in translations
-        assert "mutation_create" in translations
-        assert "mutation_update" in translations
-        assert "mutation_delete" in translations
-        assert "mutation_default" in translations
 
         # Verify French content
         assert translations["title"] == "Confirmation d'opération en masse"
-        assert translations["mutation_send"] == "envoyer"
+        assert translations["act_send"] == "Cette action va envoyer {items}."
 
     def test_get_translations_english(self) -> None:
         """Test English translations are complete."""
         translations = HitlMessages.get_for_each_confirm_translations("en")
 
         assert translations["title"] == "Bulk Operation Confirmation"
-        assert translations["mutation_send"] == "send"
+        assert translations["act_send"] == "This action will send {items}."
         assert translations["confirm_question"] == "Do you want to continue?"
 
     def test_get_translations_fallback_to_default(self) -> None:
@@ -54,7 +48,18 @@ class TestForEachConfirmationTranslations:
         for lang in languages:
             translations = HitlMessages.get_for_each_confirm_translations(lang)
             assert "title" in translations, f"Missing title for {lang}"
-            assert "mutation_send" in translations, f"Missing mutation_send for {lang}"
+            # Every act a loop can state is a whole sentence of the language.
+            acts = {key: said for key, said in translations.items() if key.startswith("act_")}
+            assert set(acts) == {
+                "act_send",
+                "act_create",
+                "act_update",
+                "act_delete",
+                "act_read",
+                "act_other",
+            }, lang
+            assert all(said.count("{items}") == 1 for said in acts.values()), lang
+            assert len(set(acts.values())) == len(acts), lang
 
     def test_all_supported_languages_have_the_singular_suffix(self) -> None:
         """A count of one item must not read as a plural ("1 éléments").
@@ -205,37 +210,97 @@ class TestForEachConfirmationInteractionBuildMessage:
         # The old slice left « …roadmap, f… »: a word cut and a comma before it.
         assert "- Quarterly planning, budget review, and roadmap…\n" in section
 
-    def test_detect_mutation_type_send(self, interaction) -> None:
-        """Test mutation type detection for send operations."""
-        mutation = interaction._detect_mutation_type(
-            steps=[{"tool_name": "send_email_tool"}],
+    @pytest.mark.parametrize(
+        ("tool_name", "said"),
+        [
+            ("send_email_tool", "This action will send **2** items."),
+            ("create_event_tool", "This action will create **2** items."),
+            ("update_contact_tool", "This action will update **2** items."),
+            ("modify_label_tool", "This action will update **2** items."),
+            ("delete_contact_tool", "This action will delete **2** items."),
+            ("remove_label_tool", "This action will delete **2** items."),
+            ("archive_email_tool", "This action will affect **2** items."),
+            (None, "This action will affect **2** items."),
+        ],
+    )
+    def test_the_question_states_the_act_the_tool_names(
+        self, interaction, tool_name: str | None, said: str
+    ) -> None:
+        message = interaction._build_confirmation_message(
+            steps=[{"tool_name": tool_name, "is_mutation": True}],
+            total_affected=2,
             user_language="en",
         )
-        assert mutation == "send"
 
-    def test_detect_mutation_type_create(self, interaction) -> None:
-        """Test mutation type detection for create operations."""
-        mutation = interaction._detect_mutation_type(
-            steps=[{"tool_name": "create_event_tool"}],
-            user_language="en",
-        )
-        assert mutation == "create"
+        assert f"\n{said}\n" in message
 
-    def test_detect_mutation_type_delete(self, interaction) -> None:
-        """Test mutation type detection for delete operations."""
-        mutation = interaction._detect_mutation_type(
-            steps=[{"tool_name": "delete_contact_tool"}],
-            user_language="en",
+    def test_with_no_step_named_the_question_claims_no_act(self, interaction) -> None:
+        message = interaction._build_confirmation_message(
+            steps=[], total_affected=2, user_language="en"
         )
-        assert mutation == "delete"
 
-    def test_detect_mutation_type_unknown(self, interaction) -> None:
-        """Test mutation type detection for unknown operations."""
-        mutation = interaction._detect_mutation_type(
-            steps=[{"tool_name": "get_contacts_tool"}],
+        assert "This action will affect **2** items." in message
+
+    @pytest.mark.parametrize(
+        ("language", "said"),
+        [
+            ("fr", "Cette action va consulter **50** éléments, sans rien modifier."),
+            ("en", "This action will read **50** items and change nothing."),
+            ("es", "Esta acción va a consultar **50** elementos, sin modificar nada."),
+            ("de", "Diese Aktion wird **50** Elemente abrufen, ohne etwas zu ändern."),
+            ("it", "Questa azione consulterà **50** elementi, senza modificare nulla."),
+            ("zh-CN", "此操作将查看 **50** 个项目，不会更改任何内容。"),
+        ],
+    )
+    def test_a_loop_that_only_reads_says_it_changes_nothing(
+        self, interaction, language: str, said: str
+    ) -> None:
+        """A read is confirmed from a number of items on: the question said « Cette
+        action va affecter 50 éléments » of fifty documents it was about to read (a
+        real turn, 2026-12-25)."""
+        message = interaction._build_confirmation_message(
+            steps=[{"tool_name": "read_records_tool", "is_mutation": False}],
+            total_affected=50,
+            user_language=language,
+        )
+
+        assert said in message
+
+    def test_a_read_whose_tool_s_name_holds_a_verb_is_still_a_read(self, interaction) -> None:
+        """What a tool does is the catalogue's word, never its name's."""
+        message = interaction._build_confirmation_message(
+            steps=[{"tool_name": "list_sent_emails_tool", "is_mutation": False}],
+            total_affected=12,
             user_language="en",
         )
-        assert mutation == "affect"  # Default
+
+        assert "This action will read **12** items and change nothing." in message
+
+    def test_steps_that_do_different_things_are_not_one_act(self, interaction) -> None:
+        """Five e-mails and three events read « send 8 items »: the first step's act
+        was said of them all."""
+        message = interaction._build_confirmation_message(
+            steps=[
+                {"tool_name": "send_email_tool", "item_count": 5},
+                {"tool_name": "create_event_tool", "item_count": 3},
+            ],
+            total_affected=8,
+            user_language="en",
+        )
+
+        assert "This action will affect **8** items." in message
+        assert "send_email_tool: 5 items\n" in message
+        assert "create_event_tool: 3 items\n" in message
+
+    def test_the_german_verb_closes_its_sentence(self, interaction) -> None:
+        """A verb set between two shared pieces read « wird senden 10 Elemente »."""
+        message = interaction._build_confirmation_message(
+            steps=[{"tool_name": "send_email_tool", "is_mutation": True}],
+            total_affected=10,
+            user_language="de",
+        )
+
+        assert "Diese Aktion wird **10** Elemente senden." in message
 
     def test_build_metadata_chunk(self, interaction) -> None:
         """Test building metadata chunk for HITL response."""

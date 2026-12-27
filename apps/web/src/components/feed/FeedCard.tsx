@@ -2,7 +2,8 @@
 
 /**
  * One card of the feed (ADR-422): its kind in its domain's colour, when the feed added it, its
- * title, what its facts say, its words, its picture, the sources it cites.
+ * title, what its facts say, its words and what is reserved about them, its picture, the sources
+ * it cites.
  *
  * The whole card opens its item through ONE link, its title's (stretched over the card): never a
  * handler on the card itself (ADR-208). What LIA said on its own opens nothing, so its card
@@ -30,7 +31,7 @@ import { meterFigures, UsageLine } from '@/components/ui/usage-line';
 import { focusKeyProps } from '@/hooks/useFocusKeeper';
 import { languageOf } from '@/i18n/settings';
 import { DOMAIN_ICON_TONE } from '@/lib/domain-tone';
-import { cardBadges, cardFacts, cardTitle } from '@/lib/feed/facts';
+import { cardBadges, cardFacts, cardReserve, cardTitle } from '@/lib/feed/facts';
 import { cardGround, groundClasses } from '@/lib/feed/grounds';
 import { FEED_KIND_LOOK, FEED_KINDS_READ_WHOLE } from '@/lib/feed/kinds';
 import type { FeedCard as Card, FeedGrounds, FeedLink } from '@/lib/feed/schemas';
@@ -106,6 +107,7 @@ export function FeedCard({
   const title = cardTitle(card, ctx);
   const facts = cardFacts(card, ctx);
   const badges = cardBadges(card, ctx);
+  const reserve = cardReserve(card, ctx);
   const kind = t(`feed.kinds.${card.kind}`);
   const ground = cardGround(card, grounds);
   const readWhole = FEED_KINDS_READ_WHOLE.has(card.kind);
@@ -198,6 +200,14 @@ export function FeedCard({
               >
                 <MarkedText text={card.excerpt} query={query} />
               </p>
+            ) : null}
+            {/* Under the words it speaks of, never at the card's head with the item's state. */}
+            {reserve ? (
+              <div className="flex pt-0.5">
+                <Badge variant="warning" size="sm">
+                  {reserve}
+                </Badge>
+              </div>
             ) : null}
             <FeedSources links={card.links} />
             {/* What the read this card shows cost the platform, in the chat meter's own line

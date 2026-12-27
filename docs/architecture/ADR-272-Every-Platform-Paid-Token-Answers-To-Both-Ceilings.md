@@ -446,3 +446,30 @@ change does not persist a partially computed candidate across a failed job or
 process restart: a later rebuild can legitimately request and pay for those
 passages again. Retaining partial candidates durably would be a separate
 architectural decision, not part of this amendment.
+
+## Amendment 2026-12-22 — two spends of a turn reached no ledger, and a ceiling met during the turn keeps its name
+
+- **Traced and attributed.** The reading of the person's reply to a confirmation
+  (`hitl_classifier`) and the choice of the items it leaves out (`item_filter`) are `TURN` spends,
+  and both ran without the turn's configuration: neither the ledger nor the account ever saw them.
+  Read that day: no row for either, in development and in production, beside 501 and 252 draft
+  questions. They now carry it.
+- **Asked.** The classifier's second, raw request went around `get_structured_output`, where both
+  ceilings are asked: a reply was read for an account over its limit. That request is gone
+  ([ADR-153](ADR-153-HITL-Action-Taxonomy.md), § 5).
+- **Named.** A ceiling met DURING a turn was told as « the provider is overloaded ».
+  `stream_gates.failed_turn_chunk` is the one author of what a failing turn says (AST guard), and
+  names the ceiling as the gate at the turn's entrance does. A run outside a conversation is filed
+  `QUOTA_BLOCKED`, no longer `FAILED`.
+- **Worded, on every surface.** A ceiling's refusal travels as a CODE; the text beside it is
+  technical (the limit's name, or an administrator's free text of up to
+  `USAGE_LIMIT_BLOCKED_REASON_MAX_LENGTH` characters). Three readers showed or sent that text.
+  The page's error event put it in the toast and in the thread (« Usage limit exceeded:
+  absolute_cost »), where a refused POST already read the translated sentence: both now ask
+  `lib/spend-ceiling.ts` (guard `spend-ceiling.guard.test.ts`). Telegram sent nothing at all:
+  the channel words the ceiling itself ([ADR-303](ADR-303-Tool-Failure-Restitution.md), amendment
+  of the same day). The dictation's socket closed with it as its reason, which a close frame
+  refuses beyond 123 bytes (measured on the installed `websockets`: `ProtocolError`): it closes
+  under the code, named by `usage_limits/enforcement.verdict_ceiling_code`, which the chat's gate
+  reads too, and the page words that code where it said « dictation failed »
+  (`voice-input-service.VoiceInputRefused`, told before the lost connection).

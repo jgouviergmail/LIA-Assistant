@@ -52,7 +52,12 @@ from src.domains.agents.application.workboard_delete_spec import WORKBOARD_DELET
 from src.domains.agents.tools import workboard_tools
 from src.domains.agents.workboard.category_manifest import categories_managed_from
 from src.domains.users.models import User
-from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER, WorkboardError
+from src.domains.workboard.constants import (
+    CLOSED_STATUSES,
+    STATUS_ORDER,
+    FeedbackLane,
+    WorkboardError,
+)
 from src.domains.workboard.contract import (
     ContractOutcome,
     ContractVerdict,
@@ -77,6 +82,7 @@ def _ticket_row(**overrides: Any) -> Any:
         "priority": "medium",
         "assignee_kind": "human",
         "category_id": None,
+        "feedback_lane": None,
         "start_at": None,
         "due_at": None,
         "done_when": None,
@@ -189,6 +195,7 @@ async def _creation_running(service: MagicMock) -> AsyncIterator[MagicMock]:
         request: WorkboardCreateInput,
         *,
         command_id: uuid.UUID | None = None,
+        run_id: str | None = None,
     ) -> ApplicationActionDraftContent:
         await service.validate_creation(actor, request)
         selected = WorkboardCreateSelection(
@@ -200,6 +207,7 @@ async def _creation_running(service: MagicMock) -> AsyncIterator[MagicMock]:
             owned_count=0,
             max_tickets=5,
             state_digest="e" * 64,
+            created_run_id=run_id,
         )
         return build_action_content(
             owner,
@@ -851,12 +859,15 @@ class TestTheManifestsPublishWhatTheServiceEnforces:
         assert "automation" in described
 
 
-def _lane(name: str | None, owner: uuid.UUID | None, **counts: int) -> Any:
-    """One lane as the category rules hand it out."""
+def _lane(
+    name: str | None, owner: uuid.UUID | None, *, built_in: str | None = None, **counts: int
+) -> Any:
+    """One lane as the category rules hand it out: a category, a built-in lane, or neither."""
     return SimpleNamespace(
         category_id=None if name is None else uuid.uuid4(),
         name=name,
         owner_user_id=owner,
+        feedback_lane=built_in,
         counts_by_status=counts,
     )
 
@@ -1199,6 +1210,11 @@ class TestListingTheCategories:
                 _lane("Home", USER, todo=3, done=1),
                 _lane("Work", USER),
                 _lane("Site", peer, waiting=1),
+                # The built-in lanes are no category, and their tickets are
+                # filed: counted on their own, neither as a category's nor as
+                # « unfiled ».
+                _lane(None, None, built_in="ideas", idea=5),
+                _lane(None, None, built_in="bugs", todo=7),
             ]
         )
         async with _running(service):
@@ -1213,19 +1229,37 @@ class TestListingTheCategories:
             ],
             "managed_from": categories_managed_from(RUNTIME_LANGUAGE),
             "unfiled_tickets": 2,
+            "built_in_lanes": [
+                {"lane": "ideas", "tickets": 5},
+                {"lane": "bugs", "tickets": 7},
+            ],
         }
         # Categories are not things the chat points at: nothing for the registry.
         assert not result.registry_updates
 
-    async def test_a_board_with_no_category_claims_no_count_it_did_not_read(self) -> None:
-        """No lane, no aggregate: « 0 unfiled » would be a figure nobody counted."""
+    async def test_a_board_with_no_category_still_counts_what_is_filed_nowhere(self) -> None:
+        """Every board carries its lanes, so the aggregate was read: the count is
+        exact, and a ticket of a built-in lane is not « unfiled »."""
         service = _service()
+        service.categories.lanes = AsyncMock(
+            return_value=[
+                _lane(None, None, todo=3),
+                _lane(None, None, built_in="ideas"),
+                _lane(None, None, built_in="bugs", todo=2),
+            ]
+        )
         async with _running(service):
             result = await workboard_tools.list_ticket_categories_tool.coroutine(runtime=_runtime())
 
         assert result.structured_data == {
             "categories": [],
             "managed_from": categories_managed_from(RUNTIME_LANGUAGE),
+            "unfiled_tickets": 3,
+            # Each built-in lane is said, the empty one too: it is on the board.
+            "built_in_lanes": [
+                {"lane": "ideas", "tickets": 0},
+                {"lane": "bugs", "tickets": 2},
+            ],
         }
 
     async def test_the_result_says_where_categories_are_administered(self) -> None:
@@ -1809,3 +1843,125 @@ class TestAReadSaysTheContractAndTheOrder:
         assert items[str(waiting.id)].meta.display == {"waits_on": 2}
         assert items[str(free.id)].meta.display == {}
         assert "waits_on" not in items[str(waiting.id)].payload
+
+
+class TestTheBuiltInLanes:
+    """« Ideas » and « Bugs » are on every board and are no category: a reader
+    narrows to one, says which one a ticket is filed in, and — for an
+    administrator, who reads what every account files there — whose it is."""
+
+    LANES = [lane.value for lane in FeedbackLane]
+
+    @pytest.mark.parametrize("lane", LANES)
+    async def test_a_listing_narrows_to_the_lane_asked_for(self, lane: str) -> None:
+        service = _service()
+        async with _running(service):
+            result = await workboard_tools.list_tickets_tool.coroutine(
+                lane=lane, runtime=_runtime()
+            )
+
+        assert result.success is True
+        assert service.board.await_args.args[1].feedback_lanes == (lane,)
+
+    async def test_no_lane_asked_narrows_nothing(self) -> None:
+        service = _service()
+        async with _running(service):
+            await workboard_tools.list_tickets_tool.coroutine(runtime=_runtime())
+
+        assert service.board.await_args.args[1].feedback_lanes is None
+
+    async def test_a_lane_widens_a_category_as_on_the_board(self) -> None:
+        home = uuid.uuid4()
+        service = _service()
+        service.categories.visible_named = AsyncMock(return_value=(home,))
+        async with _running(service):
+            await workboard_tools.list_tickets_tool.coroutine(
+                category="Home", lane="bugs", runtime=_runtime()
+            )
+
+        filters = service.board.await_args.args[1]
+        assert (filters.categories, filters.feedback_lanes) == ((home,), ("bugs",))
+
+    async def test_a_lane_off_the_list_is_refused_before_anything_is_read(self) -> None:
+        """An empty page would say « nothing is filed there », and the whole
+        board would answer another question: the closed list is said instead."""
+        service = _service()
+        async with _running(service):
+            result = await workboard_tools.list_tickets_tool.coroutine(
+                lane="praise", runtime=_runtime()
+            )
+
+        assert result.success is False and result.error_code == "INVALID_INPUT"
+        assert result.metadata["lanes"] == self.LANES
+        service.board.assert_not_awaited()
+
+    async def test_a_ticket_says_its_lane_and_that_the_administration_holds_it(self) -> None:
+        filed = _ticket_row(title="The reminder never rang", feedback_lane="bugs")
+        filed.assignee_kind = "admin"
+        plain = _ticket_row(title="Buy bread")
+        service = _service(board=AsyncMock(return_value=([filed, plain], 2, {"todo": 2})))
+        async with _running(service):
+            result = await workboard_tools.list_tickets_tool.coroutine(runtime=_runtime())
+
+        said = {ticket["title"]: ticket for ticket in result.structured_data["tickets"]}
+        assert said[filed.title]["lane"] == "bugs"
+        assert said[filed.title]["assignee_kind"] == "admin"
+        assert said["Buy bread"]["lane"] is None
+        # A fact of the ticket: what a later turn re-reads of it keeps it.
+        assert result.registry_updates[str(filed.id)].payload["lane"] == "bugs"
+
+    async def test_an_administrator_reads_whose_ticket_each_is(self) -> None:
+        """Told to the model and shown on the card; never kept with the ticket —
+        a name is read from the accounts, for the reader the read was made for."""
+        somebody = uuid.uuid4()
+        theirs = _ticket_row(title="Theirs", feedback_lane="bugs", owner_user_id=somebody)
+        mine = _ticket_row(title="Mine", feedback_lane="bugs")
+        service = _service(board=AsyncMock(return_value=([theirs, mine], 2, {"todo": 2})))
+        authors = AsyncMock(return_value={somebody: "Marie Curie"})
+        with patch(f"{MODULE}.lane_authors", authors):
+            async with _running(service):
+                result = await workboard_tools.list_tickets_tool.coroutine(runtime=_runtime())
+
+        authors.assert_awaited_once()
+        assert authors.await_args.args[1:] == (USER, [theirs, mine])
+        said = {ticket["title"]: ticket["filed_by"] for ticket in result.structured_data["tickets"]}
+        assert said == {"Theirs": "Marie Curie", "Mine": None}
+        items = result.registry_updates
+        assert items[str(theirs.id)].meta.display == {"filed_by": "Marie Curie"}
+        assert items[str(mine.id)].meta.display == {}
+        assert all("filed_by" not in item.payload for item in items.values())
+
+    async def test_nobody_else_is_told_a_name(self) -> None:
+        """The names come from a statement that checks the reader's role itself;
+        a reader it names nobody to is told ``None``, never an account's id."""
+        somebody = uuid.uuid4()
+        held = _ticket_row(feedback_lane="bugs", owner_user_id=somebody)
+        service = _service(board=AsyncMock(return_value=([held], 1, {"todo": 1})))
+        with patch(f"{MODULE}.lane_authors", AsyncMock(return_value={})):
+            async with _running(service):
+                result = await workboard_tools.list_tickets_tool.coroutine(runtime=_runtime())
+
+        assert result.structured_data["tickets"][0]["filed_by"] is None
+        assert str(somebody) not in str(result.structured_data)
+
+    async def test_one_ticket_read_in_full_names_its_author_too(self) -> None:
+        somebody = uuid.uuid4()
+        ticket = _ticket_row(feedback_lane="ideas", owner_user_id=somebody)
+        service = _service(
+            get=AsyncMock(
+                return_value=SimpleNamespace(ticket=ticket, children=[], comments=[], events=[])
+            )
+        )
+        authors = AsyncMock(return_value={somebody: "Marie Curie"})
+        with patch(f"{MODULE}.lane_authors", authors):
+            async with _running(service):
+                result = await workboard_tools.get_ticket_tool.coroutine(
+                    ticket=str(ticket.id), runtime=_runtime()
+                )
+
+        assert authors.await_args.args[1:] == (USER, [ticket])
+        assert result.structured_data["ticket"]["filed_by"] == "Marie Curie"
+        assert result.structured_data["ticket"]["lane"] == "ideas"
+        item = next(iter(result.registry_updates.values()))
+        assert item.meta.display["filed_by"] == "Marie Curie"
+        assert "filed_by" not in item.payload

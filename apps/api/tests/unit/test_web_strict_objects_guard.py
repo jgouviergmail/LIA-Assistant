@@ -281,6 +281,15 @@ WEB_STRICT_OBJECTS: Mapping[str, tuple[Declaration, ...]] = {
         f"{_APPLICATION}.command_status:ApplicationCommandStatus",
     ),
     "types/application-state.ts": (f"{_APPLICATION}.state_changes:ApplicationStateChange",),
+    "types/residents.ts": (
+        "src.domains.resident.schemas:ResidentAdminRow",
+        "src.domains.resident.schemas:ResidentAdminList",
+        "src.domains.resident.schemas:ResidentSessionRow",
+        "src.domains.resident.schemas:ResidentSessionPage",
+        "src.domains.resident.schemas:ResidentSelf",
+        "src.domains.resident.schemas:NotebookNote",
+        "src.domains.resident.schemas:NotebookPage",
+    ),
     "types/sms.ts": (
         f"{_APPLICATION}.sms_ui_commands:SmsUiProposal",
         "src.domains.sms.preferences:SmsPreferences",

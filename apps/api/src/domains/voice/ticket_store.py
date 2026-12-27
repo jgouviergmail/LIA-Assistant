@@ -161,7 +161,9 @@ class WebSocketTicketStore:
 
         if not data:
             websocket_tickets_validated_total.labels(status="expired").inc()
-            logger.warning(
+            # A single-use ticket presented again, or after its minute: a page that
+            # slept or reconnected through a restart. Refused, counted, said at INFO.
+            logger.info(
                 "websocket_ticket_validation_failed",
                 ticket_prefix=ticket[:8] if len(ticket) >= 8 else ticket,
                 reason="not_found_or_expired",

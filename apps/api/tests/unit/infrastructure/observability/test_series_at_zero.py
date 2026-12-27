@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from prometheus_client import CollectorRegistry, Counter
+from prometheus_client import CollectorRegistry, Counter, Histogram
 
 from src.infrastructure.observability.series_at_zero import export_at_zero
 
@@ -63,3 +63,12 @@ def test_a_missing_label_is_refused_by_the_counter(registry: CollectorRegistry) 
 
     with pytest.raises(ValueError):
         export_at_zero(counter, a=("x",))
+
+
+def test_a_histogram_exports_its_count_at_zero(registry: CollectorRegistry) -> None:
+    """A rule dividing by a histogram's count needs that count before the first run."""
+    histogram = Histogram("probe_seconds", "probe", ["job"], registry=registry, buckets=[1.0])
+
+    export_at_zero(histogram, job=("sweep",))
+
+    assert _series(registry, "probe_seconds_count") == {(("job", "sweep"),): 0.0}

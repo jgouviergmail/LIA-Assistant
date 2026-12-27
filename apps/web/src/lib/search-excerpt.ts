@@ -2,21 +2,19 @@
  * Excerpt builder for the history-search results list (QW-2).
  *
  * Server results are raw message content (markdown / assistant HTML). The
- * results panel shows a short, plain-text window around the FIRST match,
- * split into segments so the caller renders the match as a React `<mark>`
- * element — no HTML injection anywhere.
+ * results panel shows a short, plain-text window around the FIRST word found,
+ * with the place of every searched word in it, so the caller renders each as a
+ * React `<mark>` element — no HTML injection anywhere.
  */
 
 import { MARKDOWN_SPAN_MAX_CHARS } from '@/lib/markdown-references';
-import { findNormalizedMatches, normalizeSearchText } from '@/lib/utils';
+import { findWordMatches, foldedSearchWords } from '@/lib/utils';
 
 export interface SearchExcerpt {
-  /** Plain text before the match (possibly elided). */
-  prefix: string;
-  /** The matched original characters. */
-  match: string;
-  /** Plain text after the match (possibly elided). */
-  suffix: string;
+  /** The window as plain text, an ellipsis on each side that was cut. */
+  text: string;
+  /** Where the searched words stand in `text`, in order; `end` is excluded. */
+  marks: Array<{ start: number; end: number }>;
 }
 
 /** Ellipsis used on elided sides. */
@@ -128,12 +126,16 @@ export function plainTextPiece(content: string, cut: { before: boolean; after: b
 }
 
 /**
- * Build a plain-text excerpt centered on the first match of `query`.
+ * Build a plain-text excerpt opening on the first word of `query` the message holds.
+ *
+ * The search reads every word in any order (ADR-417), so the words of a result are
+ * rarely side by side: the window is placed on the first one found, and every
+ * searched word it shows is located.
  *
  * @param content - Raw message content (markdown/HTML allowed).
  * @param query - Raw user search term.
- * @param radius - Max characters kept on each side of the match.
- * @returns Segments to render, or null when the query does not match the
+ * @param radius - Max characters kept on each side of the first word found.
+ * @returns The window and its marks, or null when no word of the query is in the
  *   plain-text form (e.g. it only matched markup that was stripped).
  */
 export function buildSearchExcerpt(
@@ -141,19 +143,22 @@ export function buildSearchExcerpt(
   query: string,
   radius = 60
 ): SearchExcerpt | null {
-  const normalizedQuery = normalizeSearchText(query.trim());
-  if (!normalizedQuery) return null;
-
   const plain = searchPlainText(content);
-  const ranges = findNormalizedMatches(plain, normalizedQuery);
-  if (ranges.length === 0) return null;
+  const found = findWordMatches(plain, foldedSearchWords(query));
+  if (found.length === 0) return null;
 
-  const { start, end } = ranges[0];
-  const prefixStart = Math.max(0, start - radius);
-  const suffixEnd = Math.min(plain.length, end + radius);
+  const from = Math.max(0, found[0].start - radius);
+  const to = Math.min(plain.length, found[0].end + radius);
+  const lead = from > 0 ? ELLIPSIS : '';
 
-  const prefix = (prefixStart > 0 ? ELLIPSIS : '') + plain.slice(prefixStart, start);
-  const suffix = plain.slice(end, suffixEnd) + (suffixEnd < plain.length ? ELLIPSIS : '');
-
-  return { prefix, match: plain.slice(start, end), suffix };
+  return {
+    text: lead + plain.slice(from, to) + (to < plain.length ? ELLIPSIS : ''),
+    // A word the cut runs through is left unmarked rather than marked in part.
+    marks: found
+      .filter(range => range.start >= from && range.end <= to)
+      .map(range => ({
+        start: range.start - from + lead.length,
+        end: range.end - from + lead.length,
+      })),
+  };
 }

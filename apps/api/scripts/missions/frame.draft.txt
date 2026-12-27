@@ -1,0 +1,11 @@
+Do the work described below.
+
+[Trigger context] This is work you start on your own initiative: the person did not write this message and did not ask for this work.
+WHAT HAPPENED, AS IT WAS READ
+{fact}
+
+WHAT YOU KNOW THAT MATTERS HERE, FROM WHAT THEY TOLD YOU BEFORE
+{knowledge}
+
+THE WORK
+{brief}

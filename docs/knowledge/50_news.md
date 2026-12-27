@@ -53,12 +53,23 @@ publisher; an article with no readable text says so.
 ## Why do some titles stay untranslated, and how do I retry them?
 
 Above the list, News counts apart the titles still **waiting for a translation** and those
-LIA **could not translate**; both stay out of text search until they are ready. A
-translation is refused when its answer fails a check (a figure changed, another language):
-LIA tries again on its own, by default after an hour then after a day (three attempts at
-most), and again whenever its checks change. A request whose outcome is unknown is never sent again on
+LIA **could not translate**; both stay out of text search until they are ready. A title's
+translation is refused when it comes back incomplete or in another language: LIA tries again
+on its own, by default after an hour then after a day (three attempts at most), and again
+whenever its checks change. A request whose outcome is unknown is never sent again on
 its own, so that nothing is paid twice. To retry now, open the article: the retry is offered
-there.
+there. A passage the article quotes in another language is left as written, and a note names
+that language.
+
+## What does « Figure to check » mean beside an article?
+
+LIA could not find a figure of the translation in the publisher's text. It prevents neither
+the translation nor the reading, and it does not say that the figure is wrong. In the
+article, a note says so under the passage, with the original text, so that you can compare.
+In the lists, on the home page and in the feed, the words **Figure to check** stand beside
+the title or the preview concerned. LIA's help and the chat are told of it too: with the
+article open, they are given the publisher's own words to take the figure from. LIA is also
+told not to state it in a message of its own.
 
 ## Which AI features can I choose?
 

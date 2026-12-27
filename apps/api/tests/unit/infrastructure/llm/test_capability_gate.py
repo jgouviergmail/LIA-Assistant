@@ -99,8 +99,8 @@ def test_a_profile_silent_about_a_capability_is_not_rejected() -> None:
     ModelCapabilitiesCache._cache["partial"] = SimpleNamespace(  # type: ignore[assignment]
         model_id="partial", reasoning_widget="none"
     )
-    verdict = evaluate_slot_fit("query_agent", "partial")
+    verdict = evaluate_slot_fit("emails_agent", "partial")
     assert verdict is not None
     assert verdict.missing == ()
     assert verdict.satisfied is True
-    report_configured_model("query_agent", "partial")
+    report_configured_model("emails_agent", "partial")

@@ -219,10 +219,13 @@ partnership or a professional promotion remains editorial information.
 
 These checks run before feed items, interest-search results and unread mail fill
 their selection limits. The shortlist also checks previously stored news and
-custom feeds. News reads and the mail scan remain bounded. Radio's mail mode
+custom feeds. News reads remain bounded, and so does the mail scan: the latest
+unread messages, as many as one request to a mailbox may answer
+(`API_MAX_ITEMS_PER_REQUEST`), what LIA itself sent read past
+([LIA_MAILBOX.md](LIA_MAILBOX.md)). Radio's mail mode
 uses a separate cache and fallback namespace; the dashboard's ordinary mail
-cards retain their existing behaviour and the unread count describes the fetched
-messages before commercial filtering. Transactional mail and editorial newsletters
+cards retain their existing behaviour, and the unread count is the mailbox's own
+figure, whatever was scanned. Transactional mail and editorial newsletters
 retain their useful content while commercial inserts are left out.
 
 The existing writer, analyst and verifier prompts carry the same policy for

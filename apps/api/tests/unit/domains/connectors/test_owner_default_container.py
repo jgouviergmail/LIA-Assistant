@@ -24,6 +24,8 @@ import pytest
 
 from src.domains.connectors.preferences import owner_defaults
 from src.domains.connectors.preferences.owner_defaults import (
+    CALENDAR,
+    configured_owner_container,
     resolve_owner_calendar_id,
     resolve_owner_task_list_id,
 )
@@ -226,3 +228,24 @@ async def test_every_preference_shaped_failure_is_absorbed(boom):
     calendar_id, _, _ = await _resolve_calendar(resolver_side_effect=boom("bad"))
 
     assert calendar_id == "primary"
+
+
+@pytest.mark.asyncio
+async def test_the_name_alone_is_read_for_a_caller_that_lists_the_calendars_itself():
+    """A new event's destination matches it among the calendars it already read."""
+    repo = _repo(_connector())
+    with (
+        patch(
+            "src.domains.connectors.preferences.owner_defaults.ConnectorRepository",
+            return_value=repo,
+        ),
+        patch(
+            "src.domains.connectors.preferences.owner_defaults."
+            "ConnectorPreferencesService.get_preference_value",
+            return_value="Famille",
+        ),
+    ):
+        name = await configured_owner_container(OWNER, _connector_type(), CALENDAR)
+
+    assert name == "Famille"
+    assert repo.get_by_user_and_type.await_args.args[0] == OWNER

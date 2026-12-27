@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lia_client/door_orphan.h"
 #include "lia_client/door_queue.h"
 #include "sys/busy_watch.h"
 #include "sys/store.h"
@@ -31,12 +32,14 @@ static const char *TAG = "lia_client";
  *  contract went back (a rolled-back version) refuses the wires; its page is read again. */
 #define HTTP_UNPROCESSABLE 422
 
-/** The open session's id, kept in flash while it lives (spec § 6.4): after an unexpected restart
- *  the device ends it first, so that its words are still relayed. Written and erased by the
+/** The open session's id, kept in flash while it lives (spec § 6.4): after an unexpected restart,
+ *  or an end LIA never answered, the device ends it first (door_orphan.h), so that its words are
+ *  still relayed and the account's one voice slot is given back. Written and erased by the
  *  door's task alone (its stack is internal RAM: the flash may be written from it). */
 #define STORE_KEY_SESSION "lia_session"
-/** How such an end names itself (a close code: logged by LIA, never shown). */
-#define ORPHAN_DETAIL "device_restart"
+/** The wire of the last session opened, kept for good and read once, at the start
+ *  (lia_client_last_wire). */
+#define STORE_KEY_WIRE "lia_wire"
 
 typedef struct {
     /* Shared with the callers, under `lock`. */
@@ -44,8 +47,11 @@ typedef struct {
     door_queue_t queue;
     bool open_asked;
     bool session_open; /* an opening answered, its end not gone yet */
-    bool orphan;       /* session_id names the session a restart left open, not ended yet */
+    door_orphan_t orphan; /* the end still owed for the session session_id names, if any */
     char lookup_failed_line[LIA_LINE_MAX]; /* written by the door's task, read by any */
+
+    /* Written at init, then read by any. */
+    char last_wire[LIA_WORD_MAX];
 
     /* The door's task alone. */
     TaskHandle_t task;
@@ -124,22 +130,16 @@ static lia_status_t call(const char *label, const char *path, const char *json,
     const esp_err_t err =
         net_http_request(client->http, &request, client->answer, sizeof(client->answer), answer);
     memset(result, 0, sizeof(*result));
-    /* LIA's status only from an answer read whole: one refused as too long may not be LIA's. */
-    result->http_status = err == ESP_OK ? answer->status : 0;
+    const door_exchange_t exchange = err == ESP_OK                  ? DOOR_EXCHANGE_ANSWERED
+                                     : err == ESP_ERR_INVALID_SIZE ? DOOR_EXCHANGE_TOO_LONG
+                                                                   : DOOR_EXCHANGE_FAILED;
+    result->status = door_call_status(exchange, answer->status, answer->lia_ok);
+    /* LIA's status only from an answer read whole: one refused as too long may not be LIA's,
+     * and an exchange that reached nobody has none. */
+    const bool whole = err == ESP_OK && result->status != LIA_CALL_UNREACHABLE;
+    result->http_status = whole ? answer->status : 0;
     strlcpy(result->code, answer->error_code, sizeof(result->code));
     result->retry_after_s = answer->retry_after_s;
-    if (err == ESP_ERR_INVALID_SIZE) {
-        result->status = LIA_CALL_UNREADABLE;
-    } else if (err != ESP_OK) {
-        result->status = LIA_CALL_UNREACHABLE;
-    } else if (answer->status < 200 || answer->status > 299) {
-        result->status = LIA_CALL_REFUSED;
-    } else if (!answer->lia_ok) {
-        /* A success the door did not sign (a portal of the network, a proxy): not its answer. */
-        result->status = LIA_CALL_UNREADABLE;
-    } else {
-        result->status = LIA_CALL_DONE;
-    }
     /* Facts only: never the key, a credential, a lookup's text or a spoken word. */
     ESP_LOGI(TAG, "%s: %s, status %d%s%s, %u bytes, %lld ms (%s)", label,
              status_word(result->status), answer->status, result->code[0] != '\0' ? ", " : "",
@@ -247,6 +247,15 @@ static void forget_answer(void)
     memset(client->answer, 0, sizeof(client->answer));
 }
 
+/* What the next start reads of the session just opened. The same value again writes nothing. */
+static void keep(const char *key, const char *value)
+{
+    const esp_err_t kept = store_set_str(key, value);
+    if (kept != ESP_OK) {
+        ESP_LOGW(TAG, "open: %s not kept (%s)", key, esp_err_to_name(kept));
+    }
+}
+
 static void run_open(void)
 {
     lia_result_t result = {0};
@@ -257,7 +266,8 @@ static void run_open(void)
         result.status = LIA_CALL_REFUSED;
         strlcpy(result.code, SETTINGS_REFUSED, sizeof(result.code));
         ESP_LOGW(TAG, "open: the settings' discussion or the wires cannot be sent");
-    } else if (call("open", SESSIONS_PATH, client->request, 0, &answer, &result) == LIA_CALL_DONE &&
+    } else if (call("open", SESSIONS_PATH, client->request, LIA_OPEN_WAIT_MS, &answer, &result) ==
+                   LIA_CALL_DONE &&
                door_read_start(client->answer, answer.length, &client->session) != DOOR_READ_OK) {
         result.status = LIA_CALL_UNREADABLE;
         ESP_LOGW(TAG, "open: the answer is not the door's");
@@ -276,14 +286,13 @@ static void run_open(void)
         client->end_attempts = 0;
         door_queue_init(&client->queue);
         client->session_open = true;
+        /* The id kept is this session's from here on: nothing older is owed an end. */
+        door_orphan_opened(&client->orphan);
     }
     unlock();
     if (result.status == LIA_CALL_DONE) {
-        /* Kept while it lives: a restart ends it first (STORE_KEY_SESSION). */
-        const esp_err_t kept = store_set_str(STORE_KEY_SESSION, client->session_id);
-        if (kept != ESP_OK) {
-            ESP_LOGW(TAG, "open: the session's id not kept (%s)", esp_err_to_name(kept));
-        }
+        keep(STORE_KEY_SESSION, client->session_id);
+        keep(STORE_KEY_WIRE, client->session.wire);
         ESP_LOGI(TAG, "open: on %s, wire %s (%s over %s), %u s to join, %u s before the cap, "
                       "lookups wait %u ms, setup %u bytes, %s, %s",
                  client->session.provider, client->session.wire, client->session.connection,
@@ -416,8 +425,10 @@ static bool run_end(void)
     net_http_answer_t answer;
     char path[PATH_MAX_BYTES];
     session_path(path, sizeof(path), "end");
+    bool sent = true;
     if (!door_end_body(client->request, sizeof(client->request), client->end_job.outcome,
                        client->end_job.detail, client->end_job.conversation_id)) {
+        sent = false; /* LIA was told nothing: the end stays owed, as one it never answered */
         result.status = LIA_CALL_REFUSED;
         strlcpy(result.code, SETTINGS_REFUSED, sizeof(result.code));
     } else if (call("end", path, client->request, 0, &answer, &result) == LIA_CALL_UNREACHABLE &&
@@ -431,11 +442,20 @@ static bool run_end(void)
     lock();
     door_queue_done(&client->queue, DOOR_JOB_END);
     client->session_open = false;
-    client->session_id[0] = '\0';
+    /* LIA answered (ended, or the session is not one it holds any more): nothing left to end.
+     * Unanswered, LIA may still hold the session, and with it the account's one voice slot: its
+     * id stays, here as in flash, and the next opening, or the next start, ends it first (seen
+     * 2026-12-22: the device kept out until the owner ended the session from LIA's page). */
+    const bool answered = sent && result.status != LIA_CALL_UNREACHABLE;
+    const bool forget = door_orphan_ended(&client->orphan, answered);
+    if (forget) {
+        client->session_id[0] = '\0';
+    }
     unlock();
-    /* LIA answered (ended, or the session is not one it holds any more): nothing left to end
-     * after a restart. Unanswered, the id stays: the next start ends it. */
-    if (result.status != LIA_CALL_UNREACHABLE) {
+    if (!forget) {
+        ESP_LOGW(TAG, "end: %s, owed before the next opening",
+                 sent ? "LIA did not answer" : "it could not be sent");
+    } else {
         const esp_err_t forgotten = store_erase(STORE_KEY_SESSION);
         if (forgotten != ESP_OK) {
             ESP_LOGW(TAG, "end: the session's id not forgotten (%s)", esp_err_to_name(forgotten));
@@ -457,11 +477,11 @@ static unsigned failed_attempts(void)
 
 /* How long a piece of work may take before the device restarts: one call, or a lookup as long as
  * LIA lets it run, and a margin for the name's resolution and the handshake. An opening may read
- * LIA's page first: two calls. */
+ * LIA's page first, then waits for its own answer longer than any other call (LIA_OPEN_WAIT_MS). */
 static uint32_t busy_deadline_ms(job_t job)
 {
     const uint32_t calls_ms = job == JOB_TOOL   ? client->tool_deadline_ms
-                              : job == JOB_OPEN ? 2u * NET_HTTP_TIMEOUT_MS
+                              : job == JOB_OPEN ? NET_HTTP_TIMEOUT_MS + LIA_OPEN_WAIT_MS
                                                 : NET_HTTP_TIMEOUT_MS;
     return calls_ms + SYS_BUSY_MARGIN_MS;
 }
@@ -551,11 +571,14 @@ esp_err_t lia_client_init(const lia_client_callbacks_t *callbacks, const char *c
     made->wires = wires;
     made->wire_count = wire_count;
     made->watch = busy_watch_add("lia_client");
-    /* A session the last start left open (a crash, a restart mid-conversation): ended first. */
-    made->orphan = store_get_str(STORE_KEY_SESSION, made->session_id, sizeof(made->session_id));
-    if (made->orphan) {
+    /* A session the last start left open (a crash, a restart mid-conversation, an end LIA never
+     * answered): ended first. */
+    door_orphan_init(&made->orphan,
+                     store_get_str(STORE_KEY_SESSION, made->session_id, sizeof(made->session_id)));
+    if (door_orphan_owed(&made->orphan)) {
         ESP_LOGI(TAG, "a session the last start left open waits to be ended");
     }
+    (void)store_get_str(STORE_KEY_WIRE, made->last_wire, sizeof(made->last_wire));
     client = made;
     if (xTaskCreatePinnedToCore(door_task, "lia_client", LIA_CLIENT_STACK_BYTES, NULL,
                                 LIA_CLIENT_PRIORITY, &made->task, LIA_CLIENT_CORE) != pdPASS) {
@@ -569,18 +592,26 @@ esp_err_t lia_client_init(const lia_client_callbacks_t *callbacks, const char *c
     return ESP_OK;
 }
 
-/* Under the lock: the session a restart left open is ended first, as any end goes (its words
- * still relayed); an opening asked meanwhile follows it. */
-static bool begin_orphan_end(void)
+/* Under the lock: a session left open (by a restart, or by an end LIA never answered) is ended
+ * first, as any end goes (its words still relayed); an opening asked meanwhile follows it.
+ * Returns its close code, NULL when nothing is owed or a session is open. */
+static const char *begin_orphan_end(void)
 {
-    if (!client->orphan || client->session_open) {
-        return false;
+    if (client->session_open) {
+        return NULL; /* asked first: taking what is owed would lose it */
     }
-    client->orphan = false;
-    client->session_open = true;
-    door_queue_init(&client->queue);
-    door_queue_end(&client->queue, LIA_OUTCOME_ERROR, ORPHAN_DETAIL, "");
-    return true;
+    const char *code = door_orphan_take(&client->orphan);
+    if (code != NULL) {
+        client->session_open = true;
+        door_queue_init(&client->queue);
+        door_queue_end(&client->queue, LIA_OUTCOME_ERROR, code, "");
+    }
+    return code;
+}
+
+const char *lia_client_last_wire(void)
+{
+    return client != NULL ? client->last_wire : "";
 }
 
 bool lia_client_open(void)
@@ -590,11 +621,12 @@ bool lia_client_open(void)
     }
     lock();
     const bool asked = !client->session_open && !client->open_asked;
-    if (asked) {
-        begin_orphan_end();
-    }
+    const char *owed = asked ? begin_orphan_end() : NULL;
     client->open_asked = client->open_asked || asked;
     unlock();
+    if (owed != NULL) {
+        ESP_LOGI(TAG, "open: a session left open is ended first (%s)", owed);
+    }
     if (asked) {
         wake();
     }
@@ -607,13 +639,13 @@ bool lia_client_close_orphan(void)
         return false;
     }
     lock();
-    const bool begun = !client->open_asked && begin_orphan_end();
+    const char *owed = !client->open_asked ? begin_orphan_end() : NULL;
     unlock();
-    if (begun) {
-        ESP_LOGI(TAG, "a session the last start left open is ended first");
+    if (owed != NULL) {
+        ESP_LOGI(TAG, "a session the last start left open is ended first (%s)", owed);
         wake();
     }
-    return begun;
+    return owed != NULL;
 }
 
 bool lia_client_tool(const char *call_id, const char *name, const char *args_json)

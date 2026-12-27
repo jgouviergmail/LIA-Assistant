@@ -7,7 +7,8 @@ then, against the rows of THIS mailbox (``source``):
   number per read (``MAIL_ANALYSIS_NEW_PER_SYNC``: the next read is then due at once, so a
   whole inbox is read in a few passes, never one poll at a time), and gets its row: due for
   its sort; set
-  aside, wordless, when it is one of LIA's own SMS command e-mails; ready with no analysis
+  aside, wordless, when it is one of LIA's own e-mails (an SMS command e-mail, or one LIA
+  sent from its own mailbox: ``shared/lia_own_mail``); ready with no analysis
   when it was answered already (``inbox.read_answers``: nothing left to decide about it);
   with the category a rule on its sender gives — a sender the person called noise is never
   sent to a model;
@@ -60,6 +61,7 @@ from src.domains.mail_analysis.repository import (
 )
 from src.domains.mail_analysis.source import MAILBOX_CATEGORY, MailSource, opening, source_of
 from src.domains.mail_analysis.vocabulary import MailAnalysisStatus, MailCategory
+from src.domains.shared.lia_own_mail import lia_addresses_of
 from src.domains.users.models import User
 from src.domains.workbench.mail_query import compose_query
 from src.domains.workbench.schemas.mail import SYSTEM_FOLDER_PREFIX, MailListing
@@ -162,7 +164,9 @@ async def reconcile(
     returned = [message_id for message_id in present & known.keys() if known[message_id]]
     gone = [message_id for message_id in known.keys() - present if not known[message_id]]
     bound = settings.mail_analysis_new_per_sync
-    read = await read_new_mails(client, unknown[:bound], now=now)
+    # Which mailbox is LIA's own, on a short session closed before the provider answers.
+    lia_addresses = await lia_addresses_of(user_id)
+    read = await read_new_mails(client, unknown[:bound], now=now, lia_addresses=lia_addresses)
     answered = await read_answers(client, read.mails, zone=zone)
     more_to_read = len(unknown) > bound and bool(read.mails)
 
@@ -306,7 +310,7 @@ def _new_row(
 ) -> NewRow:
     """The row a new mail starts with (see the module)."""
     digest = sender_digest(user_id, mail.sender_address)
-    if mail.command:
+    if mail.lia_traffic:
         return NewRow(
             message_id=mail.message_id,
             thread_id=mail.thread_id,

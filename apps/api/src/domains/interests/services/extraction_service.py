@@ -58,10 +58,6 @@ from src.core.prompt_layout import single_call_messages
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.time_utils import resolve_zone
 from src.domains.agents.prompts import load_prompt
-from src.domains.agents.services.jev_extraction_observer import (
-    observe_extractor,
-    start_extraction_observation,
-)
 from src.domains.interests.repository import InterestRepository
 from src.domains.interests.schemas import ExtractedInterest
 from src.domains.interests.services.extraction_reading import (
@@ -74,13 +70,13 @@ from src.domains.interests.services.extraction_storage import (
     capture_interest_revision,
     store_interest_extraction,
 )
-from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.shared.extraction_targets import (
     extraction_window,
     find_last_user_message,
 )
 from src.infrastructure.database import get_db_context
 from src.infrastructure.llm import get_llm
+from src.infrastructure.llm.answer_text import parsable_text
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
 from src.infrastructure.llm.message_view import present_label
 from src.infrastructure.llm.usage_metadata import UsageTokens, tokens_from_response
@@ -390,7 +386,7 @@ def _render_extraction_prompt(
     now: datetime | None = None,
     identity: OwnerIdentity | None = None,
 ) -> str:
-    """Render the same complete policy and state for the extractor and observer.
+    """Render the complete policy and state the extractor reads.
 
     The present is written in the person's zone, beside an exchange stamped in it
     (ADR-381 amendment): one clock for every relative date. Who the person is is told
@@ -528,7 +524,6 @@ async def _analyze_interests_core(
     import time as _time
 
     _llm_start = _time.time()
-    observation = start_extraction_observation(prompt)
     result = await invoke_with_instrumentation(
         llm=llm,
         llm_type="interest_extraction",
@@ -537,8 +532,7 @@ async def _analyze_interests_core(
         user_id=user_id,
     )
     _llm_duration_ms = (_time.time() - _llm_start) * 1000
-    observation.set_output(result.text)
-    result_content = result.text
+    result_content = parsable_text(result)
 
     # DEBUG: Log LLM response
     logger.info(
@@ -553,7 +547,6 @@ async def _analyze_interests_core(
 
     # Parse extraction result
     extracted_interests = _parse_extraction_result(result_content)
-    observation.set_proposals(len(extracted_interests))
 
     # Build result
     analysis_result = InterestAnalysisResult(
@@ -594,7 +587,6 @@ async def _analyze_interests_core(
 # ============================================================================
 
 
-@observe_extractor(JevUsage.OBSERVE_INTERESTS)
 async def extract_interests_background(
     user_id: str,
     messages: list[BaseMessage],

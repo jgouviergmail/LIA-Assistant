@@ -431,7 +431,7 @@ factory firmware; architecture.
 | Echo on a small open board | Listen with echo cancellation on; fall back to the half-duplex gate if the agent interrupts itself |
 | Lookup latency dominated by TLS handshakes | One kept-alive connection to LIA per session; measure the door's round trip |
 | 60 frames per second while audio runs | Frame-time histogram in a session; degrade to 30 if a core saturates |
-| No tearing signal wired | Judge fast saccades on the panel |
+| The panel's tearing signal left unused (written here as « not wired » until 2026-12-22: both boards' schematics wire it, `LCD_TE` on GPIO 13) | Judged on the panel: the owner saw the eyes torn on fast sideways motion (2026-12-22); the frames are timed by the panel's scan since ([COMPANION_FIRMWARE.md](../../technical/COMPANION_FIRMWARE.md) § 7) |
 | Start latency (several vendor calls) | Measure; the connecting animation covers it |
 
 ## 8. Owner decisions, with the default taken if nothing is said

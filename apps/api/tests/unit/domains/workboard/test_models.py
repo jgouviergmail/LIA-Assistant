@@ -67,8 +67,10 @@ class TestVocabulary:
         assert [p.value for p in TicketPriority] == ["low", "medium", "high", "urgent"]
 
     def test_assignee_and_actor_kinds(self) -> None:
-        assert {k.value for k in AssigneeKind} == {"human", "lia"}
-        assert {k.value for k in ActorKind} == {"user", "lia", "peer"}
+        # The administration (2026-12-23): a third holder, a fourth actor — a
+        # role, never an account (``test_feedback_vocabulary``).
+        assert {k.value for k in AssigneeKind} == {"human", "lia", "admin"}
+        assert {k.value for k in ActorKind} == {"user", "lia", "peer", "admin"}
 
     def test_event_kinds(self) -> None:
         assert {k.value for k in TicketEventKind} == {

@@ -52,6 +52,7 @@ from src.infrastructure.proactive.notification import (
     send_notification_to_channels,
     with_discussion,
 )
+from src.infrastructure.proactive.notification_email import email_if_switched
 
 if TYPE_CHECKING:
     from src.core.conversation_target import ConversationOrigin
@@ -399,7 +400,8 @@ async def notify_result(
 ) -> None:
     """Tell the routine's answer through the channels its owner switched on (ADR-406).
 
-    Each best-effort; the archive is ``stream_chat_response``'s. The push (the
+    Each best-effort; the archive is ``stream_chat_response``'s. An e-mail from LIA's
+    own mailbox leaves with the e-mail switched on, before anything else. The push (the
     external channels first, then the devices and ntfy) leaves only with the push
     switched on; the open app always hears it, its toast as switched; the banner
     keeps it until read, its notice pointing at the answer the run archived —
@@ -423,6 +425,11 @@ async def notify_result(
         f"{label_separator(user_language)}{action.title}"
     )
     notification_text = plain_text_for_notification(content)
+    # The fourth channel, switched on its own: LIA's own mailbox. Reached FIRST, like the
+    # external channels: the push writes device rows the tick's session then holds.
+    await email_if_switched(
+        channels, user_id, title=title, body=content, run_id=run_id, language=user_language
+    )
     if channels.push_allowed():
         await _push_result(
             db,

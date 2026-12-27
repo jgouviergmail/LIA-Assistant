@@ -56,6 +56,7 @@ subagent_outcomes_total = Counter(
     "Finished sub-agent executions by how they ended",
     # outcome: answered | closed_on_budget (the closing pass wrote the answer:
     # the budget ended the research) | truncated (cut at the output budget) |
+    # refused (the provider declined the last call, amendment 2026-12-22) |
     # empty | error — ADR-083 amendment 2026-10-13.
     ["agent_name", "outcome"],
 )

@@ -17,13 +17,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from src.core.claude_surface import claude_surface
 from src.core.constants import (
     CAPABILITY_PROVENANCE_DECLARED,
     LLM_RUN_BOUND_MARGIN_SECONDS,
     WRITING_ASSIST_SLOT,
 )
 from src.core.llm_agent_config import LLMAgentConfig
-from src.core.reasoning_intent import ReasoningIntent
+from src.core.reasoning_intent import ReasoningIntent, requested_level
 from src.core.reasoning_profiles import resolve_reasoning_profile
 from src.infrastructure.observability.logging import get_logger
 
@@ -183,6 +184,36 @@ def _merged_config(agent_type: str, *, settings: Settings | None = None) -> LLMA
     return defaults if not override else merge_config(defaults, override)
 
 
+def chosen_reasoning_level(
+    agent_type: str, effective: LLMAgentConfig, default: LLMAgentConfig
+) -> ReasoningIntent | None:
+    """The reasoning level somebody CHOSE for the model this slot runs, if anybody did.
+
+    A level is a choice when it is the shipped default on its own model, or when
+    an administrator stored it. A slot whose override names another model and no
+    level keeps its own default level, which the runtime serves through that
+    model's ladder on purpose (ADR-245, amendments 2026-09-05 and 2026-12-22):
+    nobody chose it for that model, so nothing holds it to that model's ladder.
+
+    Args:
+        agent_type: The slot.
+        effective: The configuration the slot runs with.
+        default: The slot's shipped default.
+
+    Returns:
+        The slot's level when it was chosen for this model, ``None`` when it is
+        inherited onto another one.
+    """
+    from src.domains.llm_config.cache import LLMConfigOverrideCache
+
+    if effective.model == default.model:
+        return effective.reasoning_effort
+    override = LLMConfigOverrideCache.get_override(_resolve_canonical_type(agent_type))
+    if override is not None and override.get("reasoning_effort") is not None:
+        return effective.reasoning_effort
+    return None
+
+
 def merge_config(defaults: LLMAgentConfig, overrides: dict[str, Any]) -> LLMAgentConfig:
     """Merge DB overrides onto code defaults, producing effective config.
 
@@ -224,6 +255,52 @@ def merge_config(defaults: LLMAgentConfig, overrides: dict[str, Any]) -> LLMAgen
     return LLMAgentConfig(**merged)
 
 
+def _honours_no_reasoning(config: LLMAgentConfig) -> bool:
+    """Whether asking this slot's model for no reasoning stops it from reasoning.
+
+    An UNKNOWN family also answers ``can_disable=True`` -- it carries no claim
+    either way -- but its ``none`` translates to no kwarg at all: the model may
+    still be thinking, so doubt answers no.
+
+    Args:
+        config: The slot's effective configuration.
+
+    Returns:
+        True only where the resolved profile declares an off switch.
+    """
+    from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
+
+    caps = ModelCapabilitiesCache.get(config.model)
+    declared = getattr(caps, "reasoning_enum_values", None)
+    profile = resolve_reasoning_profile(
+        config.provider, config.model, model_levels=tuple(declared) if declared else None
+    )
+    return profile.can_disable and profile.source != "unknown"
+
+
+def may_write_its_reasoning(config: LLMAgentConfig) -> bool:
+    """Whether a prompt may ask this slot's model to write its reasoning in its answer.
+
+    The newer Claude generations may decline such a request (HTTP 200, no answer,
+    category ``reasoning_extraction``: ``ClaudeSurface.refuses_written_reasoning``).
+    They think on their own, so the instruction asks for the same deliberation a
+    second time and is worth nothing there. A slot whose thinking is switched OFF is
+    the exception: the written block is then the only deliberation the model has.
+    The vendor exempts no setting, so that slot runs the risk; it was never met with
+    the thinking off (0 of 264 browser calls, ADR-310 amendment 2026-12-22), and a
+    refusal is counted and named (``react_output_guard``, ``react_runner``).
+
+    Args:
+        config: The slot's effective configuration.
+
+    Returns:
+        False only for a Claude generation that may decline it and thinks in this slot.
+    """
+    if config.provider != "anthropic" or not claude_surface(config.model).refuses_written_reasoning:
+        return True
+    return requested_level(config.reasoning_effort) == "none" and _honours_no_reasoning(config)
+
+
 def short_answer_config(
     agent_type: str, *, max_tokens: int | None = None, temperature: float | None = None
 ) -> LLMAgentConfig:
@@ -260,23 +337,15 @@ def short_answer_config(
         The slot's effective configuration with the overrides applied.
     """
     from src.core.config import settings as app_settings
-    from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
 
     config = get_llm_config_for_agent(app_settings, agent_type)
     updates: dict[str, Any] = {}
     if temperature is not None:
         updates["temperature"] = temperature
 
-    caps = ModelCapabilitiesCache.get(config.model)
-    declared = getattr(caps, "reasoning_enum_values", None)
-    profile = resolve_reasoning_profile(
-        config.provider, config.model, model_levels=tuple(declared) if declared else None
-    )
-    # An UNKNOWN family also answers ``can_disable=True`` -- it carries no
-    # claim either way -- but its ``none`` translates to no kwarg at all, so
-    # the cap would land on a model that may still be thinking. Doubt keeps
-    # the slot's budget.
-    if profile.can_disable and profile.source != "unknown":
+    # Doubt keeps the slot's budget: the cap would land on a model that may still
+    # be thinking.
+    if _honours_no_reasoning(config):
         updates["reasoning_effort"] = ReasoningIntent(level="none")
         if max_tokens is not None:
             updates["max_tokens"] = max_tokens

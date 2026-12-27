@@ -1,17 +1,24 @@
-"""Actual LangChain tool node to fake model: SMS data must reach the domain reader."""
+"""Actual LangChain tool node to fake model: SMS data must reach the loop's reader.
+
+The loop is LangChain's own, holding the real SMS read tools. It stands for no loop of the
+application (a sub-loop never binds an SMS tool: ``test_sub_loops_hold_no_sms_guard.py``); it
+runs the tool the way a tool node does, with a real runtime and a real database.
+"""
 
 from contextlib import asynccontextmanager
-from unittest.mock import patch
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain.agents import create_agent
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.store.memory import InMemoryStore
 
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
-from src.domains.agents.registry import AgentRegistry
 from src.domains.agents.sms.catalogue_manifests import SMS_AGENT_MANIFEST as SMS_AGENT_MANIFEST
+from src.domains.agents.tools.sms_tools import get_sms_tool, list_sms_tool, search_sms_tool
 from src.domains.sms.identity import IdentityBook
 from src.domains.sms.ingestion import SmsIngestionService
 from tests.integration.test_application_memory_independent_transactions import (
@@ -19,18 +26,25 @@ from tests.integration.test_application_memory_independent_transactions import (
 )
 from tests.integration.test_sms_ingestion import authority, message
 from tests.integration.test_sms_relations import sms_actor_session as sms_actor_session
-from tests.unit.domains.agents.graphs.test_base_agent_builder_invocation import (
-    _captured_prompts,
-    _CapturingChatModel,
-)
-from tests.unit.domains.agents.sms.sms_reader_agent import build_sms_reader
 
 pytestmark = pytest.mark.integration
 
+# Module-level capture store: ``BaseChatModel`` is a pydantic model, so a class
+# attribute would become a field. A plain module global stays out of its way.
+captured_prompts: list[list[BaseMessage]] = []
 
-class SmsCallingModel(_CapturingChatModel):
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        _captured_prompts.append(list(messages))
+
+class SmsCallingModel(BaseChatModel):
+    """A chat model that asks for the last SMS once, then answers « ok » to what it is shown."""
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        captured_prompts.append(list(messages))
         reply = (
             AIMessage(content="ok")
             if any(isinstance(item, ToolMessage) for item in messages)
@@ -42,6 +56,13 @@ class SmsCallingModel(_CapturingChatModel):
             )
         )
         return ChatResult(generations=[ChatGeneration(message=reply)])
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> SmsCallingModel:
+        return self
+
+    @property
+    def _llm_type(self) -> str:
+        return "sms-calling-fake"
 
 
 async def test_actual_sms_tool_node_supplies_literal_body_to_domain_model(
@@ -70,38 +91,21 @@ async def test_actual_sms_tool_node_supplies_literal_body_to_domain_model(
         conversation_id=str(uuid4()),
         store=InMemoryStore(),
     )
-    _captured_prompts.clear()
-    with (
-        patch(
-            "src.domains.agents.graphs.base_agent_builder.get_llm", return_value=SmsCallingModel()
-        ),
-        patch(
-            "src.infrastructure.llm.providers.adapter.configured_api_key",
-            return_value="test-only-inert-key",
-        ) as configured_key,
-        # The history summarizer names no model: it asks the factory for the
-        # ``compaction`` slot (infrastructure/llm/slot_summarization.py).
-        patch(
-            "src.infrastructure.llm.slot_summarization.get_llm",
-            return_value=_CapturingChatModel(),
-        ) as summarizer,
-        patch(
-            "src.domains.agents.registry.get_global_registry",
-            return_value=AgentRegistry(store=context.store),
-        ),
-    ):
-        agent = build_sms_reader()
-    # Building the reader asks for no provider key outside the factory any more.
-    configured_key.assert_not_called()
-    summarizer.assert_called_once_with("compaction")
+    captured_prompts.clear()
+    agent = create_agent(
+        model=SmsCallingModel(),
+        tools=[get_sms_tool, list_sms_tool, search_sms_tool],
+        system_prompt="Read the SMS the tools return.",
+        store=context.store,
+    )
     await agent.ainvoke(
         {"messages": [HumanMessage(content="Read the last SMS")]},
         config={"configurable": {"thread_id": context.thread_id}},
         context=context,
     )
-    assert len(_captured_prompts) == 2
-    tool_messages = [item for item in _captured_prompts[-1] if isinstance(item, ToolMessage)]
+    assert len(captured_prompts) == 2
+    tool_messages = [item for item in captured_prompts[-1] if isinstance(item, ToolMessage)]
     tool_text = "\n".join(str(item.content) for item in tool_messages)
     assert "configuration_error" not in tool_text
     assert "LITERAL_SMS_EVIDENCE_FOR_DOMAIN_MODEL" in tool_text
-    _captured_prompts.clear()
+    captured_prompts.clear()

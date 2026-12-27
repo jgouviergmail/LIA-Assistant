@@ -5,8 +5,10 @@ Implements comprehensive LangGraph-specific metrics beyond node-level tracking:
 - Graph execution lifecycle (start, completion, errors)
 - Node transitions and conditional routing decisions
 - State management (updates, payload sizes)
-- SubGraph invocations (browser_agent)
 - Streaming event distribution
+
+The three sub-graph series (invocations, duration, tool calls) left with the
+compiled-agent wrapper that alone produced them (ADR-107 amendment 2026-12-22 (b)).
 
 Complements existing metrics_agents.py (node-level) with framework-level insights.
 
@@ -148,6 +150,10 @@ A steady ``call_block`` rate means turns keep ending with work in flight —
 a budget too tight, not a bug. A spike after a deploy means a history shape
 changed under us: on 2026-09-02 that exact condition ran unseen for hours
 because the only trace was a log line no panel reads.
+
+It has ONE writer, ``message_filters.record_history_repair``, which also offers the
+repair to the debug panel as the ``history_repaired`` verdict: a repair is said where
+it is counted (guard ``test_history_repair_door_guard.py``).
 """
 
 
@@ -161,34 +167,6 @@ langgraph_state_size_bytes = Histogram(
 )
 
 # ============================================================================
-# SUBGRAPH INVOCATION METRICS
-# ============================================================================
-
-langgraph_subgraph_invocations_total = Counter(
-    "langgraph_subgraph_invocations_total",
-    "SubGraph invocations (browser_agent)",
-    ["agent_name", "status"],  # agent_name: browser_agent, status: success/error
-    # Track specialized agent usage
-    # Different from agent_node_executions_total (includes non-subgraph nodes like router)
-)
-
-langgraph_subgraph_duration_seconds = Histogram(
-    "langgraph_subgraph_duration_seconds",
-    "SubGraph execution duration (ReAct loop)",
-    ["agent_name"],
-    buckets=[0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0],
-    # Optimized for agent ReAct loops
-)
-
-langgraph_subgraph_tool_calls_total = Counter(
-    "langgraph_subgraph_tool_calls_total",
-    "Tool calls within subgraphs (ReAct loop iterations)",
-    ["agent_name", "tool_name"],
-    # agent_name: browser_agent
-    # Track ReAct loop behavior: average iterations before success
-)
-
-# ============================================================================
 # STREAMING EVENT METRICS (SSE)
 # ============================================================================
 
@@ -199,18 +177,6 @@ langgraph_streaming_chunks_total = Counter(
     # event_type: STREAM_START/STREAM_TOKEN/STREAM_COMPLETE/STREAM_ERROR/STREAM_INTERRUPT
     # Track streaming lifecycle
     # Complement sse_streaming_duration_seconds (total duration)
-)
-
-llm_reasoning_stream_double_call_total = Counter(
-    "llm_reasoning_stream_double_call_total",
-    "Buffered structured-output reasoning streams that yielded no terminal "
-    "output and forced a SECOND full LLM call (silent double cost). The "
-    "(provider, model, path) combination is negative-cached after the first "
-    "occurrence, so this should fire at most once per combination per worker.",
-    ["provider", "model", "path"],
-    # path: native_structured / json_mode
-    # Alert if >0: a provider/model/path combination buffers astream_events —
-    # live reasoning should be disabled for it (the cache does so automatically)
 )
 
 # ============================================================================

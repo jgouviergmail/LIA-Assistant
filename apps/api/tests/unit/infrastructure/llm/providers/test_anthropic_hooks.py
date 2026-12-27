@@ -10,7 +10,7 @@ fail HERE rather than bill one-hour writes at the five-minute rate in silence.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from types import SimpleNamespace
 from typing import Any
 
@@ -51,7 +51,6 @@ from src.infrastructure.llm.providers.anthropic_hooks import (
     with_refusal_category,
     with_stream_write_breakdown,
 )
-from src.infrastructure.llm.reasoning_stream import stream_reasoning_events
 from src.infrastructure.llm.usage_metadata import (
     STREAM_CACHE_WRITE_EXTENDED_KEY,
     STREAM_CACHE_WRITE_SHORT_KEY,
@@ -136,6 +135,20 @@ class _Stream:
             yield event
 
 
+class _Raw:
+    """The SDK's raw response around what it parsed, with no header of its own.
+
+    The client's ``_acreate`` hands it back, and the adapter parses it itself
+    (langchain-anthropic 1.9).
+    """
+
+    def __init__(self, parsed: Any) -> None:
+        self._parsed = parsed
+
+    def parse(self) -> Any:
+        return self._parsed
+
+
 def _hooked(model: str = MODEL) -> ChatAnthropic:
     """A real Claude client carrying LIA's hooks; nothing is ever sent."""
     llm = ChatAnthropic(model=model, api_key="sk-test", max_tokens=64)
@@ -143,14 +156,19 @@ def _hooked(model: str = MODEL) -> ChatAnthropic:
     return llm
 
 
+def _scripted(llm: ChatAnthropic, respond: Callable[[dict[str, Any]], Any]) -> None:
+    """Replace the client's transport by ``respond``, in the form the adapter reads."""
+
+    async def _acreate(payload: dict[str, Any]) -> _Raw:
+        return _Raw(respond(payload))
+
+    object.__setattr__(llm, "_acreate", _acreate)
+
+
 def _client(response: Any) -> ChatAnthropic:
     """A real client whose transport is replaced by ``response``."""
     llm = _hooked()
-
-    async def _acreate(payload: dict[str, Any]) -> Any:
-        return _Stream(response) if payload.get("stream") else response
-
-    object.__setattr__(llm, "_acreate", _acreate)
+    _scripted(llm, lambda payload: _Stream(response) if payload.get("stream") else response)
     return llm
 
 
@@ -281,22 +299,22 @@ class TestTheRequestHook:
         assert inside["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
         assert outside["system"][0]["cache_control"] == {"type": "ephemeral"}
 
-    async def test_the_declared_lifetime_crosses_the_event_stream(self) -> None:
-        """The ReAct node calls its model through ``astream_events``: the scope
-        declared around that call must reach the request body built inside it."""
+    async def test_the_declared_lifetime_reaches_an_awaited_call(self) -> None:
+        """The ReAct node awaits its model inside the scope: the lifetime declared
+        around that call must reach the request body built inside it."""
         sent: list[dict[str, Any]] = []
         llm = _hooked()
 
-        async def _acreate(payload: dict[str, Any]) -> Any:
+        def respond(payload: dict[str, Any]) -> Any:
             sent.append(payload)
-            return _Stream(_stream_events(written=0, short=0, extended=0))
+            return _message(_usage(written=0, short=0, extended=0), text="Hi")
 
-        object.__setattr__(llm, "_acreate", _acreate)
+        _scripted(llm, respond)
         system = "Static rules.\n" * 50 + f"{DYNAMIC_CONTEXT_MARKER}\nToday: 2026-10-22"
         request = [SystemMessage(content=system), HumanMessage(content="Hello")]
         with extended_prompt_cache_horizon(True):
-            await stream_reasoning_events(llm, request, emit=lambda _text: None)
-        await stream_reasoning_events(llm, request, emit=lambda _text: None)
+            await llm.ainvoke(request)
+        await llm.ainvoke(request)
         assert [payload["system"][0]["cache_control"] for payload in sent] == [
             {"type": "ephemeral", "ttl": "1h"},
             {"type": "ephemeral"},

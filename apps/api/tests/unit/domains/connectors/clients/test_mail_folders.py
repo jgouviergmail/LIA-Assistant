@@ -206,22 +206,25 @@ class TestOutlookReadsTheFolderNamed:
 
 
 class _WholeMailbox(_Graph):
-    """A mailbox whose every folder ``/me/messages`` reads, its trash found by its role."""
+    """A mailbox whose every folder ``/me/messages`` reads, two of them found by their role."""
 
-    def __init__(self, messages: list[dict[str, Any]], *, trash: bool = True) -> None:
+    def __init__(
+        self, messages: list[dict[str, Any]], *, trash: bool = True, sent: bool = True
+    ) -> None:
         super().__init__(_MAILBOX)
         self.messages = messages
-        self.trash = trash
+        self.known = {"deleteditems": trash and "trash-id", "sentitems": sent and "sent-id"}
 
     async def __call__(self, method: str, endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
         if endpoint == "/me/messages":
             self.calls.append((endpoint, params))
             return {"value": self.messages}
-        if endpoint == "/me/mailFolders/deleteditems":
+        role = endpoint.rsplit("/", 1)[-1]
+        if role in self.known:
             self.calls.append((endpoint, params))
-            if not self.trash:
+            if not self.known[role]:
                 raise ConnectorAPIError("microsoft_outlook", 404, "absent")
-            return {"id": "trash-id"}
+            return {"id": self.known[role]}
         return await super().__call__(method, endpoint, params)
 
 
@@ -246,10 +249,9 @@ class TestOutlookReadsTheWholeMailbox:
 
         page = await outlook.search_emails("from:paul in:anywhere -in:trash", max_results=10)
 
-        assert [endpoint for endpoint, _ in graph.calls] == [
-            "/me/mailFolders/deleteditems",
-            "/me/messages",
-        ]
+        *folders, listing = [endpoint for endpoint, _ in graph.calls]
+        assert set(folders) == {"/me/mailFolders/deleteditems", "/me/mailFolders/sentitems"}
+        assert (len(folders), listing) == (2, "/me/messages")
         assert [message["subject"] for message in page["messages"]] == ["archived"]
         assert page["set_aside_on_page"] == 1
         assert "parentFolderId" in graph.calls[-1][1]["$select"]
@@ -299,6 +301,43 @@ class TestOutlookReadsTheWholeMailbox:
 
         assert page.ids == ("id-archived",)
         assert "parentFolderId" in graph.calls[-1][1]["$select"]
+        # Ids say nothing of who wrote: the Sent folder is not asked for.
+        assert "/me/mailFolders/sentitems" not in [endpoint for endpoint, _ in graph.calls]
+
+    async def test_each_message_says_whether_the_person_sent_it(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Gmail says it on every message; Graph by the folder the message sits in (ADR-412)."""
+        graph = _WholeMailbox([_found("mine", "sent-id"), _found("theirs", "archive-id")])
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        page = await outlook.search_emails("in:anywhere", max_results=10)
+
+        said = {message["subject"]: message["labelIds"] for message in page["messages"]}
+        assert said == {"mine": ["SENT"], "theirs": []}
+
+    async def test_a_mailbox_that_never_sent_anything_says_nobody_did(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        graph = _WholeMailbox([_found("theirs", "archive-id")], sent=False)
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        page = await outlook.search_emails("in:anywhere", max_results=10)
+
+        assert [message["labelIds"] for message in page["messages"]] == [[]]
+
+    async def test_a_folder_is_asked_once_however_many_pages_are_read(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A folder keeps its id, and a reader that wants a number may read many pages."""
+        graph = _WholeMailbox([_found("archived", "archive-id")])
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        for _page in range(3):
+            await outlook.search_emails("in:anywhere -in:trash", max_results=10)
+
+        asked = [endpoint for endpoint, _ in graph.calls if endpoint != "/me/messages"]
+        assert sorted(asked) == ["/me/mailFolders/deleteditems", "/me/mailFolders/sentitems"]
 
 
 def _mail(subject: str) -> EmailMessage:

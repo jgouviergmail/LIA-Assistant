@@ -74,11 +74,13 @@ scrape_configs:
     # families were read; the rest cost head memory for nothing. The active
     # page cache joined on 2026-11-10: ContainerMemoryNearLimit subtracts it
     # from the working set. container_last_seen left on 2026-12-04 with the
-    # legacy ContainerDown alert, its only reader. A panel
+    # legacy ContainerDown alert, its only reader. The CPU limit and the
+    # throttled periods joined on 2026-12-26: a usage read without its limit
+    # says nothing once the instance moves to another machine. A panel
     # added on a dropped family fails test_pipeline_keep_lists_guard.
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: 'container_cpu_usage_seconds_total|container_memory_total_active_file_bytes|container_memory_usage_bytes|container_memory_working_set_bytes|container_network_receive_bytes_total|container_network_transmit_bytes_total|container_spec_memory_limit_bytes|container_start_time_seconds'
+        regex: 'container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_usage_seconds_total|container_memory_total_active_file_bytes|container_memory_usage_bytes|container_memory_working_set_bytes|container_network_receive_bytes_total|container_network_transmit_bytes_total|container_spec_cpu_period|container_spec_cpu_quota|container_spec_memory_limit_bytes|container_start_time_seconds'
         action: keep
 
   # PostgreSQL, through postgres_exporter
@@ -223,6 +225,27 @@ scrape_configs:
       - targets: ['http://egress:9094/healthz']
         labels:
           service: 'sandbox-egress'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 'blackbox-exporter:9115'
+
+  # The API's own readiness (GET /ready, ADR-115) — feeds ApiNotReady. The
+  # metrics are scraped on a port of their own (api:9091), which answers while
+  # every worker refuses requests: `up` never says that LIA serves. The address
+  # differs by stack (http in production, https in development), so each compose
+  # file names its own in BLACKBOX_API_READY_URL and the entrypoint renders it.
+  - job_name: 'blackbox-api'
+    scrape_interval: 30s
+    metrics_path: /probe
+    params:
+      module: [http_2xx_internal]
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/file_sd/api_ready.yml
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

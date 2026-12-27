@@ -1,0 +1,51 @@
+[
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    return unit((-gravity_y - from) / (1.0f - from));",
+    "mutant": "    (void)from;\n    return unit(-gravity_y);",
+    "proves": "the eyes fall to the top only once the device is well upside down"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    const float from = within(cfg->upside_down_from_g, 0.0f, 0.95f);",
+    "mutant": "    const float from = cfg->upside_down_from_g;",
+    "proves": "a setting off its range is brought back into it"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    *fall_y = -upside_down_of(cfg, gy) * room_up;",
+    "mutant": "    *fall_y = -upside_down_of(cfg, gy) * room_up * 0.0f;",
+    "proves": "upside down, the eyes fall to the top edge"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    *fall_y = -upside_down_of(cfg, gy) * room_up;",
+    "mutant": "    *fall_y = -upside_down_of(cfg, gy) * room_up + roll_x * room_up;",
+    "proves": "what rolls the eyes across never moves them up or down"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_director",
+    "original": "    *fall_y = -upside_down_of(cfg, gy) * room_up;",
+    "mutant": "    *fall_y = (gy - e->gravity_rest_y) * room_up - upside_down_of(cfg, gy) * room_up;",
+    "proves": "taken in hand from a desk, the eyes keep their height"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_acting",
+    "original": "    const float hold_y = -upside_down_of(cfg, e->inputs.gravity_y) / EDGE_HOLDS_FULL_G;",
+    "mutant": "    const float hold_y = fminf(e->inputs.gravity_y, 0.0f) / EDGE_HOLDS_FULL_G;",
+    "proves": "short of upside down, no eye is held by the top edge"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "test": "test_acting",
+    "original": "    const float hold_y = -upside_down_of(cfg, e->inputs.gravity_y) / EDGE_HOLDS_FULL_G;",
+    "mutant": "    const float hold_y = 0.0f;",
+    "proves": "upside down, an eye is held by the top edge it fell against"
+  }
+]

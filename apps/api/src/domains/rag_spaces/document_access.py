@@ -66,6 +66,7 @@ def raise_document_not_found(document_id: uuid.UUID) -> NoReturn:
     raise BaseAPIException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="Document not found",
+        log_level="info",
         log_event="rag_document_not_found",
         document_id=str(document_id),
     )

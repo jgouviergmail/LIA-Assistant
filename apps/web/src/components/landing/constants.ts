@@ -14,6 +14,9 @@
  *   Re-measured 2026-11-06: 38 manifests (`agent_count` of `catalogue_initialized`
  *   on dev).
  * - tools: tool manifests the running catalogue actually EXPOSES, not the count
+ *   Re-measured 2026-12-27 (v7.2.0): 383 native tool manifests and 42 agent
+ *   manifests, the same method; the documents' list and extraction tools and
+ *   the proposed skill's two tools joined.
  *   Re-measured 2026-12-19 (v7.1.0): 379 native tool manifests and 42 agent
  *   manifests, the same method; Media's two makers tools joined (the director's
  *   films, the creator's works).
@@ -145,6 +148,10 @@
  *   over the 471 of v1.29.0 (instance ceiling, administrable capabilities and
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
+ *   Measured for v7.2.0: backend 98,834 in 5,825 files
+ *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-27)
+ *   + frontend 30,108 in 2,133 files (vitest list, 2026-12-27)
+ *   = 128,942; rounded strictly down to 128,900.
  *   Measured for v7.1.0: backend 90,017 in 5,562 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-19)
  *   + frontend 28,424 in 2,047 files (vitest list, 2026-12-19)
@@ -524,14 +531,14 @@
 
 export const LANDING_STATS = {
   agents: 42,
-  tools: 379,
+  tools: 383,
   providers: 7,
   voiceLanguages: 99,
-  metrics: 715,
+  metrics: 730,
   uiLanguages: 6,
-  tests: 118400,
-  adrs: 422,
-  releases: 304,
+  tests: 128900,
+  adrs: 428,
+  releases: 305,
   auditScore: '7.9/10',
   auditAreas: 24,
   composioApps: 2000,
@@ -550,3 +557,13 @@ export const AUDIT_REPORT_URL =
 
 /** LIA's own Instagram account — target of the hero's follow badge. */
 export const LIA_INSTAGRAM_URL = 'https://www.instagram.com/liamyassistant';
+
+/**
+ * Where « Installer LIA » leads: the README's quick start, the command and its prerequisites
+ * on one screen. A plain module on purpose: server and client components both read it.
+ */
+export const INSTALL_GUIDE_URL = 'https://github.com/jgouviergmail/LIA-Assistant#quick-start';
+
+/** The README's one-line start of the guided installer, shown as it must be typed. */
+export const INSTALL_COMMAND =
+  'git clone --depth 1 https://github.com/jgouviergmail/LIA-Assistant.git && cd LIA-Assistant && ./install.sh';

@@ -30,6 +30,7 @@ from src.infrastructure.scheduler.voice_session_closing import (
 pytestmark = pytest.mark.unit
 
 MODULE = "src.infrastructure.scheduler.voice_session_closing"
+LEARNING = "src.infrastructure.scheduler.voice_learning"
 CARD_ID = uuid.uuid4()
 AT_CLOSING = VoiceSessionUsage(
     tokens_in=100, tokens_out=20, tokens_cache=0, cost_eur=0.01, google_api_requests=0
@@ -196,9 +197,9 @@ async def test_a_delegated_closing_restates_its_card_once_the_learning_spent() -
         patch(f"{MODULE}.aggregate_usage", AsyncMock(side_effect=[AT_CLOSING, AFTER_LEARNING])),
         patch(f"{MODULE}.record_decision", AsyncMock()),
         patch(f"{MODULE}.archive_row", archive),
-        patch(f"{MODULE}.extract_memories_background", AsyncMock(return_value=1)),
-        patch(f"{MODULE}.extract_interests_background", AsyncMock(return_value=0)),
-        patch(f"{MODULE}.TrackingContext", tracking),
+        patch(f"{LEARNING}.extract_memories_background", AsyncMock(return_value=1)),
+        patch(f"{LEARNING}.extract_interests_background", AsyncMock(return_value=0)),
+        patch(f"{LEARNING}.TrackingContext", tracking),
         patch(f"{MODULE}.get_db_context", _context),
         patch(f"{MODULE}.session_card", AsyncMock(return_value=card)),
         patch(f"{MODULE}.rewrite_session_card", rewrite),

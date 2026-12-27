@@ -130,8 +130,15 @@ class TestTheExecution:
 
         answer = await self._execute(client, self.CARD)
 
-        client.share_with.assert_awaited_once_with("f1", "ana@x.org", "writer")
+        client.share_with.assert_awaited_once_with("f1", "ana@x.org", "writer", message=None)
         assert answer == {"success": True, "file_id": "f1"}
+
+    async def test_the_words_the_card_showed_go_with_it(self) -> None:
+        client = _client()
+
+        await self._execute(client, {**self.CARD, "message": "Voilà."})
+
+        client.share_with.assert_awaited_once_with("f1", "ana@x.org", "writer", message="Voilà.")
 
     async def test_a_role_off_the_vocabulary_shares_nothing(self) -> None:
         client = _client()

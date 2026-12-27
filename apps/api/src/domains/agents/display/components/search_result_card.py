@@ -18,7 +18,6 @@ from src.domains.agents.display.components.card_content import (
 from src.domains.agents.display.components.folded_synthesis import render_folded_synthesis
 from src.domains.agents.display.components.research_content import (
     research_identity,
-    research_questions,
     research_sources,
 )
 from src.domains.agents.display.icons import Icons
@@ -46,9 +45,7 @@ class SearchResultCard(BaseComponent):
                     content_html=render_text_content(context),
                     with_separator=False,
                 )
-            body += research_sources(data.get("citations"), ctx) + research_questions(
-                data.get("related_questions"), ctx
-            )
+            body += research_sources(data.get("citations"), ctx)
             variant = "lia-search--answer"
         else:
             title = data.get("title")

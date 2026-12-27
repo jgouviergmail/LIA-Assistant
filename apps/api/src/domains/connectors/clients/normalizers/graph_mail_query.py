@@ -68,7 +68,8 @@ RECEIVED: Final = "receivedDateTime"
 #: Every message postdates it: a filter naming no date is led by the sort
 #: property through it (the documented InefficientFilter rules).
 _EARLIEST: Final = "1900-01-01T00:00:00Z"
-_STAMP: Final = "%Y-%m-%dT%H:%M:%SZ"
+#: What orders a listing on its sort property, the newest first.
+_NEWEST_FIRST: Final = " desc"
 
 #: An operator, negated by a leading ``-`` — never a hyphen inside a word
 #: (``reply-to:`` is a term, not a negated ``to:``).
@@ -143,6 +144,8 @@ class GraphMailQuery:
         excluded_folders: The values its negated ``in:``/``label:`` name, as
             written: reading one folder excludes them all, reading every folder
             sets their messages aside (:meth:`outside`).
+        sent_folder_id: The Sent folder's id, which the client resolves when the
+            request reads every folder; None when nobody asked for it.
     """
 
     folder: str | None
@@ -150,7 +153,29 @@ class GraphMailQuery:
     folder_name: str | None = None
     excludes_its_folder: bool = False
     excluded_folders: tuple[str, ...] = ()
+    sent_folder_id: str | None = None
     _unsent: tuple[_Condition, ...] = field(default=(), repr=False)
+
+    @property
+    def sorted_on(self) -> str | None:
+        """The date the listing sorts on, newest first; None for a ``$search``, which takes none."""
+        return self.params.get("$orderby", "").removesuffix(_NEWEST_FIRST) or None
+
+    def before(self, instant: datetime) -> GraphMailQuery:
+        """This listing, narrowed to the messages whose sort date precedes an instant.
+
+        The bound LEADS the filter: Graph refuses it anywhere else (``InefficientFilter``).
+
+        Args:
+            instant: The bound, of which whole seconds are read.
+
+        Returns:
+            The same query, bounded.
+        """
+        bound = f"{self.sorted_on} lt {graph_stamp(instant)}"
+        held = self.params.get("$filter")
+        bounded = f"{bound} and {held}" if held else bound
+        return replace(self, params={**self.params, "$filter": bounded})
 
     @property
     def reads_whole_mailbox(self) -> bool:
@@ -161,6 +186,23 @@ class GraphMailQuery:
     def reads_sent_folder(self) -> bool:
         """Whether the request reads the Sent folder alone: each hit is one the person sent."""
         return self.folder == GRAPH_SENT_FOLDER and self.folder_name is None
+
+    def was_sent(self, message: Mapping[str, Any]) -> bool:
+        """Whether the folder a hit sits in says the person sent it (ADR-412).
+
+        Graph writes no such word on a message, and two folders can vouch for it: the
+        Sent folder read alone, or the one every hit of a wider reading names.
+
+        Args:
+            message: A hit, as Graph returned it.
+
+        Returns:
+            True for a message of the Sent folder; any other folder says nothing.
+        """
+        if self.reads_sent_folder:
+            return True
+        folder_id = message.get("parentFolderId")
+        return self.sent_folder_id is not None and folder_id == self.sent_folder_id
 
     def outside(self, folder_ids: Collection[str]) -> GraphMailQuery:
         """This query, the messages of ``folder_ids`` set aside on each of its pages.
@@ -229,7 +271,7 @@ def graph_mail_query(text: str, *, sort_property: str = RECEIVED) -> GraphMailQu
     """
     parsed = _parse(text.strip(), sort_property)
     terms, conditions = parsed.terms, parsed.conditions
-    order = f"{sort_property} desc"
+    order = f"{sort_property}{_NEWEST_FIRST}"
     sender = _sole_sender(terms)
     if sender is not None and conditions:
         address = sender.replace("'", "''")
@@ -318,12 +360,12 @@ def _condition(operator: str, value: str, sort_property: str) -> _Condition | No
         if operator == "after":
             return _Condition(
                 _dated(sort_property, lambda instant: instant >= bound),
-                odata=f"{sort_property} ge {bound.strftime(_STAMP)}",
+                odata=f"{sort_property} ge {graph_stamp(bound)}",
                 leads=True,
             )
         return _Condition(
             _dated(sort_property, lambda instant: instant < bound),
-            odata=f"{sort_property} lt {bound.strftime(_STAMP)}",
+            odata=f"{sort_property} lt {graph_stamp(bound)}",
             leads=True,
         )
     state = value.lower()
@@ -415,7 +457,7 @@ def _dated(sort_property: str, accepts: Callable[[datetime], bool]) -> _Check:
     """A page check on a message's ``sort_property`` date; an unreadable one never matches."""
 
     def holds(message: Mapping[str, Any]) -> bool:
-        instant = _instant(message.get(sort_property))
+        instant = graph_instant(message.get(sort_property))
         return instant is not None and accepts(instant)
 
     return holds
@@ -453,7 +495,7 @@ def _flagged(message: Mapping[str, Any]) -> bool:
     return isinstance(flag, Mapping) and flag.get("flagStatus") == "flagged"
 
 
-def _instant(value: Any) -> datetime | None:
+def graph_instant(value: Any) -> datetime | None:
     """A Graph timestamp, aware; None when absent or unreadable."""
     if not isinstance(value, str) or not value:
         return None
@@ -464,4 +506,16 @@ def _instant(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-__all__ = ["RECEIVED", "GraphMailQuery", "graph_mail_query", "well_known_folder"]
+def graph_stamp(instant: datetime) -> str:
+    """An aware instant as a ``$filter`` writes it: in UTC, to the second."""
+    return f"{instant.astimezone(UTC).replace(tzinfo=None).isoformat(timespec='seconds')}Z"
+
+
+__all__ = [
+    "RECEIVED",
+    "GraphMailQuery",
+    "graph_instant",
+    "graph_mail_query",
+    "graph_stamp",
+    "well_known_folder",
+]

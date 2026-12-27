@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "constants.h"
 #include "display_out/brightness.h"
@@ -164,7 +165,8 @@ static void the_face_gives_the_light_its_mood_where_it_shows_it(void)
     brightness_moment_t moment = {.lit = true, .listening = true, .asleep = true};
     brightness_face(&moment, &face, &glad, false);
     CHECK(moment.glad == 0.6f && !moment.startled);
-    CHECK(moment.lit && moment.listening && moment.asleep); /* the rest is the caller's */
+    CHECK(!moment.asleep);                 /* whether its eyes sleep is the face's to say */
+    CHECK(moment.lit && moment.listening); /* the rest is the caller's */
     brightness_face(&moment, &face, &sour, false);
     CHECK(moment.glad == -0.7f);
     /* A tired face dims as a sour one does, and the two add up; a lively one shines no more for
@@ -182,7 +184,8 @@ static void the_face_gives_the_light_its_mood_where_it_shows_it(void)
     for (int scene = EYES_SCENE_NONE; scene < EYES_SCENE_COUNT; scene++) {
         face.reaction_scene = scene;
         brightness_face(&moment, &face, &glad, false);
-        CHECK(moment.startled == (scene == EYES_SCENE_SURPRISED || scene == EYES_SCENE_STARTLED));
+        CHECK(moment.startled == (scene == EYES_SCENE_SURPRISED || scene == EYES_SCENE_STARTLED ||
+                                  scene == EYES_SCENE_BIG_TAKE));
     }
     /* Out of rest the face shows no mood: none for the light either, whatever the state. */
     face.reaction_scene = EYES_SCENE_NONE;
@@ -198,8 +201,161 @@ static void the_face_gives_the_light_its_mood_where_it_shows_it(void)
     CHECK(moment.glad == 0.0f && !moment.startled);
 }
 
+/* Closed eyes are kept dim. Not the status card in their place: a card is read, whatever the eyes
+ * behind it do, at the light of a face at rest. So the light bar can always be found again:
+ * with the person's level at its lowest, the card is at rest's share of it, never at sleep's. */
+static void a_card_is_never_lit_as_closed_eyes_are(void)
+{
+    brightness_config_default(&s_cfg);
+    const eyes_mood_t plain = {0};
+    eyes_status_t face = {.state = EYES_IDLE, .reaction_scene = EYES_SCENE_NONE, .asleep = true};
+    brightness_moment_t moment = {.lit = true};
+    brightness_face(&moment, &face, &plain, false);
+    CHECK(moment.asleep);
+    CHECK(brightness_wanted(&s_cfg, &moment) == DISPLAY_BRIGHTNESS_ASLEEP_PERCENT);
+    brightness_face(&moment, &face, &plain, true);
+    CHECK(!moment.asleep);
+    CHECK(brightness_wanted(&s_cfg, &moment) == DISPLAY_BRIGHTNESS_REST_PERCENT);
+    brightness_config_set_level(&s_cfg, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT);
+    CHECK(brightness_wanted(&s_cfg, &moment) == s_cfg.rest_percent);
+    CHECK(s_cfg.rest_percent > s_cfg.asleep_percent);
+    /* The card gone, the eyes still closed: dim again; open, the light of rest. */
+    brightness_face(&moment, &face, &plain, false);
+    CHECK(moment.asleep && brightness_wanted(&s_cfg, &moment) == s_cfg.asleep_percent);
+    face.asleep = false;
+    brightness_face(&moment, &face, &plain, false);
+    CHECK(!moment.asleep && brightness_wanted(&s_cfg, &moment) == s_cfg.rest_percent);
+}
+
+/* The three moments at the level `s_cfg` is taken to: listening, at rest (a plain face), asleep. */
+typedef struct {
+    int listening;
+    int rest;
+    int asleep;
+} moments_t;
+
+static moments_t moments(void)
+{
+    return (moments_t){.listening = wanted(true, false, false, true, false),
+                       .rest = wanted(true, false, false, false, false),
+                       .asleep = wanted(true, false, false, false, true)};
+}
+
+/* Whether `got` is `share` of `level`, as the template's level has it, to the nearest point. */
+static bool keeps_its_share(int got, int share, int level)
+{
+    return abs(got * DISPLAY_BRIGHTNESS_ACTIVE_PERCENT - share * level) * 2 <=
+           DISPLAY_BRIGHTNESS_ACTIVE_PERCENT;
+}
+
+/* The person's level (the bar of the status card): the level while the companion listens. Rest,
+ * sleep and what the mood moves keep their share of it; at the template's level nothing changes,
+ * and going down then back up leaves no trace. */
+static void the_person_s_level_takes_every_moment_with_it(void)
+{
+    brightness_config_t template_cfg;
+    brightness_config_default(&template_cfg);
+    brightness_config_default(&s_cfg);
+    brightness_config_set_level(&s_cfg, DISPLAY_BRIGHTNESS_ACTIVE_PERCENT);
+    CHECK(memcmp(&s_cfg, &template_cfg, sizeof(s_cfg)) == 0);
+    brightness_config_set_level(&s_cfg, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT);
+    brightness_config_set_level(&s_cfg, 100);
+    brightness_config_set_level(&s_cfg, DISPLAY_BRIGHTNESS_ACTIVE_PERCENT);
+    CHECK(memcmp(&s_cfg, &template_cfg, sizeof(s_cfg)) == 0);
+
+    int off_its_share = 0;
+    int out_of_order = 0;
+    int dimmer_when_raised = 0;
+    int put_out = 0;
+    moments_t below = {0, 0, 0};
+    for (int level = DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT; level <= 100; level++) {
+        brightness_config_default(&s_cfg);
+        brightness_config_set_level(&s_cfg, level);
+        const moments_t now = moments();
+        off_its_share += now.listening != level ? 1 : 0;
+        off_its_share += keeps_its_share(now.rest, DISPLAY_BRIGHTNESS_REST_PERCENT, level) ? 0 : 1;
+        off_its_share +=
+            keeps_its_share(now.asleep, DISPLAY_BRIGHTNESS_ASLEEP_PERCENT, level) ? 0 : 1;
+        off_its_share += keeps_its_share(at_rest(1.0f, false) - now.rest,
+                                         DISPLAY_BRIGHTNESS_MOOD_SWING_PERCENT, level)
+                             ? 0
+                             : 1;
+        off_its_share += keeps_its_share(at_rest(0.0f, true) - now.rest,
+                                         DISPLAY_BRIGHTNESS_STARTLED_LIFT_PERCENT, level)
+                             ? 0
+                             : 1;
+        out_of_order += now.asleep < now.rest && now.rest < now.listening ? 0 : 1;
+        dimmer_when_raised += now.listening < below.listening || now.rest < below.rest ||
+                                      now.asleep < below.asleep
+                                  ? 1
+                                  : 0;
+        /* Nothing the person may choose puts the face out: asleep, at rest, sour and tired. */
+        put_out += now.asleep < 1 || at_rest(-1.0f, false) < 1 ? 1 : 0;
+        below = now;
+    }
+    CHECK(off_its_share == 0);
+    CHECK(out_of_order == 0);
+    CHECK(dimmer_when_raised == 0);
+    CHECK(put_out == 0);
+}
+
+/* A level that is none of the person's is read as its bound, and the ceiling still holds. */
+static void the_person_s_level_keeps_within_its_bounds_and_under_the_ceiling(void)
+{
+    brightness_config_default(&s_cfg);
+    brightness_config_set_level(&s_cfg, 0);
+    CHECK(wanted(true, false, false, true, false) == DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT);
+    brightness_config_set_level(&s_cfg, -40);
+    CHECK(wanted(true, false, false, true, false) == DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT);
+    brightness_config_set_level(&s_cfg, 250);
+    CHECK(wanted(true, false, false, true, false) == 100);
+    /* ... for every moment: far beyond the brightest is the brightest, no more. */
+    const moments_t beyond = moments();
+    brightness_config_set_level(&s_cfg, 100);
+    const moments_t brightest = moments();
+    CHECK(beyond.rest == brightest.rest && beyond.asleep == brightest.asleep);
+    CHECK(beyond.rest < 100);
+    /* The ceiling is the caller's: the level leaves it as it is, and no moment goes above it. */
+    brightness_config_default(&s_cfg);
+    s_cfg.ceiling_percent = 40;
+    brightness_config_set_level(&s_cfg, 100);
+    CHECK(s_cfg.ceiling_percent == 40);
+    CHECK(wanted(true, false, false, true, false) == 40);
+    CHECK(at_rest(1.0f, true) == 40);
+    /* How fast it fades is not the level's to change. */
+    CHECK(s_cfg.step_percent == DISPLAY_BRIGHTNESS_STEP_PERCENT);
+    CHECK(s_cfg.fast_step_percent == DISPLAY_BRIGHTNESS_FAST_STEP_PERCENT);
+}
+
+/* What the device kept of the person's level is read as a level they may have: under their
+ * ceiling (lowered since, it is the ceiling), and no lower than the least the bar goes to. With
+ * nothing kept, or a number that is no level, the template's, under the ceiling too. */
+static void the_level_the_device_kept_is_read_under_the_ceiling(void)
+{
+    const int lowest = DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT;
+    const int template_level = DISPLAY_BRIGHTNESS_ACTIVE_PERCENT;
+    CHECK(brightness_level_of(40, 100) == 40);
+    CHECK(brightness_level_of(100, 100) == 100);
+    CHECK(brightness_level_of(lowest, 100) == lowest);
+    CHECK(brightness_level_of(90, 60) == 60);
+    /* Nothing kept (the store answers a number that is no percentage), or no level at all. */
+    CHECK(brightness_level_of(255, 100) == template_level);
+    CHECK(brightness_level_of(-1, 100) == template_level);
+    CHECK(brightness_level_of(101, 100) == template_level);
+    CHECK(brightness_level_of(lowest - 1, 100) == template_level);
+    CHECK(brightness_level_of(255, template_level - 20) == template_level - 20);
+    /* A ceiling that is none is read as its bound: the level stays one the bar can show. */
+    CHECK(brightness_level_of(50, 0) == lowest);
+    CHECK(brightness_level_of(50, 250) == 50);
+    CHECK(brightness_level_of(255, 250) == template_level);
+}
+
 int main(void)
 {
+    RUN(a_card_is_never_lit_as_closed_eyes_are);
+    RUN(the_level_the_device_kept_is_read_under_the_ceiling);
+    RUN(the_person_s_level_takes_every_moment_with_it);
+    RUN(the_person_s_level_keeps_within_its_bounds_and_under_the_ceiling);
     RUN(the_face_gives_the_light_its_mood_where_it_shows_it);
     RUN(each_moment_has_its_level);
     RUN(no_level_goes_above_the_ceiling);

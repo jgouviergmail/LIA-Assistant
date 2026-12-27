@@ -2,14 +2,24 @@
 # `key|template` per line; blank lines and #-comments are ignored. The planner reads
 # these on replan, so they are prompt text (prompt audit 2026-09-12, lot B).
 # str.format templates: `{findings}`, `{writing_tools}`, `{target}`, `{reference}`,
-# `{alternatives}`, `{source}`.
+# `{alternatives}`, `{source}`, `{collection}`, `{collections}`, `{step}`, `{steps}`,
+# `{cap}`, `{count}`, `{wanted}`, `{found}`, `{tool}`, `{parent}`.
 
 ghost_dependency_description|$steps reference uses wrong result_key for step
 ghost_dependency_fix_fallback|Fix $steps references
 placeholder_contact_description|Fabricated placeholder contact detail: {findings}
 placeholder_contact_fix|NEVER invent contact details (emails, phone numbers). Either add a get_contacts_tool step and reference its output ($steps.step_N.contacts[0].emailAddresses[0].value), or OMIT the optional parameter entirely.
+passed_instant_description|The plan fires in the past: {findings}
+passed_instant_fix|Write each named instant again, later than the present: its year is {year} or later, whatever year the request names for something else (a document, a period).
 for_each_description|for_each pattern issue detected
 for_each_fix_fallback|Fix for_each configuration
+for_each_owed|FOR_EACH_MISSING_CARDINALITY: the person asked for EACH {collection} and no step of the plan iterates. Give the step that handles one item "for_each": "{reference}" and read that item as $item.<field>. Collections this plan produces: {collections}
+for_each_any_item|item
+for_each_cap_low|FOR_EACH_MAX_EXCEEDED: step {step} stops at {cap} items and the person asked for about {count}. Give it "for_each_max": {wanted}
+for_each_source_missing|FOR_EACH_INVALID_REFERENCE: step {step} iterates over "{source}", and no other step of this plan returns it. Iterate over a collection an earlier step of this plan produces: {collections}
+for_each_no_collection|none (add the step that lists the items, or drop the for_each)
+for_each_item_unread|FOR_EACH_MISSING_ITEM_REF: step {step} iterates over {source}, and its parameters read one fixed item of it ({found}), the same at every turn of the loop. $item is a RESERVED KEYWORD, written as it is: the item the loop is on. CORRECT: "$item.<field>" or "$item.<object>.<field>". An index, [INDEX], [i] and [*] never name the current item
+for_each_copies|CARDINALITY_MISMATCH: the plan has {count} separate '{tool}' steps ({steps}) that each take one item of what '{parent}' returns. Replace them with ONE '{tool}' step holding "for_each": "{reference}" and "for_each_max": {count}, and read as $item.<field> what each copy read by its index
 scope_overflow_description|The request asks for information, but the plan performs action(s): {writing_tools}
 scope_overflow_fix|The user asked a QUESTION, not for an action. Answer it by READING: keep the lookup steps and replace every action tool ({writing_tools}) with a read tool of the same domain. Never contact anyone to obtain information the system can read itself.
 unadmitted_link_description|Chained values do not feed their parameters as their meaning requires: {findings}

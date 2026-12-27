@@ -75,6 +75,14 @@ INFERENCE_PARAM_ALLOWLIST: Final[frozenset[str]] = frozenset(
     }
 )
 
+#: What a client sends MERGED, the model's own first and the call's over it, while
+#: LangChain publishes the call's alone. Claude's client does it for ``output_config``:
+#: a native JSON request binds its ``format`` there, and the effort the model was built
+#: with left the published parameters of every structured call (measured on
+#: langchain-anthropic 1.5.6, 2026-12-22). Any other parameter of a call REPLACES the
+#: model's, and what is published is what is sent.
+_MERGED_AT_REQUEST: Final[tuple[str, ...]] = ("output_config",)
+
 #: The three spellings of one concept, in the order a reader would look.
 _OUTPUT_CAP_KEYS: Final[tuple[str, ...]] = (
     "max_output_tokens",
@@ -124,7 +132,10 @@ class InferenceParams(NamedTuple):
 
 
 def capture_inference_params(
-    params: dict[str, Any] | None, *, declared_provider: str | None = None
+    params: dict[str, Any] | None,
+    *,
+    declared_provider: str | None = None,
+    constructed: dict[str, Any] | None = None,
 ) -> InferenceParams:
     """Read one call's parameters into the register's vocabulary.
 
@@ -134,11 +145,15 @@ def capture_inference_params(
         declared_provider: The provider the factory configured for the model
             (its metadata). It wins over the client's class: Qwen answers
             through the OpenAI-compatible client, whose class says « openai ».
+        constructed: The parameters the model was BUILT with, as LangChain
+            serialises them for the same callback (``serialized["kwargs"]``).
+            Read for what the client merges at the request alone
+            (``_MERGED_AT_REQUEST``), through the same allowlist.
 
     Returns:
         The normalised record. Never raises.
     """
-    kept = _allowlisted(params)
+    kept = _sent(params, constructed)
     level, budget = _reasoning(kept)
     declared = declared_provider if isinstance(declared_provider, str) else None
     return InferenceParams(
@@ -172,6 +187,26 @@ def requested_model(params: dict[str, Any] | None) -> str | None:
         if isinstance(value, str) and value:
             return value
     return None
+
+
+def _sent(params: dict[str, Any] | None, constructed: object) -> dict[str, Any]:
+    """The allowlisted parameters as the client SENT them.
+
+    Args:
+        params: The published parameters of the call.
+        constructed: The parameters the model was built with, or anything else.
+
+    Returns:
+        The published parameters, with what the client merges at the request
+        (the model's own first, the call's over it) put back together.
+    """
+    kept = _allowlisted(params)
+    own = constructed if isinstance(constructed, dict) else {}
+    for key in _MERGED_AT_REQUEST:
+        built, called = own.get(key), kept.get(key)
+        if isinstance(built, dict) and (called is None or isinstance(called, dict)):
+            kept[key] = {**built, **(called or {})}
+    return kept
 
 
 def _allowlisted(params: dict[str, Any] | None) -> dict[str, Any]:

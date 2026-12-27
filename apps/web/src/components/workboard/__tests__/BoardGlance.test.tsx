@@ -210,7 +210,7 @@ describe('BoardGlance — a figure narrows the board in place', () => {
     const user = userEvent.setup();
     const { onNarrow } = glance();
 
-    const list = screen.getByRole('list', { name: 'workboard.summary.by_category' });
+    const list = screen.getByRole('list', { name: 'workboard.summary.by_lane' });
     const home = within(list).getByRole('button', { name: /Maison/ });
     // 3 + 1: every column of the lane, never a page.
     expect(home).toHaveTextContent('4');
@@ -225,12 +225,12 @@ describe('BoardGlance — a figure narrows the board in place', () => {
   it('says nothing of categories to an account that has none, or to an API that predates them', () => {
     state.summary = summary({ lanes: [] });
     const first = glance();
-    expect(screen.queryByRole('list', { name: 'workboard.summary.by_category' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'workboard.summary.by_lane' })).toBeNull();
     first.unmount();
 
     state.summary = summary();
     glance();
-    expect(screen.queryByRole('list', { name: 'workboard.summary.by_category' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'workboard.summary.by_lane' })).toBeNull();
   });
 });
 

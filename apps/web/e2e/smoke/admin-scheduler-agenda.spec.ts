@@ -48,13 +48,13 @@ function agenda(): Record<string, unknown> {
           next_run_at: inMinutes(600),
         },
         {
-          id: 'psyche_dream_cycle',
+          id: 'interest_cleanup',
           trigger: 'cron',
           interval_seconds: null,
           jitter_seconds: null,
-          cron: { ...CRON, day_of_week: 'sun' },
+          cron: CRON,
           run_at: null,
-          next_run_at: inMinutes(3000),
+          next_run_at: inMinutes(900),
         },
         {
           id: 'reminder_notification',
@@ -116,8 +116,8 @@ test.describe('admin jobs agenda (superuser)', () => {
       "Effacement des faits ponctuels que rien n'a rappelés et des échanges arrivés à échéance"
     );
     await expect(rows.nth(1)).toContainText('Tous les jours à 03:00 (Etc/UTC)');
-    await expect(rows.nth(2)).toContainText('Récit hebdomadaire de la psyché');
-    await expect(rows.nth(2)).toContainText('Chaque dimanche à 03:00 (Etc/UTC)');
+    await expect(rows.nth(2)).toContainText("Nettoyage des centres d'intérêt dormants");
+    await expect(rows.nth(2)).toContainText('Tous les jours à 03:00 (Etc/UTC)');
     await expect(rows.nth(3)).toContainText('Fermeture des connexions MCP personnelles inactives');
     await expect(rows.nth(3)).toContainText('En pause');
     await expect(page.getByText(/4 tâches, publiées par le leader du planificateur le/)).toBeVisible();

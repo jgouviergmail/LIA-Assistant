@@ -106,7 +106,8 @@ skill_detection_retained_total = Counter(
 oauth_health_notification_skipped_total = Counter(
     "oauth_health_notification_skipped_total",
     (
-        "ERROR connectors the health check chose NOT to notify about. "
+        "Reconnection reminders the health check chose NOT to send, one per "
+        "authorization whose connectors are in ERROR. "
         "`cooldown` is correct behaviour (anti-spam window, hours long); "
         "`user_unavailable` means the owner is deactivated or gone. Without "
         "this split, `notified=0` beside `error=5` is unreadable — measured "
@@ -191,10 +192,11 @@ skill_command_egress_total = Counter(
 skill_proposals_total = Counter(
     "skill_proposals_total",
     (
-        "Skills written in the chat, proposed and installed from their card (ADR-327). "
-        "operation: propose (the tool), read (the card), install (the click). The "
-        "outcome is 'ok', 'refused' for a proposal the import checks refused, or the "
-        "stable refusal code the person was answered with (skill_proposal_*)."
+        "Skills written in the chat, proposed and installed at the person's word (ADR-327). "
+        "operation: propose (the tool), read (the card), install (the card's click, or a "
+        "command confirmed in the chat where no card is drawn). The outcome is 'ok', "
+        "'refused' for a proposal the import checks refused, or the stable refusal code "
+        "the door answered with (skill_proposal_*)."
     ),
     ["operation", "outcome"],
 )

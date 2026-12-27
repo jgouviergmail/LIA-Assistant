@@ -65,15 +65,15 @@ T = TypeVar("T")
 
 # Rate limit category mappings (uses default settings from connectors.py)
 RATE_LIMIT_CATEGORIES = {
-    "read": {  # Read operations (search, list, get) - 20 calls/min
+    "read": {  # Read operations (search, list, get)
         "max_calls": lambda: get_settings().rate_limit_default_read_calls,
         "window_seconds": lambda: get_settings().rate_limit_default_read_window,
     },
-    "write": {  # Write operations (create, update, delete, send) - 5 calls/min
+    "write": {  # Write operations (create, update, delete, send)
         "max_calls": lambda: get_settings().rate_limit_default_write_calls,
         "window_seconds": lambda: get_settings().rate_limit_default_write_window,
     },
-    "expensive": {  # Expensive operations (export, bulk) - 2 calls/5min
+    "expensive": {  # Expensive operations (export, bulk)
         "max_calls": lambda: get_settings().rate_limit_default_expensive_calls,
         "window_seconds": lambda: get_settings().rate_limit_default_expensive_window,
     },
@@ -107,7 +107,7 @@ def connector_tool(
         context_domain: Domain for context saving (e.g., "contacts"), or None to skip
         context_save_mode: Explicit LIST/DETAILS override for context auto-save classification.
             If None, uses name-based heuristic. Use ContextSaveMode.LIST for unified get_* tools.
-        category: Rate limit category - "read" (20/min), "write" (5/min), or "expensive" (2/5min)
+        category: Rate limit category - "read", "write" or "expensive" (RATE_LIMIT_CATEGORIES)
         rate_limit_max_calls: Override category default for max_calls
         rate_limit_window_seconds: Override category default for window_seconds
         rate_limit_scope: Rate limit scope - "user" (per-user) or "global" (shared)
@@ -168,10 +168,10 @@ def connector_tool(
         5. @tool (LangChain registration - must be outermost)
 
     Notes:
-        - Category-based rate limits follow best practices:
-          - "read": 20 calls/min (search, list, get)
-          - "write": 5 calls/min (create, update, delete, send)
-          - "expensive": 2 calls/5min (export, bulk)
+        - Each category has a window of its own, read from the settings:
+          - "read": search, list, get
+          - "write": create, update, delete, send
+          - "expensive": export, bulk
         - context_domain=None skips context saving (for write operations)
         - All decorators are optional - customize via parameters
         - Description comes from docstring if not provided
@@ -234,7 +234,7 @@ def read_tool(
     """
     Preset decorator for read operations (search, list, get).
 
-    Shorthand for @connector_tool with category="read" (20 calls/min).
+    Shorthand for @connector_tool with category="read".
 
     Args:
         name: Tool name
@@ -269,7 +269,7 @@ def write_tool(
     """
     Preset decorator for write operations (create, update, delete, send).
 
-    Shorthand for @connector_tool with category="write" (5 calls/min).
+    Shorthand for @connector_tool with category="write".
     Note: Write operations typically don't save context, so context_domain is excluded.
 
     Args:
@@ -305,7 +305,7 @@ def expensive_tool(
     """
     Preset decorator for expensive operations (export, bulk).
 
-    Shorthand for @connector_tool with category="expensive" (2 calls/5min).
+    Shorthand for @connector_tool with category="expensive".
 
     Args:
         name: Tool name

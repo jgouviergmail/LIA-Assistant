@@ -487,3 +487,26 @@ Dependabot does not write. It signals; the lot is made by hand.
 **Not verified.** The read of the open alerts by the workflow's own token, and the first Mobile
 Shell builds on `tar` 8: both start with the push. An alert a release's own push raises is read
 by the next run, never by the run that precedes that push.
+
+## Amendment — 25 December 2026: the age of the model registries is read too
+
+**Measured.** The model catalogue vouches for what a model can do from two public registries
+vendored in the tree ([ADR-244](ADR-244-LLM-Catalogue-Truth.md)), and nothing refreshes them. On
+24 December the copy was 123 days old. One warning existed, in the unit suite, from the 120th
+day: it was read by the session that happened to run the suite, which told the owner. Four of
+the models production still offered had passed the retirement date their vendor announced.
+
+**Decision.** A seventh source, read offline: the age of that copy (`registry_snapshot_finding`).
+Past a month it is a finding of its own kind, `registry-snapshot`, which names the three commands
+that settle it: `task llm:catalogue:fetch`, `task llm:catalogue:sync` and
+`task llm:catalogue:correct`. It is settled like the others: refreshed, or postponed in
+`dependency_watch_accepted.json` with a reason and a review date. Its reference is the day the
+copy was fetched, so a postponement never covers the next one. A copy that no longer says when it
+was fetched fails the run.
+
+**Why here.** A refresh moves what the catalogue vouches for, and a person reads its diff: what
+was missing is the reminder, and this run already reaches the owner where they look, weekly and
+at every release.
+
+**Not verified.** The first weekly run that names it: a copy fetched on 24 December is due from
+24 January.

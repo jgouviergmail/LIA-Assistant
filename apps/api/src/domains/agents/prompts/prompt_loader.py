@@ -108,13 +108,15 @@ PromptName = Literal[
     "card_composition_context",
     "jev_consultation_question",
     "jev_consultation_steering_question",
-    "jev_extraction_question",
     "jev_hitl_exclusion_question",
     "jev_hitl_reference_scope_question",
     "jev_memory_reference_presence_question",
     "jev_memory_pin_question",
+    "jev_memory_in_mind_question",
     "jev_story_repeat_question",
     "jev_psyche_appraisal_questions",
+    "jev_passage_answers_question",
+    "jev_passage_useful_question",
     "jev_parameter_kind_question",
     "jev_email_category_question",
     "jev_email_priority_question",
@@ -135,6 +137,8 @@ PromptName = Literal[
     "smart_planner_prompt_lines",
     "smart_planner_mcp_format_reference_prompt",
     "heartbeat_decision_user_prompt",
+    "heartbeat_decision_work_user_prompt",
+    "heartbeat_work_task_prompt",
     "heartbeat_verified_facts_prompt",
     "heartbeat_prompt_lines",
     "perplexity_tool_lines",
@@ -235,13 +239,17 @@ PromptName = Literal[
     # (ADR-407, the interest and heartbeat notifications): `key|template` lines
     "recent_exchanges_lines",
     "interest_subject_clustering_prompt",
-    # Domain agent prompts
-    "query_agent_prompt",
     # Browser control (evolution F7 — Playwright)
     "browser_agent_prompt",
+    "browser_scratchpad_rule",
+    "browser_scratchpad_example",
     # Heartbeat autonome (proactive notifications)
     "heartbeat_decision_prompt",
     "heartbeat_message_prompt",
+    # The heartbeat's work (2026-12-26): the decision that knows a work follows, and the
+    # loop that works and writes (Heartbeat Message (ReAct))
+    "heartbeat_decision_work_prompt",
+    "heartbeat_work_prompt",
     "discussion_context_prompt",
     "discussion_decision_prompt",
     "discussion_message_prompt",
@@ -285,10 +293,17 @@ PromptName = Literal[
     # Personal Journals (Carnets de Bord)
     "journal_introspection_prompt",
     "journal_consolidation_prompt",
+    # The consolidation's cold review of what was said: placed in the prompt above only
+    # when the pass may note something (ADR-079 amendment 2026-12-22).
+    "journal_cold_review_step",
     "journal_analyst_persona",
     "journal_self_eval_directives_section",
     # ADR-062: Initiative Phase + MCP ReAct
     "initiative_prompt",
+    # ADR-062 amendment 2026-12-26: the follow-up chips, written beside the answer
+    "initiative_followups_prompt",
+    # ADR-062 amendment 2026-12-26 (b): asked only in a turn some provider category is unserved
+    "initiative_suggestion_category",
     # Response-node system-prompt scaffolding (proactive suggestions / ReAct findings)
     "initiative_suggestion_directive",
     "proactive_findings_directive",
@@ -296,6 +311,7 @@ PromptName = Literal[
     # An iterative MCP task's confirmation line and code-written record (spec D5, D6).
     "mcp_sub_loop_lines",
     # A browsing task that goes on after the person's answer (ADR-059 amendment (k)).
+    "browser_handover_lines",
     "browser_journey_lines",
     # What a call the person's answer did not resume tells the model (ADR-059 (k)).
     "call_resume_lines",
@@ -304,6 +320,11 @@ PromptName = Literal[
     # A page the browser handed to the person: the card under the answer (ADR-403).
     # ADR-070: ReAct Execution Mode
     "react_agent_prompt",
+    # The written reasoning of the two tool loops, asked for where the slot's
+    # model may be asked (ADR-310 amendment 2026-12-22)
+    "react_scratchpad_rule",
+    "react_scratchpad_example",
+    "scratchpad_lines",
     # ADR-083: Sub-Agent Delegation as Parameterized ReAct Loop
     # (the legacy "subagent_synthesis_prompt" was removed in Phase 2 cleanup
     # along with the bespoke SubAgentExecutor pipeline.)
@@ -347,10 +368,9 @@ PromptName = Literal[
     "routine_nothing_new_instruction",
     # Where every declaration an answer appends goes (ADR-253 amendment 2026-12-13)
     "answer_declarations_placement",
-    # Psyche Engine (self-report, summary, narrative, usage directive)
+    # Psyche Engine (self-report, summary, usage directive)
     "psyche_self_report_instruction",
     "psyche_summary_prompt",
-    "psyche_narrative_prompt",
     "psyche_usage_directive",
     "psyche_usage_directive_light",
     "psyche_embodied_frame",
@@ -406,10 +426,13 @@ PromptName = Literal[
     "document_generation_sectioned_prompt",
     "document_generation_slides_prompt",
     "document_generation_lines",
+    "document_generation_data_prompt",
     # Interactive pages (ADR-370), read by path in `interactive_pages/prompts.py`:
     # the writer's prompt, and the one-line scaffolds of its map sources.
     "interactive_page_prompt",
     "interactive_page_lines",
+    "interactive_page_data_prompt",
+    "interactive_page_run_lines",
     "email_digest_prompt",
     # What LIA writes from the Tools (ADR-372): the words stay data below the marker.
     "tool_assist_rewrite_prompt",
@@ -440,6 +463,13 @@ PromptName = Literal[
     # central store (`core.prompt_store`) by document_ocr/ and rag_spaces/.
     "document_ocr_prompt",
     "document_reading_lines",
+    # A set of documents transcribed into ONE record type by the document_extraction slot:
+    # the decision of the type, the transcription of one document, the rule a repair adds
+    # and their one-line scaffolds — READ through the central store by rag_spaces/datasets/.
+    "document_dataset_type_prompt",
+    "document_dataset_transcription_prompt",
+    "document_dataset_repair_note",
+    "document_dataset_lines",
     # The inbox analysis of the Tools — LOADED by mail_analysis/ through a path-based read
     # of this store (no agents import: the assistant's tools read the analysis).
     "mail_analysis_sort",
@@ -480,6 +510,9 @@ PromptName = Literal[
     # `workboard/contract_judge.py`, like the brief.
     "workboard_contract_judge_prompt",
     "workboard_contract_judge_lines",
+    # What a model reads of a notice told to an administrator about another account's
+    # ticket (ADR-276 amendment 2026-12-24): read by path from `workboard/notifications.py`.
+    "workboard_notice_lines",
     # Personal radio (ADR-324): READ BY PATH from `radio/prompting.py` and
     # `radio/delivery.py` (`core.prompt_store`), like every domain outside agents.
     "radio_writer_prompt",
@@ -491,6 +524,13 @@ PromptName = Literal[
     # The writer's rule on a vocal reaction opening a line (ADR-324 decision 45),
     # read by radio/prompting.py through parse_prompt_sections.
     "radio_reaction_lines",
+    # A lived-in account's holder (spec 2026-12-22): its charter, loaded here by the
+    # sub-loop that runs it and READ BY PATH from `resident/charter.py` with the lines
+    # of its gestures and of what they answer (`core.prompt_store`).
+    "resident_charter",
+    "resident_gesture_lines",
+    "resident_result_lines",
+    "resident_wake_lines",
 ]
 
 
@@ -679,7 +719,7 @@ def list_available_prompts(version: PromptVersion = "v1") -> list[str]:
     Example:
         >>> prompts = list_available_prompts("v1")
         >>> print(prompts)
-        ['router_system_prompt', 'response_system_prompt', 'query_agent_prompt']
+        ['router_system_prompt', 'response_system_prompt', 'browser_agent_prompt']
     """
     # Validate version exists
     if version not in _AVAILABLE_VERSIONS:

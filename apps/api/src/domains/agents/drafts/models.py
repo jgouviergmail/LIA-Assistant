@@ -304,6 +304,12 @@ class EventDraftInput(SourceDestinationFields, EventOptionFields, BaseDraftInput
         default=None,
         description="Calendar ID to create event in. If None, uses user's default calendar preference.",
     )
+    # Left out of a draft that names none: its content, so its digest, stays the one it was.
+    calendar_name: str | None = Field(
+        default=None,
+        exclude_if=lambda name: name is None,
+        description="What the card calls that calendar",
+    )
     add_conference: bool = Field(
         default=False,
         description="Attach a video-conference link (Meet/Teams) at creation",

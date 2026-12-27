@@ -1,8 +1,15 @@
 /* sys - the device's small memory across restarts (see store.h). */
 #include "sys/store.h"
 
+#include "esp_cpu.h"
+#include "esp_log.h"
+#include "esp_memory_utils.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+
+static const char *TAG = "store";
 
 /** Where the device's own values live in the key-value partition. */
 #define STORE_NAMESPACE "companion"
@@ -21,10 +28,22 @@ esp_err_t store_init(void)
     return err;
 }
 
+/* The caches are off while the flash is reached, and a stack in PSRAM with them: ESP-IDF then
+ * restarts the device, a read included, but only once the key is kept. Refused here at every
+ * call, so that the first one shows it. */
+static esp_err_t open_store(nvs_open_mode_t mode, nvs_handle_t *handle)
+{
+    if (esp_ptr_external_ram(esp_cpu_get_sp())) {
+        ESP_LOGE(TAG, "refused to %s: its stack is in PSRAM", pcTaskGetName(NULL));
+        return ESP_ERR_INVALID_STATE;
+    }
+    return nvs_open(STORE_NAMESPACE, mode, handle);
+}
+
 uint8_t store_get_u8(const char *key, uint8_t fallback)
 {
     nvs_handle_t handle;
-    if (nvs_open(STORE_NAMESPACE, NVS_READONLY, &handle) != ESP_OK) {
+    if (open_store(NVS_READONLY, &handle) != ESP_OK) {
         return fallback; /* nothing written yet */
     }
     uint8_t value = fallback;
@@ -38,7 +57,7 @@ uint8_t store_get_u8(const char *key, uint8_t fallback)
 esp_err_t store_set_u8(const char *key, uint8_t value)
 {
     nvs_handle_t handle;
-    esp_err_t err = nvs_open(STORE_NAMESPACE, NVS_READWRITE, &handle);
+    esp_err_t err = open_store(NVS_READWRITE, &handle);
     if (err != ESP_OK) {
         return err;
     }
@@ -60,7 +79,7 @@ bool store_get_str(const char *key, char *out, size_t size)
     }
     out[0] = '\0';
     nvs_handle_t handle;
-    if (nvs_open(STORE_NAMESPACE, NVS_READONLY, &handle) != ESP_OK) {
+    if (open_store(NVS_READONLY, &handle) != ESP_OK) {
         return false; /* nothing written yet */
     }
     size_t length = size;
@@ -75,7 +94,7 @@ bool store_get_str(const char *key, char *out, size_t size)
 esp_err_t store_set_str(const char *key, const char *value)
 {
     nvs_handle_t handle;
-    esp_err_t err = nvs_open(STORE_NAMESPACE, NVS_READWRITE, &handle);
+    esp_err_t err = open_store(NVS_READWRITE, &handle);
     if (err != ESP_OK) {
         return err;
     }
@@ -90,7 +109,7 @@ esp_err_t store_set_str(const char *key, const char *value)
 esp_err_t store_erase(const char *key)
 {
     nvs_handle_t handle;
-    esp_err_t err = nvs_open(STORE_NAMESPACE, NVS_READWRITE, &handle);
+    esp_err_t err = open_store(NVS_READWRITE, &handle);
     if (err != ESP_OK) {
         return err;
     }
@@ -102,4 +121,15 @@ esp_err_t store_erase(const char *key)
     }
     nvs_close(handle);
     return err;
+}
+
+bool store_room(size_t *used, size_t *available)
+{
+    nvs_stats_t stats;
+    if (nvs_get_stats(NULL, &stats) != ESP_OK) {
+        return false;
+    }
+    *used = stats.used_entries;
+    *available = stats.available_entries;
+    return true;
 }

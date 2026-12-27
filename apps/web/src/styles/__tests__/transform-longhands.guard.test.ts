@@ -17,6 +17,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { withoutComments } from './css-text';
+
 const SOURCE = join(process.cwd(), 'src');
 const INDIVIDUAL = new Set(['translate', 'rotate', 'scale']);
 const CSS_WIDE = new Set(['initial', 'inherit', 'unset', 'revert', 'revert-layer']);
@@ -63,7 +65,7 @@ function dropped(block: Declaration[]): string[] {
 /** Each innermost rule of a sheet, merged with the rule just before it when the
  * minifier would merge them: the same selector, nothing but blanks between. */
 function rules(css: string): { selector: string; line: number; block: Declaration[] }[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '));
+  const text = withoutComments(css, true);
   const found: { selector: string; line: number; block: Declaration[]; end: number }[] = [];
   for (const match of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const selector = match[1].trim().replace(/\s+/g, ' ');

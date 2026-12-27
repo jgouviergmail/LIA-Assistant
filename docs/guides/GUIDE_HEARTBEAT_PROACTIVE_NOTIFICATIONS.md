@@ -380,7 +380,7 @@ journal_result = await self._fetch_journals(user_id, user, query=journal_query)
 | Tasks | Google Tasks / Microsoft To Do API | Connector actif | `None` |
 | Emails | Gmail / Apple Email / Microsoft Outlook | Connector actif | `None` |
 | Interests | `InterestRepository` | Centres d'interet actifs | `None` |
-| Memories | LangGraph Store | `memory_enabled` | `None` |
+| Memories | `memories` table | `memory_enabled` | `None` |
 | Activity | Query dernier message | Toujours disponible | `None` |
 | Recent heartbeats | Table `heartbeat_notifications` | Toujours disponible | `[]` |
 | Recent interest notifs | `InterestNotification` JOIN | Toujours disponible | `[]` |

@@ -58,6 +58,7 @@ def test_the_projection_keeps_every_field_the_settings_carry() -> None:
                 push=False,
                 toast=True,
                 banner=True,
+                email=True,
             ),
             EventChannelsView(
                 event=NotificationEvent.SMS,
@@ -65,9 +66,11 @@ def test_the_projection_keeps_every_field_the_settings_carry() -> None:
                 push=True,
                 toast=False,
                 banner=False,
+                email=False,
             ),
         ],
         banner_enabled=False,
+        email_available=True,
     )
 
     projection = NotificationGridProjection.of(view)

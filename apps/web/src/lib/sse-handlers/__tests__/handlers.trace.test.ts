@@ -45,14 +45,6 @@ function stepChunk(i18nKey: string, category = 'system'): ChatStreamChunk {
   } as ChatStreamChunk;
 }
 
-function reasoningChunk(delta: string): ChatStreamChunk {
-  return {
-    type: 'execution_step',
-    content: '',
-    metadata: { step_type: 'reasoning', delta },
-  } as ChatStreamChunk;
-}
-
 function traceAttach(dispatch: { mock: { calls: unknown[][] } }): TraceAttachAction | undefined {
   const call = dispatch.mock.calls.find(c => (c[0] as ChatAction).type === 'TRACE_ATTACH');
   return call?.[0] as TraceAttachAction | undefined;
@@ -64,7 +56,6 @@ describe('handlers — execution trace capture', () => {
 
     handleRouterDecision(routerChunk(), context);
     handleExecutionStep(stepChunk('planner_generation'), context);
-    handleExecutionStep(reasoningChunk('Thinking hard. '), context);
     handleExecutionStep(stepChunk('send_email', 'tool'), context);
 
     // Answer flip: wipes the LIVE refs, must NOT wipe the trace refs.
@@ -82,8 +73,7 @@ describe('handlers — execution trace capture', () => {
     const { trace, messageId } = attach!.payload;
     expect(messageId).toBe('assistant-1');
     expect(trace.durationMs).toBe(4200);
-    expect(trace.reasoning).toContain('Thinking hard.');
-    // router + planner + send_email (reasoning is separate, not a step)
+    // router + planner + send_email
     expect(trace.steps.map(s => s.label)).toEqual([
       'router_decision',
       'planner_generation',

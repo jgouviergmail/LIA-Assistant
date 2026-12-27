@@ -43,6 +43,7 @@ from src.domains.agents.services.compaction_service import (
     CompactionService,
     compactable_messages,
 )
+from src.infrastructure.llm.message_view import content_for_model
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_compaction import (
     compaction_skipped_total,
@@ -110,7 +111,7 @@ def _estimate_compaction_seconds(messages: list[BaseMessage]) -> int:
         Estimated wall-clock duration in whole seconds, capped at
         `COMPACTION_UI_ESTIMATE_MAX_SECONDS`.
     """
-    total_chars = sum(len(str(m.content)) for m in messages)
+    total_chars = sum(len(content_for_model(m)) for m in messages)
     approx_tokens = total_chars // COMPACTION_UI_ESTIMATE_CHARS_PER_TOKEN
     chunks = max(1, approx_tokens // COMPACTION_UI_ESTIMATE_TOKENS_PER_CHUNK)
     return min(

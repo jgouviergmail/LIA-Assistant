@@ -21,7 +21,7 @@ import structlog
 from src.core.constants import REDIS_KEY_OUTLOOK_MESSAGE_PREFIX
 from src.core.field_names import FIELD_CACHED_AT
 from src.domains.connectors.clients.mail_unsubscribe import Unsubscribe, read_unsubscribe
-from src.domains.connectors.clients.message_flight import read_once
+from src.domains.connectors.clients.message_flight import read_once, refusals_expected
 from src.domains.connectors.clients.normalizers.microsoft_email_normalizer import (
     GRAPH_ANSWERED_MARK_EXPAND,
     normalize_graph_message,
@@ -66,6 +66,7 @@ class _ReadsHost(Protocol):
         params: dict[str, Any] | None = None,
         *,
         extra_headers: dict[str, str] | None = None,
+        expected_refusals: frozenset[int] = ...,
     ) -> dict[str, Any]: ...
 
 
@@ -87,6 +88,7 @@ class OutlookMessageReadsMixin:
         *,
         mailbox_mark: bool = False,
         shared: bool = False,
+        may_be_gone: bool = False,
     ) -> dict[str, Any]:
         """One Outlook message, by its Graph id, always as Graph answers it now.
 
@@ -102,12 +104,23 @@ class OutlookMessageReadsMixin:
             shared: One of the routes a screen asks at once (the message, its HTML, its ways
                 out): the readers that meet share one read, across workers (ADR-414);
                 otherwise the read is the message's alone, as it always was.
+            may_be_gone: The caller named this message from an earlier list and handles
+                « deleted since »: Graph's 404 is raised, and is no error in the logs
+                nor in the metrics.
 
         Returns:
             The message in the shared vocabulary, with ``from_cache`` (always False: a fresh
             read) and ``cached_at``.
+
+        Raises:
+            ConnectorAPIError: Graph refused the read; 404 for a message no longer there.
         """
-        raw = await _shared(self, message_id, fresh=True) if shared and not mailbox_mark else None
+        expected = refusals_expected(may_be_gone=may_be_gone)
+        raw = (
+            await _shared(self, message_id, fresh=True, expected_refusals=expected)
+            if shared and not mailbox_mark
+            else None
+        )
         if raw is None:
             raw = await self._make_request(
                 "GET",
@@ -117,6 +130,7 @@ class OutlookMessageReadsMixin:
                     if mailbox_mark
                     else {"$select": MESSAGE_SELECT_FIELDS, "$expand": _ATTACHMENTS_EXPAND}
                 ),
+                expected_refusals=expected,
             )
         logger.info("outlook_get_message", user_id=str(self.user_id), message_id=message_id)
         return {
@@ -160,7 +174,13 @@ class OutlookMessageReadsMixin:
         )
 
 
-async def _shared(host: _ReadsHost, message_id: str, *, fresh: bool) -> dict[str, Any] | None:
+async def _shared(
+    host: _ReadsHost,
+    message_id: str,
+    *,
+    fresh: bool,
+    expected_refusals: frozenset[int] = frozenset(),
+) -> dict[str, Any] | None:
     """The message as Graph answered it for the readers that met; None without a cache."""
     scope = await host._mail_cache_scope()
     if scope is None:
@@ -171,6 +191,7 @@ async def _shared(host: _ReadsHost, message_id: str, *, fresh: bool) -> dict[str
             "GET",
             _path(message_id),
             {"$select": _SHARED_SELECT, "$expand": _ATTACHMENTS_EXPAND},
+            expected_refusals=expected_refusals,
         )
 
     return await read_once(

@@ -1,0 +1,82 @@
+{
+  "id": "clients",
+  "nav": "Clients et appareils",
+  "icon": "monitor-smartphone",
+  "title": "Clients et appareils",
+  "lede": "Sept façons d'atteindre LIA, et la porte du serveur que chacune emprunte. Une seule interface web sert le navigateur et les coques mobiles ; les autres appareils parlent par des portes étroites, chacune avec sa propre clé.",
+  "facts": [
+    ["firmware", "composants du firmware"],
+    ["locales", "langues"]
+  ],
+  "bricks": ["t.web", "t.pwa", "t.mobile", "t.nativeavatar", "t.channels", "t.external_access", "t.companion", "t.phone_ingestion", "f.external_access", "f.health", "f.sms", "f.companion", "f.nativeavatar"],
+  "tables": [
+    {"key": "firmware", "title": "Composants du firmware du compagnon", "note": "Dossiers de devices/companion/components."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Chaque appareil a sa porte et son identité. Aucune ne partage la session du navigateur.",
+      "nw": 172,
+      "gx": 74,
+      "gy": 84,
+      "nodes": [
+        {"id": "spa", "c": 0, "r": 0, "t": "Application web", "s": "React 19, hooks typés, flux SSE", "icon": "monitor", "brick": "t.web", "path": ["apps/web/src/app", "apps/web/src/components"]},
+        {"id": "sw", "c": 0, "r": 1, "t": "Service worker", "s": "Installable, hors ligne, Web Push", "icon": "app-window", "brick": "t.pwa", "path": ["apps/web/src/components/pwa"]},
+        {"id": "shell", "c": 0, "r": 2, "t": "Coques Android et iOS", "s": "WebView sur l'origine distante", "icon": "smartphone", "brick": "t.mobile", "path": ["apps/mobile"]},
+        {"id": "tgc", "c": 0, "r": 3, "t": "Telegram", "s": "Texte, fichiers, notes vocales", "icon": "send", "kind": "ext"},
+        {"id": "devs", "c": 0, "r": 4, "t": "Appareils à clé", "s": "Raccourcis, scripts, serveurs", "icon": "key-round", "kind": "ext"},
+        {"id": "comp", "c": 0, "r": 5, "t": "Compagnon ESP32-S3", "s": "Yeux AMOLED, micro, haut-parleur", "icon": "cpu", "brick": "t.companion", "bricks": ["f.companion"], "path": ["devices/companion"]},
+        {"id": "phone", "c": 0, "r": 6, "t": "Téléphone", "s": "Raccourcis : SMS et santé", "icon": "smartphone", "kind": "ext"},
+        {"id": "edge", "c": 1.15, "r": 0.5, "t": "Bordure", "s": "Tunnel ou proxy", "icon": "shield", "brick": "t.edge"},
+        {"id": "pages", "c": 2.3, "r": 0, "t": "Session du navigateur", "s": "Cookie HTTP-only, même origine", "icon": "key-round", "brick": "t.bff", "path": ["apps/api/src/core/session_dependencies.py"]},
+        {"id": "handoff", "c": 2.3, "r": 1, "t": "Connexion hors WebView", "s": "Code lié à un vérificateur", "icon": "lock", "path": ["apps/api/src/domains/auth/native_handoff.py", "apps/web/src/lib/native"]},
+        {"id": "devreg", "c": 2.3, "r": 2, "t": "Appareils enregistrés", "s": "Jeton et route de livraison", "icon": "bell", "brick": "t.push", "path": ["apps/api/src/domains/notifications/device_commands.py", "apps/api/src/infrastructure/notification_devices.py"]},
+        {"id": "chan", "c": 2.3, "r": 3, "t": "Canaux de messagerie", "s": "Webhook posé par le leader", "icon": "send", "brick": "t.channels", "path": ["apps/api/src/domains/channels", "apps/api/src/infrastructure/channels"]},
+        {"id": "ext", "c": 2.3, "r": 4, "t": "Accès externe", "s": "Clé personnelle, texte brut", "icon": "key-round", "brick": "t.external_access", "bricks": ["f.external_access"], "path": ["apps/api/src/domains/external_access"]},
+        {"id": "direct", "c": 2.3, "r": 5, "t": "Audio Direct", "s": "Mandat de session Live", "icon": "audio-lines", "brick": "t.external_access", "path": ["apps/api/src/domains/external_access", "apps/api/src/domains/live"]},
+        {"id": "ingest", "c": 2.3, "r": 6, "t": "Ingestion", "s": "Jetons par source, reçus de reprise", "icon": "plug-zap", "brick": "t.phone_ingestion", "bricks": ["f.health", "f.sms"], "path": ["apps/api/src/domains/ingestion", "apps/api/src/domains/sms", "apps/api/src/domains/health_metrics"]},
+        {"id": "rig", "c": 3.45, "r": 0, "t": "Compagnons natifs", "s": "Un rig, deux lecteurs", "icon": "smile", "brick": "t.nativeavatar", "bricks": ["f.nativeavatar"], "path": ["apps/web/src/components/eyes", "apps/web/src/components/spirit"]},
+        {"id": "pushsvc", "c": 3.45, "r": 2, "t": "Push natif", "s": "FCM, relais de réveil iOS", "icon": "bell", "kind": "ext"},
+        {"id": "turn", "c": 3.45, "r": 3.5, "t": "Tour de chat", "s": "Le même graphe pour tous", "icon": "workflow", "brick": "t.langgraph"},
+        {"id": "vendor", "c": 3.45, "r": 5, "t": "Fournisseur vocal", "s": "L'audio n'y passe pas par LIA", "icon": "audio-lines", "kind": "ext"},
+        {"id": "archive", "c": 3.45, "r": 6, "t": "Archives chiffrées", "s": "SMS, signaux de santé", "icon": "database", "kind": "store", "bricks": ["f.health", "f.sms"]}
+      ],
+      "zones": [
+        {"id": "dev", "t": "Sur tes appareils", "nodes": ["spa", "sw", "shell", "tgc", "devs", "comp", "phone"]},
+        {"id": "doors", "t": "Portes du serveur", "nodes": ["pages", "handoff", "devreg", "chan", "ext", "direct", "ingest"]}
+      ],
+      "edges": [
+        {"a": "spa", "b": "edge", "l": "HTTPS"},
+        {"a": "sw", "b": "edge"},
+        {"a": "shell", "b": "edge", "l": "WebView", "lt": 0.3},
+        {"a": "edge", "b": "pages"},
+        {"a": "shell", "b": "handoff", "l": "retour d'OAuth", "lt": 0.72},
+        {"a": "shell", "b": "devreg", "l": "jeton d'appareil", "lt": 0.7},
+        {"a": "tgc", "b": "chan", "l": "webhook"},
+        {"a": "devs", "b": "ext", "l": "clé personnelle"},
+        {"a": "comp", "b": "direct", "l": "clé Audio Direct"},
+        {"a": "phone", "b": "ingest", "l": "jeton de source"},
+        {"a": "pages", "b": "rig", "l": "signaux"},
+        {"a": "devreg", "b": "pushsvc", "l": "push"},
+        {"a": "chan", "b": "turn"},
+        {"a": "ext", "b": "turn", "l": "tour"},
+        {"a": "direct", "b": "vendor", "l": "mandat"},
+        {"a": "ingest", "b": "archive"}
+      ],
+      "scenarios": [
+        {"id": "nav", "t": "Depuis le navigateur", "nodes": ["spa", "sw", "edge", "pages", "rig"], "note": "La page parle à l'API de sa propre origine. Le visage du compagnon ne se nourrit que de preuves."},
+        {"id": "mob", "t": "Depuis une coque mobile", "nodes": ["shell", "edge", "pages", "handoff", "devreg", "pushsvc"], "note": "La WebView charge ton serveur. La connexion par fournisseur et le push passent par le natif."},
+        {"id": "cle", "t": "Depuis un appareil à clé", "nodes": ["devs", "ext", "turn"], "note": "Un message envoyé avec une clé personnelle est un tour de conversation comme un autre ; une confirmation se donne toujours dans LIA."},
+        {"id": "comp", "t": "Depuis le compagnon", "nodes": ["comp", "direct", "vendor"], "note": "Le bouton ouvre une session Live directe : le son va de l'appareil au fournisseur, la voix lit sans jamais agir."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Une application par magasin, cliente de ton serveur", "d": "L'API n'accepte que son cookie de session : la WebView charge donc l'origine web distante, saisie au premier lancement. L'interface n'est jamais dupliquée.", "door": "apps/mobile/", "file": "apps/mobile", "adr": [246]},
+    {"t": "Le push est natif sur les deux plateformes, et asymétrique", "d": "Android initialise Firebase à l'exécution, avec les options que son propre serveur publie. iOS passe par un relais de réveil qui ne porte qu'un identifiant opaque et une phrase sans contenu.", "door": "domains/push_relay/", "file": "apps/api/src/domains/push_relay", "adr": [246]},
+    {"t": "La route de livraison voyage avec le jeton", "d": "Seule la coque sait quelle route elle a prise. Le doute n'efface jamais un jeton : seuls « identifiant illisible » et « appareil disparu » le peuvent.", "door": "infrastructure/notification_devices.py", "file": "apps/api/src/infrastructure/notification_devices.py", "adr": [246]},
+    {"t": "La connexion par fournisseur ne s'exécute jamais dans la WebView", "d": "Un défi natif, un retour par schéma personnalisé, puis un code échangé contre la session. Le code est lié à un vérificateur que la coque garde.", "door": "auth/native_handoff.py", "file": "apps/api/src/domains/auth/native_handoff.py", "adr": [246]},
+    {"t": "Ce que la coque va chercher ailleurs que sur ton serveur est natif", "d": "La page tourne sur ta propre origine : ni un relais ni un serveur auto-hébergé ne peuvent énumérer toutes les origines dans une politique CORS.", "door": "lib/native/", "file": "apps/web/src/lib/native", "adr": [246]},
+    {"t": "Seul le condensé d'une clé personnelle est gardé", "d": "Une clé se crée, tourne, change de niveau et se révoque d'un geste. Elle ne peut pointer que vers un accès de son propre compte.", "door": "domains/external_access/", "file": "apps/api/src/domains/external_access", "adr": [420]},
+    {"t": "Une ingestion s'authentifie par sa source, jamais par une session", "d": "Chaque source a ses jetons, ses limites d'admission et ses reçus de reprise. Les extraits donnés au modèle restent bornés.", "door": "domains/ingestion/", "file": "apps/api/src/domains/ingestion"}
+  ]
+}

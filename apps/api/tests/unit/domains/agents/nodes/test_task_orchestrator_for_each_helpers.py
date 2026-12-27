@@ -190,6 +190,69 @@ class TestExtractItemPreviewsForHitl:
             == []
         ), reason
 
+    def test_a_reference_is_shown_by_what_its_own_step_says_of_it(self) -> None:
+        """A loop over identifiers asked about fifty items and named none (a real turn,
+        2026-12-25): the result that lists the references lists what they name."""
+        previews = extract_item_previews_for_hitl(
+            pre_exec_registry={},
+            for_each_steps=[{"for_each_source": "$steps.listed.document_ids"}],
+            completed_steps={
+                "listed": {
+                    "documents": [
+                        {"document_id": "d1", "filename": "a.pdf", "space": "Comptes"},
+                        {"document_id": "d2", "filename": "b.pdf", "space": "Club"},
+                    ],
+                    "document_ids": ["d2", "d1"],
+                    "total": 2,
+                }
+            },
+        )
+
+        assert previews == [
+            {"filename": "b.pdf", "space": "Club"},
+            {"filename": "a.pdf", "space": "Comptes"},
+        ]
+
+    @pytest.mark.parametrize(
+        ("documents", "reason"),
+        [
+            ([{"document_id": "d9", "filename": "a.pdf"}], "nothing holds the reference"),
+            (
+                [
+                    {"document_id": "d1", "filename": "a.pdf"},
+                    {"document_id": "d1", "filename": "b.pdf"},
+                ],
+                "two objects hold it: which one it is would be a guess",
+            ),
+            ([{"parent": "d1", "filename": "a.pdf"}], "another field holds its value"),
+            (["d1"], "the list holds no object"),
+            ("d1", "the field is no list"),
+        ],
+    )
+    def test_a_reference_nothing_names_is_counted_never_guessed(
+        self, documents: object, reason: str
+    ) -> None:
+        assert (
+            extract_item_previews_for_hitl(
+                pre_exec_registry={},
+                for_each_steps=[{"for_each_source": "$steps.listed.document_ids"}],
+                completed_steps={"listed": {"documents": documents, "document_ids": ["d1"]}},
+            )
+            == []
+        ), reason
+
+    def test_an_object_stays_itself_whatever_another_list_holds_of_it(self) -> None:
+        listed = {"filename": "a.pdf", "space": "Comptes"}
+        remark = {"document": listed, "filename": "a remark about it"}
+
+        previews = extract_item_previews_for_hitl(
+            pre_exec_registry={},
+            for_each_steps=[{"for_each_source": "$steps.listed.documents"}],
+            completed_steps={"listed": {"remarks": [remark], "documents": [listed]}},
+        )
+
+        assert previews == [listed]
+
     def test_an_unknown_domain_yields_empty_previews_not_an_exception(self) -> None:
         # No FOR_EACH_PREVIEW_FIELDS entry → nothing to show, but the HITL
         # confirmation must still be reachable.
@@ -212,6 +275,10 @@ class TestDetectDomainFromItems:
 
     def test_falls_back_to_the_field_path_when_the_registry_is_empty(self) -> None:
         assert detect_domain_from_items({}, "contacts") == "contact"
+
+    def test_reads_a_domain_whose_items_are_no_registry_item(self) -> None:
+        # The documents of a space: a domain's own result key names them.
+        assert detect_domain_from_items({}, "documents") == "document"
 
     def test_reports_unknown_rather_than_guessing(self) -> None:
         assert detect_domain_from_items({}, "widgets") == "unknown"

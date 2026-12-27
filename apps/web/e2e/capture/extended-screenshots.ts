@@ -1039,7 +1039,7 @@ async function capture(
       await page.setViewportSize({ width: 1440, height: 1300 });
       await ready(
         '/en/dashboard/settings?section=eyes-style',
-        input.copy['settings.eyes_style.catalogue_title']
+        input.copy['settings.eyes_style.groups.models.title']
       );
       await position(input.copy['settings.eyes_style.title']);
       const avatarGallery = page.locator('#settings-section-eyes-style');
@@ -1054,15 +1054,22 @@ async function capture(
       )
         throw new Error('The real avatar catalogue must show BIP selected');
       const choices = avatarGallery.locator('button[aria-describedby]');
-      await avatarGallery
-        .getByText(
-          input.copy['settings.eyes_style.catalogue_count_other'].replace(
-            '{{count}}',
-            String(await choices.count())
-          ),
-          { exact: true }
-        )
-        .waitFor({ state: 'visible' });
+      for (const group of ['models', 'drawn']) {
+        const region = avatarGallery.getByRole('region', {
+          name: input.copy[`settings.eyes_style.groups.${group}.title`],
+          exact: true,
+        });
+        const count = await region.locator('button[aria-describedby]').count();
+        await region
+          .getByText(
+            input.copy['settings.eyes_style.catalogue_count_other'].replace(
+              '{{count}}',
+              String(count)
+            ),
+            { exact: true }
+          )
+          .waitFor({ state: 'visible' });
+      }
       let completeVisibleChoices = 0;
       for (const choice of await choices.all()) {
         const preview = choice.locator('.lia-eyes, [data-renderer="hybrid"]').first();

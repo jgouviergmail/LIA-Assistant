@@ -23,13 +23,13 @@ silently destroyed it; that regression is pinned below.
 from __future__ import annotations
 
 import pytest
-from langchain_anthropic.chat_models import _format_messages
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from src.core.constants import COMPACTION_SUMMARY_MARKER
 from src.domains.agents.nodes.react_history import (
     window_messages_for_react as _window_messages_for_react,
 )
+from tests.helpers.claude_wire import claude_request
 
 pytestmark = [pytest.mark.unit]
 
@@ -121,19 +121,19 @@ class TestProviderCompatibility:
     @pytest.mark.parametrize("turns", [1, 2, 5])
     def test_anthropic_accepts_the_payload(self, turns: int) -> None:
         payload = _call_model_payload(_current_state(turns), [REACT_PROMPT, "USER MODEL"])
-        system, formatted = _format_messages(payload)
+        system, formatted = claude_request(payload)
         assert system is not None
         assert formatted
 
     def test_anthropic_accepts_a_payload_with_compaction(self) -> None:
         payload = _call_model_payload(_current_state(3, with_compaction=True), [REACT_PROMPT])
-        system, _ = _format_messages(payload)
+        system, _ = claude_request(payload)
         assert system is not None
 
     def test_legacy_state_no_longer_raises(self) -> None:
         """The exact shape that used to break: old blocks + new leading blocks."""
         payload = _call_model_payload(_legacy_state(2), [REACT_PROMPT, "USER MODEL"])
-        system, _ = _format_messages(payload)
+        system, _ = claude_request(payload)
         assert system is not None
 
 

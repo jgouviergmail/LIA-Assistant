@@ -71,6 +71,13 @@ typedef struct {
 /** @brief Fill a configuration with the values of config/constants.h. */
 void gesture_config_default(gesture_config_t *cfg);
 
+/**
+ * @brief Read a finger's motion alike on another panel: its distances and speeds, written in the
+ *        1.8's pixels, multiplied by `scale`, that panel's pixels for one of the 1.8's
+ *        (board_display_touch_scale). Its times stay. A scale that is no size changes nothing.
+ */
+void gesture_config_scale(gesture_config_t *cfg, float scale);
+
 void gesture_init(gesture_t *gesture, const gesture_config_t *cfg);
 
 /**

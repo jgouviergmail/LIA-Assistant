@@ -40,7 +40,7 @@ const domainFacts: Record<string, string[]> = {
   wikipedia: ['LAST_ARTICLE_FACT', 'Category 6', 'Last supplied section'],
   perplexity: ['RECEIVED_QUESTION', 'RESEARCH_LAST_FACT', 'source8.example.test'],
   braves: ['LAST_NEWS_FACT', '2 hours ago'],
-  web_search: ['LAST_UNIFIED_FACT_7', 'Related question 6'],
+  web_search: ['LAST_UNIFIED_FACT_7', 'received-article-8'],
   // The Media section's cards (lots F-K): a broadcast and the guide's night news; four films.
   broadcasts: ['Le Bureau des légendes', 'Journal de la nuit', 'Guide public'],
   films: ['Matrix', 'Keanu Reeves', 'Les Enfants du paradis', 'TMDB'],

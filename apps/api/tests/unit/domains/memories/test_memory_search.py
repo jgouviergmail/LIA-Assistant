@@ -81,3 +81,63 @@ class TestSearchMemories:
             assert await search_module.embed_lookup("ok", user_id="u") == _VECTOR
 
         assert embed.await_args.kwargs["is_conversational"] is False
+
+
+@pytest.mark.unit
+class TestNearestFacts:
+    """What a turn's memory judge is offered (plan 2026-12-22): the facts a vector ranks."""
+
+    async def test_nearest_facts_reads_facts_alone_without_a_floor(self) -> None:
+        """No similarity floor and no directive: the judge decides what matters, and a
+        directive is read whole elsewhere (ADR-415). The vectors stay in the database."""
+        from src.domains.memories.protection import FACT_CATEGORIES
+
+        near = SimpleNamespace(content="lives in Lyon")
+        repo = _repository([(near, 0.31)])
+        events: list[str] = []
+
+        @asynccontextmanager
+        async def session():  # noqa: ANN202
+            events.append("session")
+            yield MagicMock()
+            events.append("session closed")
+
+        owner = uuid4()
+        with (
+            patch.object(search_module, "get_db_context", session),
+            patch.object(search_module, "MemoryRepository", return_value=repo),
+        ):
+            found = await search_module.nearest_facts(owner, _VECTOR, limit=200)
+
+        assert found == [(near, 0.31)]
+        assert events == ["session", "session closed"]  # a short session of its own
+        kwargs = repo.search_by_relevance.await_args.kwargs
+        assert kwargs["user_id"] == owner and kwargs["query_embedding"] == _VECTOR
+        assert kwargs["limit"] == 200 and kwargs["min_score"] == 0.0
+        assert tuple(kwargs["categories"]) == FACT_CATEGORIES
+        assert "procedural" not in kwargs["categories"]
+        assert kwargs["with_vectors"] is False
+
+    async def test_a_fact_the_vector_does_not_rank_is_not_near(self) -> None:
+        """A similarity of zero is a fact nothing ranked: offering it would count it as
+        recalled by a search that never chose it."""
+        ranked, unranked = SimpleNamespace(content="a"), SimpleNamespace(content="b")
+        repo = _repository([(ranked, 0.02), (unranked, 0.0)])
+
+        @asynccontextmanager
+        async def session():  # noqa: ANN202
+            yield MagicMock()
+
+        with (
+            patch.object(search_module, "get_db_context", session),
+            patch.object(search_module, "MemoryRepository", return_value=repo),
+        ):
+            found = await search_module.nearest_facts(uuid4(), _VECTOR, limit=10)
+
+        assert found == [(ranked, 0.02)]
+
+    async def test_no_vector_reads_nothing(self) -> None:
+        with patch.object(
+            search_module, "get_db_context", side_effect=AssertionError("session opened")
+        ):
+            assert await search_module.nearest_facts(uuid4(), [], limit=10) == []

@@ -148,7 +148,7 @@ async def test_assignment_notification_is_after_commit_and_owns_its_session(
             assert not calls
             if delivery == "revoked":
                 from src.domains.workboard.assignment_notifications import (
-                    dispatch_assignment_notices as source_dispatch,
+                    dispatch_ticket_notices as source_dispatch,
                 )
 
                 async def revoke_before_dispatch(db, notices):
@@ -158,7 +158,7 @@ async def test_assignment_notification_is_after_commit_and_owns_its_session(
                     return await source_dispatch(db, notices)
 
                 monkeypatch.setattr(
-                    "src.domains.workboard.assignment_notifications.dispatch_assignment_notices",
+                    "src.domains.workboard.assignment_notifications.dispatch_ticket_notices",
                     revoke_before_dispatch,
                 )
             receipt = PreferenceWriteReceipt()

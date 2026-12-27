@@ -11,6 +11,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from sqlalchemy import delete, select
 
+from src.domains.conversations.exchange_history_models import ExchangeAuthor, ExchangeRecord
 from src.domains.journals import consolidation_lifecycle as lifecycle
 from src.domains.journals import consolidation_service as consolidation
 from src.domains.journals import consolidation_settlement as settlement
@@ -155,6 +156,28 @@ async def test_failed_action_rolls_back_other_actions_and_portrait(isolated_runt
     db = isolated_runtime
     user = await _user(db)
     entry = await _entry(db, user)
+
+    # A creation of the consolidation cites the lines it was observed in (ADR-079
+    # amendment 2026-12-22): the two notes rest on what the person said.
+    @asynccontextmanager
+    async def history_db():
+        yield db
+
+    monkeypatch.setattr("src.domains.journals.conversation_sources.get_db_context", history_db)
+    db.add_all(
+        [
+            ExchangeRecord(
+                user_id=user.id,
+                message_id=uuid4(),
+                conversation_id=user.id,
+                author=ExchangeAuthor.PERSON,
+                words=words,
+                written_at=datetime.now(UTC) - timedelta(minutes=minutes),
+            )
+            for words, minutes in (("Put that in a table.", 20), ("And shorter, please.", 10))
+        ]
+    )
+    await db.commit()
     _answer(
         monkeypatch,
         {
@@ -163,13 +186,15 @@ async def test_failed_action_rolls_back_other_actions_and_portrait(isolated_runt
                     "action": "create",
                     "theme": "learnings",
                     "title": "First",
-                    "content": "A useful first rule.",
+                    "content": "Observed: asked for the answer as a table.",
+                    "observed_in": ["x1"],
                 },
                 {
                     "action": "create",
                     "theme": "learnings",
                     "title": "Second",
-                    "content": "A useful second rule.",
+                    "content": "Observed: asked for a shorter answer.",
+                    "observed_in": ["x2"],
                 },
             ],
             "portrait_claims": [_claim(entry)],

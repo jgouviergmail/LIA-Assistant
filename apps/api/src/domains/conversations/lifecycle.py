@@ -12,7 +12,6 @@ from src.core.constants import (
     CONVERSATION_RETIRED_TITLE,
     CONVERSATION_REVISION_MAX,
 )
-from src.core.conversation_execution import ExecutionPhase
 from src.core.conversation_target import ConversationKind
 from src.core.exceptions import ResourceConflictError, raise_conversation_not_found
 from src.core.i18n_api_messages import APIMessages
@@ -24,7 +23,7 @@ from src.domains.conversations.catalogue_service import (
 )
 from src.domains.conversations.cleanup_contracts import CleanupState, ConversationAction
 from src.domains.conversations.cleanup_models import ConversationOperation
-from src.domains.conversations.execution_models import ConversationExecution
+from src.domains.conversations.execution_authority import OPEN_EXECUTION
 from src.domains.conversations.lifecycle_metrics import record_reset
 from src.domains.conversations.lifecycle_schemas import ConversationOperationResponse
 from src.domains.conversations.models import Conversation, ConversationAuditLog, ConversationMessage
@@ -241,13 +240,7 @@ class ConversationLifecycle:
     async def _refuse_busy(self, owner: UUID, identity: UUID) -> None:
         """Neither expired Redis nor an old heartbeat proves a graph or voice stopped."""
         active = await self.db.scalar(
-            select(ConversationExecution.id)
-            .where(
-                ConversationExecution.user_id == owner,
-                ConversationExecution.conversation_id == identity,
-                ConversationExecution.phase != ExecutionPhase.CLOSED,
-            )
-            .limit(1)
+            OPEN_EXECUTION, {"owner_id": owner, "conversation_id": identity}
         )
         if active is not None:
             raise ResourceConflictError(

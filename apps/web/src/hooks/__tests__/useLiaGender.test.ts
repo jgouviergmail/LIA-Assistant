@@ -42,6 +42,13 @@ describe('useLiaGender — initial state', () => {
     expect(result.current.liaImage).toBe('/LIA_TCM.jpg');
   });
 
+  it('knows the choice from its very first picture: the other variant is never shown', () => {
+    document.cookie = 'lia_gender=male; path=/';
+    const seen: boolean[] = [];
+    renderHook(() => seen.push(useLiaGender().isMale));
+    expect(new Set(seen)).toEqual(new Set([true]));
+  });
+
   it.each(['unexpected', 'male=unexpected', 'MALE'])('ignores invalid cookie value %s', value => {
     document.cookie = `lia_gender=${value}; path=/`;
     const { result } = renderHook(() => useLiaGender());

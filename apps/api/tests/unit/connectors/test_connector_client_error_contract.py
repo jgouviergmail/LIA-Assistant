@@ -24,6 +24,8 @@ import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 
 from src.core.exceptions import (
     AuthenticationError,
@@ -172,6 +174,36 @@ class TestOAuthBaseMakeRequestMapping:
         assert isinstance(exc, HTTPException)
         assert exc.status_code == 403
         assert exc.detail == "google_contacts API error: HTTP 403"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [404, 403])
+    async def test_only_the_refusal_its_caller_expects_is_no_error(
+        self, google_client, status: int
+    ):
+        """A caller that asks « is it still there? » reads a 404 as an answer: raised to it
+        alone, neither logged nor counted as an error. Any other refusal of the same call
+        keeps both."""
+        google_client._http_client = _mock_http_client(Mock(status_code=status))
+        refused = {"connector_type": "google_contacts", "error_type": f"http_{status}"}
+
+        def counted() -> float:
+            return REGISTRY.get_sample_value("connector_api_errors_total", refused) or 0.0
+
+        before = counted()
+        with (
+            patch.object(google_client, "_rate_limit", AsyncMock()),
+            patch.object(google_client, "_ensure_valid_token", AsyncMock(return_value="tok")),
+            capture_logs() as logs,
+        ):
+            with pytest.raises(ConnectorAPIError) as exc_info:
+                await google_client._make_request(
+                    "GET", "/test", expected_refusals=frozenset({404})
+                )
+
+        assert exc_info.value.status_code == status
+        errors = [line["event"] for line in logs if line["log_level"] == "error"]
+        assert errors == ([] if status == 404 else ["api_client_error"])
+        assert counted() - before == (0 if status == 404 else 1)
 
     @pytest.mark.asyncio
     async def test_network_failure_maps_to_external_service_error_503(self, google_client):

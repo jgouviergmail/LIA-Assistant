@@ -2,7 +2,8 @@
 
 ``sse_time_to_first_token_seconds`` and ``sse_streaming_duration_seconds`` say
 how long someone waits for an answer to start and to finish; the core alert
-``SSELatencyP95High`` reads the first. Every out-of-turn run — a routine, a
+``SSELatencyP95High`` read the first until 2026-12-26 (``ChatFirstAnswerSlow`` reads
+the journey below since). Every out-of-turn run — a routine, a
 ticket, the relay of a finished call — streams through the same code and used
 to feed them too, although nobody is waiting for its first token. Measured on
 production 2026-10-18: three morning routines fed one to two observations per

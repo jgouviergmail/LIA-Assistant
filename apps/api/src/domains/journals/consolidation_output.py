@@ -15,10 +15,21 @@ from dataclasses import dataclass
 from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
-from src.domains.journals.constants import JOURNAL_RECURRENCE_REFS_MAX
-from src.domains.journals.models import JournalEntry
+from src.domains.journals.constants import (
+    JOURNAL_COLD_REVIEW_REFS_MAX,
+    JOURNAL_RECURRENCE_REFS_MAX,
+)
+from src.domains.journals.models import JournalEntry, JournalEntryLevel
 from src.domains.journals.output_json import load_complete_json
 from src.domains.journals.portrait_catalogue import (
     PORTRAIT_SUPPORT_QUOTE_MAX_CHARS,
@@ -26,7 +37,7 @@ from src.domains.journals.portrait_catalogue import (
     journal_item_id,
 )
 from src.domains.journals.portrait_diagnostics import PortraitValidationError
-from src.domains.journals.recurrence import RECURRENCE_REFERENCE
+from src.domains.journals.recurrence import RECURRENCE_REFERENCE, strip_reference_groups
 from src.domains.journals.schemas import JournalActionFields
 from src.domains.shared.portrait_sources import PORTRAIT_SOURCE_KEYS
 from src.infrastructure.observability.logging import get_logger
@@ -63,6 +74,13 @@ PORTRAIT_STOP_WORDS: frozenset[str] = frozenset(
 )
 
 
+#: The most references each citing field keeps: published in the prompt, the tail cut.
+_REFERENCES_MAX: dict[str, int] = {
+    "recurrence_refs": JOURNAL_RECURRENCE_REFS_MAX,
+    "observed_in": JOURNAL_COLD_REVIEW_REFS_MAX,
+}
+
+
 class MaintenanceAction(JournalActionFields):
     """Merge is one explicit operation, never an update/delete approximation."""
 
@@ -73,22 +91,48 @@ class MaintenanceAction(JournalActionFields):
     #: J7: what the person said again, cited by the references of the history block.
     recurrence_outcome: Literal["evidence", "contradiction"] | None = None
     recurrence_refs: list[str] = Field(default_factory=list)
+    #: Cold review: the person's lines a new observation was seen in, by those references.
+    observed_in: list[str] = Field(default_factory=list)
 
-    @field_validator("recurrence_refs", mode="before")
+    @field_validator("title", "content", mode="before")
     @classmethod
-    def folded_references(cls, value: Any) -> Any:
+    def words_without_references(cls, value: Any) -> Any:
+        """A reference left in an entry's words points nowhere once the pass is over.
+
+        The citation lives in ``observed_in`` or ``recurrence_refs``; a group of
+        references written in the title or the content is removed, never the action
+        refused (a repair, ADR-184).
+        """
+        return strip_reference_groups(value) if isinstance(value, str) else value
+
+    @field_validator("recurrence_refs", "observed_in", mode="before")
+    @classmethod
+    def folded_references(cls, value: Any, info: ValidationInfo) -> Any:
         """A repeated reference is folded and the tail past the published cap cut (ADR-184)."""
         if not isinstance(value, list) or not all(isinstance(ref, str) for ref in value):
             return value  # the type check refuses it, the action alone
-        return list(dict.fromkeys(value))[:JOURNAL_RECURRENCE_REFS_MAX]
+        return list(dict.fromkeys(value))[: _REFERENCES_MAX[str(info.field_name)]]
 
-    @field_validator("recurrence_refs")
+    @field_validator("recurrence_refs", "observed_in")
     @classmethod
     def references(cls, value: list[str]) -> list[str]:
-        """A recurrence cites the block's references, never free text."""
+        """A recurrence and an observation cite the block's references, never free text."""
         if any(not RECURRENCE_REFERENCE.fullmatch(ref) for ref in value):
-            raise ValueError("a recurrence cites the references of the person's lines")
+            raise ValueError("a citation names the references of the person's lines")
         return value
+
+    @model_validator(mode="after")
+    def an_observation_is_filed_as_one(self) -> Self:
+        """A creation citing the lines it was observed in IS an observation (L0).
+
+        The level it asked for and the supports it named are not refused: what was seen
+        in the exchanges enters the journal at the bottom of the ladder, by construction
+        (a repair, ADR-184), and climbs from there at a later pass at the earliest.
+        """
+        if self.action == "create" and self.observed_in:
+            self.level = JournalEntryLevel.L0
+            self.support_ids = []
+        return self
 
 
 class PortraitSupport(BaseModel):
@@ -196,11 +240,37 @@ class _MaintenancePayload(BaseModel):
 _UPDATE_FIELDS = ("theme", "title", "content", "mood", "search_hints", "confidence", "level")
 
 
+#: The levels a creation may ask for when it cites rules: a pattern or a facet.
+_SYNTHESIS_LEVELS = (JournalEntryLevel.L2, JournalEntryLevel.L3)
+#: The fixed reason a creation that rests on nothing is rejected for.
+UNGROUNDED_CREATION = (
+    "a creation is an observation citing its lines or a synthesis citing its rules"
+)
+
+
 def _validate_create(action: MaintenanceAction) -> None:
+    """A creation is complete, and names what it rests on.
+
+    The consolidation writes a new entry from one of two grounds: the person's lines it
+    was observed in (an observation, ``journals/cold_review.py``) or the rules it
+    synthesises (a pattern or a facet, checked against the snapshot). Anything else is
+    a rule nobody can check: measured on 2026-12-22, it was how directives entered the
+    journal with no evidence, past the ladder.
+    """
     if action.entry_id is not None:
         raise ValueError("create cannot name an existing entry")
     if not (action.theme and action.title and action.content and action.content.strip()):
         raise ValueError("incomplete create")
+    if action.observed_in:
+        return
+    if action.level not in _SYNTHESIS_LEVELS or not action.support_ids:
+        raise ValueError(UNGROUNDED_CREATION)
+
+
+def _validate_observation(action: MaintenanceAction) -> None:
+    """Only a creation cites the lines it was observed in."""
+    if action.observed_in and action.action != "create":
+        raise ValueError("only a creation cites the lines it was observed in")
 
 
 def _validate_recurrence(action: MaintenanceAction) -> None:
@@ -219,6 +289,7 @@ def _validate_operation_fields(action: MaintenanceAction) -> None:
     if action.evidence_outcome is not None:
         raise ValueError("maintenance cannot invent a reaction event")
     _validate_recurrence(action)
+    _validate_observation(action)
     if action.action == "create":
         _validate_create(action)
     elif action.entry_id is None:
@@ -295,9 +366,12 @@ def _validation_summary(exc: ValidationError) -> str:
 def parse_maintenance_output(raw: str) -> MaintenanceOutput:
     """Read the answer item by item; refuse it whole only when nothing of it can be used.
 
-    Malformed or ambiguous JSON is refused whole. An unreadable claim or action is
-    rejected alone (``rejected_claims``, ``rejected_actions``); an answer made of
-    actions alone, every one of them rejected, is invalid — nothing of it can be
+    Malformed or ambiguous JSON is refused whole. An answer wrapped in ONE Markdown
+    fence is the object it holds: the fence is taken off and the object decoded as
+    strictly as any other (a repair, ADR-184) — refusing it voided a whole paid pass for
+    its wrapping (measured 2026-12-22, ADR-079 amendment (b)). An unreadable claim or
+    action is rejected alone (``rejected_claims``, ``rejected_actions``); an answer made
+    of actions alone, every one of them rejected, is invalid — nothing of it can be
     used, and reporting it as a no-op would consume the work it left undone.
     """
     try:

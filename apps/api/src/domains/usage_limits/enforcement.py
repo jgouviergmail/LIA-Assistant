@@ -18,10 +18,33 @@ from typing import NoReturn
 
 import structlog
 
-from src.core.constants import INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE
+from src.core.constants import (
+    INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE,
+    USAGE_LIMIT_EXCEEDED_ERROR_CODE,
+)
 from src.domains.usage_limits.schemas import UsageLimitStatus
 
 logger = structlog.get_logger(__name__)
+
+
+def verdict_ceiling_code(verdict: object) -> str:
+    """The stable code a blocking verdict's ceiling is named by (ADR-272).
+
+    What a refusal carries where no sentence travels: an error event of the
+    stream, the close reason of a socket. The verdict's ``blocked_reason`` is
+    technical or an administrator's free text, of no bounded length: it is for
+    the logs and the admin API, never a wire a client reads.
+
+    Args:
+        verdict: A ``UsageLimitCheckResult`` whose ``allowed`` is False.
+
+    Returns:
+        The instance's pause when the deployment itself is paused, the account's
+        limit otherwise.
+    """
+    if getattr(verdict, "status", None) is UsageLimitStatus.BLOCKED_INSTANCE_BUDGET:
+        return INSTANCE_BUDGET_EXHAUSTED_ERROR_CODE
+    return USAGE_LIMIT_EXCEEDED_ERROR_CODE
 
 
 def raise_for_blocked_verdict(verdict: object, *, layer: str) -> NoReturn:
@@ -107,4 +130,4 @@ async def spend_blocked(user_id: object | None) -> bool:
     return True
 
 
-__all__ = ["raise_for_blocked_verdict", "spend_blocked"]
+__all__ = ["raise_for_blocked_verdict", "spend_blocked", "verdict_ceiling_code"]

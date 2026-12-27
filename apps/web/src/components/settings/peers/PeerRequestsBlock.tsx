@@ -20,6 +20,8 @@ import type { ConnectionView } from '@/hooks/usePeerConnections';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 
+import { PeerModelBadge } from './PeerModelBadge';
+
 export interface PeerRequestsBlockProps {
   lng: Language;
   requests: ConnectionView[];
@@ -73,7 +75,12 @@ export function PeerRequestsBlock({
                     className="shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-medium">{request.peer_display_name}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="min-w-0 break-words text-sm font-medium">
+                        {request.peer_display_name}
+                      </p>
+                      {request.lived_in_by_a_model && <PeerModelBadge lng={lng} />}
+                    </div>
                     <p className="break-all text-xs text-muted-foreground">
                       {request.peer_email_hint}
                     </p>

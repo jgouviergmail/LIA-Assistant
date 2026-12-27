@@ -137,11 +137,13 @@ static void sense_touch(int64_t now_us)
     if (signalled || gesture_finger(&s_gesture, &x, &y)) {
         board_touch_t touch;
         s_round.touch_reads++;
-        if (board_touch_read(&touch) == ESP_OK) {
+        const esp_err_t err = board_touch_read(&touch);
+        if (err == ESP_OK) {
             trace_sample(now_us, &touch);
             deliver(events, gesture_feed(&s_gesture, (uint64_t)now_us, touch.down, (float)touch.x,
                                          (float)touch.y, events));
-        } else {
+        } else if (err != ESP_ERR_NOT_FOUND) {
+            /* No report is no failure: the 1.75C's controller has one every 30 ms or so. */
             s_round.touch_failures++;
         }
     }
@@ -297,6 +299,8 @@ esp_err_t sense_start(const sense_sink_t *sink)
     s_sink = sink != NULL ? *sink : (sense_sink_t){0};
     gesture_config_t gesture_cfg;
     gesture_config_default(&gesture_cfg);
+    /* The gestures were tuned on the 1.8's pixels: another panel's are read as the same motion. */
+    gesture_config_scale(&gesture_cfg, board_display_touch_scale());
     gesture_init(&s_gesture, &gesture_cfg);
     motion_config_t motion_cfg;
     motion_config_default(&motion_cfg);

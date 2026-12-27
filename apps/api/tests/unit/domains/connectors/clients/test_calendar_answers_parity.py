@@ -29,6 +29,10 @@ from src.domains.connectors.schemas import AppleCredentials, ConnectorCredential
 pytestmark = pytest.mark.unit
 
 ME = "me@icloud.com"
+WORDS = "Avec plaisir."
+#: Apple's own property for what an attendee tells the organiser (CalendarServer's
+#: « Private Attendee Comments » extension), as vobject keys it.
+APPLE_COMMENT = "x-calendarserver-private-comment"
 
 
 def _credentials() -> ConnectorCredentials:
@@ -114,6 +118,19 @@ class TestGoogle:
 
         assert {method for method, _, _ in recorder.calls} == {"GET"}
 
+    async def test_words_beside_the_answer_are_the_account_s_own_comment(
+        self, client: GoogleCalendarClient
+    ) -> None:
+        recorder = _Recorder(self._answer(self.ATTENDEES))
+
+        await _drive(
+            client, recorder, lambda: client.respond_to_event("e1", "accepted", comment=WORDS)
+        )
+
+        ana, me = recorder.calls[-1][2]["attendees"]
+        assert ana == {"email": "ana@example.org", "responseStatus": "accepted"}
+        assert me["responseStatus"] == "accepted" and me["comment"] == WORDS
+
 
 class TestOutlook:
     @pytest.fixture
@@ -134,6 +151,17 @@ class TestOutlook:
         assert recorder.calls == [
             ("POST", f"https://graph.microsoft.com/v1.0/me/events/e1/{act}", {"sendResponse": True})
         ]
+
+    async def test_words_beside_the_answer_travel_with_it(
+        self, client: MicrosoftCalendarClient
+    ) -> None:
+        recorder = _Recorder(lambda request: httpx.Response(202))
+
+        await _drive(
+            client, recorder, lambda: client.respond_to_event("e1", "declined", comment=WORDS)
+        )
+
+        assert recorder.calls[0][2] == {"sendResponse": True, "comment": WORDS}
 
 
 class TestApple:
@@ -184,6 +212,24 @@ class TestApple:
         assert other.params["PARTSTAT"] == ["ACCEPTED"]
         assert mine.params["PARTSTAT"] == [status]
         assert "RSVP" not in mine.params
+        assert APPLE_COMMENT not in event.vobject_instance.vevent.contents
+        event.save.assert_awaited_once()
+
+    @pytest.mark.parametrize("already", [None, "Un mot d'avant."])
+    async def test_words_beside_the_answer_are_the_attendee_s_one_comment(
+        self, client: AppleCalendarClient, already: str | None
+    ) -> None:
+        """Apple relays an attendee's own comment to the organiser; an event holds ONE."""
+        event = self._event()
+        if already:
+            event.vobject_instance.vevent.add(APPLE_COMMENT).value = already
+
+        with self._found(client, event):
+            await client.respond_to_event("e1", "accepted", comment=WORDS)
+
+        (comment,) = event.vobject_instance.vevent.contents[APPLE_COMMENT]
+        assert comment.value == WORDS
+        assert WORDS in event.vobject_instance.serialize().replace("\r\n ", "")
         event.save.assert_awaited_once()
 
     @pytest.mark.parametrize("address", ["mailto:ME@ICLOUD.COM", "MAILTO:alias@icloud.com"])

@@ -2,9 +2,11 @@
 
 - Each new memory is born with the lifetime it was judged to have: the judgement runs
   with no session open, a fact read as passing is born unpinned, a fact read as lasting
-  or not judged is born pinned, and a directive is pinned without being asked about.
-- A pinned memory is corrected like any other (ADR-405): its successor carries the
-  corrected text and its pin.
+  is born pinned, and a directive is pinned without being asked about.
+- A fact the judge decided nothing of is born with the lifetime the extraction stated,
+  and pinned when it stated none.
+- A memory is corrected whatever its pin (ADR-405): its successor carries the corrected
+  text and its pin, or a new one when a passing fact came true and lasts.
 - A directive is always within reach of the person's correction: the extraction can
   retire one its search did not find.
 """
@@ -42,8 +44,14 @@ _LASTING = "I am allergic to shellfish."
 _PASSING = "I am preparing a conference talk for next month."
 _UNJUDGED = "My sister lives abroad."
 _DIRECTIVE = "Always answer me in short sentences."
+_EXAM = "I am taking my driving test in December."
+_LICENCE = "I have had my driving licence since December."
+_POSTPONED = "My driving test is postponed to January."
+_TRIP = "I am spending a week in Porto in April."
+_WEDDING = "I got married in June 2019."
 
-_PROBABILITIES = {_LASTING: 0.95, _PASSING: 0.06}
+#: What the judge answers; a fact it holds no answer for is one it timed out on.
+_PROBABILITIES = {_LASTING: 0.95, _PASSING: 0.06, _LICENCE: 0.95, _POSTPONED: 0.06}
 
 
 @dataclass
@@ -191,17 +199,44 @@ async def test_each_new_memory_is_born_with_its_judged_lifetime(
     assert run.sessions_held_while_asking == [0, 0, 0]
 
 
-@pytest.mark.parametrize("pinned", [True, False])
-async def test_a_memory_is_corrected_whatever_its_pin_and_its_successor_keeps_it(
+async def test_a_fact_nobody_judged_is_born_with_the_lifetime_the_extraction_stated(
     async_engine: AsyncEngine,
     sources: Sources,
     monkeypatch: pytest.MonkeyPatch,
-    pinned: bool,
 ) -> None:
-    owner = sources.annex.owner_id
-    held = await _hold(async_engine, owner, "I work at a bakery.", "personal", pinned=pinned)
+    proposals = [
+        {"action": "create", "content": _TRIP, "category": "event", "lifetime": "passing"},
+        {"action": "create", "content": _WEDDING, "category": "event", "lifetime": "lasting"},
+        {"action": "create", "content": _UNJUDGED, "category": "event", "lifetime": "for a while"},
+        # A decided judgement wins over the statement, both ways.
+        {"action": "create", "content": _LASTING, "category": "personal", "lifetime": "passing"},
+        {"action": "create", "content": _PASSING, "category": "event", "lifetime": "lasting"},
+        # Nobody makes a directive pass.
+        {
+            "action": "create",
+            "content": _DIRECTIVE,
+            "category": "procedural",
+            "lifetime": "passing",
+        },
+    ]
 
-    # The dedup search is what offers a fact to the model: it finds the held row.
+    run = await _extract(async_engine, sources, monkeypatch, proposals)
+
+    assert run.applied == len(proposals)
+    rows = await _held(async_engine, sources.annex.owner_id)
+    assert {row.content: row.pinned for row in rows} == {
+        _TRIP: False,
+        _WEDDING: True,
+        _UNJUDGED: True,
+        _LASTING: True,
+        _PASSING: False,
+        _DIRECTIVE: True,
+    }
+
+
+def _offer(async_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch, held: UUID) -> None:
+    """Have the dedup search, which offers a fact to the model, find the held row."""
+
     async def search(*_args: object, **_kwargs: object) -> list[tuple[Memory, float]]:
         return await _found(async_engine, held)
 
@@ -212,6 +247,55 @@ async def test_a_memory_is_corrected_whatever_its_pin_and_its_successor_keeps_it
         "src.domains.memories.repository.MemoryRepository.get_relationships_for_user",
         AsyncMock(return_value=[]),
     )
+
+
+@pytest.mark.parametrize(
+    ("corrected", "pinned", "asked"),
+    [(_LICENCE, True, [_LICENCE]), (_POSTPONED, False, [_POSTPONED])],
+)
+async def test_a_passing_fact_that_came_true_lasts_and_one_that_moved_still_passes(
+    async_engine: AsyncEngine,
+    sources: Sources,
+    monkeypatch: pytest.MonkeyPatch,
+    corrected: str,
+    pinned: bool,
+    asked: list[str],
+) -> None:
+    owner = sources.annex.owner_id
+    held = await _hold(async_engine, owner, _EXAM, "event", pinned=False)
+    _offer(async_engine, monkeypatch, held)
+
+    run = await _extract(
+        async_engine,
+        sources,
+        monkeypatch,
+        [{"action": "update", "memory_id": str(held), "content": corrected}],
+        query_embedding=[0.1],
+    )
+
+    assert run.applied == 1
+    rows = {row.content: row for row in await _held(async_engine, owner)}
+    assert rows[corrected].pinned is pinned
+    assert rows[_EXAM].superseded_by_id == rows[corrected].id
+    assert rows[_EXAM].pinned is False
+    # Judged as a birth is: once, in the category it is written in, no session held.
+    assert [call["state"] for call in run.asked] == [
+        {"memory": fact, "category": "event"} for fact in asked
+    ]
+    assert run.sessions_held_while_asking == [0] * len(asked)
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+async def test_a_memory_is_corrected_whatever_its_pin_and_its_successor_keeps_it(
+    async_engine: AsyncEngine,
+    sources: Sources,
+    monkeypatch: pytest.MonkeyPatch,
+    pinned: bool,
+) -> None:
+    owner = sources.annex.owner_id
+    held = await _hold(async_engine, owner, "I work at a bakery.", "personal", pinned=pinned)
+    _offer(async_engine, monkeypatch, held)
+
     run = await _extract(
         async_engine,
         sources,
@@ -226,6 +310,8 @@ async def test_a_memory_is_corrected_whatever_its_pin_and_its_successor_keeps_it
     assert rows["I work at a bakery."].superseded_by_id == rows["I work at a library."].id
     assert rows["I work at a library."].pinned is pinned
     assert rows["I work at a library."].invalidated_at is None
+    # Nothing is paid to read the lifetime of a memory whose pin no reading can change.
+    assert len(run.asked) == (0 if pinned else 1)
 
 
 async def test_a_directive_the_search_did_not_find_can_still_be_retired(

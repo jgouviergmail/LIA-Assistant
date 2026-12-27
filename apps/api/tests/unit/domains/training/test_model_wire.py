@@ -230,7 +230,9 @@ async def test_a_sent_call_says_how_the_window_estimate_compared_with_the_provid
     ]
 
 
-@pytest.mark.parametrize("result", ["success", "malformed", "truncated", "tool", "refused"])
+@pytest.mark.parametrize(
+    "result", ["success", "malformed", "truncated", "declined", "tool", "refused"]
+)
 async def test_native_provider_is_sent_once_and_received_usage_survives_refusal(
     authority: tuple[Producer, LLMAgentConfig], monkeypatch: pytest.MonkeyPatch, result: str
 ) -> None:
@@ -266,7 +268,10 @@ async def test_native_provider_is_sent_once_and_received_usage_survives_refusal(
                     {
                         "index": 0,
                         "message": message,
-                        "finish_reason": "length" if result == "truncated" else "stop",
+                        "finish_reason": {
+                            "truncated": "length",
+                            "declined": "content_filter",
+                        }.get(result, "stop"),
                     }
                 ],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 7, "total_tokens": 17},

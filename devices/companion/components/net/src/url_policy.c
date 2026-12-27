@@ -35,19 +35,21 @@ static bool ends_with(const char *text, const char *suffix)
     return length > tail && same_word(text + length - tail, tail, suffix);
 }
 
-/* Four decimal numbers 0..255 joined by dots, nothing else. */
+/* Four decimal numbers 0..255 joined by dots, nothing else, each written as the network stack
+ * reads a decimal: no zero before another digit, which is an octal number to it. */
 static bool read_ipv4(const char *host, unsigned octets[4])
 {
     const char *p = host;
     for (int part = 0; part < 4; part++) {
         unsigned value = 0;
         int digits = 0;
+        const bool zero_first = *p == '0';
         while (is_digit(*p) && digits < 4) {
             value = value * 10u + (unsigned)(*p - '0');
             p++;
             digits++;
         }
-        if (digits == 0 || digits > 3 || value > 255u) {
+        if (digits == 0 || digits > 3 || value > 255u || (zero_first && digits > 1)) {
             return false;
         }
         octets[part] = value;
@@ -61,6 +63,38 @@ static bool read_ipv4(const char *host, unsigned octets[4])
     return *p == '\0';
 }
 
+/* Whether a label may read as a number to the network stack: it begins with a digit and goes on
+ * in digits, hexadecimal letters or an x (a decimal, an octal by its leading zero, a hexadecimal
+ * by its 0x). Wider than the stack's own reading, never narrower. */
+static bool numeric_label(const char *label, size_t length)
+{
+    if (length == 0 || !is_digit(label[0])) {
+        return false;
+    }
+    for (size_t i = 1; i < length; i++) {
+        const char c = lower(label[i]);
+        if (!(is_digit(c) || (c >= 'a' && c <= 'f') || c == 'x')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A name has a label that is no number. Digits and dots alone are none; nor is any spelling the
+ * stack reads as an address without the device reading it the same way (010.1.1.1 is 8.1.1.1 to
+ * it, 0x08080808 is 8.8.8.8, 127.1 is 127.0.0.1): judged as names, they would be local. */
+static bool is_name(const char *host)
+{
+    for (const char *label = host; *label != '\0';) {
+        const size_t length = strcspn(label, ".");
+        if (length > 0 && !numeric_label(label, length)) {
+            return true;
+        }
+        label += length + (label[length] == '.' ? 1u : 0u);
+    }
+    return false;
+}
+
 bool url_host_is_local(const char *host)
 {
     if (host == NULL || host[0] == '\0') {
@@ -72,12 +106,7 @@ bool url_host_is_local(const char *host)
                (ip[0] == 192u && ip[1] == 168u) || (ip[0] == 169u && ip[1] == 254u) ||
                ip[0] == 127u;
     }
-    /* Digits and dots that are not an address are not a name either. */
-    bool name = false;
-    for (const char *p = host; *p != '\0'; p++) {
-        name = name || !(is_digit(*p) || *p == '.');
-    }
-    if (!name) {
+    if (!is_name(host)) {
         return false;
     }
     return strchr(host, '.') == NULL || ends_with(host, ".local") || ends_with(host, ".lan") ||

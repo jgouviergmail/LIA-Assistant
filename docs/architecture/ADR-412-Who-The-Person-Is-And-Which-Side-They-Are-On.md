@@ -167,3 +167,31 @@ not paid again.
   at it? » — the incident's own shape. After, the decision read « Robin recently sent a
   project email with no reply yet » and deferred, and the wording asked Robin how their own
   project was going. Whole replay: 0.0028 USD.
+
+## Amendment 2026-12-26 — sending and receiving are two facts
+
+« My 5 latest received e-mails » showed 4 in production: the fifth was a note the owner had sent
+themself (Gmail keeps it once, labelled `SENT` and `INBOX`), annotated « written by the account owner,
+who sent it » and nothing more. The response model, applying « received » after the count, left it out,
+in its own words because it was a note to oneself and « so not counted as received ». The owner's
+rules: the number asked is the number shown; a message they send themselves is important and never
+set aside; only what was exchanged with LIA's mailbox is.
+
+1. **One more side.** `core/mail_authorship` gains `SENT_TO_SELF`: the person wrote the message (the
+   mailbox says `SENT`, or the sender is one of their addresses) AND one of their addresses is among its
+   recipients (`To`, `Cc`, `Bcc`). Gmail's single message and the copy Outlook and iCloud file in the
+   inbox say it alike. The two sides are read through `owner_sent` and `owner_received`, never by
+   comparing one member: the discussions' sent nuance holds for a note to oneself too.
+2. **The rule rides with the fact, and with the selection.** The record's words say it is e-mail the
+   person received, counted with their received mail; the response prompt's selection heuristic says it
+   beside the rule that narrows a selection to the request's criteria
+   (`response_system_prompt_base.txt`).
+3. **Measured** on the production response slot's model, fixed in the bench process (fictive corpus
+   shaped like the turn, six runs per arm, alternated, « reçus »): the production words left the note out
+   6 times in 6; « who sent it to themselves » alone, 6 in 6; the record's rule alone kept it 5 times in
+   6, the selection rule alone 6 in 6; both, as shipped, 6 in 6, and 6 in 6 on « my 5 latest e-mails ».
+   The ReAct loop reads the record's words; its own prompt was not changed, and nothing was measured
+   there.
+
+Changing the stored value moves, once, the version of a discussion's fact that holds a note to oneself:
+its excerpt carries the value.

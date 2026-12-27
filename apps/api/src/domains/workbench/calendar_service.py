@@ -30,7 +30,7 @@ from src.core.markup_detection import looks_like_html
 from src.core.recurrence import RecurrenceSpec
 from src.core.validators import validate_timezone
 from src.domains.connectors.clients.calendar_answers import own_answer
-from src.domains.connectors.clients.calendar_lists import is_owned
+from src.domains.connectors.clients.calendar_lists import calendar_label, is_owned, is_writable
 from src.domains.connectors.clients.calendar_options import EventOptions
 from src.domains.connectors.clients.calendar_targets import (
     canonical_calendar_target,
@@ -93,7 +93,6 @@ _RESPONSES: dict[str, Response] = {
     "tentative": "tentative",
     "needsAction": "needsAction",
 }
-_WRITABLE_ROLES = frozenset({"owner", "writer"})
 #: Calendars read at once over a window (a provider answers a burst with 429).
 WINDOW_CONCURRENCY: Final = 4
 
@@ -461,15 +460,13 @@ def calendar_info(raw: Mapping[str, Any], preferred: str | None) -> CalendarInfo
     Returns:
         The calendar in the page's words.
     """
-    role = raw.get("accessRole")
     return CalendarInfo(
         id=str(raw.get("id") or ""),
-        name=str(raw.get("summaryOverride") or raw.get("summary") or ""),
+        name=calendar_label(raw),
         color=raw.get("backgroundColor") or None,
         primary=bool(raw.get("primary")),
         default=is_preferred(preferred, raw.get("summary"), raw.get("id")),
-        # CalDAV publishes no role: its calendars are the account's own.
-        writable=role is None or role in _WRITABLE_ROLES,
+        writable=is_writable(raw),
         manageable=_manageable(raw),
     )
 

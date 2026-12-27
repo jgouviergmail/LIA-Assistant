@@ -300,7 +300,12 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         )
 
     async def respond_to_event(
-        self, event_id: str, response: EventAnswer, calendar_id: str = "primary"
+        self,
+        event_id: str,
+        response: EventAnswer,
+        calendar_id: str = "primary",
+        *,
+        comment: str | None = None,
     ) -> dict[str, Any]:
         """Answer an invitation: the person's own ``PARTSTAT``, the server tells the organiser.
 
@@ -308,6 +313,7 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
             event_id: The event's UID.
             response: The answer.
             calendar_id: Its calendar.
+            comment: What the organiser reads with it; None leaves what was said before.
 
         Returns:
             The event as it is now.
@@ -322,6 +328,7 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
             event_id,
             response,
             calendar_id,
+            comment,
             max_retries=0,
         )
 
@@ -580,7 +587,7 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         return {self.credentials.apple_id.casefold(), *cleaned}
 
     async def _respond_impl(
-        self, event_id: str, response: EventAnswer, calendar_id: str
+        self, event_id: str, response: EventAnswer, calendar_id: str, comment: str | None
     ) -> dict[str, Any]:
         """Write the answer on the attendee the account is, and on no other."""
         calendar = await self._get_calendar(calendar_id)
@@ -597,6 +604,8 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         for attendee in mine:
             attendee.params["PARTSTAT"] = [PARTSTATS[response]]
             attendee.params.pop("RSVP", None)
+        if comment:
+            _say_to_the_organiser(vevent, comment)
         await target.save()
         answered = normalize_vevent(target)
         await self._mark_own([answered])
@@ -704,6 +713,10 @@ _ICAL_UTC: Final = ZoneInfo("UTC")
 #: sets aside on reading — which it would write back as a TZID on a time in UTC.
 _STALE_PARAMS: Final = ("VALUE", "TZID", "X-VOBJ-ORIGINAL-TZID")
 
+#: What an attendee tells the organiser: CalendarServer's « Private Attendee Comments »
+#: extension (caldav-privatecomments), the property as vobject keys it.
+_ATTENDEE_COMMENT: Final = "x-calendarserver-private-comment"
+
 
 def _ical_time(moment: WallTime) -> datetime:
     """A DATE-TIME for both writers: the wall time, under its zone's own name.
@@ -790,6 +803,13 @@ def _drop_duration(vevent: Any) -> None:
 def _attendees_of(vevent: Any) -> list[Any]:
     """The event's attendees, none when it names nobody."""
     return list(getattr(vevent, "attendee_list", ()) or ())
+
+
+def _say_to_the_organiser(vevent: Any, words: str) -> None:
+    """Put an attendee's words on their copy: the server relays them in its reply, one at most."""
+    for earlier in list(vevent.contents.get(_ATTENDEE_COMMENT, ())):
+        vevent.remove(earlier)
+    vevent.add(_ATTENDEE_COMMENT).value = words
 
 
 def _address_of(attendee: Any) -> str:

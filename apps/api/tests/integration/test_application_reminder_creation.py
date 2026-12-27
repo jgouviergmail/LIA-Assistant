@@ -4,8 +4,10 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from langgraph.store.memory import InMemoryStore
@@ -93,6 +95,48 @@ async def test_all_creation_entries_are_proposals_and_obey_the_global_switch(
         assert result.metadata["requires_confirmation"]
     else:
         assert error_code_of(result) == "CAPABILITY_DISABLED"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_an_instant_that_has_passed_is_refused_with_the_persons_present(
+    async_session: AsyncSession, test_user: User, monkeypatch: pytest.MonkeyPatch, legacy: bool
+) -> None:
+    """A year off is the usual slip: the instant and the present say it, whichever tool asked."""
+    monkeypatch.setattr(settings, "application_tools_enabled", True)
+    test_user.timezone = "Asia/Tokyo"
+    actor_id = test_user.id
+    await async_session.commit()
+
+    @asynccontextmanager
+    async def session() -> AsyncIterator[AsyncSession]:
+        yield async_session
+
+    with (
+        installed_runtime_context(user_id=actor_id, timezone="Asia/Tokyo", language="fr"),
+        patch("src.infrastructure.database.session.get_db_context", session),
+        patch("src.domains.agents.tools.application_reminder_tools.get_db_context", session),
+    ):
+        runtime = make_tool_runtime(
+            user_id=actor_id, store=InMemoryStore(), timezone="Asia/Tokyo", language="fr"
+        )
+        said = {"content": "Remember", "original_message": "Remember"}
+        result = (
+            await create_reminder_tool.coroutine(
+                **said, trigger_datetime="2025-01-05T09:00:00", runtime=runtime, locale="fr"
+            )
+            if legacy
+            else await create_lia_reminder_tool.coroutine(
+                configuration=ReminderCreateRequest(
+                    **said, trigger_at=datetime(2025, 1, 5, 9, tzinfo=ZoneInfo("Asia/Tokyo"))
+                ),
+                runtime=runtime,
+            )
+        )
+
+    assert not explicit_success(result) and error_code_of(result) == "INVALID_INPUT"
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    assert result.message.startswith(f"2025-01-05T09:00:00 has already passed: it is {today}T")
+    assert result.message.endswith("(Asia/Tokyo)")
 
 
 @pytest.mark.parametrize("intervention", ["none", "writer_off", "commit_unknown"])
@@ -204,11 +248,66 @@ async def test_native_reminder_creation_is_proposal_only_and_preserves_exact_sec
         ),
     )
     assert await async_session.get(Reminder, draft.command_id) is None
+    # Two days away, the reminder's own hour bounds nothing: the setting does.
+    assert draft.expires_at < requested - timedelta(days=1)
     receipt = PreferenceWriteReceipt()
     await execute_reminder_creation(async_session, test_user.id, draft, receipt)
     persisted = await async_session.get(Reminder, draft.command_id)
     assert receipt.committed and persisted is not None
     assert persisted.trigger_at == requested and persisted.content == "Remember"
+
+
+def _first_at(first: datetime, *, recurring: bool) -> ReminderCreateRequest:
+    """A reminder whose first occurrence is that instant, alone or first of a daily series."""
+    asked: dict[str, object] = {"content": "Remember", "original_message": "Remember"}
+    if recurring:
+        daily = RecurrenceSpec(
+            freq="daily",
+            anchor_date=first.date(),
+            times=DailyTimes(mode="at", at=(TimeOfDay(hour=first.hour, minute=first.minute),)),
+        )
+        asked["recurrence"] = daily.model_dump(mode="json")
+    else:
+        asked["trigger_at"] = first.isoformat()
+    return ReminderCreateRequest.model_validate(asked)
+
+
+@pytest.mark.parametrize("bounded", [True, False])
+@pytest.mark.parametrize("recurring", [False, True])
+async def test_an_approval_ends_with_the_first_occurrence_it_shows(
+    async_session: AsyncSession,
+    test_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    recurring: bool,
+    bounded: bool,
+) -> None:
+    """Confirmed later it is refused: its card says until when, and the refusal says why."""
+    monkeypatch.setattr(settings, "application_tools_enabled", True)
+    test_user.timezone = "UTC"
+    await async_session.commit()
+    actor_id = test_user.id
+    first = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=5)
+
+    draft = await prepare_reminder_creation(
+        async_session, actor_id, _first_at(first, recurring=recurring)
+    )
+
+    assert draft.expires_at == first
+    if not bounded:
+        # Prepared before this bound existed, and still waiting across the deployment.
+        draft = draft.model_copy(update={"expires_at": first + timedelta(minutes=10)})
+    late = first + timedelta(seconds=1)
+    receipt = PreferenceWriteReceipt()
+    with (
+        patch("src.domains.reminders.service.now_utc", return_value=late),
+        patch(
+            "src.domains.agents.application.reminder_creation.datetime",
+            SimpleNamespace(now=lambda zone: late),
+        ),
+        pytest.raises(CommandRejected, match="EXPIRED"),
+    ):
+        await execute_reminder_creation(async_session, actor_id, draft, receipt)
+    assert not receipt.committed and await async_session.get(Reminder, draft.command_id) is None
 
 
 async def test_first_trigger_elapsing_during_the_source_write_is_not_committed(
@@ -222,7 +321,7 @@ async def test_first_trigger_elapsing_during_the_source_write_is_not_committed(
         actor_id,
         ReminderCreateRequest(content="Remember", original_message="Remember", trigger_at=first),
     )
-    assert draft.expires_at > first + timedelta(seconds=1)
+    assert draft.expires_at == first
     source_create = ReminderService.create_reminder
 
     async def crosses_clock(
@@ -243,7 +342,7 @@ async def test_first_trigger_elapsing_during_the_source_write_is_not_committed(
 
     monkeypatch.setattr(ReminderService, "create_reminder", crosses_clock)
     receipt = PreferenceWriteReceipt()
-    with pytest.raises(ResourceConflictError):
+    with pytest.raises(CommandRejected, match="EXPIRED"):
         await execute_reminder_creation(async_session, actor_id, draft, receipt)
     assert not receipt.committed
     await async_session.rollback()

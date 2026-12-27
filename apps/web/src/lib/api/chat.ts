@@ -11,6 +11,11 @@ import { applicationDeviceHeaders } from '@/lib/application-device-identity';
 import { recordingDeviceSnapshot } from '@/lib/application-recording-device';
 import type { ConversationSelection } from '@/types/conversation';
 import { conversationParams, conversationQuery } from '@/lib/conversation-selection';
+import {
+  CEILING_MESSAGE_KEYS,
+  INSTANCE_BUDGET_EXHAUSTED,
+  USAGE_LIMIT_EXCEEDED,
+} from '@/lib/spend-ceiling';
 
 // `??`, not `||`: empty string = same-origin relative URLs (see api-config.ts).
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
@@ -67,19 +72,20 @@ async function usageLimitError(response: Response): Promise<ChatStreamError> {
   try {
     const body = (await response.json()) as { detail?: { error_code?: string } | string };
     isInstancePause =
-      typeof body?.detail === 'object' && body.detail?.error_code === 'instance_budget_exhausted';
+      typeof body?.detail === 'object' && body.detail?.error_code === INSTANCE_BUDGET_EXHAUSTED;
   } catch {
     isInstancePause = false;
   }
+  // The sentences are the ones an error event of the stream reads (one door).
   return isInstancePause
     ? new ChatStreamError(
         'InstanceBudgetExhaustedError',
-        'errors.chat.instance_budget_exhausted',
+        CEILING_MESSAGE_KEYS[INSTANCE_BUDGET_EXHAUSTED],
         'The demo reached its daily budget. Please come back tomorrow.'
       )
     : new ChatStreamError(
         'UsageLimitExceededError',
-        'errors.chat.usage_limit_exceeded',
+        CEILING_MESSAGE_KEYS[USAGE_LIMIT_EXCEEDED],
         'You have reached your usage limit. Contact your administrator.'
       );
 }
@@ -163,9 +169,12 @@ async function occupiedRunError(response: Response): Promise<ChatStreamError> {
 /** Diagnostic facts only: no received body, query, error wording or token text. */
 function logStreamChunk(chunk: ChatStreamChunk): void {
   if (chunk.type === 'error') {
+    // The code travels in the metadata (a spend ceiling, a stale decision, a
+    // stop); an error that names none is a sentence the server localized.
+    const metadata = chunk.metadata as Record<string, unknown> | null | undefined;
     logger.error('chat_sse_error_chunk', undefined, {
       component: 'ChatSSEClient',
-      code: chunk.error_code,
+      code: metadata?.error_code,
     });
   } else if (chunk.type === 'done') {
     logger.debug('chat_sse_stream_complete', { component: 'ChatSSEClient' });

@@ -1,7 +1,8 @@
 /**
  * Searching the feed (ADR-422 amendment 2026-12-17): a card is found by the words it SHOWS — its
- * kind's name, its title, its badges and facts in the application's language, its excerpt, the
- * names of the sources it cites — matched by the application's one matcher
+ * kind's name, its title, its badges and facts in the application's language, its excerpt and
+ * what is reserved about it, the names of the sources it cites — matched by the application's
+ * one matcher
  * (`normalizeSearchText`: case, accents and punctuation folded, the words in the order typed,
  * as the FAQ, the settings and the memory searches do).
  *
@@ -10,7 +11,7 @@
  */
 import { normalizeSearchText } from '@/lib/utils';
 
-import { cardBadges, cardFacts, cardTitle } from './facts';
+import { cardBadges, cardFacts, cardReserve, cardTitle } from './facts';
 import type { FeedCard } from './schemas';
 import { feedCardKey } from './view';
 import type { WhenContext } from './when';
@@ -28,6 +29,7 @@ function cardWords(card: FeedCard, ctx: WhenContext): string {
       ...cardBadges(card, ctx),
       ...cardFacts(card, ctx),
       card.excerpt ?? '',
+      cardReserve(card, ctx) ?? '',
       ...card.links.map(link => link.label),
     ].join('\n')
   );

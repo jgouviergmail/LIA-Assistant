@@ -1,54 +1,17 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  BatteryLow,
-  CalendarClock,
-  CalendarX,
-  Gauge,
-  Link2Off,
-  Mail,
-  PackageOpen,
-  ShieldAlert,
-  Timer,
-} from '@/lib/icons';
+import { ArrowLeft, ArrowUpRight } from '@/lib/icons';
 
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { DEMO_LIMITS } from '@/components/landing/demo-access/demo-limits';
 import { DemoCapabilityLists } from '@/components/showroom/DemoCapabilityLists';
-import { readPublicCapabilities } from '@/lib/demo-capabilities';
+import { type PublicDemoLink, readPublicDemoLink } from '@/lib/public-demo-link';
 import { trackShowroomEvent } from '@/lib/product-telemetry';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import type { Language } from '@/i18n/settings';
-
-/**
- * Anonymous read of whether a demonstrator link should be shown.
- *
- * Deliberately NOT `useApiQuery`: that hook goes through `apiClient`, which
- * forces `credentials: 'include'` by BFF contract and refuses a caller
- * override. This component renders on `/demo`, whose honesty strip states
- * "no connected account" — sending the visitor's session cookie to learn
- * whether a public link exists would make that displayed claim false. Same
- * credential-less contract, and same reason, as `trackShowroomEvent`.
- *
- * The showroom's zero-API oracle allows this ONE endpoint explicitly (see
- * `e2e/smoke/public-demo-showroom.spec.ts`): it is a read-only, enum-shaped,
- * cookie-less public read, and nothing about the visitor travels with it.
- * The same payload relays what the demonstrator offers (`capabilities`, read
- * server-side from the demonstrator's own `/config`), so listing it costs the
- * page no second request and no CSP opening.
- */
-const PUBLIC_DEMO_LINK_ENDPOINT = '/api/v1/product/public-demo-link';
-
-interface PublicDemoLink {
-  enabled: boolean;
-  url: string | null;
-  /** Relayed from the demonstrator; absent or null when it did not answer. */
-  capabilities?: unknown;
-}
 
 interface LiveDemoInvitationProps {
   lng: string;
@@ -72,17 +35,12 @@ export function LiveDemoInvitation({ lng }: LiveDemoInvitationProps) {
 
   useEffect(() => {
     const controller = new AbortController();
-    // Cookie-less by contract: apiClient cannot omit credentials (BFF), and
-    // this page promises that no connected account is involved. See the
-    // constant's docstring above.
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || ''}${PUBLIC_DEMO_LINK_ENDPOINT}`, {
-      credentials: 'omit',
-      signal: controller.signal,
-    })
-      .then(response => (response.ok ? (response.json() as Promise<PublicDemoLink>) : null))
-      .then(payload => setData(payload))
-      .catch(() => setData(null))
-      .finally(() => setLoading(false));
+    // The one cookie-less door to the demonstrator's state (`lib/public-demo-link.ts`).
+    void readPublicDemoLink(controller.signal).then(payload => {
+      if (controller.signal.aborted) return;
+      setData(payload);
+      setLoading(false);
+    });
     return () => controller.abort();
   }, []);
 
@@ -90,20 +48,8 @@ export function LiveDemoInvitation({ lng }: LiveDemoInvitationProps) {
   // missions down under the reader's eyes.
   if (loading || !data?.enabled || !data.url) return null;
 
-  // Order is the message. "It is a reduced edition" comes first: a visitor
-  // who meets a missing feature without being told decides the product is
-  // unfinished, and no later sentence takes that back.
-  const limits = [
-    { key: 'reduced_edition', icon: PackageOpen },
-    { key: 'degraded_performance', icon: Timer },
-    { key: 'ephemeral', icon: CalendarClock },
-    { key: 'no_sensitive_data', icon: ShieldAlert },
-    { key: 'no_connectors', icon: Link2Off },
-    { key: 'account_quota', icon: Gauge },
-    { key: 'daily_capacity', icon: BatteryLow },
-    { key: 'availability', icon: CalendarX },
-    { key: 'email_required', icon: Mail },
-  ] as const;
+  // Order is the message (`DEMO_LIMITS`, shared with the demo page).
+  const limits = DEMO_LIMITS;
 
   return (
     <section
@@ -147,7 +93,7 @@ export function LiveDemoInvitation({ lng }: LiveDemoInvitationProps) {
       {/* What the instance offers and what it does not, read from the instance
           itself: the "reduced edition" line above says SOME features are off,
           this says WHICH — before the link, like every other limitation. */}
-      <DemoCapabilityLists capabilities={readPublicCapabilities(data.capabilities)} />
+      <DemoCapabilityLists capabilities={data.capabilities} />
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <a

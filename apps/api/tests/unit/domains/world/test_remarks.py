@@ -46,6 +46,15 @@ def _request(*places: str) -> RemarkRequest:
     return RemarkRequest.model_validate({"places": list(places), "scene": SCENE})
 
 
+def _schema_refusal() -> ValidationError:
+    """A model's answer its schema refuses, as Pydantic raises it."""
+    try:
+        RemarkLot.model_validate({"lines": "not a mapping"})
+    except ValidationError as refusal:
+        return refusal
+    raise AssertionError("the schema accepted what it must refuse")
+
+
 def test_the_places_file_names_exactly_the_stops_the_browser_knows() -> None:
     source = (
         repo_root_or_skip() / "apps" / "web" / "src" / "features" / "world" / "lia-life.ts"
@@ -301,10 +310,19 @@ async def test_the_route_refuses_what_it_must_and_hands_a_failure_over_as_one(
     assert writer.await_args is not None and writer.await_args.kwargs["user_id"] == user.id
 
     # A cut, malformed or late answer is one failure the browser answers with its authored lines.
-    for failure in (ValueError("world_translation_incomplete"), TimeoutError()):
+    # It is named by what happened, never « connection » (production, 2026-12-26: a model's
+    # answer refused by its schema was logged as a connection error, at ERROR).
+    schema_failure = _schema_refusal()
+    for failure, named in (
+        (ValueError("world_translation_incomplete"), "ValueError"),
+        (TimeoutError(), "TimeoutError"),
+        (schema_failure, "schema"),
+    ):
         writer.side_effect = failure
-        with pytest.raises(ExternalServiceError):
+        with pytest.raises(ExternalServiceError) as answered:
             await remarks_router.post_remarks(_request("pier"), user=user)
+        assert answered.value.error_type == named
+        assert answered.value.log_level == "info"
     # A ceiling's refusal keeps its own status: it is not « the model failed ».
     writer.side_effect = CacheError("quota")
     with pytest.raises(CacheError):

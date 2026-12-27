@@ -16,6 +16,15 @@ import { persist } from 'zustand/middleware';
 
 import { EYES_WIDGET_PREFS_KEY } from '@/lib/constants';
 import { DEFAULT_EYE_STYLE, isValidEyeStyle, type EyeStyleId } from '@/components/eyes/eye-styles';
+import {
+  DEFAULT_LIVELINESS,
+  isLiveliness,
+  kinder,
+  NEW_BOND,
+  readBond,
+  type Bond,
+  type Liveliness,
+} from '@/components/eyes/liveliness';
 import { normalizeAvatarStyleRolloutId, type AvatarStyleRollout } from '@/lib/runtime-ui';
 
 export type EyesSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -47,6 +56,10 @@ export interface EyesWidgetStore {
   size: EyesSizeSetting;
   /** Selected look, from the eye-style registry. */
   style: EyeStyleId;
+  /** How much of a life a 3D companion has: its own scenes, now and then or often. */
+  liveliness: Liveliness;
+  /** What it remembers of the person's hand. Never an account's, never sent. */
+  bond: Bond;
   /** Custom position on the chat, or null for the default docked spot. */
   position: EyesPosition | null;
   /** Custom position on the landing, or null for its default corner. */
@@ -59,6 +72,8 @@ export interface EyesWidgetStore {
   cycleSize: () => void;
   /** Invalid ids (stale persisted value after a style removal) are ignored. */
   setStyle: (style: EyeStyleId) => void;
+  setLiveliness: (liveliness: Liveliness) => void;
+  growKinder: (by: number) => void;
   setPosition: (position: EyesPosition) => void;
   setLandingPosition: (position: EyesPosition) => void;
   /** Selects the campaign's style once per campaign id; an invalid id writes nothing. */
@@ -70,6 +85,7 @@ const DEFAULTS = {
   visible: true,
   size: 'xl' as EyesSizeSetting,
   style: DEFAULT_EYE_STYLE,
+  liveliness: DEFAULT_LIVELINESS,
   position: null as EyesPosition | null,
   landingPosition: null as EyesPosition | null,
 };
@@ -78,6 +94,7 @@ export const useEyesWidgetStore = create<EyesWidgetStore>()(
   persist(
     (set, get) => ({
       ...DEFAULTS,
+      bond: NEW_BOND,
       appliedAvatarStyleRolloutId: null,
 
       setVisible: visible => set({ visible }),
@@ -97,6 +114,10 @@ export const useEyesWidgetStore = create<EyesWidgetStore>()(
       setStyle: style => {
         if (isValidEyeStyle(style)) set({ style });
       },
+
+      setLiveliness: liveliness => set({ liveliness }),
+
+      growKinder: by => set(s => ({ bond: kinder(s.bond, by) })),
 
       setPosition: value =>
         set(s => {
@@ -132,7 +153,8 @@ export const useEyesWidgetStore = create<EyesWidgetStore>()(
         }
       },
 
-      // A manual reset restores display defaults, but does not replay a campaign.
+      // A manual reset restores display defaults, but does not replay a campaign, and the
+      // companion does not forget who was kind to it.
       reset: () => set(DEFAULTS),
     }),
     {
@@ -141,6 +163,8 @@ export const useEyesWidgetStore = create<EyesWidgetStore>()(
         visible: s.visible,
         size: s.size,
         style: s.style,
+        liveliness: s.liveliness,
+        bond: s.bond,
         position: s.position,
         landingPosition: s.landingPosition,
         appliedAvatarStyleRolloutId: s.appliedAvatarStyleRolloutId,
@@ -155,6 +179,8 @@ export const useEyesWidgetStore = create<EyesWidgetStore>()(
           position: normalizeFloatingPosition(p?.position),
           landingPosition: normalizeFloatingPosition(p?.landingPosition),
           style: isValidEyeStyle(p?.style) ? p.style : DEFAULT_EYE_STYLE,
+          liveliness: isLiveliness(p?.liveliness) ? p.liveliness : DEFAULT_LIVELINESS,
+          bond: readBond(p?.bond),
           appliedAvatarStyleRolloutId: normalizeAvatarStyleRolloutId(
             p?.appliedAvatarStyleRolloutId
           ),

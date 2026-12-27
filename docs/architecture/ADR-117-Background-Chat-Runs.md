@@ -379,3 +379,45 @@ orphan grace declared it orphaned, and only the recovery runbook freed it.
 a real uvicorn process stopped by a real signal, with a negative control that leaves its
 account occupied without the drain (`test_held_execution_drain_process.py`). The order is
 held by `test_shutdown_order.py`, the budget by `test_graceful_shutdown_budget_guard.py`.
+
+## Amendment 2026-12-26 — a worker says it is stopping the moment the stop is decided
+
+**Measured** in production, on the deployment of 2026-12-26. Uvicorn stops a worker in two
+phases: it waits for the open connections, bounded by `--timeout-graceful-shutdown`, then runs
+the lifespan shutdown. Two notification streams (`/api/v1/notifications/stream`), which never
+end on their own, held two workers for the whole wait; uvicorn then cancelled them
+(`Cancel 1 running task(s)`, then `Exception in ASGI application`: two ERROR lines each).
+Meanwhile a worker already stopping won the scheduler's lease and started jobs: the pause
+written so that a dying worker never takes them ([ADR-046](ADR-046-Background-Job-Scheduling.md),
+amendment 2026-10-13) only ran in the lifespan shutdown, after the wait.
+
+**Decision.**
+
+- ONE door says « this worker is stopping », the moment the stop is decided
+  (`infrastructure/startup/draining.py`), armed first in the lifespan (`arm_for_this_worker`).
+  It chains the handler uvicorn installs for `SIGTERM` and `SIGINT` and never replaces it:
+  uvicorn still decides the stop. The production launcher's server (`DrainingServer`,
+  `src/serve.py`) opens it too, before its connection wait, which covers a worker recycled by
+  `--limit-max-requests`, where no signal is ever sent. uvicorn spawns its workers, which load
+  the launcher again as `__mp_main__` to unpickle the server: the launcher registers itself
+  under its canonical name, so the application's hook reaches the server that reads it
+  (measured: without it, the hook registered in a spawned worker never ran). A stop the
+  server decided before the door existed is read from the server when arming: uvicorn
+  installs its handlers before it imports the application, and a signal during that
+  import only sets `should_exit` (measured in dev: a worker asked to stop while it
+  started was elected, and its stop cancelled the job the election had started).
+- What must not outlive the decision reads it there and nowhere else. The scheduler's election
+  pauses (`on_draining`, ADR-046 amendment 2026-12-26). A notification stream ends at once
+  (`wait_until_draining`, raced against its Redis read, which is cancelled and awaited within
+  `SSE_DRAIN_READ_CANCEL_SECONDS`), and the page reconnects to a worker that lives
+  (`useNotifications`, its own backoff).
+- The state never goes back: a worker that starts to stop does stop. The drain of held
+  executions (amendment 2026-12-04) is unchanged and still runs in the lifespan.
+
+**Guards.** `tests/unit/infrastructure/startup/test_draining.py` (the chained handler, the
+launcher's hook, the wiring in the lifespan and the scheduler, a failing callback that stops no
+other), `tests/unit/domains/notifications/test_stream_drain.py` (an open stream ends and frees
+its subscription; a stream opened while its worker stops ends at once), and
+`TestTheServerSaysTheStopBeganBeforeWaiting` (`tests/unit/test_serve_launcher.py`). Not yet seen
+in production: a deployment stops the release it replaces, so the first stop this code runs is
+the deployment after the one that ships it.

@@ -2,9 +2,16 @@
 
 User RAG spaces as an active routable capability. Internal, no OAuth,
 read-only — the passive response-context injection is unchanged.
+
+Three reads, one family: a search answers passages (here), a listing answers documents
+(``list_manifest``: the exact content of a space, or every document ranked by a subject), a
+reader reads documents whole (``read_manifest``). A tool's wording lives once, beside its
+manifest: the manifest reads it for the planner, the ``@tool`` schema for the ReAct loop,
+which binds the schema and never the manifest.
 """
 
 from datetime import UTC, datetime
+from typing import Final
 
 from src.core.config import settings
 from src.domains.agents.registry.catalogue import (
@@ -17,21 +24,50 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
-from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
 from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.registry.value_dispositions import (
+    CUT_FLAG,
     DISPLAY_LABEL,
     EXACT_COUNT,
     FREE_QUERY,
     RESULT_BOUND,
+    RESULT_COLLECTION,
 )
 
-#: One identity for a space document: found by a search excerpt, read whole by its reader.
+#: One identity for a space document: found by a search excerpt or a listing, read whole by
+#: its reader.
 KNOWLEDGE_DOCUMENT_ID = "knowledge_document_id"
-#: Where a read window starts or the next one does, in characters of one document.
-_WINDOW_OFFSET = SemanticDisposition(
-    "control", "Character position of a window within the same document's whole text"
+#: How many documents one call lists, or reads whole: a page of a listing is what one whole
+#: read takes, so the two publish and enforce ONE bound.
+DOCUMENTS_PER_CALL: Final = settings.rag_spaces_document_page_max
+#: The listing and the whole read are ONE affordance (ADR-293): a document identified and
+#: never read is a dead end, so the ReAct loop binds the two together or not at all. The
+#: search stands beside them on a seat of its own: it answers a precise question alone.
+DOCUMENT_READING_UNIT: Final = "user_document_reading"
+#: Where an excerpt lies in its document, counted in parts: a place, never an identifier.
+_DOCUMENT_PLACE = SemanticDisposition(
+    "description", "Place of the excerpt among the parts of its own document"
 )
+
+SEARCH_DOCUMENTS_DESCRIPTION: Final = (
+    "Search the USER'S OWN document spaces by meaning (hybrid RAG): the passages that "
+    "best answer a precise question, each with its space, filename, document_id, score "
+    "and its part of its document.\n\n"
+    "The passages are a SAMPLE, and the result says what it covers: how many passages "
+    "matched (truncated when some are not shown) and what each space it touches holds. "
+    "Use it for a precise question about the user's documents, notes, contracts or "
+    "quotes, and to cross-check them against emails or web results.\n"
+    "- A request about a SET of documents (all of them, each of them, every period): "
+    "list them with list_user_documents_tool, never by repeated searches.\n"
+    "- A summary or an answer about a WHOLE document: read it with "
+    "read_user_document_tool (document_ids, one or several).\n"
+    "NOT for cloud-drive file browsing (file domain) or the public web."
+)
+SEARCH_QUERY_DESCRIPTION: Final = (
+    "Semantic search query in the USER'S language (documents are stored as written: do "
+    "not translate)."
+)
+SEARCH_MAX_RESULTS_DESCRIPTION: Final = "Max excerpts to return (1-10, default 5)."
 
 # =============================================================================
 # Agent Manifest: document_agent
@@ -41,10 +77,16 @@ DOCUMENT_AGENT_MANIFEST = AgentManifest(
     name="document_agent",
     description=(
         "Agent specialized in the user's own document spaces (uploaded PDFs, "
-        "notes, synced files). Semantic search over their content: quotes, "
-        "contracts, guides, personal knowledge. Read-only."
+        "notes, synced files). Semantic search over their content, the list of "
+        "the documents a space holds or a subject concerns, and whole reads: "
+        "quotes, contracts, guides, personal knowledge. Read-only."
     ),
-    tools=["search_user_documents_tool", "read_user_document_tool"],
+    tools=[
+        "search_user_documents_tool",
+        "list_user_documents_tool",
+        "read_user_document_tool",
+        "extract_documents_data_tool",
+    ],
     max_parallel_runs=2,
     default_timeout_ms=settings.default_tool_timeout_ms,
     display=DisplayMetadata(
@@ -65,24 +107,13 @@ DOCUMENT_AGENT_MANIFEST = AgentManifest(
 search_user_documents_catalogue_manifest = ToolManifest(
     name="search_user_documents_tool",
     agent="document_agent",
-    description=(
-        "Semantic (hybrid RAG) search over the USER'S OWN uploaded document "
-        "spaces. Returns relevant excerpts with space, filename, document_id and "
-        "score. Use for 'in my documents/notes/contracts/quotes' questions and to "
-        "cross-check personal documents against emails or web results. To "
-        "summarize or answer about a WHOLE document, read it with "
-        "read_user_document_tool (its document_id). NOT for cloud-drive file "
-        "browsing (file domain) or the public web."
-    ),
+    description=SEARCH_DOCUMENTS_DESCRIPTION,
     parameters=[
         ParameterSchema(
             name="query",
             type="string",
             required=True,
-            description=(
-                "Semantic search query in the USER'S language (documents are "
-                "stored as written — do not translate)."
-            ),
+            description=SEARCH_QUERY_DESCRIPTION,
             semantic_disposition=FREE_QUERY,
             constraints=[
                 ParameterConstraint(kind="min_length", value=2),
@@ -93,7 +124,7 @@ search_user_documents_catalogue_manifest = ToolManifest(
             name="max_results",
             type="integer",
             required=False,
-            description="Max excerpts to return (1-10, default 5)",
+            description=SEARCH_MAX_RESULTS_DESCRIPTION,
             semantic_disposition=RESULT_BOUND,
         ),
     ],
@@ -147,6 +178,101 @@ search_user_documents_catalogue_manifest = ToolManifest(
             type="string",
             description="The document the excerpt comes from: read_user_document_tool reads it whole",
             semantic_type=KNOWLEDGE_DOCUMENT_ID,
+            # ``semantic_type`` alone: the reader's parameter of the same type takes it.
+        ),
+        OutputFieldSchema(
+            path="documents[].part",
+            type="integer",
+            nullable=True,
+            description="Where the excerpt lies in its document: its part, from 1",
+            semantic_disposition=_DOCUMENT_PLACE,
+        ),
+        OutputFieldSchema(
+            path="documents[].parts",
+            type="integer",
+            nullable=True,
+            description="How many parts its document holds; 1 means the excerpt is the whole document",
+            semantic_disposition=_DOCUMENT_PLACE,
+        ),
+        OutputFieldSchema(
+            path="matched",
+            type="integer",
+            nullable=True,
+            description="Passages that matched the query; a floor when matched_at_least is true",
+            semantic_disposition=SemanticDisposition(
+                "description", "Number of passages the search admitted, exact or a stated floor"
+            ),
+        ),
+        OutputFieldSchema(
+            path="matched_at_least",
+            type="boolean",
+            nullable=True,
+            description="True when the search stopped looking at its bound: more may match",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the matched figure is a floor rather than an exact count"
+            ),
+        ),
+        OutputFieldSchema(
+            path="truncated",
+            type="boolean",
+            nullable=True,
+            description="True when passages that matched are not among the excerpts returned",
+            semantic_disposition=CUT_FLAG,
+        ),
+        OutputFieldSchema(
+            path="spaces",
+            type="array",
+            nullable=True,
+            description="What each space the excerpts come from holds",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="spaces[].space",
+            type="string",
+            description="Knowledge-space display name",
+            semantic_disposition=DISPLAY_LABEL,
+        ),
+        OutputFieldSchema(
+            path="spaces[].documents_shown",
+            type="integer",
+            description="Documents of the space the excerpts come from",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="spaces[].documents",
+            type="integer",
+            description="Documents the space holds in all",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="spaces[].passages",
+            type="integer",
+            description="Passages the space holds in all",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="documents[].sent_at",
+            type="string",
+            nullable=True,
+            description=(
+                "Excerpt of a followed mail thread only: when its message was sent "
+                "(ISO 8601, UTC, to the minute)"
+            ),
+            semantic_disposition=SemanticDisposition(
+                "description", "The thread's own stamp of the excerpt's message, read with it"
+            ),
+        ),
+        OutputFieldSchema(
+            path="documents[].sender",
+            type="string",
+            nullable=True,
+            description=(
+                "Excerpt of a followed mail thread only: who sent its message, as the "
+                "thread names them (RFC 5322 name-addr)"
+            ),
+            semantic_disposition=SemanticDisposition(
+                "description", "The sender line of the excerpt's message, never a resolved person"
+            ),
         ),
     ],
     cost=CostProfile(
@@ -178,103 +304,6 @@ search_user_documents_catalogue_manifest = ToolManifest(
     # Vectors plus a BM25 bonus (ADR-242): conceptual terms are legitimate here,
     # never a leak the validator should strip (ADR-318).
     text_search_mode="hybrid",
-    version="1.0.0",
-    updated_at=datetime.now(UTC),
-)
-
-
-# =============================================================================
-# Tool Manifest: read_user_document_tool
-# =============================================================================
-
-read_user_document_catalogue_manifest = ToolManifest(
-    name="read_user_document_tool",
-    agent="document_agent",
-    mutation_policy="read",
-    description=(
-        "Read ONE document of the user's own spaces WHOLE, by windows: for a summary, a "
-        "complete answer, or anything excerpts cannot settle. Chain from "
-        "search_user_documents_tool: pass documents[].document_id. A long document comes in "
-        "windows: read on with offset=next_offset until next_offset is null."
-    ),
-    parameters=[
-        ParameterSchema(
-            name="document_id",
-            type="string",
-            required=True,
-            description="The document_id a search_user_documents_tool excerpt returned",
-            semantic_type=KNOWLEDGE_DOCUMENT_ID,
-        ),
-        ParameterSchema(
-            name="offset",
-            type="integer",
-            required=False,
-            description=READ_OFFSET_DESCRIPTION,
-            constraints=[ParameterConstraint(kind="minimum", value=0)],
-            semantic_disposition=_WINDOW_OFFSET,
-        ),
-    ],
-    outputs=[
-        OutputFieldSchema(
-            path="content",
-            type="string",
-            description="A window of the document's text",
-            semantic_type="file_content",
-        ),
-        OutputFieldSchema(
-            path="filename",
-            type="string",
-            description="Original document filename",
-            semantic_type="file_name",
-        ),
-        OutputFieldSchema(
-            path="space",
-            type="string",
-            description="Knowledge-space name",
-            semantic_disposition=DISPLAY_LABEL,
-        ),
-        OutputFieldSchema(
-            path="total_chars",
-            type="integer",
-            description="Length of the whole text",
-            semantic_disposition=SemanticDisposition(
-                "description", "Length of the document's whole text, in characters"
-            ),
-        ),
-        OutputFieldSchema(
-            path="next_offset",
-            type="integer",
-            description="Where the next window starts; null once the end is read",
-            nullable=True,
-            semantic_disposition=_WINDOW_OFFSET,
-        ),
-    ],
-    cost=CostProfile(
-        est_tokens_in=40,
-        est_tokens_out=4000,
-        est_cost_usd=0.0001,
-        est_latency_ms=300,
-    ),
-    permissions=PermissionProfile(
-        required_scopes=[],
-        data_classification="CONFIDENTIAL",
-        hitl_required=False,
-    ),
-    semantic_keywords=[
-        "summarize a whole document from my spaces",
-        "read my uploaded document from start to end",
-        "what does the whole report I gave you say",
-        "give me a complete summary of my file",
-        "read the full minutes stored in my documents",
-    ],
-    reference_examples=[],
-    display=DisplayMetadata(
-        emoji="📖",
-        i18n_key="read_user_document",
-        visible=True,
-        category="tool",
-    ),
-    tool_category="readonly",
     version="1.0.0",
     updated_at=datetime.now(UTC),
 )

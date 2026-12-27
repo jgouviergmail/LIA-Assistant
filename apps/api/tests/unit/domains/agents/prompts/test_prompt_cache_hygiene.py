@@ -61,6 +61,10 @@ MARKER_REQUIRED: tuple[str, ...] = (
     "interactive_page_prompt",
     # Images (ADR-315): the prompting techniques first, the request in the tail
     "image_prompt_enhancement_prompt",
+    # A set of documents transcribed into records: the rules first, the set's request and
+    # extracts, then each document, in the tail
+    "document_dataset_type_prompt",
+    "document_dataset_transcription_prompt",
     # Mailbox drafts (ADR-344): the reply's rules first, the received e-mail in the tail
     "mailbox_reply_draft_prompt",
     "sms_content_prompt",
@@ -90,14 +94,19 @@ MARKER_REQUIRED: tuple[str, ...] = (
     # ADR-309: the rules and the analyst persona above, the turn's data below
     "journal_introspection_prompt",
     "initiative_prompt",
+    # ADR-062 amendment 2026-12-26: the chips' rules above, the turn's data below
+    "initiative_followups_prompt",
     "heartbeat_decision_prompt",
     "heartbeat_message_prompt",
+    # The heartbeat's work (2026-12-26): the decision that knows a work follows, and the
+    # loop's rules above, the person and the moment below.
+    "heartbeat_decision_work_prompt",
+    "heartbeat_work_prompt",
     # ADR-407: the writer's rules and examples above, the person and the
     # articles of this call below
     "interest_content_prompt",
-    # Compiled agents (both share the <Context> tail pattern)
+    # The browser sub-agent (the <Context> tail pattern)
     "browser_agent_prompt",
-    "query_agent_prompt",
     # Personal radio (ADR-324): the station, its contract and bounds first — one
     # prefix for every segment of a listener — the segment's data below.
     "radio_writer_prompt",
@@ -133,15 +142,43 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     # on — two values per deployment, both stable for the life of the switch.
     # ``settings_block``: present iff a tool of the settings catalogue is bound
     # (ADR-293 amendment 2026-10-12) — the same contract as ``computation_block``.
+    # ``scratchpad_*``: whether the slot's model is asked to write its reasoning
+    # (ADR-310 amendment 2026-12-22) — it changes only with the model an administrator
+    # chooses, and no cached prefix is shared between two models anyway.
     "react_agent_prompt": frozenset(
-        {"personnalite", "user_language", "computation_block", "settings_block"}
+        {
+            "personnalite",
+            "user_language",
+            "computation_block",
+            "settings_block",
+            "scratchpad_rule",
+            "scratchpad_example",
+            "scratchpad_output",
+        }
     ),
     # Brave API maxima — constants, invariant for a deployment (ADR-184: the
     # bound the tool enforces is the one the prompt publishes).
     "brave_agent_prompt": frozenset({"brave_web_max_count", "brave_news_max_count"}),
     # The browser loop's own budget (``tool_rounds_for`` of BROWSER_REACT_MAX_ITERATIONS):
     # one value per deployment, the bound the loop enforces (ADR-284), never per request.
-    "browser_agent_prompt": frozenset({"browser_tool_rounds", "browser_consolidation_round"}),
+    # ``scratchpad_*``: as in the ReAct loop's prompt, one text per model of the slot.
+    # ``handover_*``: two texts, never one per request: the chat's, where a page can be handed
+    # to the person and the takeover tool is bound, and the one of the surfaces where none can
+    # (``browser_handover_policy``, ADR-284); the chat's prefix is the text it always read.
+    "browser_agent_prompt": frozenset(
+        {
+            "browser_tool_rounds",
+            "browser_consolidation_round",
+            "scratchpad_rule",
+            "scratchpad_example",
+            "scratchpad_output",
+            "handover_boundary",
+            "handover_after_sign_in",
+            "handover_tool",
+            "handover_security",
+            "handover_report",
+        }
+    ),
     # The bounds the parser holds a memory to: one value per deployment, read at
     # startup, never per request (ADR-184 amendment 2026-11-06).
     "memory_extraction_prompt": frozenset(
@@ -198,8 +235,6 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     "skill_react_agent_prompt": frozenset({"sandbox_toolbox"}),
     # Server identity; low cardinality, stable per MCP server.
     "mcp_react_agent_prompt": frozenset({"server_name"}),
-    # Registry-derived domain list; stable per user (varies with MCP servers).
-    "query_agent_prompt": frozenset({"available_domains"}),
     # Personality block in the static header; stable per user.
     "hitl_draft_critique_prompt": frozenset({"personnalite"}),
     # Registry-derived, invariant at runtime for a given deployment.
@@ -235,6 +270,7 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     "document_generation_prompt": frozenset({"length_budget_words", "chart_max_series"}),
     # Personality block in the static header; stable per user.
     "heartbeat_message_prompt": frozenset({"personality_instruction"}),
+    "heartbeat_work_prompt": frozenset({"personality_instruction"}),
     # The length the writer aims at (``INTEREST_MESSAGE_TARGET_WORDS``): a
     # setting, invariant for a deployment, beside the rule it quantifies
     # (ADR-184, ADR-407).
@@ -242,6 +278,10 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     # The bound the enhancement checks enforce, published next to the rule it
     # quantifies (ADR-184); a setting, invariant for a deployment (ADR-315).
     "image_prompt_enhancement_prompt": frozenset({"max_chars"}),
+    # The record type and what the records serve are one SET's: every document of the
+    # set is transcribed under the same prefix, which is what the cache is for.
+    # ``repair_note`` has two values, a first pass and a repair: two prefixes per set.
+    "document_dataset_transcription_prompt": frozenset({"record_type", "purpose", "repair_note"}),
     # The station's identity (name, language, personality) is one session's; the
     # listener's taste too, in two renderings (shown to a programme that chooses
     # news, withheld from the others); the bounds the verifier enforces are a

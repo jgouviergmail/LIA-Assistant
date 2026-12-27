@@ -46,6 +46,7 @@ from langchain_core.runnables import RunnableConfig
 from src.core.field_names import FIELD_ERROR_CODE, FIELD_SUCCESS
 from src.core.i18n import resolve_language
 from src.core.i18n_drafts import get_draft_error_message
+from src.domains.agents.api.resident_scope import current_resident_session
 from src.domains.agents.context.access import get_tcm_session
 from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
@@ -56,6 +57,7 @@ from src.domains.agents.effects.draft_approval import (
     DRAFT_CRITIQUE_KIND,
     EXTERNAL_KEY_AUTHORIZATION_KIND,
     MESSAGE_WAIVER_KIND,
+    RESIDENT_CONFIRMATION_KIND,
     STANDING_AUTHORIZATION_KIND,
 )
 from src.domains.agents.effects.runtime import EffectAlreadyClaimed
@@ -150,9 +152,11 @@ def _approval_of(decision: Mapping[str, Any], draft_id: str) -> dict[str, str]:
     """How the act was approved: by the person's grants or words (ADR-418), else this card.
 
     Only a kind the dispatch node writes in the person's place is read from the decision;
-    every other decision is the person's answer to the card that showed this draft. Either
-    way the draft is the reference: the strict families run only on an approval bound to
-    the draft they execute (``valid_draft_approval``).
+    every other decision is the answer to the card that showed this draft — the person's,
+    or, in a turn the holder of a lived-in account started, that model's own, filed under
+    its own kind and never as a person's. Either way the draft is the reference: the
+    strict families run only on an approval bound to the draft they execute
+    (``valid_draft_approval``).
 
     Args:
         decision: The decided draft.
@@ -163,7 +167,11 @@ def _approval_of(decision: Mapping[str, Any], draft_id: str) -> dict[str, str]:
     """
     kind = decision.get("approval_kind")
     if kind not in _ANSWERED_WITHOUT_ITS_CARD:
-        kind = DRAFT_CRITIQUE_KIND
+        kind = (
+            RESIDENT_CONFIRMATION_KIND
+            if current_resident_session() is not None
+            else DRAFT_CRITIQUE_KIND
+        )
     return {"approval_kind": str(kind), "approval_ref": draft_id}
 
 

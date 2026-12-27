@@ -178,14 +178,31 @@ def react_catalogue_size(manifests: Sequence[Any]) -> tuple[int, int]:
     Returns:
         ``(tools, schema_tokens)``.
     """
-    tools: list[BaseTool] = []
+    tools = wrap_react_tools(manifests)
+    return len(tools), bound_tool_tokens(tools)
+
+
+def wrap_react_tools(manifests: Sequence[Any]) -> list[ReactToolWrapper]:
+    """Every ReAct-mode manifest resolved to its tool, wrapped as the loop wraps it.
+
+    A loop that offers a whole catalogue of native tools (the instance's measure, a
+    proactive work) binds exactly these: a manifest whose tool is not registered is
+    left out, a pipeline-only tool never reaches a loop.
+
+    Args:
+        manifests: The manifests on offer, in their order.
+
+    Returns:
+        The wrapped tools, in the same order.
+    """
+    tools: list[ReactToolWrapper] = []
     for manifest in manifests_for_mode(manifests, EXECUTION_MODE_REACT):
         instance = resolve_tool_instance(manifest.name)
         if instance is not None:
             tools.append(
                 ReactToolWrapper(original_tool=instance, hitl_required=False, manifest=manifest)
             )
-    return len(tools), bound_tool_tokens(tools)
+    return tools
 
 
 class ReactToolSelector:

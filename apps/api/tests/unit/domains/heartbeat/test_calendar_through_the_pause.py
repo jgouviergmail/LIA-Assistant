@@ -85,7 +85,10 @@ async def _fetch(
         timezone="Asia/Tokyo", heartbeat_notify_start_hour=9, heartbeat_notify_end_hour=22
     )
     settings = SimpleNamespace(
-        heartbeat_context_calendar_hours=4, heartbeat_notification_interval_minutes=30
+        heartbeat_context_calendar_hours=4,
+        heartbeat_notification_interval_minutes=30,
+        heartbeat_work_enabled=False,
+        heartbeat_work_ahead_days=7,
     )
     found = await ContextAggregator(MagicMock())._fetch_calendar(uuid4(), user, settings)
     return found, asked

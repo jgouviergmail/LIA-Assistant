@@ -151,6 +151,25 @@ async def read_owner_container_name(
         return None
 
 
+async def configured_owner_container(
+    owner_id: UUID, connector_type: ConnectorType, container: OwnerContainer
+) -> str | None:
+    """The container name the owner configured, read in a short session closed on return.
+
+    For a caller about to ask the provider: nothing is held across that wait (ADR-304).
+
+    Args:
+        owner_id: The user who OWNS the data being read.
+        connector_type: Their active connector for the category.
+        container: Which default (:data:`CALENDAR`, :data:`TASK_LIST`).
+
+    Returns:
+        The configured name; None when unset or unreadable (logged).
+    """
+    async with get_db_context() as db:
+        return await read_owner_container_name(db, owner_id, connector_type, container)
+
+
 async def resolve_owner_container_id(
     *, client: Any, name: str | None, owner_id: UUID, container: OwnerContainer
 ) -> str:
@@ -230,8 +249,7 @@ async def _resolve_owner_default(
     to pass it here, read on it outside the tools' lock, and leave its
     transaction open while the name was resolved on the provider (ADR-304).
     """
-    async with get_db_context() as db:
-        name = await read_owner_container_name(db, owner_id, connector_type, container)
+    name = await configured_owner_container(owner_id, connector_type, container)
     return await resolve_owner_container_id(
         client=client, name=name, owner_id=owner_id, container=container
     )

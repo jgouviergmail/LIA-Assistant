@@ -293,7 +293,7 @@ class TestTheOrchestrator:
     async def test_an_act_nobody_chose_an_item_for_never_runs_and_is_said(self) -> None:
         captured: dict[str, Any] = {}
 
-        def held(plan: Any, outcome: Any, *, previous: Any) -> None:
+        def held(plan: Any, outcome: Any, *, previous: Any, query_intelligence: Any) -> None:
             captured["previous"] = previous
 
         choice = plan_choice.ChoicePass(

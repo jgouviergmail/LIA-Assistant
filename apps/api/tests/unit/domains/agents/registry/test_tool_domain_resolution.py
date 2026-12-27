@@ -20,6 +20,7 @@ fallback for tools with no manifest (MCP, skills).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -28,7 +29,11 @@ from src.domains.agents.orchestration.plan_predicates import plan_covers_domain
 from src.domains.agents.registry import reset_global_registry, set_global_registry
 from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.registry.catalogue_loader import initialize_catalogue
-from src.domains.agents.registry.domain_taxonomy import get_result_key_for_tool
+from src.domains.agents.registry.domain_taxonomy import (
+    DOMAIN_REGISTRY,
+    get_result_key_for_tool,
+    home_domain,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -96,6 +101,41 @@ class TestResultKeyComesFromTheManifest:
 
     def test_unresolvable_name_returns_none(self) -> None:
         assert get_result_key_for_tool("totally_unknown") is None
+
+
+@pytest.mark.parametrize(
+    ("agent", "expected"),
+    [
+        ("contact_agent", "contact"),
+        ("web_search_agent", "web_search"),
+        ("devops_diagnostics_agent", "devops"),
+        ("document_generation_draft_agent", "document_generation"),
+        ("mcp_agent", "mcp"),
+        ("mcp_huggingface_hub_agent", "mcp_huggingface_hub"),
+        ("python_sandbox_agent", "python"),
+    ],
+    ids=[
+        "a domain's own agent",
+        "a domain in two words",
+        "a qualified family",
+        "a qualified family whose first word is another domain",
+        "the base MCP domain",
+        "one MCP server",
+        "a platform capability",
+    ],
+)
+def test_an_agent_lives_in_the_domain_a_request_names(agent: str, expected: str) -> None:
+    assert home_domain(agent) == expected
+
+
+def test_an_agent_a_domain_declares_lives_there_whatever_its_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    devops = DOMAIN_REGISTRY["devops"]
+    declared = replace(devops, agent_names=[*devops.agent_names, "auditor_agent"])
+    monkeypatch.setitem(DOMAIN_REGISTRY, "devops", declared)
+
+    assert home_domain("auditor_agent") == "devops"
 
 
 class TestPlanCoversDomain:

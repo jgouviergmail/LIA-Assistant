@@ -17,6 +17,10 @@ So has a refusal of the tool's own rate window (:func:`refusal_wait_of`, ADR-017
 amendment 2026-12-13): the step runner, the ReAct loop and the metrics decorator
 read it alike.
 
+And « is this the whole of it? » (:func:`declared_completeness`, 2026-12-25): the judge
+of a requested result and the reuse of a read each kept their own list of markers, and
+neither knew the offset a text read by windows goes on from.
+
 Lives in ``core`` because ``infrastructure`` must import it without taking a
 dependency on a domain, and a domain must import it without reaching sideways.
 """
@@ -24,11 +28,14 @@ dependency on a domain, and a domain must import it without reaching sideways.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Final
 
 from src.core.field_names import (
     FIELD_ERROR_CODE,
+    FIELD_FOR_EACH_FAILED_ITEMS,
+    FIELD_FOR_EACH_LEFT_OUT,
     FIELD_METADATA,
+    FIELD_PARTIAL,
     FIELD_REFUSED_BEFORE_RUN,
     FIELD_RESULT,
     FIELD_RETRY_AFTER_SECONDS,
@@ -45,6 +52,15 @@ TOOL_ERROR_CODE_MAX_CHARS = 64
 #: entries and the typed failed steps carried in the graph state. One notion,
 #: so the state and the prompt cannot bound the same text differently.
 TOOL_ERROR_HEAD_CHARS = 160
+
+#: What a payload says of itself when it is a part: a flag, or where the next part starts
+#: (a provider's page, a cursor, the next window of a text).
+_IS_A_PART: Final = (FIELD_PARTIAL, "truncated", "has_more")
+_GOES_ON_FROM: Final = ("next_page_token", "nextPageToken", "next_cursor", "next_offset")
+#: What a plan's loop lists of its own: the items it never ran, those that failed.
+_ITEMS_MISSING: Final = (FIELD_FOR_EACH_LEFT_OUT, FIELD_FOR_EACH_FAILED_ITEMS)
+#: What it says when it is the whole, or is not.
+_IS_THE_WHOLE: Final = ("retrieval_complete", "complete")
 
 
 def _attribute(result: Any, name: str) -> Any:
@@ -106,6 +122,82 @@ def error_code_of(result: Any) -> str | None:
         else _attribute(result, FIELD_ERROR_CODE)
     )
     return str(value)[:TOOL_ERROR_CODE_MAX_CHARS] if value else None
+
+
+#: The level a tool's failure is logged at, by its code: who must act on it (2026-12-26).
+#: The caller's own input, or a thing that is not there, is the model's to correct and the
+#: turn already tells it (INFO); the person's own setting (a connector, a switch, a grant)
+#: or a door a site keeps shut is nobody's defect (INFO); a third party's failure is said
+#: (WARNING); the platform's own is a defect (ERROR). Every ``ToolErrorCode`` member is
+#: declared here (``core/bootstrap.validate_tool_error_codes`` refuses the boot otherwise);
+#: a code no one declared, a third party's, stays a WARNING: visible, never silenced.
+FAILURE_LOG_LEVELS: Final[Mapping[str, str]] = {
+    # The caller wrote it.
+    "INVALID_INPUT": "info",
+    "MISSING_REQUIRED_PARAM": "info",
+    "INVALID_PARAM_VALUE": "info",
+    "CONSTRAINT_VIOLATION": "info",
+    "CONFLICT": "info",
+    "STALE_STATE": "info",
+    "DISAMBIGUATION_REQUIRED": "info",
+    "TEMPLATE_EMPTY_RESULT": "info",
+    "TEMPLATE_RECURSION_LIMIT": "info",
+    "TEMPLATE_EVALUATION_FAILED": "info",
+    # Nothing is there.
+    "NOT_FOUND": "info",
+    "EMPTY_RESULT": "info",
+    # The person's own setting, or a door kept shut.
+    "CONNECTOR_NOT_ACTIVATED": "info",
+    "CAPABILITY_DISABLED": "info",
+    "UNAUTHORIZED": "info",
+    "FORBIDDEN": "info",
+    # A third party failed.
+    "EXTERNAL_API_ERROR": "warning",
+    "TIMEOUT": "warning",
+    "RATE_LIMIT_EXCEEDED": "warning",
+    "INVALID_RESPONSE_FORMAT": "warning",
+    "DEPENDENCY_ERROR": "warning",
+    # The platform's own defect.
+    "INTERNAL_ERROR": "error",
+    "CONFIGURATION_ERROR": "error",
+    "NOT_IMPLEMENTED": "error",
+}
+
+
+def failure_log_level(code: str | None) -> str:
+    """The level a failure with this code is logged at.
+
+    Args:
+        code: The failure's code as :func:`error_code_of` read it (any case).
+
+    Returns:
+        ``info``, ``warning`` or ``error``; ``warning`` for a code nobody declared.
+    """
+    return FAILURE_LOG_LEVELS.get((code or "").upper(), "warning")
+
+
+def declared_completeness(payload: object) -> bool | None:
+    """Whether a payload says it holds the whole of what was asked.
+
+    A payload that says nothing proves nothing: the absence of a cursor is not an end.
+
+    Args:
+        payload: A tool's data, or its metadata.
+
+    Returns:
+        False when it says it is a part, whatever else it says; True when it says it is
+        the whole; None when it says neither.
+    """
+    if not isinstance(payload, Mapping):
+        return None
+    said = [payload[key] for key in _IS_THE_WHOLE if isinstance(payload.get(key), bool)]
+    if (
+        False in said
+        or any(payload.get(key) is True for key in _IS_A_PART)
+        or any(payload.get(key) for key in (*_GOES_ON_FROM, *_ITEMS_MISSING))
+    ):
+        return False
+    return True if said else None
 
 
 def refusal_wait_of(result: Any) -> float | None:

@@ -1,4 +1,5 @@
-"""A pending question, read the way the HITL interactions write it: its kind, and its drafts.
+"""A pending question, read the way the HITL interactions write it: its kind, its drafts, and
+until when what it asks can be confirmed.
 
 Dependency-free: a channel, a person's own device and the agents all read a pending question, and
 none may depend on another for it (coupling ratchet F009). Which kinds a message may answer is the
@@ -7,11 +8,13 @@ agents' own policy (``agents/services/hitl/question_kinds.py``).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 from src.core.field_names import FIELD_ACTION_REQUESTS, FIELD_TYPE
+from src.core.time_parsing import parse_rfc3339
 
 #: The interaction type of a question whose metadata names none.
 UNKNOWN_INTERACTION: Final = "unknown"
@@ -22,6 +25,9 @@ _DRAFT_TYPE: Final = "draft_type"
 _DRAFT_CONTENT: Final = "draft_content"
 _BATCH_DRAFTS: Final = "batch_drafts"
 _SEQUENCE_DRAFTS: Final = "sequence_drafts"
+# Until when an application act can be confirmed, as its envelope writes it
+# (``agents/application/draft_models.ApplicationActionDraftContent``).
+_EXPIRES_AT: Final = "expires_at"
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,3 +104,20 @@ def drafts_asked(action_request: Mapping[str, Any]) -> tuple[AskedDraft, ...]:
             return tuple(draft for draft in listed if draft is not None)
     alone = _asked(action_request, None)
     return (alone,) if alone is not None else ()
+
+
+def confirmable_until(drafts: Iterable[AskedDraft]) -> datetime | None:
+    """Until when everything a question asks can still be confirmed.
+
+    An application act states its validity, which its card shows: confirmed later it is
+    refused, however long the question itself waits. No other draft states one.
+
+    Args:
+        drafts: What the question asks to confirm (:func:`drafts_asked`).
+
+    Returns:
+        The earliest validity stated, timezone-aware; None when no draft states a readable
+        one.
+    """
+    stated = (parse_rfc3339(draft.content.get(_EXPIRES_AT)) for draft in drafts)
+    return min((instant for instant in stated if instant is not None), default=None)

@@ -236,6 +236,9 @@ describe('who the « holder » control shows, and what changing it sends', () =>
 
   it('reads LIA whatever the id column says', () => {
     expect(heldBy({ ...base, assignee_kind: 'lia' })).toBe('lia');
+    // The administration stores no account either: the kind is read first,
+    // or a ticket filed in a built-in lane would read as its owner's.
+    expect(heldBy({ ...base, assignee_kind: 'admin' })).toBe('admin');
   });
 
   it('names a peer by their id', () => {

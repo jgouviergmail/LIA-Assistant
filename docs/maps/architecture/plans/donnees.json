@@ -1,0 +1,70 @@
+{
+  "id": "donnees",
+  "nav": "Données",
+  "icon": "database",
+  "title": "Données et persistance",
+  "lede": "PostgreSQL est la source de vérité : comptes, conversations, état du graphe, vecteurs, registres. Redis porte ce qui est rapide et partagé entre workers : sessions, caches, verrous. Au milieu, ceux qui écrivent.",
+  "facts": [
+    ["tables", "tables déclarées"],
+    ["migrations", "migrations Alembic"],
+    ["key_families", "familles de clés Redis"],
+    ["key_scopes", "portées de clés"],
+    ["storage_roots", "racines de fichiers"]
+  ],
+  "bricks": ["t.postgres", "t.redis", "t.storage", "t.registers", "t.news"],
+  "tables": [
+    {"key": "key_families", "title": "Familles de clés Redis, par portée", "note": "Lues dans infrastructure/cache/key_families.py : la portée décide de ce qu'une remise à zéro, un oubli ou une suppression de compte efface."},
+    {"key": "storage_roots", "title": "Racines de fichiers déclarées", "note": "Lues dans core/storage_roots.py : durable, éphémère ou livrée, par compte ou partagée."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Trois écrivains, deux magasins. Aucun ne garde une session, une transaction ou un verrou pendant une attente.",
+      "nw": 190,
+      "gx": 126,
+      "nodes": [
+        {"id": "tables", "c": 0, "r": 0, "t": "Tables métier", "s": "Comptes, conversations, domaines", "icon": "database", "kind": "store", "brick": "t.postgres", "path": ["apps/api/src/infrastructure/database", "apps/api/alembic"]},
+        {"id": "ckpt", "c": 0, "r": 1, "t": "Points de contrôle du graphe", "s": "État du fil, reprise après interruption", "icon": "workflow", "kind": "store", "brick": "t.langgraph"},
+        {"id": "reg", "c": 0, "r": 2, "t": "Registres", "s": "Actions, consultations, décisions", "icon": "scroll", "kind": "store", "brick": "t.registers", "path": ["apps/api/src/domains/agents/effects/models.py"]},
+        {"id": "vec", "c": 0, "r": 3, "t": "Vecteurs et texte", "s": "pgvector et tsvector", "icon": "scan-search", "kind": "store", "brick": "t.embeddings"},
+        {"id": "api", "c": 1, "r": 0, "t": "Requêtes de l'API", "s": "Une session par requête", "icon": "server", "brick": "t.fastapi", "path": ["apps/api/src/infrastructure/database/session.py"]},
+        {"id": "graph", "c": 1, "r": 1, "t": "Graphe d'agents", "s": "Sauvegarde à chaque nœud", "icon": "workflow", "brick": "t.langgraph"},
+        {"id": "jobs", "c": 1, "r": 2, "t": "Tâches de fond", "s": "Lignes revendiquées, baux", "icon": "clock", "brick": "t.scheduler"},
+        {"id": "files", "c": 1, "r": 3, "t": "Fichiers", "s": "Racines déclarées, origine dite", "icon": "hard-drive", "kind": "store", "brick": "t.storage", "path": ["apps/api/src/core/storage_roots.py", "apps/api/src/domains/attachments"]},
+        {"id": "sess", "c": 2, "r": 0, "t": "Sessions", "s": "Du cookie à la session du serveur", "icon": "key-round", "kind": "store", "brick": "t.bff", "path": ["apps/api/src/infrastructure/cache/session_store.py"]},
+        {"id": "cachek", "c": 2, "r": 1, "t": "Caches par famille", "s": "Une portée déclarée par famille de clés", "icon": "layers", "kind": "store", "brick": "t.redis", "path": ["apps/api/src/infrastructure/cache/key_families.py"]},
+        {"id": "locks", "c": 2, "r": 3, "t": "Verrous et revendications", "s": "Jeton du propriétaire, jeton de clôture", "icon": "lock", "kind": "store", "path": ["apps/api/src/infrastructure/locks"]},
+        {"id": "inval", "c": 2, "r": 2, "t": "Invalidation", "s": "Reconstruire, puis notifier", "icon": "radio", "kind": "store", "path": ["apps/api/src/infrastructure/cache/invalidation.py"]}
+      ],
+      "zones": [
+        {"t": "PostgreSQL et pgvector", "nodes": ["tables", "ckpt", "reg", "vec"]},
+        {"t": "Redis", "nodes": ["sess", "cachek", "locks", "inval"]}
+      ],
+      "edges": [
+        {"a": "api", "b": "tables", "l": "transaction courte"},
+        {"a": "api", "b": "sess", "l": "session"},
+        {"a": "graph", "b": "ckpt", "l": "état du fil"},
+        {"a": "graph", "b": "reg", "l": "avant chaque acte", "lt": 0.6},
+        {"a": "graph", "b": "cachek", "l": "contexte"},
+        {"a": "jobs", "b": "reg", "l": "effet revendiqué"},
+        {"a": "jobs", "b": "locks", "l": "leader, baux"},
+        {"a": "files", "b": "vec", "l": "index des documents"},
+        {"a": "inval", "b": "cachek", "l": "entre workers"}
+      ],
+      "scenarios": [
+        {"id": "req", "t": "Une requête", "nodes": ["api", "tables", "sess"], "note": "La session de base ne vit pas plus longtemps que les requêtes qu'elle sert."},
+        {"id": "tour", "t": "Un tour d'agent", "nodes": ["graph", "ckpt", "reg", "cachek"], "note": "L'état est sauvegardé à chaque nœud, ce qui rend possibles l'interruption et la reprise."},
+        {"id": "job", "t": "Une tâche de fond", "nodes": ["jobs", "reg", "locks"], "note": "Un travail long est une ligne revendiquée, reprise après un arrêt, soldée depuis un résultat explicite."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Une session ne vit pas plus longtemps que ses requêtes", "d": "Jamais autour d'une attente : la connexion ne retourne au pool qu'au commit. Le serveur borne aussi, par un délai de verrou et un délai d'inactivité en transaction sur chaque connexion applicative.", "door": "get_db_context()", "file": "apps/api/src/infrastructure/database/session.py", "adr": [304], "sym": ["get_db_context"]},
+    {"t": "Un champ JSONB n'est jamais muté en place", "d": "SQLAlchemy saute alors l'UPDATE en silence. On construit toujours un nouveau dictionnaire.", "door": "test_jsonb_mutation_guard.py", "file": "apps/api/tests/unit/test_jsonb_mutation_guard.py"},
+    {"t": "Un compteur concurrent est un UPSERT atomique", "d": "Jamais lire, incrémenter en Python, puis écrire : des mises à jour se perdent.", "door": "ChatRepository.create_or_update_token_summary", "file": "apps/api/src/domains/chat/repository.py", "sym": ["create_or_update_token_summary"]},
+    {"t": "Chaque verrou a un propriétaire", "d": "Un jeton de propriétaire unique, et un jeton de clôture monotone là où un écrivain périmé peut encore valider. Acquérir, renouveler et libérer sont atomiques.", "door": "infrastructure/locks/", "file": "apps/api/src/infrastructure/locks"},
+    {"t": "Une clé Redis nommée par un compte déclare sa famille", "d": "Cinq portées : conversation, cache, apprentissage, exécution, global. Une remise à zéro purge par famille déclarée, jamais par motif seul.", "door": "cache/key_families.py", "file": "apps/api/src/infrastructure/cache/key_families.py", "adr": [260]},
+    {"t": "Trois registres qui ne s'additionnent jamais", "d": "Une action, une consultation, un tour. Aucune purge n'est livrée : la croissance est mesurée. L'instance peut les sceller dans une chaîne par compte.", "door": "effects/models.py", "file": "apps/api/src/domains/agents/effects/models.py", "adr": [263, 273]},
+    {"t": "Un répertoire de fichiers est déclaré", "d": "Durable, éphémère avec sa raison, ou livré. Un répertoire durable est un montage dans chaque fichier Compose, et le démarrage refuse le système de fichiers du conteneur.", "door": "core/storage_roots.py", "file": "apps/api/src/core/storage_roots.py", "adr": [395]},
+    {"t": "Un acte servi à deux écrans est fait une fois", "d": "Dans un processus, le premier demandeur exécute et les autres reçoivent le même objet. Entre workers, un seul revendique la construction dans Redis.", "door": "single_flight.py, shared_flight.py", "file": "apps/api/src/infrastructure/utils/single_flight.py", "adr": [271]}
+  ]
+}

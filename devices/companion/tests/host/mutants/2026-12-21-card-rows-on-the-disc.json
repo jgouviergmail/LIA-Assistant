@@ -1,0 +1,23 @@
+[
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        split = row_x0[r] + label_widths[r] > split ? row_x0[r] + label_widths[r] : split;",
+    "mutant": "        (void)split;",
+    "test": "test_round_screen",
+    "proves": "the line between the columns moves as far as a label needs"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        if (card->value_x + value_widths[r] > row_x1[r]) {",
+    "mutant": "        if (false) {",
+    "test": "test_round_screen",
+    "proves": "a value too long gives way in its own row"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    const int label_limit = widest * 11 / 20;",
+    "mutant": "    const int label_limit = (row_x1[0] - row_x0[0]) * 11 / 20;",
+    "test": "test_round_screen",
+    "proves": "a label's limit is the widest row's"
+  }
+]

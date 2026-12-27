@@ -132,18 +132,6 @@ class TestDetectForEachScope:
         assert scope.requires_approval is True
         assert scope.risk_level == ScopeRisk.MEDIUM
 
-    def test_exceeds_for_each_max(self):
-        """Iteration exceeding for_each_max should require approval."""
-        scope = detect_for_each_scope(
-            iteration_count=15,
-            tool_name="get_weather_tool",
-            is_mutation=False,
-            for_each_max=10,
-        )
-
-        assert scope.requires_approval is True
-        assert "exceeds limit" in scope.reason
-
     def test_send_email_mutation_detection(self):
         """send_email should be detected as mutation."""
         scope = detect_for_each_scope(

@@ -3,9 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import type { WorkbenchAvailability } from '../../src/lib/workbench/types';
 import { test, expect } from '../fixtures';
-import { homeBriefing, homeRoutes } from '../fixtures/dashboard-home';
+import { homeRoutes } from '../fixtures/dashboard-home';
 import { newsRoutes } from '../fixtures/news';
-import { FEED_BRIEF_LINES, feedBrief, feedItems, feedPicture } from '../fixtures/news-feed';
+import { FEED_BRIEF_LINES, feedItems, feedPicture } from '../fixtures/news-feed';
+import { newsCard, newsHome } from '../fixtures/news-home';
 import {
   readingPage,
   readingTitle,
@@ -13,12 +14,7 @@ import {
   readingRevision,
 } from '../fixtures/news-reading';
 import { keepShot } from '../fixtures/evidence';
-import {
-  BRIEFING_SECTION_NAMES,
-  type BriefingResponse,
-  type CardSection,
-  type NewsData,
-} from '../../src/types/briefing';
+import { BRIEFING_SECTION_NAMES } from '../../src/types/briefing';
 
 const browserErrors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page, mockApi }) => {
@@ -55,57 +51,6 @@ test.beforeEach(async ({ page, mockApi }) => {
 test.afterEach(async ({ page }) => {
   expect(browserErrors.get(page)).toEqual([]);
 });
-
-function newsCard(): CardSection<NewsData> {
-  return {
-    status: 'ok',
-    generated_at: '2026-12-01T10:00:00Z',
-    from_cache: false,
-    error_code: null,
-    error_message: null,
-    last_attempt_at: null,
-    stale_generated_at: null,
-    data: {
-      collection: 'paused',
-      page: {
-        ...readingPage,
-        unread: 99,
-        total: 105,
-        unsearchable: 20,
-        // Of those, two refusals nothing will retry by itself (production, 2026-12-13).
-        untranslatable: 2,
-        // The newest articles as the feed draws them: the first pictured, one without a picture.
-        items: [readingPage.items[0], ...feedItems.slice(1, 4)].map((item, index) => ({
-          ...item,
-          has_image: index !== 2,
-        })),
-      },
-      brief: feedBrief,
-      sources: {
-        total: 4,
-        paused: 1,
-        unavailable: 2,
-        unread: 1,
-        last_success_at: '2026-12-01T09:00:00Z',
-      },
-    },
-  };
-}
-
-function newsHome(): BriefingResponse {
-  const bundle = homeBriefing();
-  for (const name of BRIEFING_SECTION_NAMES) {
-    const section = bundle.cards[name];
-    if (section) {
-      section.status = 'hidden';
-      section.data = null;
-    }
-  }
-  bundle.cards.news = newsCard();
-  bundle.greeting = { text: 'Good morning.', generated_at: '2026-12-01T10:00:00Z', usage: null };
-  bundle.synthesis = null;
-  return bundle;
-}
 
 for (const width of [320, 390, 1280]) {
   test(`News home remains passive and readable at ${width}px`, async ({

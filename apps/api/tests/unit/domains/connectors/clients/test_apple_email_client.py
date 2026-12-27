@@ -152,8 +152,12 @@ class _FakeMailBox:
         reverse=False,
         headers_only=False,
         bulk=False,
+        uid_list=None,
     ):
         self.fetch_calls.append((criteria, limit, mark_seen, reverse))
+        if uid_list:  # messages named by number, read in the order asked
+            held = {message.uid: message for message in self.messages}
+            return [held[uid] for uid in (uid_list[::-1] if reverse else uid_list)]
         if isinstance(limit, slice):
             return list(self.messages[limit])
         return list(self.messages[:limit] if limit else self.messages)
@@ -276,17 +280,19 @@ class TestSearchEmails:
         from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 
         redis = _fake_redis()
-        mailbox = _FakeMailBox([])
+        ceiling = apply_max_items_limit(10_000)
+        uids = [str(uid) for uid in range(1, ceiling + 3)]
+        mailbox = _FakeMailBox([_mail_message(uid=uid) for uid in uids])
 
         with (
             patch(f"{MODULE}.MailBox", mailbox),
             patch(f"{MODULE}.get_redis_session", AsyncMock(return_value=redis)),
         ):
-            await client._search_emails_impl("in:inbox", 10_000, None, True)
+            result = await client._search_emails_impl("in:inbox", 10_000, None, True)
 
-        _criteria, limit, _mark_seen, reverse = mailbox.fetch_calls[0]
-        assert limit == apply_max_items_limit(10_000)
-        assert reverse is True, "most recent first, like the Gmail list endpoint"
+        assert [m["id"] for m in result["messages"]] == [
+            _message_id(client, uid) for uid in uids[: -ceiling - 1 : -1]
+        ], "most recent first, like the Gmail list endpoint"
 
     async def test_folder_scoped_query_switches_folder(self, client: AppleEmailClient) -> None:
         redis = _fake_redis()
@@ -316,15 +322,15 @@ class TestSearchEmails:
             result = await client._search_emails_impl("in:inbox", 10, None, True)
 
         assert [m["id"] for m in result["messages"]] == [
-            _message_id(client, "1"),
             _message_id(client, "2"),
+            _message_id(client, "1"),
         ]
         assert result["messages"][0]["subject"] == "Quarterly report"
         assert result["resultSizeEstimate"] is None, "the page size is not a count (ADR-185)"
 
     async def test_imap_auth_failure_is_classified(self, client: AppleEmailClient) -> None:
         redis = _fake_redis()
-        mailbox = _FakeMailBox([])
+        mailbox = _FakeMailBox([_mail_message()])
         mailbox.fetch = MagicMock(side_effect=RuntimeError("LOGIN failed: bad password"))
 
         with (

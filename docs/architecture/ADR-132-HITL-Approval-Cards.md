@@ -385,3 +385,52 @@ la pile de dev (compte de preuve) : carte de routine en
 redite en 5,8 s ; une demande hors de ce que la carte change → « Je n'ai rien changé à cette
 carte : ici, je peux modifier le titre, la planification ou l'instruction… » ; annulation,
 rien de persisté.
+
+## Amendement 2026-12-25 — une correction qui nomme un autre agenda est suivie, ou dite
+
+**Vécu** (25/12/2026, question posée par e-mail, [ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md) ;
+la boucle est la même dans le chat). La carte d'un nouvel événement visait l'agenda par défaut des
+réglages, partagé avec d'autres personnes. « Plutôt samedi, à la même heure, et dans mon agenda
+principal au lieu de celui-là » a changé le jour et laissé l'événement où il était, sans un mot :
+`calendar_id` fait partie de ce que le modificateur préserve, et rien ne disait qu'une demande
+venait d'être écartée. La carte ne nommait pas non plus l'agenda : confirmer aurait montré
+l'événement à des personnes qu'on venait justement d'écarter.
+
+**Décision.**
+
+1. **La carte dit où l'événement ira** : une ligne « Agenda », sur toutes les surfaces (une seule
+   description, [ADR-289](ADR-289-Draft-Surfaces-Drawn-From-One-Description.md)).
+2. **Le modèle ne fait que NOMMER un agenda** (`CALENDAR_ASKED_FIELD`, un champ de sa réponse qui
+   n'en est pas un du brouillon) ; les adresses sont celles du serveur. Une seule fonction tranche,
+   `agents/draft_destination.settle_calendar` : un agenda trouvé, et l'adresse, le nom affiché et la
+   preuve de source changent ensemble (`draft_source.redirected_destination` : le même compte, un
+   autre de ses agendas) ; aucun ou plusieurs, et l'événement reste où il était, une phrase
+   au-dessus de la carte nommant ceux où il peut aller. Le reste de la correction s'applique.
+3. **Les agendas se lisent une fois, à la préparation de la carte**
+   (`calendar/draft_target.new_event_destination`). Coût (ADR-414) : une lecture de la liste des
+   agendas par événement créé, quel que soit leur nombre (chez Apple aussi, les noms arrivent avec
+   la liste). Avant : aucune si l'adresse était donnée, une le plus souvent, deux quand le nom des
+   réglages n'était pas trouvé. Une correction n'appelle aucun fournisseur.
+4. **Ils voyagent À CÔTÉ du brouillon** (`PendingDraftInfo.destinations`), jamais dans son
+   contenu : le contenu est ce que couvre l'empreinte d'un accord (`effects/digest`), et la liste
+   des agendas d'un compte ne part vers aucune surface (`published_entries`).
+5. **Un agenda où personne ne peut écrire est refusé avant la carte**, au modèle, en anglais
+   technique : inconnu, ambigu ou en lecture seule. Il était confirmé, puis refusé par le
+   fournisseur.
+6. **Un événement qui existe reste dans son agenda**, et la personne l'apprend
+   (`HitlMessages.get_draft_calendar_stays`) : le changer d'agenda est un autre acte.
+7. **Un lot approuvé d'avance ne se coupe pas en deux** : une modification n'y atteint que le
+   premier brouillon et la liste montrée ne nomme aucun agenda ; le modèle ne reçoit donc aucun
+   choix, et la demande est dite sans effet.
+8. **Ce qui n'a pas été fait se dit une fois**, au-dessus de la carte qui revient (`edit_notice`),
+   et la réponse suivante l'efface.
+
+**Limites écrites.** Une autre LISTE de tâches demandée au brouillon d'une tâche est encore
+ignorée sans un mot. Un agenda dont le nom compte plusieurs homonymes se désigne par son adresse.
+
+**Preuves.** Tests écrits d'abord : la règle (`test_draft_destination.py`), l'agenda d'un nouvel
+événement (`calendar/test_new_event_destination.py`), la carte (`drafts/test_event_draft_calendar.py`)
+et le trajet entier, outil réel, nœud réel, point de reprise réel, jusqu'à l'appel du fournisseur
+(`tools/test_event_calendar_correction.py`). Mutants en mémoire : 42 sur 42. Vrai tour sur la pile
+de dev, par e-mail : « Plutôt à 11 h, et dans mon agenda principal au lieu de celui-là » → la carte
+revient à 11 h, dans l'agenda principal ; « Non » → rien de créé.

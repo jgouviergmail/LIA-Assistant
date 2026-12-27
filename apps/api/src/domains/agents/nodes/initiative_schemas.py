@@ -53,7 +53,12 @@ class InitiativeAction(BaseModel):
 
 
 class InitiativeDecision(OutputSchema):
-    """LLM decision for the initiative phase."""
+    """LLM decision for the initiative phase: what must precede the answer.
+
+    The follow-up chips and their motivation are written by a call beside the answer
+    (``services/streaming/followup_call``, ADR-062 amendment 2026-12-26): nothing the
+    answer writes reads them, so they no longer lengthen this call.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -70,18 +75,19 @@ class InitiativeDecision(OutputSchema):
         default=None,
         description="Question for user when a write action would help but is not allowed here",
     )
-    followup_suggestions: list[str] = Field(
-        default_factory=list,
-        description=(
-            "0-3 short follow-up requests (max ~12 words each) the user might "
-            "send next, phrased as user messages in the user's language"
-        ),
-    )
-    motivation: str | None = Field(
+
+
+class InitiativeDecisionWithCategory(InitiativeDecision):
+    """The decision of a turn in which some provider category is unserved.
+
+    Its suggestion names the provider category its act needs; the node withholds one whose
+    category the turn does not serve (« shall I add it to your agenda? » with no calendar
+    connected). The model is never told which category is unserved: told, it named another
+    one to keep its suggestion (ADR-062 amendment 2026-12-26 (b)). A turn with every provider
+    served keeps :class:`InitiativeDecision`, whose call this field would slow down.
+    """
+
+    suggestion_category: str | None = Field(
         default=None,
-        description=(
-            "One short sentence in the user's language naming the stored "
-            "memory, interest or visible result that motivated the chips or "
-            "suggestion (null when none were proposed)"
-        ),
+        description="The provider category the suggested act needs; null when it needs none of them",
     )

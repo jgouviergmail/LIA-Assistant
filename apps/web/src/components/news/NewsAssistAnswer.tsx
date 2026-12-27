@@ -24,7 +24,9 @@
  * reading. Under the answer: what it was written from, when, and what it cost — on one line.
  *
  * Every word is drawn as text: neither a publisher's nor a model's markup is interpreted, and
- * a page's address is a link only when a browser may open it.
+ * a page's address is a link only when a browser may open it. An article's title or passage
+ * whose translation holds a figure to check says so beside it (`QuotedFigureSign`); a public
+ * page's words were never translated here.
  */
 
 import Link from 'next/link';
@@ -74,15 +76,18 @@ import {
   type NewsInformationBlock,
 } from '@/lib/news/assist';
 import { newsArticleHref } from '@/lib/news/navigation';
+import { cn } from '@/lib/utils';
 import { openableUrl } from '@/lib/web-address';
-import type {
-  NewsAIInsight,
-  NewsAIPoint,
-  NewsAIQuote,
-  NewsAssistView,
-  NewsContextDimension,
+import {
+  NEWS_TITLE_BLOCK,
+  type NewsAIInsight,
+  type NewsAIPoint,
+  type NewsAIQuote,
+  type NewsAssistView,
+  type NewsContextDimension,
 } from '@/types/news';
 import { NewsBriefPoint } from './NewsBriefPoint';
+import { QuotedFigureSign } from './NewsFigureSign';
 
 const KIND_ICONS: Record<NewsAIPoint['kind'], LucideIcon> = {
   agreement: CheckCheck,
@@ -128,6 +133,12 @@ const INSIGHT_ORDER: readonly NewsAIInsight['kind'][] = [
 ];
 const CHIP =
   'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border bg-background px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+/**
+ * A source's name beside its sign: the name gives way first, down to a few letters; past that
+ * the sign takes the line below, never the name's place.
+ */
+const SOURCE_ROW = 'flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5';
+const SOURCE_NAME = 'min-w-0 max-w-max flex-[1_1_8rem]';
 
 /** What every layout of an answer is given. */
 interface LayoutProps {
@@ -155,16 +166,17 @@ function PointSources({
     <ul aria-label={t('news.ai.sources')} className="flex flex-wrap gap-1.5">
       {cited.map(article => (
         // Its source AND its title: two articles of one publisher are two different links.
-        <li key={article.id} className="min-w-0 max-w-full sm:max-w-[24rem]">
+        <li key={article.id} className={cn(SOURCE_ROW, 'sm:max-w-[24rem]')}>
           <Link
             href={newsArticleHref(lng, article.ref)}
             prefetch={false}
             title={article.title}
-            className={CHIP}
+            className={cn(CHIP, SOURCE_NAME)}
           >
             <span className="shrink-0 font-medium">{article.source_label}</span>{' '}
             <span aria-hidden="true">·</span> <span className="truncate">{article.title}</span>
           </Link>
+          <QuotedFigureSign article={article} block={NEWS_TITLE_BLOCK} />
         </li>
       ))}
     </ul>
@@ -220,7 +232,10 @@ function quoteOrigin(quote: NewsAIQuote, value: NewsAssistView): string | null {
   return value.sources.find(item => item.id === quote.article)?.source_label ?? null;
 }
 
-/** The literal passages a point quotes, with the article or the page each comes from. */
+/**
+ * The literal passages a point quotes, with the article or the page each comes from. A passage
+ * of a translated block holding a figure to check says so: a proof is read as it is shown.
+ */
 function Passages({ quotes, value }: { quotes: readonly NewsAIQuote[]; value: NewsAssistView }) {
   return (
     // Above a row's stretched link: a quotation is read and selected, it opens nothing.
@@ -232,7 +247,12 @@ function Passages({ quotes, value }: { quotes: readonly NewsAIQuote[]; value: Ne
             key={`${quote.article}:${quote.block}:${index}`}
             className="rounded-lg border bg-background px-3 py-2 text-sm"
           >
-            <q className="italic leading-relaxed text-foreground/90">{quote.quote}</q>
+            <q className="italic leading-relaxed text-foreground/90">{quote.quote}</q>{' '}
+            <QuotedFigureSign
+              article={value.sources.find(item => item.id === quote.article)}
+              block={quote.block}
+              className="align-middle"
+            />
             {origin ? (
               <span className="mt-0.5 block text-xs text-muted-foreground">{origin}</span>
             ) : null}
@@ -284,24 +304,27 @@ function BriefSources({
       className="relative z-10 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
     >
       {cited.map((article, index) => (
-        <li key={article.id} className="flex min-w-0 max-w-full items-center gap-1.5">
-          {index > 0 ? <span aria-hidden="true">·</span> : null}
-          <Link
-            href={newsArticleHref(lng, article.ref)}
-            prefetch={false}
-            // Every link says its article: the publisher is read, the title is its name.
-            aria-label={`${article.source_label}, ${article.title}`}
-            title={article.title}
-            className="flex min-w-0 max-w-[18rem] items-baseline gap-1 rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="shrink-0 font-medium">{article.source_label}</span>
-            {shared(article.source_label) ? (
-              <>
-                {' '}
-                <span className="truncate">{article.title}</span>
-              </>
-            ) : null}
-          </Link>
+        <li key={article.id} className={SOURCE_ROW}>
+          <span className={cn('flex items-center gap-1.5', SOURCE_NAME)}>
+            {index > 0 ? <span aria-hidden="true">·</span> : null}
+            <Link
+              href={newsArticleHref(lng, article.ref)}
+              prefetch={false}
+              // Every link says its article: the publisher is read, the title is its name.
+              aria-label={`${article.source_label}, ${article.title}`}
+              title={article.title}
+              className="flex min-w-0 max-w-[18rem] items-baseline gap-1 rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="shrink-0 font-medium">{article.source_label}</span>
+              {shared(article.source_label) ? (
+                <>
+                  {' '}
+                  <span className="truncate">{article.title}</span>
+                </>
+              ) : null}
+            </Link>
+          </span>
+          <QuotedFigureSign article={article} block={NEWS_TITLE_BLOCK} />
         </li>
       ))}
     </ul>

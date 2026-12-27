@@ -473,7 +473,7 @@ def _instant(raw: str | None) -> datetime | None:
         return None
     try:
         return datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(UTC)
-    except ValueError:
+    except ValueError, OverflowError:
         return None
 
 

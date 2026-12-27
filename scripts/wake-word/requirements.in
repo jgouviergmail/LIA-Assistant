@@ -7,7 +7,7 @@ scipy==1.18.1
 soundfile==0.14.0
 torch==2.14.1+cpu
 # torch.onnx's exporter (the classifier is shipped as ONNX).
-onnx==1.23.1
+onnx==1.24.0  # SECURITY: GHSA-vp4x-w727-9g9v, GHSA-45c2-8qgc-cgpc, GHSA-2hf9-3p9h-w7ch (shape inference out of bounds, link followed on save)
 onnxscript==0.7.2
 # Import-time dependencies of the openWakeWord REFERENCE (requirements.reference.txt),
 # which is installed without its own: its tflite-runtime has no wheel here.

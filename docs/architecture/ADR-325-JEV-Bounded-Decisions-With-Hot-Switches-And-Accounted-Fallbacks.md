@@ -243,6 +243,241 @@ Authority is unchanged (§3): doubt still hands back to the existing processing.
 `511082d5b06a` carries the catalogue row and its tariff to upgraded instances and retargets
 no stored slot.
 
+**Amendment — 2026-12-21 (a decision observed before it is applied: two usages, two
+switches):** the owner asked whether a reranker would improve the knowledge spaces'
+search; read on a frozen bench, one Jev request ordering a search's candidates put the
+right passage first 69.6 % of the time against 48.0 % for the shipped order
+([record](../superpowers/qualification/jev-passage-rerank-2026-12/README.md)). The owner
+chose to observe it first, then to apply it, each step its own switch moved from the
+administration without a deployment. Four rules follow.
+
+1. **One decision, two usages.** `passage_rerank_observation` observes:
+   it asks after the search has answered, in the background on a run of its own, and
+   compares, passage by passage, the five Jev would serve with the five served — a
+   compared `useful` gate, the shipped five being what LIA decided itself (amendment
+   2026-12-15 (b)). `passage_rerank` applies: it asks inline, on the turn's run,
+   and the order served is Jev's. Both read the same question files through ONE reader
+   (`domains/rag_spaces/jev_rerank.read_rerank`), on one slot (`jev_passage_rerank`), each
+   with its own switch and gate, both shipped off. With both on, the application alone
+   asks: one request a search. A failure, the ceiling or an incomplete answer serves the
+   shipped order.
+2. **An observation may declare a provisional window.** `JevUsageSpec.observation_window`
+   (`ObservationWindow(days, operations)`) says when enough has been observed to decide:
+   counted from the first observed day of `jev_outcome_daily`, never from the switch, it
+   reads ready after its days or its operations, whichever comes first, and the
+   administration shows where it stands, in words. It switches nothing; the observation
+   is withdrawn once the owner has decided.
+3. **The floor is an exception to §3, decided by the owner.** A passage whose `useful`
+   does not reach its gate is left out of what the answer reads: the one place where a
+   Jev verdict takes a result away. Its level is held on the side that matters — no
+   passage holding the answer removed on the bench, the nearest one further than its
+   movement between draws — and an administrator lowers it to 0 to keep every candidate.
+   Without it, the lexical candidates no semantic gate admitted would hand an off-topic
+   message five passages (ADR-242 amendment 2026-12-21 (b)).
+4. **A reranking is requalified through its reader.** Its bench
+   (`apps/api/scripts/jev_practices/requalify_readings.rerank_of`) hands each kept answer
+   to `read_rerank` as the retrieval hands its candidates, and refuses a row its request
+   keyed in another order than the shipped ranks; the report reads the floor on both of
+   its sides, level by level.
+
+**Amendment — 2026-12-22 (the memories a turn should have in mind: a judge that only
+adds):** measured on real turns of one account, the similarity search that serves memories
+to a turn serves a fact the message needs for 19 to 31 % of the messages that need one;
+one Jev request reading the message and the person's facts, one condition a fact, serves
+one to 49 to 51 of 53 such messages by the broad reading and 26 of 26 by the strict one
+([record](../superpowers/qualification/jev-memory-selection-2026-12/README.md)). The owner chose a judge that ADDS
+to what the search serves, behind a switch of its own moved from the administration
+without a deployment. An observing twin was built and measured the same day, then
+withdrawn before any release (amendment 2026-12-23 below). Five rules follow.
+
+1. **One decision, one usage, one slot.** `memory_selection` asks on the turn's run and
+   adds the facts kept. It reads one question file through ONE reader
+   (`domains/agents/services/memory_selection.read_selection`), on the slot
+   `jev_memory_selection`, with its own switch and gate, shipped off. Its request holds
+   every fact read, the ones the search serves too — the request the qualification
+   measured —, so its answer does not depend on which build of the turn asked; a served
+   fact the judge keeps is not added twice, and no request leaves when no fact read
+   could be added. Where two usages do decide on one slot (the passages' observation
+   and application), the administration's statistics tell them apart by the name each
+   call was filed under (`jev_statistics_read._spend_owners`): read by slot alone, an
+   observation's calls, cost and latency showed under its application — measured on
+   the development instance on 2026-12-22.
+2. **The judge adds, it never removes.** §3 holds as written: what the search serves stays
+   served, and a failure, the ceiling, an incomplete answer or an error in the consumer's
+   own code serves the usual profile. It is asked once a turn whatever builds the profile
+   ([ADR-313](ADR-313-Long-Term-Memory-As-An-Active-Lookup.md) amendment 2026-12-22), so a
+   provider that is down costs its timeout once.
+3. **No memory is treated apart in the selection.** The judge reads the facts nearest to
+   the message, the painful ones like the others (owner decision): how a painful memory is
+   used belongs to the profile's rendering at the answer, and the emotional state is
+   computed over what is served, additions included. The usage's help says what leaves for
+   the provider: the message and those facts.
+4. **The level is set in the owner's order of errors.** Missing a needed fact is the grave
+   one, an unrelated fact served the lesser. The gate's comment (`jev_gates.py`) holds the
+   corpora, the draws and the real turns the level was read on, and its lower bound keeps
+   an administrator from a level that would serve every fact at every turn. One weakness
+   is known and stated, not removed: a message about a namesake of someone the memory
+   knows keeps that person's facts. A more precise question lost needed facts; showing the
+   judge the exchange just before did not make answers better on real turns; a
+   response-side instruction cost more than it spared: none was retained.
+5. **Many items in one request are written once.** `infrastructure/llm/jev_items.py` holds
+   the state by key, one question an item, the reading that is whole or nothing, and how
+   many items ONE request takes — the transport's own estimate, so a large memory is cut
+   to its nearest facts and never refused for its size. The selection is requalified
+   through its reader (`apps/api/scripts/jev_practices/requalify_readings.selection_of`),
+   level by level on both of its sides.
+
+**Amendment — 2026-12-23 (a usage is switched on, then read after the fact: what it did
+is counted durably):** the owner's rule, given once the memory selection had been played
+on the development instance (sixty turns, three modes, two engines): « je n'aime pas trop
+attendre car je finis par oublier, je perds la session qui traitait le sujet. Je préfère
+donc jouer beaucoup de jeux de tests en amont, puis faire une analyse a posteriori sur une
+utilisation directe », and for this usage: « des applications à activer plutôt que des
+observateurs. Si problème je les éteins et si tout va bien on fera une analyse a
+posteriori ». Three rules follow.
+
+1. **A new decision ships as ONE usage that applies, off, behind its switch.** Its
+   evidence before the switch is the qualification on corpora and the series played on
+   development; nothing waits on an observation window. The memory selection's observing
+   twin, built on 2026-12-22 (`memory_selection_observation`, its window, its compared
+   gate), is removed before any release: its switch and thresholds keys, its window
+   constant and its screen words leave with it. The passages' observation (amendment
+   2026-12-21) is a decision of its own and is not touched here.
+2. **What the usage did is counted, so the analysis has something to read.** A usage
+   declares the sums it keeps of its own work (`JevUsageSpec.tallies`) and adds to them
+   through one door (`jev_statistics_sink.count_jev_tally`), a day at a time, in a table
+   that outlives the logs
+   ([ADR-374](ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md)
+   amendment 2026-12-23). The memory selection declares three: the facts it added, the
+   passing facts among them — their fading is put off
+   ([ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md)) — and
+   the turns where its additions alone brought the profile into the sensitive zone.
+   Counted once a turn, by the build that asked, on what that build's profile really
+   gained: after the cut to the room it had, and weighed as the profile weighs itself.
+3. **What is given up is said.** Once the usage runs, no fact-by-fact comparison with the
+   search is filed any more: the compared gate left with the twin. Whether an added fact
+   made an answer better is read by replaying turns, as the qualification record did,
+   never from a counter.
+
+**Amendment — 2026-12-23 (b) (the four extraction observers are retired):** since
+September 2026 four usages (`observe_memory`, `observe_interests`, `observe_journal`,
+`observe_open_loops`) asked the decision provider, beside each extractor, whether the
+exchange held anything to extract, and filed their verdict beside what the extractor
+proposed. They decided nothing, and
+[ADR-374](ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md)
+decision 7 kept skipping an extractor forbidden until an amendment had read their
+agreement. The owner, the same day as the rule above: « je pense aussi qu'on peut
+supprimer Observation de la mémoire, Observation des intérêts, Observation du journal,
+Observation des boucles ouvertes ».
+
+What they had measured was read before they left (aggregates, read-only):
+
+- **Production had not observed since October.** The four switches were off there; their
+  last billed calls date from September and October 2026 (1,349 calls, 0.23 €), and the
+  durable agreement counter, created in November, holds no row.
+- **Development, 756 observations over six days (2026-12-15 to 23):** no « empty » at
+  0.90 or above was contradicted by a proposal (0 of 428: interests 180, open loops 173,
+  memory 75, journal none), and fourteen were below that level (memory 8, journal 6).
+- **What a skip would be worth.** In production the four extractions cost 0.43 € over
+  December so far, for about 120 turns. A gate skipping them pays a decision call an
+  extractor a turn to spare part of an extraction: cents a month at this volume, against
+  a memory never learnt.
+
+So they are retired, not turned into an application: the usages, their switches and
+slots, the shared observer and its question file, the counter only they wrote (revision
+`0ee340e9929e`). The extractors run alone, as before. §3 stands for whatever comes: a
+doubt never suppresses a write. Two things follow in the registry: every usage declares
+at least one gate — `JevUsageSpec.thresholds_key` is required and the boot holds
+`JEV_GATES` to the whole of `JevUsage` —, and a usage that only watches another model
+work is not declared again without a decision. The question they asked stays in the
+measurement campaign (`apps/api/scripts/jev_practices/experiments/observers.py`), where a
+skip gate, if one is ever wanted, starts from.
+
+**Amendment — 2026-12-23 (c) (the floor leaves a passage out of what a message is given
+unasked, never out of a search asked for):** the passages' application was switched on in
+production that day, and read the same day, in aggregates. Of the 17 searches the turns
+asked for through the documents tool, 2 served no passage — every text their request
+judged was under the floor —, 6 served one to four, 8 were cut at six by the token
+budget; for one request of the owner's, two such searches served three passages and one,
+22 and 24 of their candidates under the floor. The floor (amendment 2026-12-21, rule 3)
+was decided and measured for one case: a message that asks nothing of the person's
+documents must not be handed five passages. A search a turn asks for is another one. The
+model wrote its query, reads what comes back and concludes from it; nothing lets it ask
+again without the floor, so a passage taken away there has no second chance; and Jev
+judges a passage against the words of the search, not against what the turn will do with
+it. The order of errors the owner set for the memory selection (amendment 2026-12-22,
+rule 4) — missing a needed fact is the grave one — was proposed for this case too, and
+he accepted it: « ok pour le point 1 », the floor staying for what is added unasked and
+for nothing else. Rule 3 of the amendment of 2026-12-21 is narrowed by the three below.
+
+1. **A search declares whether anybody asked.** `retrieve_rag_context(unasked=True)` says
+   its passages are added to a message on their own; a caller that says nothing is a
+   search asked for. One caller declares: the documents a message is given
+   (`agents/services/response_context.fetch_user_rag_context`). The documents tool and
+   the writing assistant's research say nothing. A guard reads every call of `src`
+   (`apps/api/tests/unit/domains/rag_spaces/test_unasked_context_guard.py`): a declaration
+   elsewhere is refused until its module is named there with what makes it unasked. The
+   default errs on the side of §3 — a declaration forgotten serves more, never less.
+2. **Asked for, no admitted passage is left out.** `read_rerank` then serves, in Jev's
+   order, every passage the search admitted, whatever its `useful`: limit for limit, such
+   a search serves no fewer passages than the shipped order would have. One request reads
+   `JEV_PASSAGE_RERANK_MAX_PASSAGES` texts at most: an admitted passage it had no room for
+   follows the ones Jev ordered, in the shipped order, and stays out of a context added
+   unasked, where a passage earns its place (2026-12-24: until then it was dropped in
+   both, which the limits then in place kept out of reach and the rule did not allow). The price is
+   said: it may serve, last in its order, passages Jev judged of little use. What was not
+   measured is said too: nothing tells how many of the passages the floor took from those
+   searches held what their turn needed.
+3. **A lexical candidate still enters by the floor alone, asked for or not.** No semantic
+   gate admitted it ([ADR-242](ADR-242-RAG-Hybrid-Fusion-Semantic-Gate.md) amendment
+   2026-12-21 (b)): kept without the floor, a search short of admitted passages would
+   serve whatever shares a rare word with its query. Lowering the floor to 0 from the
+   administration still keeps every candidate of every search, those included.
+
+The completed line of a reranking says which rule read it (`unasked`), so that a search
+asked for — no admitted passage left out, by rule — is not taken for one whose every
+passage Jev found useful. No counter is added: the daily tables already hold how many
+searches were reranked and each `useful` judgement by hundredth
+([ADR-374](ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md)).
+
+**Amendment — 2026-12-24 (one request judges what a search holds, and is sized to be
+accepted):** the passages' request held 25 texts, the shape measured on 2026-12-18. The
+documents tool asks for ten passages and its pool holds thirty: fifteen to twenty-five of
+them were judged, fewer as more lexical candidates joined, and the passage a question
+about a named document needs was often in neither
+([ADR-242](ADR-242-RAG-Hybrid-Fusion-Semantic-Gate.md) amendment 2026-12-24, which adds
+the first documents' nearest passages). Four rules.
+
+1. **One order of places** (`jev_rerank.rerank_request`): the nearest admitted passages
+   (`JEV_PASSAGE_RERANK_NEAREST`) and the lexical candidates beside them, the document
+   candidates, then the rest of the admitted pool, `JEV_PASSAGE_RERANK_MAX_PASSAGES`
+   distinct texts at most. What a request cannot hold leaves from the end, first what a
+   larger search adds to the shape of a search of five. Where it cuts, this order kept the
+   right passage among the texts asked for more questions than the pool before the
+   documents, and at no size for fewer (589 bench questions).
+2. **A request is sized by the transport's own predicate**
+   (`typesafe_client.fits_both_contexts`): the encoder refuses by it, and every consumer
+   that sizes its request fits by it under one margin (`jev_items.FITTING_SHARE`). About 35
+   passages of 1,000 Japanese characters fill one request; before, a request too large was
+   refused whole and the search fell back to the shipped order. The candidates that found no
+   room are counted on the reranking's log line (`no_room`, owner decision 2026-12-25): a
+   count that is often above zero reopens the size of the request.
+3. **The request is built once and read back from itself.** The state, the questions and
+   the reading come from one object, so an answer is never read onto another passage. The
+   bench asks that same object (`experiments/rerank.search_trial`): a version change is
+   requalified on the request the application sends.
+4. **Building a request does not hold the event loop.** The passages' request is built, and
+   every request of this transport encoded, in a worker thread: 12 to 18 ms on the
+   workstation for the largest. The classification packs its batches there too since
+   2026-12-25 (`qualification/service.py`): each mail a batch takes encodes that batch
+   again, and a page of 48 held the loop for 304 ms.
+
+The floor did not move: the version and its thresholds stay the qualified pair. Held-out
+off-topic messages receive 0.62 passage against 0.55, and the same 25 of 29 receive none.
+A search costs more: 0.00061 € against 0.00044 at five passages and 0.00084 against
+0.00047 at ten, 25 and 56 ms more at the median. More of the person's passages reach the
+provider for one search: 32 against 23 on average at five, 45 against 24 at ten.
+
 ## Context
 
 LIA spends model time on decisions which do not require prose: choosing a meeting

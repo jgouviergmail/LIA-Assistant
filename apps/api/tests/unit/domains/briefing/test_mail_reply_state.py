@@ -39,6 +39,7 @@ from src.domains.connectors.clients.mail_conversation import Conversation
 from src.domains.connectors.clients.mail_moves import UnreadCounts
 from src.domains.connectors.models import ConnectorType
 from src.domains.radio.personal import PersonalSource, briefing_drafts
+from tests.helpers.lia_own_mail import LIA_MAILBOX, from_lia, install_lia_addresses
 
 pytestmark = pytest.mark.unit
 
@@ -71,10 +72,10 @@ def _reply(message_id: str, thread: str) -> dict[str, Any]:
 
 def _mailbox(found: list[dict[str, Any]], conversations: dict[str, Conversation]) -> AsyncMock:
     """A mailbox listing ``found`` (as many as it is asked) and telling ``conversations``."""
-    mailbox = AsyncMock()
+    mailbox = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
     mailbox.credentials = SimpleNamespace(account_binding="grant")
 
-    async def _search(*, max_results: int, **_: object) -> dict[str, Any]:
+    async def _search(_query: str, *, max_results: int, **_: object) -> dict[str, Any]:
         return {"messages": [dict(message) for message in found[:max_results]]}
 
     mailbox.search_emails = AsyncMock(side_effect=_search)
@@ -134,17 +135,6 @@ class TestTheCardSaysWhereEachMailStands:
         looked_up = [message["id"] for message in mailbox.conversations_of.await_args.args[0]]
         assert looked_up == [item.id for item in data.items]
         assert len(looked_up) == cap
-
-    async def test_a_reader_that_only_matches_the_listing_reads_no_conversation(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A routine's condition matches a sender or a subject: nothing to situate."""
-        mailbox = _mailbox([_received("m")], {})
-
-        data = await _fetch(monkeypatch, mailbox, situate_items=False)
-
-        mailbox.conversations_of.assert_not_awaited()
-        assert data.items[0].reply_state is None
 
 
 def _state(status: ReplyStatus, *, observed_ago: timedelta = timedelta(0)) -> ReplyState:
@@ -278,3 +268,29 @@ async def test_the_card_never_lists_lia_s_own_sms_command_email(
 
     assert [item.id for item in data.items] == ["m1"]
     assert data.total_unread_today == 2  # the mailbox's own figure, which holds it
+
+
+async def test_the_card_never_lists_an_e_mail_lia_sent_from_its_own_mailbox(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-12-23, § 10: LIA's own notification is not mail awaiting the person, and a
+    model qualifies the card."""
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    mailbox = _mailbox([from_lia(_received("own")), _received("m1")], {})
+
+    data = await _fetch(monkeypatch, mailbox)
+
+    assert [item.id for item in data.items] == ["m1"]
+    assert data.total_unread_today == 2  # the mailbox's own figure, which holds it
+    assert len(asked) == 1
+
+
+async def test_an_account_with_no_mailbox_for_lia_sees_every_unread_mail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_lia_addresses(monkeypatch)
+    mailbox = _mailbox([from_lia(_received("own")), _received("m1")], {})
+
+    data = await _fetch(monkeypatch, mailbox)
+
+    assert [item.id for item in data.items] == ["own", "m1"]

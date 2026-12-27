@@ -46,6 +46,9 @@ def _make_settings(**overrides) -> SimpleNamespace:
         "habits_enabled": True,
         "health_metrics_enabled": True,
         "journals_enabled": True,
+        # The heartbeat's work is off by default: the agenda is read as before.
+        "heartbeat_work_enabled": False,
+        "heartbeat_work_ahead_days": 7,
     }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
@@ -1385,6 +1388,8 @@ class TestProviderClientLifecycle:
         settings_view = SimpleNamespace(
             heartbeat_context_calendar_hours=4,
             heartbeat_notification_interval_minutes=30,
+            heartbeat_work_enabled=False,
+            heartbeat_work_ahead_days=7,
             heartbeat_context_tasks_days=2,
             heartbeat_context_emails_max=5,
         )
@@ -1756,7 +1761,10 @@ class TestTheCalendarSourceReadsEveryOwnedCalendar:
             uuid4(),
             user,
             SimpleNamespace(
-                heartbeat_context_calendar_hours=48, heartbeat_notification_interval_minutes=30
+                heartbeat_context_calendar_hours=48,
+                heartbeat_notification_interval_minutes=30,
+                heartbeat_work_enabled=False,
+                heartbeat_work_ahead_days=7,
             ),
         )
 

@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { FAQPageClient } from '@/components/faq/FAQPageClient';
 import { ScopedTranslations } from '@/components/ScopedTranslations';
+import { GuideEntryCard } from '@/components/user-guide/GuideEntryCard';
 import { initI18next, validateLanguage } from '@/i18n';
 import { HelpCircle } from '@/lib/icons';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -32,7 +33,7 @@ export default async function FAQPage({ params }: FAQPageProps) {
       {/* FAQ Content with Welcome Button. Its text is left out of every other
           page's payload (`i18n/scoped-translations.ts`) and comes back here. */}
       <ScopedTranslations lng={lng} scopes={['faq.sections', 'faq.changelog', 'faq.intro']}>
-        <FAQPageClient lng={lng} />
+        <FAQPageClient lng={lng} guide={<GuideEntryCard lng={lng} t={t} />} />
       </ScopedTranslations>
     </div>
   );

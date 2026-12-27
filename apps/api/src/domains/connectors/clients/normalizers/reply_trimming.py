@@ -177,9 +177,32 @@ def trim_quoted_reply(text: str, *, subject: str | None = None) -> str:
     return kept
 
 
+def without_signature(text: str) -> str:
+    """A body without the signature block that ends it.
+
+    For a reader that keeps a writer's every word and still not the block their mail
+    client appended (:func:`split_quoted_history` leaves it, a draft being the
+    person's own text): a two-word answer stays two words, and a body that is a
+    signature and nothing else says nothing.
+
+    Args:
+        text: A clean text body (never markup).
+
+    Returns:
+        The body cut at the first signature marker (``-- `` or a « sent from my »
+        line), trailing blank lines removed; the body unchanged when it holds none.
+    """
+    lines = text.split("\n")
+    cut = _first_signature(lines)
+    return text if cut is None else "\n".join(lines[:cut]).rstrip()
+
+
 # A line that IS a forward banner (dashes allowed around it), never a sentence
 # that merely names a forwarded message.
 _FORWARD_BANNER_LINE = re.compile(rf"^[-_\s]*(?:{_FORWARD_BANNER.pattern})", re.IGNORECASE)
+
+# The rule some clients draw above the header block of what they forward or quote.
+_RULE_LINE = re.compile(r"^[_-]{5,}$")
 
 
 def _first_forward_banner(lines: list[str]) -> int | None:
@@ -187,6 +210,42 @@ def _first_forward_banner(lines: list[str]) -> int | None:
         if _FORWARD_BANNER_LINE.match(line.strip()):
             return index
     return None
+
+
+def _with_its_rule(lines: list[str], start: int) -> int:
+    """``start``, or the rule line drawn just above it (blank lines between them)."""
+    above = start - 1
+    while above >= 0 and not lines[above].strip():
+        above -= 1
+    return above if above >= 0 and _RULE_LINE.match(lines[above].strip()) else start
+
+
+def forwarded_part(text: str, *, subject: str | None = None) -> tuple[str, str] | None:
+    """Tell what a forward's writer wrote from the message it carries.
+
+    A forward is read by its banner (Gmail, Apple Mail), or — for the clients that
+    write none (Outlook) — by a forward prefix in the subject above the forwarded
+    header block. That block alone is the history of a reply, never a forward.
+
+    Args:
+        text: A clean text body (never markup).
+        subject: The message subject when known.
+
+    Returns:
+        ``(own_words, carried)``: what the writer put above, possibly empty, and
+        everything from the banner (or the rule and header block) on — somebody
+        else's words. None when the body forwards nothing.
+    """
+    if not text:
+        return None
+    lines = text.split("\n")
+    start = _first_forward_banner(lines)
+    if start is None and subject and _FORWARD_SUBJECT.match(subject):
+        block = _first_header_block(lines)
+        start = None if block is None else _with_its_rule(lines, block)
+    if start is None:
+        return None
+    return "\n".join(lines[:start]).strip(), "\n".join(lines[start:]).strip()
 
 
 def split_quoted_history(text: str) -> tuple[str, str]:
@@ -222,6 +281,40 @@ def split_quoted_history(text: str) -> tuple[str, str]:
     start = min(cuts)
     own = "\n".join(lines[:start]) + "\n" if start else ""
     return own, "\n".join(lines[start:])
+
+
+def _written_under_a_quote(history: str) -> bool:
+    """Whether a line of the writer's own follows a quoted one in ``history``."""
+    quoted = False
+    for line in history.split("\n"):
+        if _QUOTED_LINE.match(line):
+            quoted = True
+        elif quoted and line.strip():
+            return True
+    return False
+
+
+def written_words(text: str) -> str:
+    """What a message's writer wrote, however short — for a mailbox written TO.
+
+    Where a reader of mail in bulk keeps a too-short reply whole
+    (:func:`trim_quoted_reply`), a mailbox the person writes to keeps « oui » as the
+    whole answer it is: the words above the history, their signature removed. When
+    nothing stands above it, an answer written under or between the quoted lines is
+    kept with them — the body whole — and a body that only quotes says nothing.
+
+    Args:
+        text: A clean text body (never markup), not a forward
+            (:func:`forwarded_part` reads those).
+
+    Returns:
+        The writer's words; the whole body, its closing signature removed, when they
+        answered under the quote; empty when the body holds no word of theirs.
+    """
+    own, history = split_quoted_history(text)
+    if own.strip():
+        return without_signature(own).strip()
+    return without_signature(text).strip() if _written_under_a_quote(history) else ""
 
 
 # --- The same markers, searched INSIDE one line: a provider's preview ---------------
@@ -324,8 +417,11 @@ def clean_reply_body(text: str, *, subject: str | None = None) -> str:
 __all__ = [
     "MIN_KEPT_CHARS",
     "clean_reply_body",
+    "forwarded_part",
     "is_forward",
     "preview_own_words",
     "split_quoted_history",
     "trim_quoted_reply",
+    "without_signature",
+    "written_words",
 ]

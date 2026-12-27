@@ -6,10 +6,12 @@ this cohesive group out, as ``task_factories`` did, never by a raised cap. Re-ex
 the package, where every caller reads them.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import resolve_language
+from src.domains.agents.draft_destination import DESTINATIONS_FIELD, DraftDestination
 from src.domains.agents.draft_source import SourceDestination, SourceTarget
 from src.domains.agents.drafts.models import (
     DraftType,
@@ -43,6 +45,8 @@ def create_event_draft(
     recurrence: dict[str, Any] | None = None,
     recurrence_text: str | None = None,
     source_target: SourceDestination | None = None,
+    calendar_name: str | None = None,
+    destinations: Sequence[DraftDestination] | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create an event draft.
@@ -65,6 +69,9 @@ def create_event_draft(
         reminder_minutes: Its reminder; None keeps the calendar's own (ADR-369)
         busy: False shows the time as free; None keeps it
         private: True keeps its details back; None keeps it
+        calendar_name: What the card calls the calendar the event goes in
+        destinations: The calendars a correction may name instead: beside the draft,
+            never in what is approved (``draft_destination``)
 
     Returns:
         UnifiedToolOutput with draft
@@ -80,6 +87,7 @@ def create_event_draft(
         attendees=attendees or [],
         timezone=timezone,
         calendar_id=calendar_id,
+        calendar_name=calendar_name,
         add_conference=add_conference,
         all_day=all_day,
         reminder_minutes=reminder_minutes,
@@ -91,7 +99,10 @@ def create_event_draft(
         user_language=resolve_language(user_language),
         user_timezone=user_timezone or timezone,
     )
-    return service.create_event_draft(draft_input, source_tool=source_tool)
+    output = service.create_event_draft(draft_input, source_tool=source_tool)
+    if destinations:
+        output.metadata[DESTINATIONS_FIELD] = [place.model_dump() for place in destinations]
+    return output
 
 
 def create_update_event_draft(

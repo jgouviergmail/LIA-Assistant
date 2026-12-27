@@ -200,6 +200,29 @@ in code is the schema's to judge. Re-probed: 16 of 16 decisions settled; on the
 shipped node, `deepseek-flash` decided right on 34 of 34 bench turns. Tests:
 `test_tool_call_rescue.py` (sentences) and `test_parameter_item_repairs.py`.
 
+**Amendment 2026-12-22 — the prompted JSON joins the chain, and a declined answer
+is never repaired.** The door that asks for a JSON text had a reading of its own,
+which nothing counted. It now passes through this chain like the others, and its
+outcomes are on `llm_structured_output_outcomes_total`. The chain gains a first
+step: an answer its provider declined, or could not match to the schema, is
+refused before any repair, however whole it looks
+([ADR-275](ADR-275-Truncated-Structured-Output-Is-A-Refusal.md), amendment
+2026-12-22 (b)). The second round left above « for decision », the ReAct node's
+buffered call after a failed stream, is gone: a call that may have run is never
+answered by another
+([ADR-221](ADR-221-Timeout-Par-Emplacement-Applique.md), amendment 2026-10-28).
+
+**Amendment 2026-12-22 (b) — the bare-word repair reads a text once.**
+`quote_bare_values` looked for the end of a sentence from every bare word it met,
+and a sentence with no end was read to the end of the text each time: measured on
+the event loop, 12,000 characters of bare words took 1.2 to 1.4 s and 24,000 took
+3.7 s. `_bare_phrase` now also says how far it read, and nothing before that point
+is read again: the same 24,000 characters take 7 ms. Proved equivalent on every
+sequence of up to six pieces of its marks, alone and inside an object value
+(2,222,222 texts, no difference), and held linear by a growth test. A line break written as it is inside a string no
+longer stops a repair: the readers of this chain read it as the adapters do
+(`strict=False`).
+
 ### 2. Prompt convention (root cause)
 
 Prompts consumed by native structured output MUST NOT instruct JSON-text

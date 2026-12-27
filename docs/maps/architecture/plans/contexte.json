@@ -1,0 +1,77 @@
+{
+  "id": "contexte",
+  "nav": "Contexte système",
+  "icon": "network",
+  "title": "Contexte système",
+  "lede": "Qui parle à LIA, par où, et vers quels services LIA sort. Au centre, un serveur que tu héberges ; à gauche tes appareils ; à droite les services externes.",
+  "facts": [],
+  "bricks": ["t.web", "t.mobile", "t.channels", "t.external_access", "t.companion", "t.edge", "t.fastapi", "t.langgraph", "t.scheduler", "t.postgres", "t.redis", "t.sandbox"],
+  "tables": [],
+  "diagrams": [
+    {
+      "caption": "Tout ce qui entre passe par la bordure et la même origine. Tout ce qui sort part du graphe d'agents, des tâches de fond ou du bac à sable.",
+      "nw": 166,
+      "gx": 56,
+      "top": 78,
+      "nodes": [
+        {"id": "nav", "c": 0, "r": 0, "t": "Navigateur et PWA", "s": "Chat en streaming, hors ligne", "icon": "monitor", "brick": "t.web"},
+        {"id": "mob", "c": 0, "r": 1, "t": "Applications mobiles", "s": "WebView sur ton serveur", "icon": "smartphone", "brick": "t.mobile"},
+        {"id": "tg", "c": 0, "r": 2, "t": "Telegram", "s": "Texte, fichiers, notes vocales", "icon": "send", "brick": "t.channels"},
+        {"id": "dev", "c": 0, "r": 3, "t": "Appareils à clé personnelle", "s": "Raccourcis, scripts, serveurs", "icon": "key-round", "brick": "t.external_access"},
+        {"id": "comp", "c": 0, "r": 4, "t": "Compagnon ESP32-S3", "s": "Yeux AMOLED, voix à voix haute", "icon": "cpu", "brick": "t.companion"},
+        {"id": "edge", "c": 1.55, "r": 0, "t": "Bordure", "s": "Tunnel ou proxy, CSP, débit", "icon": "shield", "brick": "t.edge"},
+        {"id": "web", "c": 1.55, "r": 1, "t": "Application web", "s": "Next.js 16, rendu serveur", "icon": "monitor", "brick": "t.web"},
+        {"id": "api", "c": 1.55, "r": 2, "t": "API FastAPI", "s": "Domaines métier, flux SSE", "icon": "server", "brick": "t.fastapi"},
+        {"id": "data", "c": 1.55, "r": 3, "t": "PostgreSQL et Redis", "s": "État, vecteurs, sessions, verrous", "icon": "database", "kind": "store", "brick": "t.postgres"},
+        {"id": "sandbox", "c": 2.55, "r": 1, "t": "Bac à sable", "s": "Conteneur jetable, proxy de sortie", "icon": "container", "brick": "t.sandbox"},
+        {"id": "agents", "c": 2.55, "r": 2, "t": "Graphe d'agents", "s": "LangGraph : Pipeline ou ReAct", "icon": "workflow", "brick": "t.langgraph"},
+        {"id": "bg", "c": 2.55, "r": 3, "t": "Tâches de fond", "s": "Ordonnanceur à leader unique", "icon": "clock", "brick": "t.scheduler"},
+        {"id": "voice", "c": 4.1, "r": 0, "t": "Voix temps réel", "s": "Gemini Live, GPT-Live, ElevenLabs, Fish Audio", "icon": "audio-lines", "kind": "ext", "brick": "t.live"},
+        {"id": "llm", "c": 4.1, "r": 1, "t": "Fournisseurs de modèles", "s": "OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity, Ollama", "icon": "cpu", "kind": "ext", "brick": "t.llmfactory"},
+        {"id": "acct", "c": 4.1, "r": 2, "t": "Tes comptes", "s": "Google, Microsoft 365, Apple iCloud", "icon": "cable", "kind": "ext", "brick": "t.connclients"},
+        {"id": "search", "c": 4.1, "r": 3, "t": "Recherche et contenus", "s": "Brave, Perplexity, Wikipédia, TMDB, flux publics", "icon": "globe", "kind": "ext", "brick": "t.public-content"},
+        {"id": "mcp", "c": 4.1, "r": 4, "t": "Serveurs MCP", "s": "Outils tiers, OAuth par émetteur", "icon": "blocks", "kind": "ext", "brick": "t.mcp"},
+        {"id": "push", "c": 4.1, "r": 5, "t": "Notifications", "s": "FCM, relais iOS, Web Push, ntfy", "icon": "bell", "kind": "ext", "brick": "t.push"}
+      ],
+      "zones": [
+        {"t": "Toi et tes appareils", "nodes": ["nav", "mob", "tg", "dev", "comp"]},
+        {"t": "Serveur LIA auto-hébergé", "nodes": ["edge", "web", "api", "data", "sandbox", "agents", "bg"]},
+        {"t": "Services externes", "nodes": ["voice", "llm", "acct", "search", "mcp", "push"]}
+      ],
+      "edges": [
+        {"a": "nav", "b": "edge", "l": "HTTPS", "lt": 0.2},
+        {"a": "mob", "b": "edge", "l": "WebView", "lt": 0.2},
+        {"a": "tg", "b": "edge", "l": "webhook", "lt": 0.2},
+        {"a": "dev", "b": "edge", "l": "clé personnelle", "lt": 0.24},
+        {"a": "comp", "b": "edge", "l": "Audio Direct", "lt": 0.22},
+        {"a": "edge", "b": "web", "l": "pages"},
+        {"a": "web", "b": "api", "l": "/api/v1"},
+        {"a": "api", "b": "data", "l": "état"},
+        {"a": "api", "b": "agents", "l": "tour"},
+        {"a": "agents", "b": "sandbox", "l": "script"},
+        {"a": "bg", "b": "agents", "l": "hors requête"},
+        {"a": "bg", "b": "data", "l": "baux"},
+        {"a": "agents", "b": "llm", "l": "modèles", "lt": 0.7},
+        {"a": "agents", "b": "acct", "l": "outils", "lt": 0.7},
+        {"a": "agents", "b": "search", "l": "recherche", "lt": 0.7},
+        {"a": "agents", "b": "mcp", "l": "outils tiers", "lt": 0.72},
+        {"a": "bg", "b": "push", "l": "envois", "lt": 0.72},
+        {"a": "nav", "b": "voice", "l": "audio Live direct", "k": "dash", "frm": "t", "to": "t", "fx": 0.88, "tx": 0.97, "arc": 58}
+      ],
+      "scenarios": [
+        {"id": "chat", "t": "Un message de chat", "nodes": ["nav", "edge", "web", "api", "agents", "llm", "acct", "data"], "note": "Le navigateur parle à l'API de sa propre origine. Le graphe appelle les modèles et tes comptes, puis répond sur le même flux."},
+        {"id": "init", "t": "Une initiative de LIA", "nodes": ["bg", "agents", "llm", "push", "data"], "note": "Aucune requête : le leader de l'ordonnanceur déclenche, un tour hors requête s'exécute, l'envoi est revendiqué puis soldé."},
+        {"id": "live", "t": "Une session Live", "nodes": ["nav", "edge", "web", "api", "voice", "agents"], "note": "L'API ne rend qu'un mandat à usage unique. L'audio va du navigateur au fournisseur ; en mode délégué, chaque demande redevient un tour de chat."},
+        {"id": "tiers", "t": "Un outil tiers ou un script", "nodes": ["agents", "mcp", "sandbox"], "note": "Un outil MCP est confirmé comme un outil natif. Un script écrit par un modèle ne sort que par le proxy du bac à sable."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Le navigateur ne voit jamais un jeton", "d": "L'authentification est un cookie de session HTTP-only, validé côté serveur à chaque requête. Aucun secret n'est exposé au JavaScript.", "door": "core/session_dependencies.py", "file": "apps/api/src/core/session_dependencies.py", "adr": [2]},
+    {"t": "Une application par magasin, cliente de ton serveur", "d": "La WebView charge l'origine distante que tu saisis au premier lancement. Le natif n'ajoute que ce que le web ne sait pas faire : notifications, partage, connexion hors WebView.", "door": "apps/mobile/", "file": "apps/mobile", "adr": [246]},
+    {"t": "En Live, l'audio ne passe pas par LIA", "d": "L'API émet un identifiant à usage unique, puis le navigateur ou le compagnon ouvre lui-même le transport du fournisseur. Rien n'est ouvert d'avance.", "door": "domains/live/", "file": "apps/api/src/domains/live"},
+    {"t": "Aucune transaction ouverte pendant un appel réseau", "d": "Un client de connecteur n'est jamais construit sur une session de base ouverte. Les lectures sont validées avant chaque attente.", "door": "connectors/active_client.open_active_client", "file": "apps/api/src/domains/connectors/active_client.py", "adr": [304], "sym": ["open_active_client"]},
+    {"t": "Une seule sortie pour un script écrit par un modèle", "d": "Le bac à sable vit sur un réseau interne dont le proxy est le seul membre routé. Chaque hôte déclaré porte un statut, et un hôte inconnu est soumis à ta décision.", "door": "python_sandbox/egress/hosts.py", "file": "apps/api/src/domains/agents/python_sandbox/egress/hosts.py", "adr": [298]},
+    {"t": "Ce qui tourne sans requête passe par le leader", "d": "Un seul processus déclenche les tâches planifiées. Un envoi proactif est revendiqué avant de partir.", "door": "scheduler/leader_elector.py", "file": "apps/api/src/infrastructure/scheduler/leader_elector.py", "adr": [263]}
+  ]
+}

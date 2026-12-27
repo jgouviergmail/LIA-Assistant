@@ -65,8 +65,7 @@ from src.domains.reminders.models import Reminder  # noqa: F401
 # is resolved during the first DB query.
 from src.domains.shared.notification_events import NotificationEvent
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot, get_cached_cost_usd_eur
-from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.output_truncation import is_output_truncated
+from src.infrastructure.llm.answer_text import answered_text, unanswered_reason
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import (
     reasoning_tokens_of,
@@ -80,6 +79,7 @@ from src.infrastructure.owner_identity import owner_identity_block
 from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.channel_decisions import decide_channels_now, queue_notice
 from src.infrastructure.scheduler.reminder_delivery import (
+    ReminderNotice,
     deliver_reminder,
     get_localized_title,
     publish_reminder,
@@ -327,9 +327,7 @@ async def generate_reminder_message(
                 started_at=started_at,
                 snapshot=pricing_snapshot,
             )
-            # Gemini 3.x returns content as list[dict] blocks; coerce to text so the
-            # reminder message is the actual text, not a Python repr of the blocks.
-            message = coerce_content_to_text(response.content).strip()
+            message = answered_text(response).strip()
 
             # ONE reader for every provider's usage shape (usage_metadata.py): the
             # local copy this replaced read ``response_metadata["model"]`` -- a
@@ -347,14 +345,13 @@ async def generate_reminder_message(
             )
             model_name = records[-1].model_name if records else requested_model
 
-            # An empty answer is not a message, and a cut one is not either
-            # (ADR-275: a truncation is a refusal, never a rescue). The written
+            # A cut, declined or empty answer is no message (ADR-285): the written
             # sentence goes out instead -- and the spend that DID happen is kept.
-            if not message or is_output_truncated(response):
+            if not message:
                 logger.warning(
                     "reminder_message_empty",
                     model_name=model_name,
-                    truncated=is_output_truncated(response),
+                    reason=unanswered_reason(response),
                     tokens_out=tokens.completion,
                     reasoning_tokens=reasoning_tokens_of(response),
                     fallback=True,
@@ -771,26 +768,24 @@ async def _notify(reminder: Reminder) -> str:
         run_id=operation_run_id,
         postponed=reminder.first_asked_at is not None,
     )
-    message = f"🔔 {result.message}"  # always the bell for a reminder
-    title = get_localized_title(language)
+    # What it says, once, for every way it leaves: always the bell for a reminder.
+    notice = ReminderNotice(
+        get_localized_title(language), f"🔔 {result.message}", language, operation_run_id
+    )
     await _bill_before_delivery(reminder, result, operation_run_id)
     offer = await _record_firing(reminder)
-    # The person's switches for a reminder (ADR-406): push, toast and banner.
+    # The person's switches for a reminder (ADR-406): push, toast, banner and e-mail.
     channels = await decide_channels_now(reminder.user_id, NotificationEvent.REMINDER)
-    fcm_result = await deliver_reminder(
-        reminder, title=title, message=message, language=language, offer=offer, channels=channels
-    )
+    fcm_result = await deliver_reminder(reminder, notice, offer=offer, channels=channels)
     await _archive(
         reminder,
-        message=message,
+        message=notice.message,
         result=result,
         language=language,
         offer=offer,
         banner=channels.queues_notice,
     )
-    await publish_reminder(
-        reminder, title=title, message=message, offer=offer, toast=channels.toast
-    )
+    await publish_reminder(reminder, notice, offer=offer, toast=channels.toast)
 
     next_at = await _settle(reminder.id, _rearm_or_drop)
     logger.info(

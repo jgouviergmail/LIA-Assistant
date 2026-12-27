@@ -238,8 +238,17 @@ INTERFACE_TABLES = {
     "workboard.status": ("workboard.columns", {}, ""),
     "workboard.priority": ("workboard.priority", {}, ""),
     "workboard.party": ("workboard.party", {}, ""),
-    # The board's lane for a ticket filed under no category.
-    "workboard.lane": ("", {"unfiled": "workboard.lanes.unfiled"}, ""),
+    # The board's lanes that are no category of an account: the one for a ticket
+    # filed under nothing, and the two built-in ones the administration holds.
+    "workboard.lane": (
+        "",
+        {
+            "unfiled": "workboard.lanes.unfiled",
+            "ideas": "workboard.lanes.ideas",
+            "bugs": "workboard.lanes.bugs",
+        },
+        "",
+    ),
     # Why a commitment closed, as the commitments screen's two buttons say it.
     "open_loops.closure": (
         "",

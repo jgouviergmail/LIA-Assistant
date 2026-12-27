@@ -93,6 +93,7 @@ DEDICATED_RESOURCES: dict[str, ApplicationResource] = {
     "meeting_template.delete": "meeting_templates",
     "skill_settings.delete": "skills",
     "skill_settings.restore_previous": "skills",
+    "skill_proposal.install": "skills",
     "memories.import": "memories",
     "skill_file.upload": "skills",
     "skill_url.import": "skills",

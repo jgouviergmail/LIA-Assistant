@@ -211,7 +211,7 @@ async def _brave(run: AssistRun, query: str, key: str) -> ResearchProposal:
 async def _perplexity(run: AssistRun, query: str, key: str) -> ResearchProposal:
     """Keep only the citations the native client returned, never URLs from model prose."""
     client = PerplexityClient(
-        api_key=key, user_id=run.user_id, model=settings.perplexity_search_model
+        api_key=key, user_id=run.user_id, effort=settings.perplexity_search_effort
     )
     try:
         answer = _PerplexityAnswer.model_validate(await client.search(query, return_citations=True))

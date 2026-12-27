@@ -1,12 +1,14 @@
 /**
- * Accessibility smoke for the public pages (2026-07): the cosmos landing
- * (`/` — scroll-scrubbed sections, ghost words, planetarium, and both gallery
- * carousels: a hidden tab panel scans as invisible, so each tab needs its own
- * pass), the landing
+ * Accessibility smoke for the public pages (2026-07): the home page (`/` —
+ * the hero, the replayed days, the duel, the questions as native <details>),
+ * the full presentation (`/presentation` — every section the home carried
+ * until 2026-12-19: scroll-scrubbed sections, ghost words, planetarium, and
+ * both gallery carousels: a hidden tab panel scans as invisible, so each tab
+ * needs its own pass), the landing
  * FAQ (`/faq` — icon section headers, chip anchor rail, native <details>
  * accordions, grouped long answers), the release history (`/changelog` — the
- * series rail and 166 native <details>) and the shareable demo page (`/demo` —
- * the hero animation inside the planetarium). Same AC-002 policy as
+ * series rail and 166 native <details>) and the demo page (`/demo` — the
+ * demonstrator's access page and its screens). Same AC-002 policy as
  * axe-smoke: EVERY critical/serious violation blocks, color-contrast
  * included, light AND dark (the theme is user-toggled — the stored
  * next-themes localStorage key drives it; the cosmos dark-first script only
@@ -33,10 +35,38 @@ for (const theme of THEMES) {
       }, theme);
     });
 
-    test(`cosmos landing scans clean after a full scroll-through (${theme})`, async ({
+    test(`home page scans clean, every answer open (${theme})`, async ({ page }, testInfo) => {
+      await page.goto('/');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+      // Scroll through every section so the entrances reach their revealed
+      // state — an opacity-0 block would be scanned as invisible, making the
+      // sweep vacuously clean.
+      const sections = page.locator('main > section');
+      expect(await sections.count(), 'the home keeps its sections').toBeGreaterThanOrEqual(7);
+      for (const section of await sections.all()) {
+        await section.evaluate(element => element.scrollIntoView());
+        await page.waitForTimeout(200);
+      }
+      // The questions are folded on arrival: open them, or their answers
+      // (the bulk of the page's text) would never be scanned. Reduced motion
+      // (the suite's default) lays the shown day's four moments out at once.
+      expect(
+        await unfoldLandingDetails(page),
+        'the home must expose its questions'
+      ).toBeGreaterThan(0);
+      await expect(
+        page.locator('#everyday [role="tabpanel"]:not([hidden]) [data-testid="replay-scene"]')
+      ).toHaveCount(4);
+
+      const { blocking, summary } = await scanPage(page, testInfo, `/home-${theme}`);
+      expect(blocking, `axe violations on / (${theme}):\n${summary}`).toHaveLength(0);
+    });
+
+    test(`presentation scans clean after a full scroll-through (${theme})`, async ({
       page,
     }, testInfo) => {
-      await page.goto('/');
+      await page.goto('/presentation');
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
       // Scroll through every section so the scroll-scrubbed tiles reach their
@@ -45,7 +75,9 @@ for (const theme of THEMES) {
       const ids = await page.evaluate(() =>
         Array.from(document.querySelectorAll('section[id]'), s => s.id).filter(Boolean)
       );
-      expect(ids.length, 'the landing must expose its section anchors').toBeGreaterThanOrEqual(10);
+      expect(ids.length, 'the presentation must expose its section anchors').toBeGreaterThanOrEqual(
+        10
+      );
       for (const id of ids) {
         await page.evaluate(sectionId => {
           document.getElementById(sectionId)?.scrollIntoView();
@@ -54,41 +86,44 @@ for (const theme of THEMES) {
       }
       // The catalogs are folded on arrival: unfold them, or the feature cards
       // (the bulk of the page's text) would never be scanned.
-      expect(await unfoldCatalogs(page), 'the landing must hold its catalogs').toBeGreaterThan(0);
+      expect(await unfoldCatalogs(page), 'the presentation must hold its catalogs').toBeGreaterThan(
+        0
+      );
       expect(
         await unfoldLandingDetails(page),
-        'the landing must expose its optional explanations'
+        'the presentation must expose its optional explanations'
       ).toBeGreaterThan(0);
 
       // The chapters wear their infographics (ADR-330 amendment 2026-12-05; the home chapter's
       // proposal card left with its scene): every one stays in the scan, named for the ear.
       const infographics = page.locator('section[id] img[src*="/landing/chapters/"]');
-      expect(await infographics.count(), 'the chapters must wear their infographics').toBeGreaterThan(
-        0
-      );
+      expect(
+        await infographics.count(),
+        'the chapters must wear their infographics'
+      ).toBeGreaterThan(0);
       for (const alt of await infographics.evaluateAll(images =>
         images.map(image => image.getAttribute('alt') ?? '')
       )) {
         expect(alt.trim().length, 'an infographic is named').toBeGreaterThan(0);
       }
 
-      const { blocking, summary } = await scanPage(page, testInfo, `/landing-${theme}`);
-      expect(blocking, `axe violations on / (${theme}):\n${summary}`).toHaveLength(0);
+      const { blocking, summary } = await scanPage(page, testInfo, `/presentation-${theme}`);
+      expect(blocking, `axe violations on /presentation (${theme}):\n${summary}`).toHaveLength(0);
 
       // Second pass on the other gallery tab. A hidden panel is scanned as
       // invisible, so the arrival tab (application captures) is all the pass
-      // above covers. Select the presentation to scan both galleries.
-      // Selected by position, not by label: the landing is
+      // above covers. Select the slides to scan both galleries.
+      // Selected by position, not by label: the page is
       // served in the browser's negotiated locale.
       const galleryTabs = page.locator('#gallery [role="tab"]');
       await expect(galleryTabs.first()).toHaveAttribute('aria-selected', 'true');
-      const presentationTab = galleryTabs.nth(1);
-      await presentationTab.click();
-      await expect(presentationTab).toHaveAttribute('aria-selected', 'true');
-      const presentation = await scanPage(page, testInfo, `/landing-presentation-${theme}`);
+      const slidesTab = galleryTabs.nth(1);
+      await slidesTab.click();
+      await expect(slidesTab).toHaveAttribute('aria-selected', 'true');
+      const slides = await scanPage(page, testInfo, `/presentation-slides-${theme}`);
       expect(
-        presentation.blocking,
-        `axe violations on the / presentation tab (${theme}):\n${presentation.summary}`
+        slides.blocking,
+        `axe violations on the /presentation gallery's second tab (${theme}):\n${slides.summary}`
       ).toHaveLength(0);
     });
 
@@ -169,19 +204,12 @@ ${detail.summary}`
 
     test(`demo page scans clean (${theme})`, async ({ page }, testInfo) => {
       await page.goto('/demo');
-      // Page-ready marker, variant-aware: the classic build renders the
-      // product demo, whose scene chooser is a labelled role="group" of
-      // buttons inside main (scoped: the Next dev-tools overlay lives outside
-      // it); a guided-showroom build (NEXT_PUBLIC_DEMO_MODE=guided, the dev
-      // container since 2026-08-06) renders the mission list instead. Either
-      // marker means the page is ready — the axe scan below stays the real
-      // oracle and always covers the whole document.
-      await expect(
-        page
-          .locator('main [role="group"] button')
-          .or(page.locator('main ol button, main ul button'))
-          .first()
-      ).toBeVisible();
+      // Page-ready marker: the screens a visitor can try on the demonstrator,
+      // one button each (since 2026-12-20 the page is the demonstrator's access
+      // page; the product demo and the guided missions it carried are gone).
+      // The axe scan below stays the real oracle and always covers the whole
+      // document.
+      await expect(page.locator('#demo-screens button').first()).toBeVisible();
 
       const { blocking, summary } = await scanPage(page, testInfo, `/demo-${theme}`);
       expect(blocking, `axe violations on /demo (${theme}):\n${summary}`).toHaveLength(0);

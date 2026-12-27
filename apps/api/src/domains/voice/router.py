@@ -37,6 +37,7 @@ from src.core.session_dependencies import get_current_active_session
 from src.domains.chat.service import StatisticsService
 from src.domains.feature_switches.guard import capability_dependencies
 from src.domains.feature_switches.registry import PlatformCapability
+from src.domains.usage_limits.enforcement import verdict_ceiling_code
 from src.domains.usage_limits.service import UsageLimitService
 from src.domains.users.models import User
 from src.domains.voice.stt import (
@@ -210,7 +211,8 @@ async def websocket_audio(
 
         if not ticket_data:
             websocket_connections_total.labels(status="rejected_auth").inc()
-            logger.warning(
+            # The ticket store said why, at the level the reason deserves: one line.
+            logger.debug(
                 "websocket_auth_failed",
                 reason="invalid_ticket",
                 ticket_prefix=ticket[:8] if len(ticket) >= 8 else ticket,
@@ -387,11 +389,11 @@ async def websocket_audio(
                                         status=limit_check.status.value,
                                         exceeded_limit=limit_check.exceeded_limit,
                                     )
+                                    # The ceiling's CODE: a close frame holds 123
+                                    # bytes of reason, and the verdict's own is an
+                                    # administrator's free text of any length.
                                     await websocket.close(
-                                        code=4029,
-                                        reason=(
-                                            limit_check.blocked_reason or "Usage limit reached"
-                                        ),
+                                        code=4029, reason=verdict_ceiling_code(limit_check)
                                     )
                                     break
 

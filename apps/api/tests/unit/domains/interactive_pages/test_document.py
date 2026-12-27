@@ -24,6 +24,7 @@ from src.domains.interactive_pages.document import (
     page_frame,
     refusal_of,
     source_of,
+    source_of_file,
 )
 
 pytestmark = pytest.mark.unit
@@ -199,6 +200,20 @@ class TestFile:
 
     def test_is_utf_8(self) -> None:
         assert "🎃".encode() in page_file("<p>🎃</p>")
+
+    @pytest.mark.parametrize("page", [PAGE, "<p>🎃 é</p>\n", "<p>a</p>\r\n<p>b</p>"])
+    def test_gives_the_page_back_as_written(self, page: str) -> None:
+        assert source_of_file(page_file(page)) == page
+
+    def test_a_file_of_an_earlier_policy_keeps_the_whole_page(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A second prefix is harmless, a lost page is not (``source_of``)."""
+        (first,) = list(MAP_TILE_PROVIDERS)[:1]
+        monkeypatch.setattr(app_settings, "interactive_page_map_providers", [first])
+        earlier = page_file(PAGE)
+        monkeypatch.setattr(app_settings, "interactive_page_map_providers", [])
+        assert source_of_file(earlier) == earlier.decode()
 
 
 class TestCleanSource:

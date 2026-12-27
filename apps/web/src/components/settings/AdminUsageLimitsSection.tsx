@@ -9,7 +9,8 @@ import { toast } from 'sonner';
 
 import { apiClient, ApiError } from '@/lib/api-client';
 import { logger } from '@/lib/logger';
-import { formatEuro } from '@/lib/format';
+import { languageOf } from '@/i18n/settings';
+import { formatCompactNumber, formatEuro } from '@/lib/format';
 import { Input } from '@/components/ui/input';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,23 @@ interface AdminUsageLimitsSectionProps {
   lng: string;
 }
 
+/** What the model living in an account took of its period; nothing where none lives. */
+function OwnModelShare<T extends number | string>({
+  spent,
+  written,
+}: {
+  spent: T | null;
+  written: (spent: T) => string;
+}) {
+  const { t } = useTranslation();
+  if (spent === null) return null;
+  return (
+    <p className="mt-1 text-px-10 leading-tight text-muted-foreground tabular-nums">
+      {t('usage_limits.table.own_model', { share: written(spent) })}
+    </p>
+  );
+}
+
 /**
  * Admin section for managing per-user usage limits.
  *
@@ -38,6 +56,7 @@ interface AdminUsageLimitsSectionProps {
  */
 export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
   const { t } = useTranslation();
+  const euros = (amount: number) => formatEuro(amount, 2, languageOf(lng));
 
   // State
   const [users, setUsers] = useState<AdminUserUsageLimitResponse[]>([]);
@@ -279,6 +298,10 @@ export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
                     {user.token_limit_per_cycle === null && user.token_limit_absolute === null && (
                       <span className="text-muted-foreground">{t('usage_limits.unlimited')}</span>
                     )}
+                    <OwnModelShare
+                      spent={user.own_model_cycle_tokens}
+                      written={tokens => formatCompactNumber(tokens, lng)}
+                    />
                   </td>
                   <td className="py-2 pr-3 w-52">
                     {user.message_limit_per_cycle !== null && (
@@ -312,7 +335,7 @@ export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
                         detail={buildDetail(user.cycle_cost, user.cost_limit_per_cycle)}
                         label={t('usage_limits.mode.period')}
                         mode="period"
-                        formatValue={v => formatEuro(v, 2)}
+                        formatValue={euros}
                         t={t}
                         size="sm"
                       />
@@ -323,7 +346,7 @@ export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
                           detail={buildDetail(user.total_cost, user.cost_limit_absolute)}
                           label={t('usage_limits.mode.absolute')}
                           mode="absolute"
-                          formatValue={v => formatEuro(v, 2)}
+                          formatValue={euros}
                           t={t}
                           size="sm"
                         />
@@ -332,6 +355,10 @@ export function AdminUsageLimitsSection({ lng }: AdminUsageLimitsSectionProps) {
                     {user.cost_limit_per_cycle === null && user.cost_limit_absolute === null && (
                       <span className="text-muted-foreground">{t('usage_limits.unlimited')}</span>
                     )}
+                    <OwnModelShare
+                      spent={user.own_model_cycle_cost}
+                      written={spent => euros(Number(spent))}
+                    />
                   </td>
                   <td className="py-2 pr-3">
                     <button

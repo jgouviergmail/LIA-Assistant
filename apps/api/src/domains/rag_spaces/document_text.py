@@ -7,7 +7,8 @@ removed, they ARE the text the search reads, for every document indexed so far, 
 original file is gone included (ADR-395). No second copy is stored.
 
 Only the account's own documents are read, by id, and a document not found answers as one that does
-not exist (no existence leak); one still being indexed says so.
+not exist (no existence leak); one still being indexed says so. Several are read in one call
+(``read_documents_text``): a request about a set of documents reads them one after the other.
 """
 
 from __future__ import annotations
@@ -75,20 +76,24 @@ def joined_passages(passages: Sequence[str]) -> str:
     return "".join(parts)
 
 
-async def read_document_text(
-    user_id: UUID, document_id: UUID
-) -> DocumentText | DocumentTextRefusal:
-    """The whole text of one of the account's documents, on a session of its own.
+async def read_documents_text(
+    user_id: UUID, document_ids: Sequence[UUID]
+) -> list[DocumentText | DocumentTextRefusal]:
+    """The whole text of several of the account's documents, on one session of its own.
+
+    A few indexed reads in a row. Each document answers for itself: one that is gone, or
+    still being indexed, leaves the others read.
 
     Args:
         user_id: The account.
-        document_id: The document, as a search excerpt names it.
+        document_ids: The documents, as a listing or a search excerpt names them.
 
     Returns:
-        The document and its text, or why it is not read.
+        For each document, in the order given: the document and its text, or why it is
+        not read.
     """
     async with get_db_context() as db:
-        return await document_text_of(db, user_id, document_id)
+        return [await document_text_of(db, user_id, document_id) for document_id in document_ids]
 
 
 async def document_text_of(
@@ -130,5 +135,5 @@ __all__ = [
     "DocumentTextRefusal",
     "document_text_of",
     "joined_passages",
-    "read_document_text",
+    "read_documents_text",
 ]

@@ -27,6 +27,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from src.core.i18n import normalize_language
 from src.core.repository import BaseRepository
+from src.core.sql_search import containing
 from src.domains.chat.models import MessageTokenSummary, UserStatistics
 from src.domains.connectors.models import Connector, ConnectorStatus
 from src.domains.users.account_erasure import erase_purged_account
@@ -321,9 +322,10 @@ class UserRepository(BaseRepository[User]):
         """
         Search users by email or full_name for autocomplete (admin only).
 
-        Searches both email and full_name fields case-insensitively and accent-insensitively.
-        Uses PostgreSQL unaccent() extension to ignore diacritical marks.
-        Returns both active and inactive users.
+        Searches both email and full_name fields case-insensitively and accent-insensitively
+        ("Gerard" matches "Gérard"), the query read as ONE literal string
+        (``core.sql_search.containing``): `_` and `%` are what the admin typed, never
+        wildcards. Returns both active and inactive users.
 
         Args:
             query: Search query string
@@ -332,16 +334,9 @@ class UserRepository(BaseRepository[User]):
         Returns:
             List of matching users (up to limit)
         """
-        pattern = f"%{query}%"
-        # Use unaccent() for accent-insensitive search (e.g., "Gerard" matches "Gérard")
         stmt = (
             select(User)
-            .where(
-                or_(
-                    func.unaccent(User.email).ilike(func.unaccent(pattern)),
-                    func.unaccent(User.full_name).ilike(func.unaccent(pattern)),
-                )
-            )
+            .where(or_(containing(User.email, query), containing(User.full_name, query)))
             .order_by(User.email.asc())
             .limit(limit)
         )

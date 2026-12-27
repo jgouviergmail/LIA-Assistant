@@ -76,7 +76,8 @@ export function offeredDestinations(
  * Read like the destinations: what is not known yet is closed, so a door never
  * flashes in before the configuration answers. What the header cannot learn
  * without a request of its own — the device's vibration, the debug panel's
- * grant — is closed too: no group member depends on either.
+ * grant, the model that lives in the account — is closed too: no group member
+ * depends on any of them.
  *
  * @param config - The layout's read of the app configuration, possibly not loaded.
  * @param isSuperuser - Whether the account administers the instance.
@@ -91,6 +92,7 @@ export function offeredNavEntries(
     ...settingsCapabilityVerdicts(config),
     hapticsSupported: false,
     debugUserAccess: false,
+    livedIn: false,
   };
   return navEntries(offeredDestinations(config), token =>
     isSectionAvailable(SETTINGS_SEARCH_META[token].gate, availability)

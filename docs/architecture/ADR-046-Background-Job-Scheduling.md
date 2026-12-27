@@ -791,6 +791,43 @@ Measured (2026-12-04, dev API, the leader of its one worker): 50 jobs published 
 (`apps/web/e2e/smoke/admin-scheduler-agenda.spec.ts`, mocked API): the order, the words, a
 paused job, no horizontal scroll at 390 px, axe clean, and the « nothing published » state.
 
+## Amendment 2026-12-26 — the stop pauses the jobs at once, and a new leader runs what was due
+
+**Measured** in production on 2026-12-26.
+
+- During a deployment, a worker already stopping won the lease and started jobs. The pause of
+  point 3 of the amendment 2026-10-13 ran in the lifespan's shutdown, which uvicorn reaches only
+  after it has waited for the open connections.
+- Every worker registers the jobs at boot, some with a first run `next_run_time = now + delay`,
+  and starts its scheduler only when it wins the lease. A worker elected hours later found those
+  first runs hours old, and APScheduler skipped every one older than its grace time: « was missed
+  by 5:53:26 » for the renewal of the push channels, which then waited a whole interval.
+
+**Decision.**
+
+1. **The pause runs when the stop is decided**, through the door of
+   [ADR-117](ADR-117-Background-Chat-Runs.md)'s amendment 2026-12-26
+   (`on_draining(leader_elector.pause_jobs)` in `infrastructure/startup/schedulers.py`): from the
+   stop signal on, no job starts, the re-election is cancelled, and a lease won anyway is handed
+   back at once (`scheduler_leader_lease_returned_at_shutdown`), as point 3 already wrote.
+2. **A new leader runs what was due, once.** Before its scheduler FIRST starts, the worker that
+   wins the lease moves every run time already past to now
+   (`SchedulerLeaderElector._rearm_overdue_runs`, logged `scheduler_leader_overdue_runs_rearmed`
+   with the job ids): one run per job, never a backlog, as at a boot elected at once. A
+   scheduler resumed after a lost lease keeps the misfire rules of point 2 of the amendment
+   2026-10-13: the other leader may have run those jobs meanwhile, and a daily job would run
+   twice.
+3. **A job whose ticks may outlive its interval says how many may overlap**: the routines'
+   executor ([ADR-265](ADR-265-Routine-Week-Timeline-And-Run-History.md), amendment 2026-12-26)
+   and the News model work ([ADR-402](ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md),
+   amendment (u)). « Maximum number of running instances reached » is then an anomaly again,
+   never the ordinary cost of a slow batch.
+
+**Guards.** `TestANewLeaderRunsWhatWasDue`
+(`tests/unit/infrastructure/scheduler/test_leader_elector.py`, on a real `AsyncIOScheduler`), and
+`TestTheWiring` (`tests/unit/infrastructure/startup/test_draining.py`), which holds the pause
+registered on the door.
+
 ---
 
 ## Related Decisions

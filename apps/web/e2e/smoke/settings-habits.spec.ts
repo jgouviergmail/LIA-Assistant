@@ -205,7 +205,7 @@ test.describe('habits settings panel', () => {
 
     // The chat will not offer an automation on this instance: said, once.
     await expect(
-      page.getByText('On this instance LIA shows no proposal under her chat answers', {
+      page.getByText('On this instance LIA shows no proposal under its chat answers', {
         exact: false,
       })
     ).toBeVisible();

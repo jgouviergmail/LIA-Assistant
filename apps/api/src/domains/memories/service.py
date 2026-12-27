@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.memories.models import Memory
 from src.domains.memories.prepared_embeddings import MemoryEmbedder
-from src.domains.memories.protection import PINNED_AT_CREATION, pin_for
+from src.domains.memories.protection import PINNED_AT_CREATION, pin_after_correction, pin_for
 from src.domains.memories.repository import MemoryRepository
 from src.domains.memories.schemas import MemoryCreate, MemoryStored, MemoryUpdate
 from src.infrastructure.observability.logging import get_logger
@@ -224,9 +224,9 @@ class MemoryService:
         """Create a new memory with auto-generated embedding.
 
         The only constructor of a memory row: every creation is pinned unless its
-        caller carries a pin of its own (a correction keeps its predecessor's, the
-        extraction passes what its judgement read), and a directive is pinned whatever
-        the caller carries (ADR-415).
+        caller carries a pin of its own (a correction keeps its predecessor's or takes
+        one, the extraction passes the lifetime it read), and a directive is pinned
+        whatever the caller carries (ADR-415).
 
         Args:
             user_id: Owner user UUID.
@@ -241,7 +241,8 @@ class MemoryService:
                 opted into Health Metrics assistant integrations AND the
                 memory carries a significant emotional weight.
             memory_id: The identity the caller decided, or None for a new one.
-            pinned: The creation pin (ADR-405); a correction passes its predecessor's.
+            pinned: The creation pin (ADR-405); a correction passes the one
+                ``pin_after_correction`` reads.
 
         Returns:
             Created Memory with embedding.
@@ -321,6 +322,7 @@ class MemoryService:
         trigger_topic: str | None = None,
         usage_nuance: str | None = None,
         importance: float | None = None,
+        lasting: bool | None = None,
     ) -> Memory:
         """Replace a fact with a successor, preserving the old row (Lot 2-B1).
 
@@ -338,9 +340,12 @@ class MemoryService:
             trigger_topic: New trigger topic (None inherits).
             usage_nuance: New usage nuance (None inherits).
             importance: New importance (None inherits).
+            lasting: What was read of the new content (True lasting, False passing, None
+                when nothing was): a lasting one pins a passing fact's successor.
 
         Returns:
-            The successor memory, carrying the superseded row's pin (ADR-405).
+            The successor memory, carrying the superseded row's pin or a new one, never
+            less (``pin_after_correction``, ADR-415).
 
         Raises:
             ValueError: On an already invalidated memory (stale write) — a
@@ -358,7 +363,7 @@ class MemoryService:
             trigger_topic=(trigger_topic if trigger_topic is not None else memory.trigger_topic),
             usage_nuance=usage_nuance if usage_nuance is not None else memory.usage_nuance,
             importance=importance if importance is not None else memory.importance,
-            pinned=memory.pinned,
+            pinned=pin_after_correction(memory.pinned, lasting),
         )
         memory.invalidated_at = datetime.now(UTC)
         memory.superseded_by_id = successor.id

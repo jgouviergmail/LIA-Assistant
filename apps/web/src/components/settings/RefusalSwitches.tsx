@@ -59,8 +59,11 @@ export interface RefusalSwitchesProps {
   requirementLabelFor?: (requirement: string) => string;
   /** Note rendered under an unavailable item. */
   unavailableNote?: string;
-  /** Note rendered under an item whose requirements are unmet. */
-  requiresNote?: (requirements: string[]) => string;
+  /**
+   * Note rendered under an item whose requirements are unmet. Given the item too,
+   * for a vocabulary where a requirement is missing in more than one way.
+   */
+  requiresNote?: (requirements: string[], item: string) => string;
   /** Icon per item; anything unlisted renders with a neutral glyph. */
   icons?: Record<string, LucideIcon>;
   /** Prefix of the generated DOM ids — one per vocabulary, so they cannot collide. */
@@ -199,7 +202,10 @@ export function RefusalSwitches({
                 // screen, and a reader who cannot read which ones is left
                 // exactly where they started.
                 <span id={`${state.id}-requires`} className="block text-xs text-warning">
-                  {requiresNote?.(state.missing.map(name => requirementLabelFor?.(name) ?? name))}
+                  {requiresNote?.(
+                    state.missing.map(name => requirementLabelFor?.(name) ?? name),
+                    item
+                  )}
                 </span>
               )}
             </div>

@@ -108,6 +108,7 @@ from src.domains.agents.application.shared_mcp_schemas import SharedMCPPreferenc
 from src.domains.agents.application.skill_delete_schemas import SkillDeleteField
 from src.domains.agents.application.skill_file_upload_schemas import SkillFileUploadField
 from src.domains.agents.application.skill_library_import_schemas import LibraryImportField
+from src.domains.agents.application.skill_proposal_install_schemas import SkillProposalInstallField
 from src.domains.agents.application.skill_restore_schemas import SkillRestoreField
 from src.domains.agents.application.skill_update_schemas import SkillUpdateField
 from src.domains.agents.application.skill_url_import_schemas import SkillUrlImportField
@@ -206,6 +207,7 @@ class ApplicationStateChange(BaseModel):
         | AssetDeleteField
         | SkillDeleteField
         | SkillRestoreField
+        | SkillProposalInstallField
         | MemoryImportField
         | PluginDeleteField
         | PluginUrlImportField
@@ -305,6 +307,7 @@ class ApplicationStateChange(BaseModel):
         + len(AssetDeleteField)
         + len(SkillDeleteField)
         + len(SkillRestoreField)
+        + len(SkillProposalInstallField)
         + len(MemoryImportField)
         + len(PluginDeleteField)
         + len(PluginUrlImportField)
@@ -460,6 +463,7 @@ def publish_preference_change(
                 *AssetDeleteField,
                 *SkillDeleteField,
                 *SkillRestoreField,
+                *SkillProposalInstallField,
                 *MemoryImportField,
                 *PluginDeleteField,
                 *PluginUrlImportField,

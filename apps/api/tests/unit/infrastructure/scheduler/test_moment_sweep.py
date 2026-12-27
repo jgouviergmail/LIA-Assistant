@@ -738,6 +738,90 @@ class TestTheRefusalIsObeyed:
         spec.revalidator.assert_not_awaited()
 
 
+class TestASwitchedOffSourceSilencesTheKindsOnIt:
+    """« No proactive notification about a source switched off » — whatever woke it.
+
+    Every kind of moment rests on the calendar (``spec.requires``). The person who
+    switched the calendar off in the heartbeat's sources is not interrupted about an
+    event of theirs by the moment sweep either: the aggregator, the departure and the
+    push wakes already obeyed the switch, the moments did not (found 2026-12-26).
+    """
+
+    @staticmethod
+    def _spec() -> Any:
+        spec = MagicMock()
+        spec.requires = ("calendar",)
+        spec.headline = "x"
+        spec.detector = AsyncMock(return_value=[])
+        spec.revalidator = AsyncMock()
+        return spec
+
+    async def test_a_kind_on_a_switched_off_source_is_never_detected(self) -> None:
+        spec = self._spec()
+        recorded: dict[str, Any] = {}
+
+        with (
+            patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
+            patch.dict(
+                f"{_MODULE}.MOMENT_KIND_SPECS", {MomentKind.EVENT_FOLLOWUP: spec}, clear=True
+            ),
+            patch(
+                f"{_MODULE}.record_surface_consultations",
+                side_effect=lambda **kw: recorded.update(kw),
+            ),
+        ):
+            filed = await moment_sweep._detect_for(
+                _user(heartbeat_disabled_sources=["calendar"]), NOW
+            )
+
+        assert filed == 0
+        spec.detector.assert_not_awaited()
+        assert recorded == {}
+
+    async def test_another_source_switched_off_leaves_the_kind_detected(self) -> None:
+        spec = self._spec()
+
+        with (
+            patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
+            patch.dict(
+                f"{_MODULE}.MOMENT_KIND_SPECS", {MomentKind.EVENT_FOLLOWUP: spec}, clear=True
+            ),
+            patch(f"{_MODULE}.record_surface_consultations"),
+        ):
+            await moment_sweep._detect_for(_user(heartbeat_disabled_sources=["weather"]), NOW)
+
+        spec.detector.assert_awaited_once()
+
+    async def test_a_moment_filed_before_the_switch_is_closed_not_served(self) -> None:
+        settled: dict[str, Any] = {}
+        repo = MagicMock()
+        repo.claim_due = AsyncMock(return_value=_moment_row(uuid4()))
+
+        async def _settle(moment_id, *, owner, state, skip_reason=None, now):
+            settled.update(state=state, skip_reason=skip_reason)
+            return True
+
+        repo.settle = AsyncMock(side_effect=_settle)
+        spec = self._spec()
+
+        with (
+            patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
+            patch(f"{_MODULE}.MomentRepository", return_value=repo),
+            patch.dict(
+                f"{_MODULE}.MOMENT_KIND_SPECS", {MomentKind.EVENT_FOLLOWUP: spec}, clear=True
+            ),
+            patch(f"{_MODULE}._serve", new=AsyncMock()) as serve,
+        ):
+            outcome = await moment_sweep._serve_one(
+                _user(heartbeat_disabled_sources=["calendar"]), NOW
+            )
+
+        assert outcome == MomentState.CANCELLED.value
+        assert settled["state"] is MomentState.CANCELLED
+        spec.revalidator.assert_not_awaited()
+        serve.assert_not_awaited()
+
+
 class TestHousekeepingGivesBackWhatItCanReach:
     """Three statements, and their ORDER is the whole point.
 

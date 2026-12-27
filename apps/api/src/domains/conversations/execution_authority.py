@@ -1,4 +1,8 @@
-"""One current-authority predicate for SQLAlchemy and native psycopg write transactions."""
+"""One current-authority predicate for SQLAlchemy and native psycopg write transactions.
+
+And one « something runs on this conversation » predicate, read by its retirement and
+by the maintenance of its working state alike.
+"""
 
 from uuid import UUID
 
@@ -24,6 +28,16 @@ EXCLUSIVE_CURRENT_EXECUTION = text(_CURRENT_EXECUTION_SQL + " FOR UPDATE")
 NATIVE_CURRENT_EXECUTION = str(
     CURRENT_EXECUTION.compile(dialect=DefaultDialect(paramstyle="pyformat"))
 )
+
+# What makes a conversation busy: any execution not closed, graph or voice. A stream
+# that ended or a heartbeat that expired is never proof of CLOSED. It takes no lock: a
+# reader decides on what its own transaction sees.
+OPEN_EXECUTION = text(
+    "SELECT id FROM conversation_executions "
+    "WHERE user_id = :owner_id AND conversation_id = :conversation_id "
+    "AND phase <> 'closed' LIMIT 1"
+)
+NATIVE_OPEN_EXECUTION = str(OPEN_EXECUTION.compile(dialect=DefaultDialect(paramstyle="pyformat")))
 
 
 def authority_parameters(

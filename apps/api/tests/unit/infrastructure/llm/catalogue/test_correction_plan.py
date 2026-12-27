@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from src.infrastructure.llm.catalogue.sync_diff import CatalogueRow, plan_correction
+
+# The models named below are real registry entries, read as they were measured (conftest.py).
+pytestmark = pytest.mark.usefixtures("measured_snapshot")
 
 TODAY = date(2026, 8, 24)
 

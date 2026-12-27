@@ -1320,267 +1320,94 @@ async def test_chat_api_authenticated(authenticated_client):
 
 ### Exemple : Test de Agent Registry
 
+Le registre est le catalogue d'un tour d'agent (manifestes, instances d'outils, index des
+domaines) et tient les deux dépendances avec lesquelles le graphe est compilé. Il ne construit
+aucun agent : la moitié qui enregistrait et compilait des agents par domaine a été retirée le
+22/12/2026 ([ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md), amendement
+2026-12-22 (b)), et un test tient ce retrait.
+
 **Code à tester** :
 
 ```python
 # src/domains/agents/registry/agent_registry.py
 class AgentRegistry:
-    """Centralized registry for agent management with lazy initialization."""
+    """The catalogue of an agent turn, with the two dependencies the graph is compiled with."""
 
-    def __init__(
-        self,
-        checkpointer: BaseCheckpointSaver | None = None,
-        store: BaseStore | None = None,
-    ):
-        self._builders: dict[str, Callable[[], CompiledGraph]] = {}
-        self._instances: dict[str, CompiledGraph] = {}
+    def __init__(self, checkpointer: Any | None = None, store: Any | None = None) -> None:
         self._checkpointer = checkpointer
         self._store = store
-        self._lock = threading.Lock()
+        self._tool_manifests: dict[str, ToolManifest] = {}
+        self._agent_manifests: dict[str, AgentManifest] = {}
 
-    def register_agent(
-        self,
-        agent_id: str,
-        builder: Callable[[], CompiledGraph],
-    ) -> None:
-        """Register an agent builder."""
-        if not agent_id or not isinstance(agent_id, str):
-            raise ValueError(f"Invalid agent_id: {agent_id}")
-
-        with self._lock:
-            if agent_id in self._builders:
-                raise AgentAlreadyRegisteredError(agent_id)
-
-            self._builders[agent_id] = builder
-
-    def get_agent(self, agent_id: str) -> CompiledGraph:
-        """Get agent instance (lazy initialization)."""
-        with self._lock:
-            if agent_id not in self._builders:
-                raise AgentNotFoundError(agent_id)
-
-            # Lazy initialization
-            if agent_id not in self._instances:
-                self._instances[agent_id] = self._builders[agent_id]()
-
-            return self._instances[agent_id]
-
-    def is_registered(self, agent_id: str) -> bool:
-        """Check if agent is registered."""
-        return agent_id in self._builders
-
-    def is_built(self, agent_id: str) -> bool:
-        """Check if agent instance is built."""
-        return agent_id in self._instances
-
-    def list_agents(self) -> list[str]:
-        """List all registered agent IDs."""
-        return list(self._builders.keys())
+    def get_checkpointer(self) -> Any | None: ...
+    def get_store(self) -> Any | None: ...
+    def register_tool_manifest(self, manifest: ToolManifest, override: bool = False) -> None: ...
+    def get_stats(self) -> dict[str, Any]: ...
 ```
 
-**Tests unitaires** :
+**Tests** (`tests/agents/test_agent_registry.py`) :
 
 ```python
-# tests/agents/test_agent_registry.py
-"""
-Tests for Agent Registry.
-
-Tests the centralized agent management system with:
-- Registration and retrieval
-- Lazy initialization
-- Dependency injection (checkpointer, store)
-- Thread safety
-- Error handling
-"""
-
 from unittest.mock import Mock
-import pytest
 
+from src.domains.agents import registry as registry_package
 from src.domains.agents.registry import (
-    AgentAlreadyRegisteredError,
-    AgentNotFoundError,
     AgentRegistry,
     get_global_registry,
     reset_global_registry,
+    set_global_registry,
 )
 
+
 class TestAgentRegistryBasics:
-    """Test basic registry operations."""
-
-    def test_registry_initialization(self):
-        """Test registry can be initialized."""
-        registry = AgentRegistry()
-        assert registry is not None
-        assert registry.get_checkpointer() is None
-        assert registry.get_store() is None
-
     def test_registry_with_dependencies(self):
-        """Test registry initialization with checkpointer and store."""
+        """The checkpointer and the store it was given are the ones it hands back."""
         mock_checkpointer = Mock()
         mock_store = Mock()
 
         registry = AgentRegistry(checkpointer=mock_checkpointer, store=mock_store)
 
-        assert registry.get_checkpointer() == mock_checkpointer
-        assert registry.get_store() == mock_store
+        assert registry.get_checkpointer() is mock_checkpointer
+        assert registry.get_store() is mock_store
 
-    def test_list_agents_empty(self):
-        """Test listing agents when none registered."""
-        registry = AgentRegistry()
-        assert registry.list_agents() == []
+    def test_no_compiled_agent_can_be_registered_or_asked_for(self):
+        """A domain is its manifests (ADR-371): the registry builds no agent."""
+        for gone in ("register_agent", "get_agent", "list_agents"):
+            assert not hasattr(AgentRegistry, gone), gone
+        for gone in ("AgentRegistryError", "AgentNotFoundError", "AgentAlreadyRegisteredError"):
+            assert not hasattr(registry_package, gone), gone
 
-    def test_is_registered_false(self):
-        """Test is_registered returns False for unregistered agent."""
-        registry = AgentRegistry()
-        assert registry.is_registered("nonexistent") is False
 
-class TestAgentRegistration:
-    """Test agent registration."""
+class TestRegistryStats:
+    def test_get_stats_empty(self):
+        """An empty registry reports no dependency and an empty catalogue."""
+        assert AgentRegistry().get_stats() == {
+            "has_checkpointer": False,
+            "has_store": False,
+            "catalogue": {"agent_manifests": 0, "tool_manifests": 0, "agents": [], "tools": []},
+        }
 
-    def test_register_agent_success(self):
-        """Test successful agent registration."""
-        registry = AgentRegistry()
-
-        def mock_builder():
-            return Mock(name="TestAgent")
-
-        registry.register_agent("test_agent", mock_builder)
-
-        assert registry.is_registered("test_agent")
-        assert "test_agent" in registry.list_agents()
-
-    def test_register_multiple_agents(self):
-        """Test registering multiple agents."""
-        registry = AgentRegistry()
-
-        def builder1():
-            return Mock(name="Agent1")
-
-        def builder2():
-            return Mock(name="Agent2")
-
-        registry.register_agent("agent1", builder1)
-        registry.register_agent("agent2", builder2)
-
-        assert registry.list_agents() == ["agent1", "agent2"]
-
-    def test_register_agent_invalid_name(self):
-        """Test registration fails with invalid agent name."""
-        registry = AgentRegistry()
-
-        def mock_builder():
-            return Mock()
-
-        with pytest.raises(ValueError, match="Invalid agent_id"):
-            registry.register_agent("", mock_builder)
-
-    def test_register_agent_duplicate(self):
-        """Test registration fails for duplicate agent ID."""
-        registry = AgentRegistry()
-
-        def mock_builder():
-            return Mock()
-
-        registry.register_agent("test_agent", mock_builder)
-
-        with pytest.raises(AgentAlreadyRegisteredError, match="test_agent"):
-            registry.register_agent("test_agent", mock_builder)
-
-class TestAgentRetrieval:
-    """Test agent retrieval and lazy initialization."""
-
-    def test_get_agent_success(self):
-        """Test successful agent retrieval."""
-        registry = AgentRegistry()
-        mock_agent = Mock(name="TestAgent")
-
-        def mock_builder():
-            return mock_agent
-
-        registry.register_agent("test_agent", mock_builder)
-
-        # First retrieval builds instance
-        agent = registry.get_agent("test_agent")
-
-        assert agent == mock_agent
-        assert registry.is_built("test_agent")
-
-    def test_get_agent_lazy_initialization(self):
-        """Test lazy initialization (builder not called until get_agent)."""
-        registry = AgentRegistry()
-        builder_called = False
-
-        def mock_builder():
-            nonlocal builder_called
-            builder_called = True
-            return Mock()
-
-        registry.register_agent("test_agent", mock_builder)
-
-        # Builder not called yet
-        assert builder_called is False
-        assert registry.is_built("test_agent") is False
-
-        # Builder called on first get_agent
-        registry.get_agent("test_agent")
-        assert builder_called is True
-        assert registry.is_built("test_agent") is True
-
-    def test_get_agent_cached(self):
-        """Test agent instance is cached (builder called only once)."""
-        registry = AgentRegistry()
-        builder_call_count = 0
-
-        def mock_builder():
-            nonlocal builder_call_count
-            builder_call_count += 1
-            return Mock()
-
-        registry.register_agent("test_agent", mock_builder)
-
-        # First call builds
-        agent1 = registry.get_agent("test_agent")
-        assert builder_call_count == 1
-
-        # Second call returns cached instance
-        agent2 = registry.get_agent("test_agent")
-        assert builder_call_count == 1  # Not called again
-        assert agent1 is agent2  # Same instance
-
-    def test_get_agent_not_registered(self):
-        """Test get_agent fails for unregistered agent."""
-        registry = AgentRegistry()
-
-        with pytest.raises(AgentNotFoundError, match="nonexistent"):
-            registry.get_agent("nonexistent")
 
 class TestGlobalRegistry:
-    """Test global registry singleton."""
-
-    def test_get_global_registry(self):
-        """Test global registry access."""
+    def teardown_method(self):
         reset_global_registry()
-        registry1 = get_global_registry()
-        registry2 = get_global_registry()
 
-        assert registry1 is registry2  # Singleton
+    def test_set_global_registry(self):
+        """The registry set at boot is the one every reader gets."""
+        custom_registry = AgentRegistry(store=Mock())
 
-    def test_reset_global_registry(self):
-        """Test global registry reset."""
-        reset_global_registry()
-        registry1 = get_global_registry()
+        set_global_registry(custom_registry)
 
-        reset_global_registry()
-        registry2 = get_global_registry()
-
-        assert registry1 is not registry2  # New instance
+        assert get_global_registry() is custom_registry
 ```
 
-**Best Practices démontrées** :
-- **Organisation par classe** : `TestAgentRegistryBasics`, `TestAgentRegistration`, etc.
-- **Tests de thread safety** : lazy initialization, caching
-- **Tests d'erreurs** : `AgentAlreadyRegisteredError`, `AgentNotFoundError`
-- **Tests de comportement** : lazy init, caching, singleton
+**Ce que ces tests montrent** :
+- un test d'identité (`is`) plutôt que d'égalité pour une dépendance injectée ;
+- un test qui tient un RETRAIT : sans lui, rien n'empêche de réintroduire une mécanique abandonnée ;
+- le nettoyage d'un singleton après chaque test (`teardown_method`), sinon l'ordre des tests décide du résultat.
+
+Le catalogue lui-même (manifestes, index des domaines) est couvert par
+`tests/agents/test_catalogue_manifests.py`.
 
 ### Tests de StateGraph Nodes
 

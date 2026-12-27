@@ -4,24 +4,24 @@
 
 **Versione**: 3.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v7.1.0
+**Applicazione**: LIA v7.2.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
 
 ## 1. L'essenziale
 
-LIA è un assistente IA multi-agente completo. Ha connettori di business, parla, ricorda, mette in contatto i suoi utenti tra loro e funziona in sei lingue, nel browser, su iOS e Android, e su un piccolo compagno ESP32-S3. L'ho progettata, ne ho diretto lo sviluppo e la gestisco in produzione in modo continuativo, come progetto personale.
+LIA è un assistente IA multi-agente completo. Ha connettori di business, parla, ricorda, mette in contatto i suoi utenti tra loro e funziona in sei lingue, nel browser, su iOS e Android, e su un piccolo compagno ESP32-S3. Ho progettato LIA, ne ho diretto lo sviluppo e ne curo la gestione in produzione in modo continuativo, come progetto personale.
 
 La quasi totalità del codice è stata scritta da un'IA. Il mio lavoro è stato dirigerla: un referenziale di ingegneria scritto, controlli automatici che bloccano ciò che non è conforme, una revisione di ogni modifica e audit regolari. Il risultato si misura: l'ultimo audit tecnico dà **7,9/10** su 24 perimetri. Il repository è open source, e il rapporto completo dell'audit è pubblico, con i suoi punti di forza e le sue debolezze, che faccio miei.
 
 | Indicatore | Valore |
 | --- | --- |
 | Codice scritto da un'IA, diretta, inquadrata e controllata | **≈ 100 %** |
-| Righe di codice sorgente (esclusi i test), suddivise in una settantina di pacchetti di dominio backend | **1.590.370** |
-| Test automatizzati inventariati, in suite adatte al commit e al rilascio | **118.441** |
-| Decisioni di architettura documentate (ADR) | **422** |
-| Versioni rilasciate a ritmo regolare | **304** |
+| Righe di codice sorgente (esclusi i test), suddivise in una settantina di pacchetti di dominio backend | **1.654.075** |
+| Test automatizzati inventariati, in suite adatte al commit e al rilascio | **128.942** |
+| Decisioni di architettura documentate (ADR) | **428** |
+| Versioni rilasciate a ritmo regolare | **305** |
 | Lingue, con una parità verificata automaticamente | **6** |
 | Audit tecnico su 24 perimetri | **7,9/10** |
 
@@ -31,7 +31,7 @@ Ho applicato la stessa disciplina al prodotto. Quando LIA affida una piccola dec
 
 Le funzioni che servono nel tempo mostrano anch'esse il proprio limite. Si ritrova una decisione nel verbale completo di una riunione. Si trasmette un saper fare riutilizzabile a una persona di fiducia: una capacità condivisa arriva disattivata, senza le credenziali di chi la invia. LIA può valutare un'e-mail, ma questa valutazione resta un indizio e non dimostra che sia sicura. Può collocare su una stessa mappa i luoghi che propone; aprire questa mappa interattiva resta una scelta della persona, e il suo costo è indicato. Un luogo scelto sulla mappa fornisce i suoi dettagli e un itinerario, fatturato una sola volta e conteggiato. In Scrittura, una proposta di LIA riguarda la revisione che ha letto e arriva come revisioni che solo l'accettazione della persona scrive; in News, un verdetto sui fatti di un articolo non dice più delle sue fonti; una prova o una sessione di lingua, invece, non alimenta né la memoria né i diari.
 
-LIA può anche avviare da sé una conversazione personale, ma solo negli orari, a partire dalle fonti e sugli argomenti che la persona ha consentito. Mostra perché scrive, su quale contesto si basa e quanto costa, e quattro reazioni permettono di risponderle. Gli SMS inoltrati da un telefono finiscono in un archivio privato, che l'assistente legge solo con un consenso a parte.
+LIA può anche avviare da sé una conversazione personale, ma solo negli orari, a partire dalle fonti e sugli argomenti che la persona ha consentito. Mostra perché scrive, su quale contesto si basa e quanto costa, e quattro reazioni permettono di rispondere. Gli SMS inoltrati da un telefono finiscono in un archivio privato, che l'assistente legge solo con un consenso a parte.
 
 ## 2. L'approccio
 
@@ -56,15 +56,15 @@ Oggi faccio lavorare più agenti di sviluppo contemporaneamente sullo stesso rep
 
 Nel prodotto, un'interfaccia conversazionale diventa utile quando può agire sui propri strumenti: chiedere «Passa le mie risposte a HTML + schede» deve trovare la stessa impostazione del modulo. La conversazione offre una strada più semplice, ma non aggiunge alcun diritto né alcun permesso implicito. Quando LIA rende conto di ciò che fa, preparare non è portare a termine: una richiesta in attesa, una modifica salvata e un conflitto vanno nominati ciascuno per quello che sono. I compagni animati rendono visibile questo lavoro, con design originali ed espressioni che seguono l'attività, senza far passare un'intenzione per un'azione compiuta.
 
-Il mondo condiviso dà all'assistente dei luoghi: una biblioteca per le conoscenze, una sala multimediale per creare, un giardino da esplorare insieme ad altri. La vera decisione di ingegneria riguarda ciò che attraversa ogni confine. Un avatar pubblico esprime la scelta di una persona, senza esporre il contesto della sua assistente né la sua casa privata. Una stanza apre uno strumento che esiste già, senza concedere nuovi permessi. I messaggi scambiati tra persone hanno una durata propria, limitata e separata dal resto. La traduzione è una scelta ed è contabilizzata, mentre gli spostamenti e la resa della scena non chiamano alcun modello. In una partita ogni mossa è confermata dal server, e l'avversario giocato dal computer è una ricerca limitata, non un modello. Una foto viene disegnata a partire da ciò che la persona ha scelto di mostrare, mai copiata dallo schermo. Un'interfaccia più ricca resta governabile finché i suoi costi, la sua proprietà e le sue conferme mantengono lo stesso significato.
+Il mondo condiviso dà all'assistente dei luoghi: una biblioteca per le conoscenze, una sala multimediale per creare, un giardino da esplorare insieme ad altri. La vera decisione di ingegneria riguarda ciò che attraversa ogni confine. Un avatar pubblico esprime la scelta di una persona, senza esporre il contesto del suo assistente né la sua casa privata. Una stanza apre uno strumento che esiste già, senza concedere nuovi permessi. I messaggi scambiati tra persone hanno una durata propria, limitata e separata dal resto. La traduzione è una scelta ed è contabilizzata, mentre gli spostamenti e la resa della scena non chiamano alcun modello. In una partita ogni mossa è confermata dal server, e l'avversario giocato dal computer è una ricerca limitata, non un modello. Una foto viene disegnata a partire da ciò che la persona ha scelto di mostrare, mai copiata dallo schermo. Un'interfaccia più ricca resta governabile finché i suoi costi, la sua proprietà e le sue conferme mantengono lo stesso significato.
 
 ---
 
 ## 4. Gli arbitraggi
 
-Volevo anche che un assistente lasciasse spazio alle cose fatte in prima persona. Strumenti utilizza gli stessi servizi collegati, ma un gesto a mano non chiama modelli e non viene registrato come un atto di LIA; ciò che un clic le chiede resta una proposta, tracciata e fatturata a chi l’ha chiesta. Delega e controllo diretto possono condividere un’interfaccia se resta chiaro chi ha deciso, chi ha agito e che cosa è stato approvato.
+Volevo anche che un assistente lasciasse spazio alle cose fatte in prima persona. Strumenti utilizza gli stessi servizi collegati, ma un gesto a mano non chiama modelli e non viene registrato come un atto di LIA; ciò che un clic chiede a LIA resta una proposta, tracciata e fatturata a chi l’ha chiesta. Delega e controllo diretto possono condividere un’interfaccia se resta chiaro chi ha deciso, chi ha agito e che cosa è stato approvato.
 
-Ecco tre decisioni strutturanti, tra le 422 documentate.
+Ecco tre decisioni strutturanti, tra le 428 documentate.
 
 La prima riguarda la **sovranità**: non volevo alcuna dipendenza irreversibile da un fornitore. I modelli di IA (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity e modelli locali con Ollama) passano tutti per una stessa astrazione, così ogni utilizzo può cambiare fornitore con una semplice configurazione, con il confronto dei costi. Quanto ai servizi, Google, Apple e Microsoft sono intercambiabili per ogni categoria, che si tratti di posta, agenda o contatti. L'auto-hosting dà il controllo del server: i dati dell'account sono conservati sull'istanza e le credenziali dei connettori sono cifrate. I servizi remoti che la persona sceglie ricevono comunque i dati utili alla loro parte della richiesta.
 

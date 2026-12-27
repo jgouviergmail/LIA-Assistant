@@ -66,7 +66,7 @@ def _mailbox(
     by_direction: dict[str, list[dict[str, Any]]], conversations: dict[str, Conversation]
 ) -> AsyncMock:
     """A mailbox answering each direction's search, and telling ``conversations``."""
-    mailbox = AsyncMock()
+    mailbox = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
 
     async def _search(query: str, **_: object) -> dict[str, Any]:
         direction = "sent" if query.startswith("in:sent to:") else "received"
@@ -170,7 +170,7 @@ async def test_mail_found_by_name_says_where_it_stands_too(
 ) -> None:
     theirs = _message("theirs", minutes_ago=60)
     told = {theirs["threadId"]: Conversation(messages=(theirs, _later(theirs, "a", mine=True)))}
-    mailbox = AsyncMock()
+    mailbox = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
     mailbox.search_emails = AsyncMock(return_value={"messages": [dict(theirs)]})
     mailbox.conversations_of = AsyncMock(return_value=told)
 

@@ -1,8 +1,11 @@
 # `devices/companion` — the companion device's firmware
 
-LIA's face and voice in a connected medallion: a Waveshare ESP32-S3-Touch-AMOLED-1.8 showing two living eyes,
-and a button that opens a Live direct session of the person's account with the key made for the
-device in LIA (Settings › External access (Audio Direct)), on the account's Live choice.
+LIA's face and voice in a connected medallion: a Waveshare ESP32-S3-Touch-AMOLED-1.8, or the
+round ESP32-S3-Touch-AMOLED-1.75C, showing two living eyes, and a button that opens a Live direct
+session of the person's account with the key made for the device in LIA (Settings › External
+access (Audio Direct)), on the account's Live choice. It runs on USB or on a LiPo cell it charges
+itself. One firmware runs on both boards: it recognises the board at start
+(`components/board/`).
 
 - Set up, build, flash, use, repair: [GUIDE_COMPANION_DEVICE.md](../../docs/guides/GUIDE_COMPANION_DEVICE.md).
 - How the firmware is built inside: [COMPANION_FIRMWARE.md](../../docs/technical/COMPANION_FIRMWARE.md).
@@ -16,9 +19,14 @@ From the repository root, in native PowerShell (ESP-IDF refuses Git Bash):
 ```powershell
 pwsh devices/companion/tools/host-test.ps1            # every host test, in a container
 pwsh devices/companion/tools/idf.ps1 build            # the firmware (build tree outside the repository)
-pwsh devices/companion/tools/idf.ps1 -p COM8 flash    # onto the board
+pwsh devices/companion/tools/idf.ps1 -p COM8 flash    # onto the board on that serial port
 pwsh devices/companion/tools/sim/build-web.ps1        # the eyes in a browser page
+python devices/companion/tools/mutants.py devices/companion/tests/host/mutants/<list>.json
+                                                      # a list of mutants: each must turn its test red
 ```
+
+The same build goes onto either board: `-p` names the serial port of the board to flash (each
+board has its own; the guide's section 6 says how to find it).
 
 ## What is versioned, and what is not
 
@@ -35,11 +43,11 @@ pwsh devices/companion/tools/sim/build-web.ps1        # the eyes in a browser pa
 | Path | Holds |
 |---|---|
 | `main/` | The entry point: board, face, inputs, network, then the voice |
-| `components/` | One component per concern (table in COMPANION_FIRMWARE.md § 2): portable logic in `src/`, ESP-IDF glue in `port/` |
+| `components/` | One component per concern (table in COMPANION_FIRMWARE.md § 2): portable logic in `src/`, ESP-IDF glue in `port/`; each board's profile (pins, panel start, sound path, power rails) in `board/boards/` |
 | `config/` | Constants, the settings' template and checks |
 | `resources/texts.json` | The notices in six languages, baked into texts and glyphs by `tools/glyphs/bake.ps1` |
-| `tests/host/` | The host tests, their container (`Dockerfile`) and the door's answers recorded from LIA's models (`fixtures/`, written by `tools/door_fixtures.py`) |
-| `tools/` | `idf.ps1` (ESP-IDF without Git Bash), `host-test.ps1`, `host-image.ps1`, `serial_capture.py` (the serial log without a terminal), `door_fixtures.py`, `glyphs/`, `sim/` |
+| `tests/host/` | The host tests, their container (`Dockerfile`), the door's answers recorded from LIA's models (`fixtures/`, written by `tools/door_fixtures.py`) and the lists of mutants each lot held its tests to (`mutants/`, run by `tools/mutants.py`) |
+| `tools/` | `idf.ps1` (ESP-IDF without Git Bash), `host-test.ps1`, `host-image.ps1`, `serial_capture.py` (the serial log without a terminal), `door_fixtures.py`, `mutants.py` (a change to a source must turn a named test red; it keeps each original and puts it back), `restart_cut.py` (the bench of a restart that cuts an exchange with a chip, on the `APP_BUS_CUT_PROBE` build: the start that follows must find its power manager), `glyphs/`, `sim/` (either board's screen) |
 | `partitions.csv` | The flash layout: two application slots, the settings, the last crash's core dump |
 
 The firmware has a version of its own (`PROJECT_VER` in `CMakeLists.txt`): it does not follow

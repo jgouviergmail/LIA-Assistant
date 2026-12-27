@@ -115,27 +115,37 @@ def test_every_kind_fits_the_column() -> None:
 
 
 def test_the_classifier_can_only_return_a_declared_kind() -> None:
-    """Read the function's own ``return`` statements, not a sample of inputs.
+    """Read every ``return`` of the reader's module, not a sample of inputs.
 
     The three parametrized cases above prove the classifier works; they cannot
     prove it never invents a kind. A branch returning ``"rate-limit"`` would
     ship a Prometheus label and a ``failure_kind`` value outside the closed
     set — invisible until a dashboard query silently matches nothing, and the
-    same silent-fallback class ADR-085 exists to forbid.
+    same silent-fallback class ADR-085 exists to forbid. What the reader returns
+    through its tables is held by the module's own import-time check, below.
     """
     import ast
     import inspect
-    import textwrap
 
     from src.infrastructure.observability import error_taxonomy
 
-    source = textwrap.dedent(inspect.getsource(error_taxonomy.classify_llm_error))
     returned = {
-        node.value.value
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Return)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(node.value.value, str)
+        constant.value
+        for node in ast.walk(ast.parse(inspect.getsource(error_taxonomy)))
+        if isinstance(node, ast.Return) and node.value is not None
+        for constant in ast.walk(node.value)
+        if isinstance(constant, ast.Constant) and isinstance(constant.value, str)
     }
     assert returned, "no literal return found — the parser stopped guarding"
     assert returned <= LLM_FAILURE_KINDS, sorted(returned - LLM_FAILURE_KINDS)
+
+
+def test_a_table_naming_an_undeclared_kind_stops_the_import(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A code, a status or a sentence mapped to a kind nobody declared never ships."""
+    from src.infrastructure.observability import error_taxonomy
+
+    monkeypatch.setattr(error_taxonomy, "_STATUS_KINDS", {418: "teapot"})
+    with pytest.raises(RuntimeError, match="teapot"):
+        error_taxonomy._assert_tables_name_declared_kinds()

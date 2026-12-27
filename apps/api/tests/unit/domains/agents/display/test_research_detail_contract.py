@@ -38,17 +38,12 @@ def test_article_keeps_full_received_content_categories_sections_and_language(la
 
 
 @pytest.mark.parametrize("card", [SearchResultCard(), WebSearchCard()])
-def test_search_preserves_last_citation_and_related_question(card: BaseComponent):
+def test_search_preserves_its_last_citation(card: BaseComponent):
     citations = [f"https://source{i}.example.test/article{i}" for i in range(9)]
-    payload = {
-        "query": "Research",
-        "citations": citations,
-        "related_questions": [f"QUESTION_{i}" for i in range(7)],
-    }
+    payload: dict[str, object] = {"query": "Research", "citations": citations}
     payload["answer" if isinstance(card, SearchResultCard) else "synthesis"] = "Fact [9]."
     soup = BeautifulSoup(card.render(payload, RenderContext(language="en")), "html.parser")
     assert soup.find("a", href=citations[-1])
-    assert "QUESTION_6" in soup.get_text()
     assert soup.select_one('.lia-citation[href="https://source8.example.test/article8"]')
 
 
@@ -97,7 +92,6 @@ def test_unified_search_keeps_every_result_and_its_full_received_snippet():
             {
                 "answer": {"PRIVATE_RAW_TREE": "secret"},
                 "citations": ["javascript:alert(1)", {}, None],
-                "related_questions": [[], {}],
             },
         ),
         (

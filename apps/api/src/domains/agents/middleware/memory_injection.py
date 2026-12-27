@@ -11,6 +11,7 @@ Key features:
 - Formatted profile with visual indicators and usage nuances
 - Priority ordering (sensitivities first, then relationships, etc.)
 - Recall counting: what restarts a passing fact's count of days (ADR-415)
+- A turn's memory judge adds the facts the message calls for (ADR-313, plan 2026-12-22)
 - Accepts pre-computed embedding from centralized UserMessageEmbeddingService
 
 Architecture:
@@ -45,6 +46,7 @@ from src.core.debug_observation import observe
 from src.core.prompt_store import parse_prompt_sections
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.services.memory_observation import memory_context_facts
+from src.domains.agents.services.memory_selection import judged_for_profile
 from src.domains.memories.directives import read_standing_directives
 from src.domains.memories.emotional_state import (
     EmotionalState,
@@ -58,6 +60,8 @@ from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from src.domains.agents.context.memory_judgement import JudgedFact
 
 logger = get_logger(__name__)
 
@@ -350,6 +354,40 @@ async def _directives_and_matches(
     return standing or (), categories, results
 
 
+async def _judged_facts(
+    user_id: str,
+    message: str,
+    embedding: list[float] | None,
+    served: list[tuple[Memory, float]],
+    limit: int,
+) -> list[JudgedFact]:
+    """The facts the turn's memory judge adds to what the searches serve.
+
+    Nothing without a vector: a trivial message is not judged. And nothing on any
+    failure: the builder turns an exception into an EMPTY profile, so nothing of the
+    judge's may raise through it — a fact the search serves would vanish with it.
+
+    Args:
+        user_id: Whose memories.
+        message: The person's message.
+        embedding: Its vector, or None.
+        served: What the searches serve, as ``(memory, score)`` pairs.
+        limit: The most memories one search serves.
+
+    Returns:
+        The facts to add, each with the judge's probability; possibly none.
+    """
+    if not embedding:
+        return []
+    try:
+        return await judged_for_profile(
+            user_id=user_id, message=message, embedding=embedding, served=served, limit=limit
+        )
+    except Exception as exc:
+        logger.warning("memory_judge_failed", user_id=user_id, error_type=type(exc).__name__)
+        return []
+
+
 def _facts(results: list[tuple[Memory, float]]) -> list[tuple[Memory, float]]:
     """The pairs that are facts: a directive the search found is not one.
 
@@ -429,6 +467,7 @@ async def build_psychological_profile(
     include_debug: bool = False,
     subjects: Sequence[str] = (),
     all_directives: bool = True,
+    judged: bool = False,
 ) -> tuple[str | None, EmotionalState, list[dict] | None]:
     """Build the psychological profile for injection into system prompt.
 
@@ -446,6 +485,11 @@ async def build_psychological_profile(
     and the lookup that resolved who « my brother » is used to drop them before
     the answer (2026-12-07).
 
+    For a turn's answer (``judged``), a memory judge then ADDS the facts the message
+    calls for and no search served (plan 2026-12-22): it never removes one, an added
+    fact is recalled and weighs on the emotional state like any other, and whatever
+    fails the profile is the one the searches built.
+
     Args:
         user_id: Target user ID for memory retrieval.
         query: Current user query (used for logging, not embedding).
@@ -459,6 +503,9 @@ async def build_psychological_profile(
         all_directives: False for a lookup, which answers its question: directives
             are then chosen by the search like any memory, as they are when their
             texts pass their budget together.
+        judged: True for the profile a turn's answer reads, in both engines: the
+            turn's memory judge may add facts (``memory_selection``). A lookup and
+            every other reader of the memory keep the searches' profile.
 
     Returns:
         Tuple of (profile_text, emotional_state, debug_details).
@@ -497,6 +544,12 @@ async def build_psychological_profile(
             user_id, subjects, limit=limit, min_score=min_score, categories=categories_searched
         )
         results = _merged(results, subject_hits)
+        # Before the early return: the searches serving nothing is the most frequent
+        # case, and the one where the judge brings the most.
+        judged_facts = (
+            await _judged_facts(user_id, query, query_embedding, results, limit) if judged else []
+        )
+        results = [*results, *((fact.memory, fact.similarity) for fact in judged_facts)]
         if not (results or directives):
             return None, EmotionalState.NEUTRAL, None
 
@@ -523,6 +576,7 @@ async def build_psychological_profile(
                     limit,
                     min_score,
                     directive_count=len(directives),
+                    judged={str(fact.memory.id): fact.probability for fact in judged_facts},
                 ),
             )
 
@@ -533,6 +587,7 @@ async def build_psychological_profile(
             directive_count=len(directives),
             subject_count=len(subjects),
             subject_memory_count=len(subject_hits),
+            judged_count=len(judged_facts),
             categories=categories,
             emotional_state=emotional_state.value,
             used_embedding=query_embedding is not None,

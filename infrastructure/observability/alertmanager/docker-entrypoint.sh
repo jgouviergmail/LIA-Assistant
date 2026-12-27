@@ -17,12 +17,14 @@
 #   4. the LIA webhook fragments, rendered the same way, when configured.
 #
 #   block           kept when
+#   heartbeat       ALERTMANAGER_HEARTBEAT_URL is set
 #   slack-critical  ALERTMANAGER_SLACK_WEBHOOK_CRITICAL is set
 #   pagerduty       ALERTMANAGER_PAGERDUTY_ROUTING_KEY is set
 #   slack-warning   ALERTMANAGER_SLACK_WEBHOOK_WARNING is set
 #   team-ml         ALERTMANAGER_ML_TEAM_EMAIL is set and not the backend's
 #   email-security  ALERTMANAGER_SECURITY_TEAM_EMAIL is set and not the backend's
-#   slack-security  ALERTMANAGER_SLACK_WEBHOOK_SECURITY is set and not the critical one
+#   slack-security  ALERTMANAGER_SLACK_WEBHOOK_SECURITY is set and not the warnings' one
+#                   (every account security alert is a warning: already posted there)
 #   team-security   email-security or slack-security is kept
 #
 # A team told what the backend is told, on the same address or channel, would
@@ -55,6 +57,7 @@ for VAR in ALERTMANAGER_SMTP_SMARTHOST ALERTMANAGER_SMTP_FROM \
     ALERTMANAGER_SECURITY_TEAM_EMAIL ALERTMANAGER_ML_TEAM_EMAIL \
     ALERTMANAGER_SLACK_WEBHOOK_CRITICAL ALERTMANAGER_SLACK_WEBHOOK_WARNING \
     ALERTMANAGER_SLACK_WEBHOOK_SECURITY ALERTMANAGER_PAGERDUTY_ROUTING_KEY \
+    ALERTMANAGER_HEARTBEAT_URL \
     ALERTMANAGER_LIA_WEBHOOK_URL ALERTMANAGER_LIA_WEBHOOK_SECRET; do
     eval VALUE=\$$VAR
     case "$VALUE" in
@@ -166,6 +169,7 @@ fi
 # ===== DROP WHAT IS NOT CONFIGURED =====
 WORK="$(mktemp)"
 cp "$TEMPLATE" "$WORK"
+[ -n "$ALERTMANAGER_HEARTBEAT_URL" ] || drop_block heartbeat "$WORK"
 [ -n "$ALERTMANAGER_SLACK_WEBHOOK_CRITICAL" ] || drop_block slack-critical "$WORK"
 [ -n "$ALERTMANAGER_PAGERDUTY_ROUTING_KEY" ] || drop_block pagerduty "$WORK"
 [ -n "$ALERTMANAGER_SLACK_WEBHOOK_WARNING" ] || drop_block slack-warning "$WORK"
@@ -174,7 +178,7 @@ SECURITY_EMAIL=""
 SECURITY_SLACK=""
 own_team_address "$ALERTMANAGER_SECURITY_TEAM_EMAIL" && SECURITY_EMAIL=1
 [ -n "$ALERTMANAGER_SLACK_WEBHOOK_SECURITY" ] \
-    && [ "$ALERTMANAGER_SLACK_WEBHOOK_SECURITY" != "$ALERTMANAGER_SLACK_WEBHOOK_CRITICAL" ] \
+    && [ "$ALERTMANAGER_SLACK_WEBHOOK_SECURITY" != "$ALERTMANAGER_SLACK_WEBHOOK_WARNING" ] \
     && SECURITY_SLACK=1
 [ -n "$SECURITY_EMAIL" ] || drop_block email-security "$WORK"
 [ -n "$SECURITY_SLACK" ] || drop_block slack-security "$WORK"
@@ -199,6 +203,7 @@ state() { [ -n "$1" ] && printf 'CONFIGURED' || printf 'NOT CONFIGURED'; }
 SLACK_CRITICAL_STATE="$(state "$ALERTMANAGER_SLACK_WEBHOOK_CRITICAL")"
 SLACK_WARNING_STATE="$(state "$ALERTMANAGER_SLACK_WEBHOOK_WARNING")"
 PAGERDUTY_STATE="$(state "$ALERTMANAGER_PAGERDUTY_ROUTING_KEY")"
+HEARTBEAT_STATE="$(state "$ALERTMANAGER_HEARTBEAT_URL")"
 ML_STATE="NOT ROUTED (no address of its own)"
 SECURITY_STATE="NOT ROUTED (no address or channel of its own)"
 own_team_address "$ALERTMANAGER_ML_TEAM_EMAIL" && ML_STATE="ROUTED"
@@ -209,6 +214,7 @@ echo "To:   CONFIGURED"
 echo "Slack critical: ${SLACK_CRITICAL_STATE}"
 echo "Slack warning: ${SLACK_WARNING_STATE}"
 echo "PagerDuty: ${PAGERDUTY_STATE}"
+echo "Outside heartbeat: ${HEARTBEAT_STATE}"
 echo "ML team: ${ML_STATE}"
 echo "Security team: ${SECURITY_STATE}"
 echo ""

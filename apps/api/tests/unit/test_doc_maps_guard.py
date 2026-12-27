@@ -3,7 +3,8 @@
 The maps are only worth keeping if they cannot drift in silence: an ADR, a
 backend domain or an infrastructure module landing without its entry must fail,
 and so must a unit of text missing from a language of the site or translated
-from a French sentence that has since changed. These tests pin that contract on
+from a French sentence that has since changed, and an icon the documents draw
+but hold without a shape. These tests pin that contract on
 a synthetic tree (so each rule is proven to BITE), then run the real check on
 the repository, as ``task lint:docs`` does.
 """
@@ -153,7 +154,7 @@ def _maps(stamped: bool = True) -> object:
         for key, unit in doc_maps.text_units(maps, "en").items():
             if unit is not None:
                 unit[doc_maps.FINGERPRINT] = doc_maps.fingerprint(source[key])
-    icons = {n: [] for n in doc_maps.referenced_icons(maps)}
+    icons = {n: [["path", {"d": "M4 4h16v16H4z"}]] for n in doc_maps.referenced_icons(maps)}
     return doc_maps.Maps(functional, technical, history, {"fr": fr, "en": en}, icons)
 
 
@@ -362,6 +363,156 @@ class TestTheDataFilesStayAsPrettierWritesThem:
         assert doc_maps.misformatted(tmp_path) == []
         assert json.loads(dumped.read_text(encoding="utf-8")) == entry
         assert dumped.read_bytes() == doc_maps.dump_json(entry).encode()
+
+
+# Icon files as lucide-react 1.55.0 writes them: an `__iconData` object whose `node`
+# list holds elements on one line or spread over several, sometimes followed by
+# `aliases`; a renamed icon is a one-line module re-exporting its new name.
+SHIELD_CHECK_MJS = """/**
+ * @license lucide-react v1.55.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+import createLucideIcon from '../createLucideIcon.mjs';
+
+const __iconData = {
+  name: "shield-check",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01z",
+        key: "oel41y"
+      }
+    ],
+    ["circle", { cx: "12", cy: "13", r: "8", key: "3y4lt7" }],
+    ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+  ],
+  aliases: ["shield-ok"]
+};
+__iconData.node;
+const ShieldCheck = createLucideIcon(__iconData);
+
+export { __iconData, ShieldCheck as default };
+//# sourceMappingURL=shield-check.mjs.map
+"""
+
+FUNNEL_MJS = """import createLucideIcon from '../createLucideIcon.mjs';
+
+const __iconData = {
+  name: "funnel",
+  size: 24,
+  node: [
+    ["path", { d: "M10 20a1 1 0 0 0 .553.895z", key: "sc7q7i" }]
+  ]
+};
+__iconData.node;
+const Funnel = createLucideIcon(__iconData);
+
+export { __iconData, Funnel as default };
+"""
+
+
+def _alias_of(name: str) -> str:
+    return f"export {{ default }} from './{name}.mjs';\n//# sourceMappingURL=alias.mjs.map\n"
+
+
+def _install(root: Path, name: str, module: str) -> None:
+    """Write one icon file where the installed package keeps them."""
+    path = root / doc_maps.LUCIDE_DIR / f"{name}.mjs"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(module, encoding="utf-8", newline="\n")
+
+
+@pytest.mark.unit
+class TestAnIconIsReadOrItsFailureIsSaid:
+    """Measured 2026-12-22: four icons of the documents had been vendored EMPTY.
+
+    The reader looked for a file shape the installed package no longer wrote, and
+    never followed a renamed icon: it found nothing, said nothing, and wrote ``[]``.
+    """
+
+    def test_an_icon_is_read_as_the_installed_package_writes_it(self, tmp_path: Path) -> None:
+        _install(tmp_path, "shield-check", SHIELD_CHECK_MJS)
+
+        icons, failures = doc_maps.vendor_icons(tmp_path, {"shield-check"})
+
+        assert failures == []
+        assert icons == {
+            "shield-check": [
+                ["path", {"d": "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01z"}],
+                ["circle", {"cx": "12", "cy": "13", "r": "8"}],
+                ["path", {"d": "m9 12 2 2 4-4"}],
+            ]
+        }
+
+    def test_a_renamed_icon_is_read_from_the_file_its_alias_names(self, tmp_path: Path) -> None:
+        _install(tmp_path, "filter", _alias_of("funnel"))
+        _install(tmp_path, "funnel", FUNNEL_MJS)
+
+        icons, failures = doc_maps.vendor_icons(tmp_path, {"filter"})
+
+        assert failures == []
+        assert icons == {"filter": [["path", {"d": "M10 20a1 1 0 0 0 .553.895z"}]]}
+
+    def test_an_icon_the_package_does_not_hold_is_said(self, tmp_path: Path) -> None:
+        _install(tmp_path, "funnel", FUNNEL_MJS)
+
+        icons, failures = doc_maps.vendor_icons(tmp_path, {"ghost"})
+
+        assert icons == {}
+        assert len(failures) == 1
+        assert "ghost" in failures[0] and doc_maps.LUCIDE_DIR in failures[0]
+
+    def test_a_file_in_a_shape_nobody_reads_is_said_never_vendored_empty(
+        self, tmp_path: Path
+    ) -> None:
+        _install(
+            tmp_path, "brain", "const Brain = createLucideIcon();\nexport { Brain as default };\n"
+        )
+
+        icons, failures = doc_maps.vendor_icons(tmp_path, {"brain"})
+
+        assert icons == {}
+        assert len(failures) == 1 and "brain" in failures[0]
+
+    def test_an_alias_that_leads_nowhere_is_said(self, tmp_path: Path) -> None:
+        _install(tmp_path, "filter", _alias_of("funnel"))
+
+        icons, failures = doc_maps.vendor_icons(tmp_path, {"filter"})
+
+        assert icons == {}
+        assert len(failures) == 1 and "filter" in failures[0]
+
+    def test_aliases_that_name_each_other_are_said_not_followed_forever(
+        self, tmp_path: Path
+    ) -> None:
+        _install(tmp_path, "old-name", _alias_of("new-name"))
+        _install(tmp_path, "new-name", _alias_of("old-name"))
+
+        icons, failures = doc_maps.vendor_icons(tmp_path, {"old-name"})
+
+        assert icons == {}
+        assert len(failures) == 1 and "old-name" in failures[0]
+
+    def test_a_refresh_reads_again_what_is_missing_or_was_vendored_without_a_shape(self) -> None:
+        maps = _maps()
+        maps.icons["send"] = []
+        del maps.icons["cpu"]
+
+        assert doc_maps.icons_to_vendor(maps) == {"send", "cpu"}
+
+    @pytest.mark.parametrize(
+        "nodes", [[], [["path", {}]]], ids=["no element", "an element without geometry"]
+    )
+    def test_an_icon_vendored_without_a_shape_is_a_finding(self, nodes: list) -> None:
+        maps = _maps()
+        maps.icons["rocket"] = nodes
+
+        assert any("rocket" in p and "without a shape" in p for p in _findings(maps))
 
 
 @pytest.mark.unit

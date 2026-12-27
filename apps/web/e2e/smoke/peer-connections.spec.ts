@@ -123,7 +123,7 @@ function buildRoutes(state: ReturnType<typeof buildState>): MockRoute[] {
       handler: async route => {
         state.requests.push({
           id: 'conn-outgoing',
-          peer_id: 'peer-matheo',
+          peer_id: 'peer-marie',
           peer_display_name: 'Marie Dupont',
           peer_email_hint: 'm…@g….com',
           status: 'pending',

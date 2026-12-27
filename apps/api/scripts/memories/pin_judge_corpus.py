@@ -67,7 +67,7 @@ _CALIBRATION_FR: Final[tuple[tuple[Lifetime, str, str], ...]] = (
     ("lasting", "relationship", "Mon frère Paul vit à Montréal."),
     ("lasting", "pattern", "Je cours tous les dimanches matin."),
     ("lasting", "sensitivity", "Je ne supporte pas qu'on me parle de mon ancien associé."),
-    ("lasting", "preference", "Mon thé préféré est le lapsang souchong."),
+    ("lasting", "preference", "Mon dessert préféré est la tarte au citron."),
     ("lasting", "event", "J'ai obtenu mon diplôme d'ingénieur en 2004."),
     ("lasting", "personal", "Je suis daltonien."),
     ("lasting", "relationship", "Notre anniversaire de mariage est le 21 juin."),

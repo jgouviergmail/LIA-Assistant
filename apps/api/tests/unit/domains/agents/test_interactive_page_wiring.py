@@ -79,7 +79,9 @@ class TestTimeoutFamily:
 
         A page and a document share the family's floor, and each step waits for the
         calls its tool makes (ADR-221 amendment 2026-11-05): the page for its writer,
-        the document for its writer and then the pictures it asked for.
+        twice at most since a page its run finds at fault goes back to it once, with
+        the two runs beside the calls (ADR-370 amendment 2026-12-24); the document for
+        its writer and then the pictures it asked for.
         """
         from src.core.config import settings
         from src.core.constants import LLM_RUN_BOUND_MARGIN_SECONDS
@@ -91,9 +93,13 @@ class TestTimeoutFamily:
 
         floor = settings.document_generation_tool_timeout_seconds
         writer = llm_call_timeout_seconds("interactive_page")
-        assert TOOL_LLM_SLOTS["generate_interactive_page"] == ("interactive_page",)
+        assert TOOL_LLM_SLOTS["generate_interactive_page"] == (
+            "interactive_page",
+            "interactive_page",
+        )
+        runs = 2 * settings.interactive_page_run_wall_seconds
         assert compute_step_timeout("generate_interactive_page", None) == max(
-            floor, writer + LLM_RUN_BOUND_MARGIN_SECONDS
+            floor, 2 * writer + LLM_RUN_BOUND_MARGIN_SECONDS + runs
         )
         document = llm_call_timeout_seconds("document_generation") + llm_call_timeout_seconds(
             "image_generation"

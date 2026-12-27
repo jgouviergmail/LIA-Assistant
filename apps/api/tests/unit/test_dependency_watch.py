@@ -1,12 +1,13 @@
 """The dependency watch reads what the gates cannot see, and says what it did not read.
 
 Dependency programme, lot 4 (ADR-331). ``scripts/audit/dependency_watch.py``
-reads five sources the pull-request gates never consult — the repository-level
+reads what the pull-request gates never consult — the repository-level
 advisories of every locked package (the review found twenty that GitHub's
 global database, hence pip-audit, pnpm audit and Dependabot, did not carry),
-end-of-life dates, registry facts, the browser engine's support and what the
-repository itself mutes (ignored advisories, peer rules, held updates,
-dismissed alerts) — and holds every finding to a written, dated acceptance.
+end-of-life dates, registry facts, the browser engine's support, the age of
+the vendored model registries and what the repository itself mutes (ignored
+advisories, peer rules, held updates, dismissed alerts) — and holds every
+finding to a written, dated acceptance.
 
 Every test here runs on answers recorded from the real services (trimmed to
 the fields read), never on the network: a network answer must never turn a
@@ -21,7 +22,9 @@ import re
 import subprocess
 import sys
 from collections.abc import Mapping
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -449,6 +452,74 @@ def test_an_end_of_life_line_is_a_finding_and_an_unknown_cycle_is_unread() -> No
     assert watch.eol_finding(debian, DEBIAN_EOL, TODAY) is None  # a codename reads as its cycle
     with pytest.raises(LookupError):
         watch.eol_finding(watch.Line("grafana", "99.9", "x"), GRAFANA_EOL, TODAY)
+
+
+# --------------------------------------------------------------------------- the model registries
+
+_MONTH_OLD = TODAY - timedelta(days=30)
+_TOO_OLD = TODAY - timedelta(days=31)
+_SNAPSHOT = "apps/api/src/infrastructure/llm/catalogue/snapshot.json"
+
+
+def test_the_vendored_model_registries_are_refreshed_within_a_month() -> None:
+    """Nothing refreshes them: the catalogue read a snapshot 123 days old before a person saw it."""
+    assert watch.registry_snapshot_finding(_MONTH_OLD, TODAY) is None
+
+    finding = watch.registry_snapshot_finding(_TOO_OLD, TODAY)
+
+    assert finding is not None
+    assert (finding.kind, finding.subject, finding.ref) == (
+        "registry-snapshot",
+        _SNAPSHOT,
+        "fetched 2026-09-01",
+    )
+    assert "31 days" in finding.detail
+
+
+def test_a_late_refresh_names_the_commands_that_make_it() -> None:
+    """Every task it names exists: the person who reads the issue has nothing to look up."""
+    finding = watch.registry_snapshot_finding(_TOO_OLD, TODAY)
+    named = re.findall(r"`task ([\w:]+)`", finding.detail)
+
+    tasks = yaml.safe_load((REPO_ROOT / "Taskfile.yml").read_text(encoding="utf-8"))["tasks"]
+    assert named == ["llm:catalogue:fetch", "llm:catalogue:sync", "llm:catalogue:correct"]
+    assert set(named) <= set(tasks)
+
+
+def test_a_postponed_refresh_is_postponed_for_the_snapshot_it_names() -> None:
+    """Accepted in writing like every finding, never for the next snapshot that ages."""
+    late = watch.registry_snapshot_finding(_TOO_OLD, TODAY)
+    postponed = {**_acceptance("registry-snapshot", _SNAPSHOT, late.ref), "review_by": "2026-10-20"}
+
+    assert watch.judge([late], [postponed], TODAY).clean
+
+    next_day = date(2026, 12, 1)
+    next_one = watch.registry_snapshot_finding(date(2026, 10, 15), next_day)
+    verdict = watch.judge([next_one], [postponed], next_day)
+    assert (verdict.unaccepted, verdict.stale) == ([next_one], [postponed])
+
+
+def test_the_scan_judges_the_age_of_the_vendored_registries() -> None:
+    """The wiring: a reader nothing calls reads nothing."""
+    web = _engine_web({_ALERTS_URL: []})
+
+    fresh = watch.scan(_served(), web, TODAY, None, [])
+    late = watch.scan(_served(registries_fetched_on=_TOO_OLD), web, TODAY, None, [])
+
+    assert fresh.findings == []
+    assert [finding.kind for finding in late.findings] == ["registry-snapshot"]
+    assert "vendored model registries: 1 of 1 read" in watch.render_coverage(late.coverage)
+
+
+def test_the_inventory_reads_the_day_the_registries_were_fetched(tmp_path: Path) -> None:
+    snapshot = tmp_path / _SNAPSHOT
+    snapshot.parent.mkdir(parents=True)
+    snapshot.write_text('{"generated_at": "2026-12-24T23:30:00-02:00"}', encoding="utf-8")
+    assert watch.registries_fetched_on(tmp_path) == date(2026, 12, 25)  # the day in UTC
+
+    snapshot.write_text('{"litellm": {}}', encoding="utf-8")
+    with pytest.raises(LookupError, match="no longer says when it was fetched"):
+        watch.registries_fetched_on(tmp_path)
 
 
 # --------------------------------------------------------------------------- images
@@ -1127,6 +1198,7 @@ def _inventory(**fields: Any) -> Any:
         "declared": watch.Declared((), {}, {}),
         "browser_bases": [],
         "repository": None,
+        "registries_fetched_on": TODAY,
     }
     return watch.Inventory(**{**base, **fields})
 
@@ -2152,7 +2224,9 @@ def _run(
     register = tmp_path / "accepted.json"
     register.write_text(json.dumps(accepted), encoding="utf-8")
     monkeypatch.setattr(watch, "ACCEPTED", register)
-    monkeypatch.setattr(watch, "inventory", lambda root: inventory)
+    # ``main`` reads the real clock: the model registries were fetched the day it runs.
+    current = replace(inventory, registries_fetched_on=datetime.now(UTC).date())
+    monkeypatch.setattr(watch, "inventory", lambda root: current)
     monkeypatch.setattr(watch, "http_get", web)
     monkeypatch.setattr(watch, "_github_token", lambda: None)
     exit_code: int = watch.main([])
@@ -2286,6 +2360,7 @@ def test_the_inventory_reads_every_source_of_the_repository() -> None:
     assert len(declared.holds) == written
     assert all(hold.major for hold in declared.holds), "a hold names no workspace dependency"
     assert inventory.repository, "the watch cannot name the repository whose alerts it reads"
+    assert inventory.registries_fetched_on == watch.registries_fetched_on(REPO_ROOT)
     # The lockfiles no workspace audit reads: the motion tool's, the toolbox's reference.
     motion = json.loads((REPO_ROOT / "tools/lia-motion/package-lock.json").read_text("utf-8"))
     for name, versions in watch.npm_lock_locked(motion).items():

@@ -46,7 +46,8 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from langgraph.errors import GraphInterrupt
 
-from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
+from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, USAGE_LIMIT_EXCEEDED_ERROR_CODE
+from src.core.exceptions_domains import UsageLimitExceededError
 from src.domains.agents.api.schemas import ChatStreamChunk
 from src.domains.agents.api.service import AgentService
 from src.domains.agents.services.orchestration.approval_decision import HitlDecisionStaleError
@@ -1216,6 +1217,25 @@ async def test_char_mid_stream_exception_sequence():
     # No done chunk, no assistant row.
     assert "done" not in _types(chunks)
     assert [role for role, _, _ in harness.conv_service.archived] == ["user"]
+
+
+def _raise_a_ceiling(svc: FakeStreamingService) -> None:
+    raise UsageLimitExceededError("cycle_tokens", "Usage limit exceeded: cycle_tokens")
+
+
+@pytest.mark.asyncio
+async def test_char_a_ceiling_reached_during_the_turn_is_named():
+    """The page reads its sentence from the code, and an unattended run its outcome."""
+    harness = Harness(script=[_router("actionable"), _raise_a_ceiling])
+    with pytest.MonkeyPatch.context() as mp:
+        chunks = await harness.run(mp)
+
+    assert _types(chunks) == ["router_decision", "error"]
+    assert chunks[-1].metadata == {
+        "error_code": USAGE_LIMIT_EXCEEDED_ERROR_CODE,
+        "limit": "cycle_tokens",
+    }
+    assert isinstance(harness.raised, UsageLimitExceededError)
 
 
 # ---------------------------------------------------------------------------

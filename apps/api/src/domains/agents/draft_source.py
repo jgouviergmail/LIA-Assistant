@@ -230,6 +230,26 @@ def preserve_source_target(
     return result
 
 
+def redirected_destination(
+    content: Mapping[str, object], container_id: str
+) -> dict[str, object] | None:
+    """The same account's proof for another of ITS containers, which the server itself read.
+
+    Args:
+        content: The draft whose destination the person changes.
+        container_id: An address the server listed on that account, never one somebody wrote.
+
+    Returns:
+        The proof as a draft stores it; None when the draft holds none that can be read, and
+        nothing may then be redirected.
+    """
+    try:
+        proof = SourceDestination.model_validate(content.get(SOURCE_TARGET_FIELD))
+    except ValidationError:
+        return None
+    return {**proof.model_dump(mode="json"), "container_id": container_id}
+
+
 def published_draft_content(content: Mapping[str, object]) -> dict[str, object]:
     """A draft's content as it may leave the server: its source proof stays private.
 

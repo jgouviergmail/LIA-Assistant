@@ -140,7 +140,8 @@ ANNOTATIONS = {
         {
             "datasource": PROMETHEUS,
             "enable": False,
-            "expr": 'ALERTS{alertstate="firing"}',
+            # AlertingHeartbeat (`severity: none`) fires while all is well: not a mark.
+            "expr": 'ALERTS{alertstate="firing", severity!="none"}',
             "hide": False,
             "iconColor": "red",
             "name": "Firing alerts",

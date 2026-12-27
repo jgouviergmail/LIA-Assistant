@@ -12,13 +12,16 @@ from src.domains.shared.notification_events import (
 
 
 class EventChannelsView(BaseModel):
-    """One row of the grid: an event and its three channels as the person set them."""
+    """One row of the grid: an event and its channels as the person set them."""
 
     event: NotificationEvent = Field(description="The event the row is about.")
     group: NotificationGroup = Field(description="The grid section it belongs to.")
     push: bool = Field(description="Outside the app: devices, the iOS relay, ntfy, Telegram.")
     toast: bool = Field(description="Inside the open app: a passing toast, on any page.")
     banner: bool = Field(description="Inside the app: the banner under the header, until read.")
+    email: bool = Field(
+        description="Outside the app: an e-mail from LIA's own mailbox, as the person set it."
+    )
 
 
 class NotificationPreferencesView(BaseModel):
@@ -29,6 +32,12 @@ class NotificationPreferencesView(BaseModel):
     )
     banner_enabled: bool = Field(
         description="Whether this instance offers the banner at all (its switch outranks the row's)."
+    )
+    email_available: bool = Field(
+        description=(
+            "Whether the e-mail channel is offered to this account now: the capability on "
+            "and its mailbox for LIA active (the column is shown only then)."
+        )
     )
 
 

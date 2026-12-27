@@ -26,6 +26,7 @@ from src.domains.attachments.file_contracts import FileWriteResult, UploadMetada
 from src.domains.attachments.file_publication import publish_file
 from src.domains.attachments.models import Attachment
 from src.domains.attachments.publication_errors import raise_retired_file_source
+from src.domains.document_ocr.page_tables import waited_reading
 from src.domains.rag_spaces.extraction import extract_text
 from src.domains.rag_spaces.inflation import InflatesTooFar
 from src.infrastructure.observability.metrics_attachments import attachments_uploaded_total
@@ -59,9 +60,11 @@ def _capped_text(target: Path, content_type: str | None, max_chars: int) -> str 
     if not content_type:
         return None
     try:
-        text = extract_text(
-            target, content_type, max_inflated_mb=settings.attachments_max_inflated_mb
-        )
+        # The person who attached it waits: a PDF's tables are looked for within the budget.
+        with waited_reading():
+            text = extract_text(
+                target, content_type, max_inflated_mb=settings.attachments_max_inflated_mb
+            )
     except InflatesTooFar:
         return None
     return text[:max_chars]

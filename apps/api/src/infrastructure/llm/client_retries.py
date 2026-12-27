@@ -18,15 +18,20 @@ decided once, in ``infrastructure/utils/request_outcome.py``, shared with the co
 
 from __future__ import annotations
 
-import aiohttp
-import anthropic
-import httpx
-import openai
 from langchain_core.runnables import RunnableBinding
 
 from src.core.config import settings
 from src.infrastructure.llm.attempt_policy import relaunch_forbidden
-from src.infrastructure.llm.structured_output_errors import provider_answered, provider_refused
+from src.infrastructure.llm.structured_output_errors import (
+    StructuredOutputCallError,
+    StructuredOutputDeclinedError,
+    StructuredOutputError,
+    StructuredOutputRefusedError,
+    StructuredOutputTruncatedError,
+    provider_answered,
+    provider_refused,
+)
+from src.infrastructure.observability.error_taxonomy import WIRE_ERRORS
 from src.infrastructure.utils.request_outcome import (
     error_chain,
     never_reached_the_server,
@@ -34,20 +39,6 @@ from src.infrastructure.utils.request_outcome import (
 )
 
 _ABSENT = object()
-
-#: The note a streamed call's failure carries once its first chunk had arrived: the
-#: generation had begun, and is never sent again in any form (Q3 (a)).
-STREAM_BEGAN_NOTE = "lia: the model stream had begun"
-
-#: Errors only the wire raises: a vendor SDK's or a transport's. A failure with one of
-#: them in its chain is the provider's, whether or not it carries a status — an error
-#: event inside an OpenAI stream carries none, nor does a cut inside aiohttp.
-_WIRE_ERRORS: tuple[type[BaseException], ...] = (
-    openai.APIError,
-    anthropic.APIError,
-    httpx.HTTPError,
-    aiohttp.ClientError,
-)
 
 
 def client_owns_its_retries(llm: object) -> bool:
@@ -84,44 +75,72 @@ def caller_may_relaunch(llm: object, error: BaseException, relaunches_made: int)
     )
 
 
+def may_be_asked_again(llm: object, error: StructuredOutputError, relaunches_made: int) -> bool:
+    """Whether the same structured request may be sent once more after this failure.
+
+    Read by the door's retry wrapper, and by whoever bounds each of its readings itself.
+
+    Args:
+        llm: The chat model the request was made on.
+        error: What the structured-output door raised.
+        relaunches_made: How many times this caller already sent it again.
+
+    Returns:
+        True for an answer the model finished and nobody could use: it writes another one.
+        False for one its provider cut or declined, and for a request it refused, which meet
+        the same end again (ADR-275, ADR-303). A call that brought no answer back follows
+        :func:`caller_may_relaunch`.
+    """
+    if isinstance(
+        error,
+        StructuredOutputTruncatedError
+        | StructuredOutputDeclinedError
+        | StructuredOutputRefusedError,
+    ):
+        return False
+    if isinstance(error, StructuredOutputCallError):
+        return caller_may_relaunch(llm, error, relaunches_made)
+    return True
+
+
 def may_send_in_another_form(llm: object, error: BaseException) -> bool:
     """Whether a caller may answer a failed model call with ANOTHER request.
 
-    The buffered twin of a streamed call (the planner, the ReAct loop), the next door of
-    the structured output: each is a second generation unless the first generated
-    nothing. Measured by the fresh review of 2026-10-29: after a read timeout the SDK
-    correctly sent nothing again, and the caller then sent the whole generation again.
+    The next door of the structured output, the planner's wider catalogue: each is a
+    second generation unless the first generated nothing. Measured by the fresh review
+    of 2026-10-29: after a read timeout the SDK correctly sent nothing again, and the
+    caller then sent the whole generation again.
 
     Args:
         llm: The chat model the call was made on, or a binding of one.
         error: What the call raised.
 
     Returns:
-        False once the stream had begun (``stream_began``); True for a failure with no
-        trace of the wire — no status, no vendor or transport error in its chain (a
-        capture or framework defect: the request may never have been made) —, a
-        deterministic refusal (the provider answered and generated nothing), or a call
-        the caller may relaunch itself (``caller_may_relaunch``); False for every other
-        provider failure — an unknown outcome, or a transient one whose relaunch budget
-        the client already spent.
+        True for a failure with no trace of the wire — no status, no vendor or
+        transport error in its chain (a framework defect: the request may never have
+        been made) —, a deterministic refusal (the provider answered and generated
+        nothing), or a call the caller may relaunch itself (``caller_may_relaunch``);
+        False for every other provider failure — an unknown outcome, or a transient
+        one whose relaunch budget the client already spent.
     """
-    if relaunch_forbidden() or stream_began(error):
+    if relaunch_forbidden():
         return False
     if not _from_the_wire(error):
         return True
     return provider_refused(error) or caller_may_relaunch(llm, error, 0)
 
 
-def stream_began(error: BaseException) -> bool:
-    """Whether a failed streamed call had received its first chunk (``STREAM_BEGAN_NOTE``)."""
-    return any(STREAM_BEGAN_NOTE in getattr(link, "__notes__", ()) for link in error_chain(error))
-
-
 def _from_the_wire(error: BaseException) -> bool:
-    """Whether the provider or the transport raised it — positive evidence only."""
+    """Whether the provider or the transport raised it — positive evidence only.
+
+    A status, a request that never left or whose outcome is unknown, or an error only
+    the wire raises (``error_taxonomy.WIRE_ERRORS``, the list the failure's kind is
+    read from): an error event inside an OpenAI stream carries no status, nor does a
+    cut inside aiohttp.
+    """
     return (
         provider_answered(error)
         or never_reached_the_server(error)
         or outcome_unknown(error)
-        or any(isinstance(link, _WIRE_ERRORS) for link in error_chain(error))
+        or any(isinstance(link, WIRE_ERRORS) for link in error_chain(error))
     )

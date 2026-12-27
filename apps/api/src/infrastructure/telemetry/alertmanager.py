@@ -21,13 +21,18 @@ class AlertmanagerStatusResult(BaseModel):
     error: str | None = Field(default=None, description="Failure reason when unavailable.")
 
 
+#: The severity of the one rule that always fires (``AlertingHeartbeat``,
+#: ADR-119): it says that the alerting chain works, never that something broke.
+_HEARTBEAT_SEVERITY = "none"
+
+
 class AlertmanagerClient(TelemetryHTTPBase):
     """Bounded read access to the Alertmanager v2 API."""
 
     source_name = "alertmanager"
 
     async def active_alerts(self, *, include_suppressed: bool = False) -> AlertsResult:
-        """List currently-firing alerts.
+        """List currently-firing alerts, the heartbeat left out.
 
         Args:
             include_suppressed: Also list the firing alerts a silence or an
@@ -94,7 +99,8 @@ def _parse_alerts(payload: Any) -> list[ActiveAlert]:
         payload: Decoded JSON body of /api/v2/alerts (a list).
 
     Returns:
-        Typed active alerts; absent labels/annotations become empty strings.
+        Typed active alerts, without the heartbeat; absent labels/annotations
+        become empty strings.
 
     Raises:
         KeyError, TypeError, ValueError, AttributeError: On unexpected shapes
@@ -104,6 +110,8 @@ def _parse_alerts(payload: Any) -> list[ActiveAlert]:
     for entry in payload:
         labels = entry.get("labels", {})
         annotations = entry.get("annotations", {})
+        if labels.get("severity") == _HEARTBEAT_SEVERITY:
+            continue
         alerts.append(
             ActiveAlert(
                 fingerprint=str(entry["fingerprint"]),

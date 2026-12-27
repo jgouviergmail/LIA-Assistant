@@ -94,7 +94,7 @@ EXTERNAL_ACCESS_SENTENCES: Final[dict[str, dict[str, str]]] = {
         "fr": "LIA n'a pas pu mener cette demande à bien.",
         "de": "LIA konnte diese Anfrage nicht abschließen.",
         "es": "LIA no pudo completar esta solicitud.",
-        "it": "LIA non è riuscita a completare questa richiesta.",
+        "it": "LIA non ha potuto completare questa richiesta.",
         "zh-CN": "LIA 未能完成此请求。",
     },
     "failed_ceiling": {
@@ -247,7 +247,7 @@ EXTERNAL_ACCESS_SENTENCES: Final[dict[str, dict[str, str]]] = {
         "fr": "LIA n'a pas pu traiter cette demande.",
         "de": "LIA konnte diese Anfrage nicht bearbeiten.",
         "es": "LIA no pudo atender esta solicitud.",
-        "it": "LIA non è riuscita a gestire questa richiesta.",
+        "it": "LIA non ha potuto gestire questa richiesta.",
         "zh-CN": "LIA 无法处理此请求。",
     },
 }

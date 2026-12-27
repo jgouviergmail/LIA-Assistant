@@ -1,10 +1,10 @@
-"""The daily consolidation compares what changed, on real PostgreSQL (ADR-405).
+"""The daily consolidation compares what changed and loses nothing, on real PostgreSQL (ADR-405).
 
-Nothing fades by itself any more (every memory is pinned at creation), so a pass
-that compared every pair of an account would cost the square of a store that only
-grows. A pass reads the memories not compared yet (``consolidation_checked_at IS
-NULL``), compares each with its exact near-duplicates, and stamps it once every pair
-was examined. Pinned memories and directives are deduplicated like any other.
+A pass that compared every pair of an account would cost the square of its store. It
+reads the memories not compared yet (``consolidation_checked_at IS NULL``), compares
+each with its exact near-duplicates, and stamps it once every pair was examined. A
+memory is replaced only by a newer one that says all it said; pinned memories and
+directives are deduplicated like any other.
 """
 
 from __future__ import annotations
@@ -70,13 +70,14 @@ async def _add(
     *,
     category: str = "personal",
     importance: float = 0.7,
+    pinned: bool = True,
 ) -> Memory:
     row = Memory(
         user_id=user.id,
         content=content,
         category=category,
         importance=importance,
-        pinned=True,
+        pinned=pinned,
         char_count=len(content),
         embedding=vector,
     )
@@ -97,16 +98,52 @@ async def test_unchecked_rows_are_compared_and_stamped(
     run_on_test_session: AsyncSession, test_user: User
 ) -> None:
     session = run_on_test_session
-    kept = await _add(session, test_user, "I live in Lyon", _LYON, importance=0.9)
-    copy = await _add(session, test_user, "I live in Lyon now", _LYON_AGAIN, importance=0.5)
+    first = await _add(session, test_user, "I live in Lyon", _LYON)
+    again = await _add(session, test_user, "I live in Lyon now", _LYON_AGAIN)
     other = await _add(session, test_user, "I drink tea", _TEA)
 
     stats = await memory_consolidation.consolidate_memories()
 
     assert stats["merges_applied"] == 1 and stats["memories_checked"] == 2
-    assert (await _fresh(session, copy.id)).superseded_by_id == kept.id
-    assert (await _fresh(session, kept.id)).consolidation_checked_at is not None
+    assert (await _fresh(session, first.id)).superseded_by_id == again.id
+    assert (await _fresh(session, again.id)).consolidation_checked_at is not None
     assert (await _fresh(session, other.id)).consolidation_checked_at is not None
+
+
+async def test_a_memory_that_gained_from_the_one_it_replaced_is_settled_next_time(
+    run_on_test_session: AsyncSession, test_user: User
+) -> None:
+    session = run_on_test_session
+    await _add(session, test_user, "I live in Lyon", _LYON, importance=0.9)
+    again = await _add(session, test_user, "I live in Lyon now", _LYON_AGAIN, importance=0.5)
+
+    first = await memory_consolidation.consolidate_memories()
+    # Every pass opens a session of its own: nothing it read is held for the next one.
+    session.expunge_all()
+    second = await memory_consolidation.consolidate_memories()
+
+    assert (first["merges_applied"], first["memories_pending"]) == (1, 1)
+    assert (second["pairs_found"], second["memories_checked"]) == (0, 1)
+    assert (await _fresh(session, again.id)).importance == 0.9
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+async def test_two_facts_that_read_alike_both_stay(
+    run_on_test_session: AsyncSession, test_user: User, pinned: bool
+) -> None:
+    """An allergy is not the other one, and a weekend in March is not the one in May."""
+    session = run_on_test_session
+    rows = [
+        await _add(session, test_user, "I am allergic to peanuts", _LYON, pinned=pinned),
+        await _add(session, test_user, "I am allergic to pollen", _LYON_AGAIN, pinned=pinned),
+    ]
+
+    stats = await memory_consolidation.consolidate_memories()
+
+    assert (stats["skipped_distinct"], stats["merges_applied"]) == (1, 0)
+    for row in rows:
+        fresh = await _fresh(session, row.id)
+        assert fresh.invalidated_at is None and fresh.consolidation_checked_at is not None
 
 
 async def test_checked_pairs_are_not_compared_again(
@@ -114,7 +151,7 @@ async def test_checked_pairs_are_not_compared_again(
 ) -> None:
     session = run_on_test_session
     await _add(session, test_user, "I live in Lyon", _LYON, category="personal")
-    await _add(session, test_user, "Lyon is home", _LYON_AGAIN, category="event")
+    await _add(session, test_user, "I live in Lyon now", _LYON_AGAIN, category="event")
     first = await memory_consolidation.consolidate_memories()
     assert first["skipped_categories_differ"] == 1 and first["memories_checked"] == 2
 
@@ -147,8 +184,8 @@ async def test_an_edited_checked_memory_is_compared_on_the_next_run(
     run_on_test_session: AsyncSession, test_user: User
 ) -> None:
     session = run_on_test_session
-    kept = await _add(session, test_user, "I live in Lyon", _LYON, importance=0.9)
-    tea = await _add(session, test_user, "I drink tea", _TEA, importance=0.5)
+    lyon = await _add(session, test_user, "I live in Lyon", _LYON)
+    tea = await _add(session, test_user, "I drink tea", _TEA)
     first = await memory_consolidation.consolidate_memories()
     assert first["memories_checked"] == 2 and first["merges_applied"] == 0
 
@@ -158,25 +195,23 @@ async def test_an_edited_checked_memory_is_compared_on_the_next_run(
     second = await memory_consolidation.consolidate_memories()
 
     assert second["merges_applied"] == 1
-    assert (await _fresh(session, tea.id)).superseded_by_id == kept.id
+    assert (await _fresh(session, lyon.id)).superseded_by_id == tea.id
 
 
 async def test_pinned_directives_are_deduplicated(
     run_on_test_session: AsyncSession, test_user: User
 ) -> None:
     session = run_on_test_session
-    rule = await _add(
-        session, test_user, "Answer me in French", _LYON, category="procedural", importance=0.9
-    )
+    rule = await _add(session, test_user, "Answer me in French", _LYON, category="procedural")
     again = await _add(
-        session, test_user, "Always answer in French", _LYON_AGAIN, category="procedural"
+        session, test_user, "Always answer me in French", _LYON_AGAIN, category="procedural"
     )
 
     stats = await memory_consolidation.consolidate_memories()
 
     assert stats["merges_applied"] == 1
-    assert (await _fresh(session, again.id)).superseded_by_id == rule.id
-    assert (await _fresh(session, rule.id)).pinned is True
+    assert (await _fresh(session, rule.id)).superseded_by_id == again.id
+    assert (await _fresh(session, again.id)).pinned is True
 
 
 async def test_one_failing_account_does_not_stop_the_others(

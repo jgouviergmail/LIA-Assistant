@@ -6,14 +6,24 @@ const ARTICLE_PATH = '/blog/react-execution-mode';
 const HERO_SELECTOR = 'main article img';
 const HERO_PRELOAD =
   'head link[rel="preload"][as="image"][imagesrcset*="/articles/react-execution-mode-"][imagesizes="(max-width: 768px) 100vw, 768px"]';
+/**
+ * Where each prefetch starts: the header links the blog from every public page, and the article
+ * cards are on the full presentation since the home became a short answer (owner, 2026-12-19).
+ * `ownPicture` is the one picture the page itself may preload, its first paint: the home's BIP
+ * still (the companion's files live under `/avatars/`); the presentation preloads none.
+ */
+const PREFETCHES = [
+  { path: '/blog', from: '/', fromPattern: /\/$/, ownPicture: '/avatars/' },
+  { path: ARTICLE_PATH, from: '/presentation', fromPattern: /\/presentation$/, ownPicture: null },
+];
 
 test.describe('blog illustration loading', () => {
   test.beforeEach(async ({ mockApi }) => {
     await mockApi([{ url: '**/api/v1/auth/me', status: 401, json: { detail: 'anonymous' } }]);
   });
 
-  for (const path of ['/blog', ARTICLE_PATH]) {
-    test(`prefetching ${path} does not preload its illustrations on the landing`, async ({
+  for (const { path, from, fromPattern, ownPicture } of PREFETCHES) {
+    test(`prefetching ${path} from ${from} does not preload its illustrations there`, async ({
       page,
     }) => {
       const prefetched = page.waitForResponse(response => {
@@ -22,10 +32,10 @@ test.describe('blog illustration loading', () => {
           url.pathname === path && response.request().headers()['next-router-prefetch'] === '1'
         );
       });
-      await page.goto('/');
+      await page.goto(from);
       await waitForHydration(page, 'header nav');
       if (path === ARTICLE_PATH) {
-        await awaitStyledPage(page, 'landing article prefetch');
+        await awaitStyledPage(page, 'presentation article prefetch');
         const articleLink = page.locator(`main a[href="${path}"]`).first();
         await articleLink.scrollIntoViewIfNeeded();
         await expect(articleLink).toBeInViewport();
@@ -39,8 +49,19 @@ test.describe('blog illustration loading', () => {
         .split('\n')
         .filter(line => line.startsWith(':HL') && line.includes(',"image",'));
       expect(imageHints).toEqual([]);
-      await expect(page.locator('head link[rel="preload"][as="image"]')).toHaveCount(0);
-      await expect(page).toHaveURL(/\/$/);
+      // The page may preload its own first picture and nothing else: neither
+      // a blog illustration nor a picture far below the fold.
+      const preloaded = page.locator('head link[rel="preload"][as="image"]');
+      await expect
+        .poll(async () =>
+          (
+            await preloaded.evaluateAll(links =>
+              links.map(link => link.getAttribute('href') ?? link.getAttribute('imagesrcset') ?? '')
+            )
+          ).filter(source => !(ownPicture && source.startsWith(ownPicture)))
+        )
+        .toEqual([]);
+      await expect(page).toHaveURL(fromPattern);
     });
   }
 

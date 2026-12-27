@@ -33,6 +33,7 @@ from langgraph.errors import GraphInterrupt
 
 from src.core.config import settings
 from src.core.run_config import run_id_of
+from src.domains.agents.analysis.query_intelligence_helpers import STATE_KEY_QUERY_INTELLIGENCE
 from src.domains.agents.constants import (
     STATE_KEY_AGENT_RESULTS,
     STATE_KEY_CURRENT_TURN_ID,
@@ -53,6 +54,7 @@ from src.domains.agents.nodes.for_each_hitl_prep import (
     pre_execute_for_each_providers,
     refresh_for_each_scope_claims,
     still_requiring_approval,
+    with_measured_caps,
 )
 from src.domains.agents.nodes.for_each_preview_identity import (
     apply_filtered_source_items,
@@ -432,7 +434,6 @@ async def _handle_execution_plan(
                     iteration_count=step.for_each_max,
                     tool_name=step.tool_name or "",
                     is_mutation=False,  # Auto-detected from tool_name
-                    for_each_max=step.for_each_max,
                 )
 
                 if scope.requires_approval:
@@ -514,6 +515,14 @@ async def _handle_execution_plan(
                 # (not merged into initial_registry) so items are added to
                 # current_turn_touched_ids
 
+                # What the person approves is what runs: a cap nobody asked for
+                # gives way to the count, in the plan that is confirmed and kept.
+                execution_plan = with_measured_caps(
+                    execution_plan,
+                    for_each_steps_requiring_hitl,
+                    item_counts,
+                    state.get(STATE_KEY_QUERY_INTELLIGENCE),
+                )
                 # The reasons above were computed from for_each_max (the only
                 # number known before pre-execution) — restate them with the
                 # measured counts before anything user-facing reads them.
@@ -622,7 +631,10 @@ async def _handle_execution_plan(
             state,
             run_id,
             held_plan=held_plan_of(
-                execution_plan, execution_result_obj, previous=choice.held_previous()
+                execution_plan,
+                execution_result_obj,
+                previous=choice.held_previous(),
+                query_intelligence=state.get(STATE_KEY_QUERY_INTELLIGENCE),
             ),
         )
 

@@ -137,6 +137,7 @@ def efficacy_context_from_state(state: Mapping[str, object]) -> object:
 
 def has_available_verifier(tool_names: list[str], mode: str, connector_domains: list[str]) -> bool:
     from src.domains.agents.registry.catalogue import DATA_READ_CATEGORIES, is_read_only_tool
+    from src.domains.agents.registry.domain_taxonomy import home_domain
     from src.domains.agents.semantic.manifest_semantics import available_manifest
 
     for name in tool_names:
@@ -145,7 +146,7 @@ def has_available_verifier(tool_names: list[str], mode: str, connector_domains: 
             manifest is not None
             and is_read_only_tool(manifest)
             and manifest.tool_category in DATA_READ_CATEGORIES
-            and manifest.agent.removesuffix("_agent") in connector_domains
+            and home_domain(manifest.agent) in connector_domains
             and mode in manifest.execution_modes
         ):
             return True

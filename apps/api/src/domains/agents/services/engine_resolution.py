@@ -3,10 +3,10 @@
 An explicit choice is obeyed. « auto » is a rule, qualified on a held-out corpus
 (``scripts/agents/execution_mode_corpus.py``): the pipeline plans the turn only
 when the analysis reads no shape one plan cannot finish, no source the turn needs
-answers in fields nothing declares, AND the decision provider judged every loop
-property absent. Anything else — a property present, a
-judgement undecided, no judgement at all — goes to the loop: a complete answer
-comes before a fast one.
+answers in fields nothing declares, nothing is to be built on the person's
+documents, AND the decision provider judged every loop property absent. Anything
+else — a property present, a judgement undecided, no judgement at all — goes to
+the loop: a complete answer comes before a fast one.
 
 Pure: the router owns the inputs (its analysis, the shape judgement it started)
 and settles what this returns on the turn's context.
@@ -23,7 +23,7 @@ from src.core.constants import (
     EXECUTION_MODE_REACT,
 )
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence
-from src.domains.agents.constants import DOMAIN_CALCULATION
+from src.domains.agents.constants import DOMAIN_CALCULATION, DOMAIN_DOCUMENT
 
 __all__ = ["EngineReason", "EngineResolution", "SHAPE_VERDICTS", "resolve_engine"]
 
@@ -48,6 +48,10 @@ class EngineReason(StrEnum):
     #: A source the turn needs answers in fields no declaration describes: a plan passes
     #: a field, the loop reads the answer (ADR-390 amendment 2026-12-12).
     UNDESCRIBED_ANSWER = "undescribed_answer"
+    #: Something is built on the person's documents: which of them belong is judged once
+    #: they are listed, a choice nobody makes between two steps of a plan (ADR-390
+    #: amendment 2026-12-24).
+    BUILT_ON_DOCUMENTS = "built_on_documents"
     #: The provider judged a figure must be worked out from fetched data.
     COMPUTED = "computed"
     #: The provider judged results must be checked against each other.
@@ -90,10 +94,12 @@ class EngineResolution:
 
 
 def _shape_reason(
-    intelligence: QueryIntelligence, undescribed_domains: frozenset[str]
+    intelligence: QueryIntelligence,
+    undescribed_domains: frozenset[str],
+    document_builders: frozenset[str],
 ) -> EngineReason | None:
-    """A shape the analysis reads, or a needed source answering in undeclared fields,
-    that one plan cannot finish; or None."""
+    """A shape the analysis reads, a needed source answering in undeclared fields, or an
+    artefact built on documents, that one plan cannot finish; or None."""
     if intelligence.is_mutation_intent:
         return EngineReason.ACT
     if intelligence.for_each_detected:
@@ -110,6 +116,10 @@ def _shape_reason(
         return EngineReason.CALCULATION
     if undescribed_domains.intersection(intelligence.domains):
         return EngineReason.UNDESCRIBED_ANSWER
+    if DOMAIN_DOCUMENT in intelligence.domains and document_builders.intersection(
+        intelligence.domains
+    ):
+        return EngineReason.BUILT_ON_DOCUMENTS
     return None
 
 
@@ -120,6 +130,7 @@ def resolve_engine(
     *,
     loop_enabled: bool,
     undescribed_domains: frozenset[str] = frozenset(),
+    document_builders: frozenset[str] = frozenset(),
 ) -> EngineResolution:
     """The engine of a turn the router sends to planning.
 
@@ -131,6 +142,9 @@ def resolve_engine(
         loop_enabled: Whether the instance runs the loop at all.
         undescribed_domains: The turn's domains offering a tool whose answer no
             declaration describes (``catalogue.undescribed_domains``); read only when
+            ``requested`` is « auto ».
+        document_builders: The domains offering a tool that builds something on a dataset
+            of documents (``found_documents.document_builders``); read only when
             ``requested`` is « auto ».
 
     Returns:
@@ -147,7 +161,7 @@ def resolve_engine(
         return EngineResolution(EXECUTION_MODE_PIPELINE, EngineReason.LOOP_DISABLED)
     if requested == EXECUTION_MODE_REACT:
         return EngineResolution(EXECUTION_MODE_REACT, EngineReason.REQUESTED)
-    shape = _shape_reason(intelligence, undescribed_domains)
+    shape = _shape_reason(intelligence, undescribed_domains, document_builders)
     if shape is not None:
         return EngineResolution(EXECUTION_MODE_REACT, shape)
     if verdict is EngineReason.DIRECT:

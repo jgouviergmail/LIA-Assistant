@@ -88,6 +88,20 @@ FIELD_HIDDEN = "hidden"
 # Message metadata: the person's own device a row came through (external access,
 # spec 2026-11-29): the key's grant id and its kind, never its secret.
 FIELD_EXTERNAL_ACCESS = "external_access"
+# Connector metadata: the address of the provider account a grant belongs to.
+FIELD_OAUTH_ACCOUNT_EMAIL = "oauth_account_email"
+# Connector metadata of LIA's own mailbox (spec 2026-12-23): where its history is read
+# from next, when that position was last written, and whether the person's own sending
+# identities could be read when it was connected (``clear`` | ``unknown``).
+FIELD_LIA_MAILBOX_HISTORY_ID = "lia_mailbox_history_id"
+FIELD_LIA_MAILBOX_HISTORY_AT = "lia_mailbox_history_at"
+FIELD_LIA_MAILBOX_IDENTITY_CHECK = "lia_mailbox_identity_check"
+# Message metadata: the e-mail of the person's a turn answers (spec 2026-12-23) — the id
+# of its ledger row, never an address nor a word of it.
+FIELD_LIA_MAILBOX = "lia_mailbox"
+# Message metadata: the session of a lived-in account's holder — a model — that started
+# the turn (spec 2026-12-22): its id in the administrator's journal, never a word.
+FIELD_RESIDENT = "resident"
 # RunnableConfig.configurable: normalized person names resolved for the turn
 # (from memory reference resolution), consumed by the runtime semantic
 # parameter guard in the parallel executor.
@@ -130,6 +144,15 @@ FIELD_FOR_EACH_AGGREGATE = "_for_each_aggregate"
 #: ``error``, ``error_code`` each): the aggregate is built from the items that
 #: succeeded, and the mapper lists one failed step per entry (ADR-347).
 FIELD_FOR_EACH_FAILED_ITEMS = "_for_each_failed_items"
+#: What a FOR_EACH left of its list, carried by its aggregate: ``found`` items in the
+#: list, ``left`` of them never run, and the ``reason``. Written by
+#: ``orchestration/for_each_aggregation``, told by the turn's honesty block: ten mails out
+#: of twenty-five are never told as « your mails » (ADR-185).
+FIELD_FOR_EACH_LEFT_OUT = "_for_each_left_out"
+#: A payload's own word that it is a part of what was asked, one of those
+#: ``core/tool_outcome.declared_completeness`` reads: a FOR_EACH's aggregate says it when
+#: one of its items did.
+FIELD_PARTIAL = "partial"
 #: The data blocks a read step's tool projected for the pipeline's response
 #: model, one record per tool call (a FOR_EACH concatenates its items'). Written
 #: by ``orchestration/tool_data_projection`` alone, read by the response's tool
@@ -205,10 +228,21 @@ FIELD_USER_MESSAGE_COUNT = "user_message_count"
 # carry set aside (RC3.1): the page holds fewer than asked while more may
 # follow. Written by the client, read by the tools that publish the page.
 FIELD_SET_ASIDE_ON_PAGE = "set_aside_on_page"
+# Whether the token a listing PAGE names counts places, where every other says where the
+# page ended: what leaves the mailbox before it is followed hides as many messages from the
+# next page. Written by the client (Graph's word searches), read by ``readable_mail``.
+FIELD_PAGE_TOKEN_COUNTS_PLACES = "page_token_counts_places"
 # How many hits of a listing PAGE the provider listed but could not be read
 # (F11): the page is partial, never presented as whole. Written by the client
 # that reads each hit, read by every reader that publishes the page.
 FIELD_SKIPPED_HITS = "skipped_hits"
+# Whether a search of the mailbox stopped before the number asked while more may match
+# (``connectors/readable_mail``): written by the tool that lists, never read as an end.
+FIELD_SEARCH_TRUNCATED = "search_truncated"
+# The most messages one request of the mail tool serves, when a page reached it and the
+# mailbox names a next one: a count the person asked above it was brought down to it before
+# the call, and the answer says so (ADR-185) — never that these are all the e-mails.
+FIELD_PAGE_CEILING = "page_ceiling"
 
 # Token Aggregation (conversation totals)
 FIELD_TOTAL_TOKENS_IN = "total_tokens_in"
@@ -254,6 +288,10 @@ FIELD_FEEDBACK_ENABLED = "feedback_enabled"  # Whether feedback buttons should b
 # Whether the open app shows the live notification as a toast (ADR-406): stamped once, server-side,
 # in the live event and the push data, so every surface obeys the person's ONE choice.
 FIELD_TOAST = "toast"
+# Whether a notification speaks to its reader as an ADMINISTRATOR of the instance (ADR-276
+# amendment 2026-12-24): declared by its producer, read by the archive (the exchange history
+# keeps none, ADR-416) and by whatever speaks to the person or describes them.
+FIELD_ADMINISTRATION_NOTICE = "administration_notice"
 FIELD_FEEDBACK_SUBMITTED = "feedback_submitted"  # Persisted after user submits feedback
 FIELD_FEEDBACK_VALUE = "feedback_value"  # Feedback kind (thumbs_up/thumbs_down/block)
 
@@ -489,7 +527,10 @@ __all__ = [
     "FIELD_MESSAGE_COUNT",
     "FIELD_USER_MESSAGE_COUNT",
     "FIELD_SET_ASIDE_ON_PAGE",
+    "FIELD_PAGE_TOKEN_COUNTS_PLACES",
     "FIELD_SKIPPED_HITS",
+    "FIELD_SEARCH_TRUNCATED",
+    "FIELD_PAGE_CEILING",
     "FIELD_TOTAL_TOKENS_IN",
     "FIELD_TOTAL_TOKENS_OUT",
     "FIELD_TOTAL_TOKENS_CACHE",
@@ -554,6 +595,11 @@ __all__ = [
     "FIELD_MAIL_ANSWERED",
     "FIELD_MAIL_ANSWERED_AT",
     "FIELD_MAIL_IN_REPLY_TO",
+    "FIELD_OAUTH_ACCOUNT_EMAIL",
+    "FIELD_LIA_MAILBOX",
+    "FIELD_LIA_MAILBOX_HISTORY_ID",
+    "FIELD_LIA_MAILBOX_HISTORY_AT",
+    "FIELD_LIA_MAILBOX_IDENTITY_CHECK",
     # Helpers
     "is_identity_field",
     "is_token_field",

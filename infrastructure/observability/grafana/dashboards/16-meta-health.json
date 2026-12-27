@@ -33,7 +33,7 @@
           "uid": "${datasource}"
         },
         "enable": false,
-        "expr": "ALERTS{alertstate=\"firing\"}",
+        "expr": "ALERTS{alertstate=\"firing\", severity!=\"none\"}",
         "hide": false,
         "iconColor": "red",
         "name": "Firing alerts",
@@ -2592,6 +2592,68 @@
             }
           ],
           "title": "Loki streams in memory",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Spans the API handed to Tempo, and those it dropped once its exporter's retries ran out, per second. Dropped spans while Tempo answers its scrape are TracesNotDelivered (ADR-333 amendment 2026-12-26).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10
+              },
+              "unit": "cps"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 132
+          },
+          "id": 53,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(trace_spans_export_total{outcome=\"exported\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "exported",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(trace_spans_export_total{outcome=\"dropped\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "dropped",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Spans the API exported and dropped",
           "type": "timeseries"
         }
       ],

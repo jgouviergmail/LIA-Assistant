@@ -53,6 +53,11 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
     #: preview only (Graph selects ``bodyPreview`` and never expands attachments).
     SEARCH_HITS_ARE_WHOLE: ClassVar[bool]
 
+    #: Whether a message keeps its ``id`` once filed in another folder. False where a
+    #: move gives it a new one (Graph) or where an id names a place in one folder
+    #: (IMAP): what must know a message again later goes by its ``rfc_message_id``.
+    MESSAGE_ID_SURVIVES_A_MOVE: ClassVar[bool]
+
     async def search_emails(
         self,
         query: str,
@@ -61,7 +66,16 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         use_cache: bool = True,
         page_token: str | None = None,
         headers_only: bool = False,
-    ) -> dict: ...
+    ) -> dict:
+        """One page of a search, and the ``next_page_token`` of the one that follows.
+
+        That token says where the page ended, so nothing that leaves the mailbox meanwhile
+        hides a message from the next page. Where the provider can only count places, the
+        page says so (``FIELD_PAGE_TOKEN_COUNTS_PLACES``), and a later reading goes on from it
+        through ``connectors/readable_mail`` alone. A token no page handed is refused
+        (``mail_folders.PAGE_TOKEN_REFUSED``), never read as page one.
+        """
+        ...
 
     async def list_message_refs(
         self,
@@ -70,7 +84,10 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         max_results: int,
         page_token: str | None = None,
     ) -> MessageRefsPage:
-        """The ids ``query`` lists, newest first, no message read (``mail_refs``)."""
+        """The ids ``query`` lists, newest first, no message read (``mail_refs``).
+
+        Its pages are read in one breath: a token that counts places is not told here.
+        """
         ...
 
     async def get_message(
@@ -87,6 +104,9 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         # One of the routes a screen asks at once (the message, its HTML, its ways out): the
         # readers that meet share one provider read (ADR-414); IMAP reads in one session.
         shared: bool = False,
+        # The caller named the message from an earlier list (a Gmail history) and handles
+        # « deleted since »: the provider's 404 is raised, never logged as an error.
+        may_be_gone: bool = False,
     ) -> dict: ...
 
     async def send_email(
@@ -519,9 +539,17 @@ class CalendarAnswerProtocol(Protocol):
     """Answering an invitation, on the three calendars (ADR-369, lot 5)."""
 
     async def respond_to_event(
-        self, event_id: str, response: EventAnswer, calendar_id: str = "primary"
+        self,
+        event_id: str,
+        response: EventAnswer,
+        calendar_id: str = "primary",
+        *,
+        comment: str | None = None,
     ) -> dict:
-        """The person's own answer, the organiser told; ``NotInvitedError`` when none is theirs."""
+        """The person's own answer, the organiser told; ``NotInvitedError`` when none is theirs.
+
+        ``comment`` is what the organiser reads with it; None sends the answer alone.
+        """
         ...
 
 
@@ -613,8 +641,13 @@ class FilesClientProtocol(Protocol):
         """Who reaches an item (``people``), and the ``link`` anyone can follow."""
         ...
 
-    async def share_with(self, file_id: str, email: str, role: str) -> None:
-        """Give a person access, told by the drive; ``role`` is ``reader`` or ``writer``."""
+    async def share_with(
+        self, file_id: str, email: str, role: str, *, message: str | None = None
+    ) -> None:
+        """Give a person access, told by the drive; ``role`` is ``reader`` or ``writer``.
+
+        ``message`` is added to what the drive writes them; None leaves its words alone.
+        """
         ...
 
     async def open_link(self, file_id: str) -> dict:

@@ -1,0 +1,8 @@
+Pre-Action Deliberative Block:
+Precede every tool call with an internal planning block under 40 words encapsulated strictly inside `<thought>` tags adhering to this schema:
+<thought>
+URL/PAGE: [Current domain or URL state] (round N)
+SUB-GOAL: [Single atomic operational objective]
+ACTION: [Tool and element reference, e.g. browser_click_tool on e12]
+EXPECTATION: [Specific visual or DOM transition anticipated in next observation]
+</thought>

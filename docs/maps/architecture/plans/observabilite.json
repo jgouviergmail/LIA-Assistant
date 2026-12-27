@@ -1,0 +1,101 @@
+{
+  "id": "observabilite",
+  "nav": "Observabilité",
+  "icon": "gauge",
+  "title": "Observabilité",
+  "lede": "Trois signaux partent du serveur : des métriques, des journaux structurés et des traces. Chacun a son magasin, Grafana les relit tous, et une alerte arrive avec son runbook. LIA lit aussi ses propres preuves.",
+  "facts": [
+    ["metrics", "métriques Prometheus"],
+    ["dashboards", "tableaux de bord Grafana"],
+    ["alerts", "alertes du cœur"],
+    ["runbooks", "fichiers de runbooks"]
+  ],
+  "bricks": ["t.metrics", "t.dashboards", "t.alerts", "t.logs", "t.tracing", "t.selfdiag", "t.operations", "f.diagnostics", "f.operations"],
+  "tables": [
+    {"key": "dashboards", "title": "Tableaux de bord Grafana", "note": "Fichiers de infrastructure/observability/grafana/dashboards."},
+    {"key": "alerts", "title": "Alertes du cœur", "note": "Règles de alerts-core.yml."}
+  ],
+  "diagrams": [
+    {
+      "caption": "Chaque signal a un lecteur. Une métrique que rien ne lit est refusée par une garde, comme une requête de tableau de bord sans producteur.",
+      "nw": 178,
+      "gx": 94,
+      "nodes": [
+        {"id": "exporters", "c": 0, "r": 0, "t": "Exporters", "s": "Hôte, conteneurs, PostgreSQL, Redis, sondes", "icon": "gauge", "path": ["infrastructure/observability/blackbox"]},
+        {"id": "api", "c": 0, "r": 1, "t": "API et workers", "s": "Métriques, journaux JSON, traces", "icon": "server", "brick": "t.metrics", "path": ["apps/api/src/infrastructure/observability"]},
+        {"id": "prom", "c": 1, "r": 0, "t": "Prometheus", "s": "Règles d'enregistrement", "icon": "chart-line", "kind": "store", "brick": "t.metrics", "path": ["infrastructure/observability/prometheus"]},
+        {"id": "loki", "c": 1, "r": 1, "t": "Loki", "s": "Journaux sans donnée personnelle", "icon": "logs", "kind": "store", "brick": "t.logs", "path": ["infrastructure/observability/loki", "infrastructure/observability/promtail"]},
+        {"id": "tempo", "c": 1, "r": 2, "t": "Tempo", "s": "Une trace par requête", "icon": "waypoints", "kind": "store", "brick": "t.tracing", "path": ["infrastructure/observability/tempo"]},
+        {"id": "langfuse", "c": 1, "r": 3, "t": "Langfuse", "s": "En option : chaque appel de modèle", "icon": "cpu", "kind": "store", "brick": "t.tracing"},
+        {"id": "alertm", "c": 2, "r": 0, "t": "Alertmanager", "s": "Une alerte, un runbook", "icon": "siren", "brick": "t.alerts", "path": ["infrastructure/observability/alertmanager", "docs/runbooks"]},
+        {"id": "grafana", "c": 2, "r": 1, "t": "Grafana", "s": "Un tableau par sous-système", "icon": "chart-no-axes-combined", "brick": "t.dashboards", "path": ["infrastructure/observability/grafana"]},
+        {"id": "notify", "c": 3, "r": 0, "t": "Notification d'alerte", "s": "Seuils par environnement", "icon": "bell"},
+        {"id": "selfdiag", "c": 3, "r": 1, "t": "Auto-diagnostic", "s": "LIA rassemble ses propres preuves", "icon": "stethoscope", "brick": "t.selfdiag", "bricks": ["f.diagnostics"], "path": ["apps/api/src/domains/diagnostics", "apps/api/src/infrastructure/telemetry"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "exporters", "b": "prom", "l": "scrute"},
+        {"a": "api", "b": "prom", "l": "/metrics"},
+        {"a": "api", "b": "loki", "l": "via Alloy"},
+        {"a": "api", "b": "tempo", "l": "OTLP"},
+        {"a": "api", "b": "langfuse", "l": "en option", "k": "dash"},
+        {"a": "prom", "b": "alertm", "l": "alertes"},
+        {"a": "prom", "b": "grafana"},
+        {"a": "loki", "b": "grafana"},
+        {"a": "tempo", "b": "grafana"},
+        {"a": "alertm", "b": "notify"},
+        {"a": "alertm", "b": "selfdiag", "l": "incident"}
+      ],
+      "scenarios": [
+        {"id": "metrique", "t": "Une métrique", "nodes": ["exporters", "api", "prom", "grafana", "alertm", "notify"], "note": "Définie dans le code, lue par un panneau, une règle ou une alerte."},
+        {"id": "journal", "t": "Un journal", "nodes": ["api", "loki", "grafana"], "note": "Structuré, sans donnée personnelle au-dessus de DEBUG, à libellés fermés."},
+        {"id": "incident", "t": "Un incident", "nodes": ["prom", "alertm", "notify", "selfdiag"], "note": "LIA rassemble les preuves au moment où l'incident survient, et le referme s'il se résout sans bruit."}
+      ]
+    },
+    {
+      "title": "Opérations sur l'hôte",
+      "caption": "Ce qui ne fait que lire part aussitôt ; toute action attend la confirmation de ses commandes exactes. La réponse revient même quand l'action a redémarré LIA.",
+      "nw": 168,
+      "gx": 64,
+      "gy": 92,
+      "nodes": [
+        {"id": "ask", "c": 0, "r": 0.5, "t": "Demande d'un administrateur", "s": "Depuis le chat ou l'écran", "icon": "message-square", "kind": "ext"},
+        {"id": "tool", "c": 1, "r": 0, "t": "Outil d'opérations", "s": "Lire, ou proposer des commandes", "icon": "wrench", "brick": "t.operations", "bricks": ["f.operations"], "path": ["apps/api/src/domains/agents/devops", "apps/api/src/domains/agents/tools/devops_tools.py"]},
+        {"id": "confirm", "c": 1, "r": 1, "t": "Confirmation", "s": "Le texte exact des commandes", "icon": "user-check", "kind": "hitl", "path": ["apps/api/src/domains/devops/service.py"]},
+        {"id": "run", "c": 2, "r": 0.5, "t": "Exécution durable", "s": "Une ligne revendiquée", "icon": "database", "kind": "store", "path": ["apps/api/src/domains/devops/models.py", "apps/api/src/domains/devops/repository.py"]},
+        {"id": "ssh", "c": 3, "r": 0, "t": "SSH à commande forcée", "s": "Clé d'hôte épinglée", "icon": "lock", "path": ["apps/api/src/infrastructure/devops"]},
+        {"id": "kit", "c": 4, "r": 0, "t": "Kit de l'hôte", "s": "Refuse la liste dure", "icon": "shield", "path": ["infrastructure/claude-cli/host"]},
+        {"id": "cli", "c": 4, "r": 1, "t": "Claude Code CLI", "s": "S'exécute sur l'hôte", "icon": "cpu", "kind": "ext"},
+        {"id": "verdict", "c": 3, "r": 1, "t": "Verdict de l'hôte", "s": "Lu par le worker, ou par le leader", "icon": "badge-check", "path": ["apps/api/src/domains/devops/verdict.py", "apps/api/src/domains/devops/recovery.py"]},
+        {"id": "tell", "c": 2, "r": 1.7, "t": "Annonce de l'issue", "s": "Une seule fois", "icon": "bell", "path": ["apps/api/src/domains/agents/devops/delivery.py"]},
+        {"id": "diag", "c": 0, "r": 2, "t": "Auto-diagnostic", "s": "LIA lit sa propre télémétrie", "icon": "stethoscope", "brick": "t.selfdiag", "path": ["apps/api/src/domains/diagnostics", "apps/api/src/infrastructure/telemetry"]},
+        {"id": "evidence", "c": 1, "r": 2.2, "t": "Preuves par recette", "s": "Prometheus, Loki, Alertmanager", "icon": "scan-search", "path": ["apps/api/src/domains/agents/diagnostics"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "ask", "b": "tool"},
+        {"a": "tool", "b": "confirm", "l": "action"},
+        {"a": "tool", "b": "run", "l": "lecture"},
+        {"a": "confirm", "b": "run", "l": "approuvé"},
+        {"a": "run", "b": "ssh"},
+        {"a": "ssh", "b": "kit"},
+        {"a": "kit", "b": "cli"},
+        {"a": "cli", "b": "verdict"},
+        {"a": "verdict", "b": "run", "l": "clôt", "lt": 0.55},
+        {"a": "verdict", "b": "tell"},
+        {"a": "diag", "b": "evidence"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Une métrique que personne ne voit est interdite", "d": "Chaque métrique définie dans le code est lue par un panneau, une règle ou une alerte. Le cliquet ne fait que retirer.", "door": "test_metric_coverage_ratchet_guard.py", "file": "apps/api/tests/unit/test_metric_coverage_ratchet_guard.py"},
+    {"t": "Un compteur qui n'a jamais tiré n'a pas de série", "d": "Un panneau lit « ou zéro », une alerte exige la série exportée à zéro dès le démarrage.", "door": "export_at_zero", "file": "apps/api/src/infrastructure/observability", "adr": [119], "sym": ["export_at_zero"]},
+    {"t": "La journalisation est configurée avant l'application", "d": "Ce qui journalise avant la configuration garde les réglages par défaut, sans filtre de niveau ni de données personnelles.", "door": "observability/logging_bootstrap.py", "file": "apps/api/src/infrastructure/observability/logging_bootstrap.py"},
+    {"t": "Aucune donnée personnelle au-dessus de DEBUG", "d": "Sous un nom de contenu, le filtre ne garde qu'un compte, un drapeau ou une absence. Une erreur de base est journalisée par ses faits, jamais par son texte.", "door": "test_log_content_guard.py", "file": "apps/api/tests/unit/test_log_content_guard.py", "adr": [317]},
+    {"t": "Un tableau de bord est tenu à ce qu'il énonce", "d": "Une commande écrit ce qu'une machine décide, une autre refuse le reste : un libellé absent de la série, une fenêtre plus courte que son pas.", "door": "task dashboards:fix, task lint:observability", "file": "scripts/observability/dashboard_lint.py", "adr": [333]},
+    {"t": "Un indicateur de latence n'observe qu'un tour attendu", "d": "Une porte unique vers les deux histogrammes de latence.", "door": "streaming/latency_sli.py", "file": "apps/api/src/domains/agents/services/streaming/latency_sli.py", "adr": [119]},
+    {"t": "Une jauge qui compte des lignes est posée depuis les lignes", "d": "Déplacée par incréments seuls, elle repart de zéro à chaque worker et devient négative.", "door": "IN_FLIGHT_GAUGES", "file": "scripts/audit/measure_metric_coverage.py", "adr": [185, 333], "sym": ["IN_FLIGHT_GAUGES"]},
+    {"t": "Le CLI s'exécute sous un kit que root possède", "d": "Une commande SSH forcée pour seule entrée, un crochet qui refuse la liste dure et ne laisse passer que le texte exact des commandes approuvées.", "door": "infrastructure/claude-cli/host/", "file": "infrastructure/claude-cli/host", "adr": [408]}
+  ]
+}

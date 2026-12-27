@@ -63,6 +63,10 @@ def _article(snapshot: NewsAssistSnapshot, *, with_words: bool) -> dict[str, Any
         shown["blocks"] = [
             {"id": block.id, "kind": block.kind, "text": block.text} for block in article.blocks
         ]
+        if article.marks:
+            shown["marks"] = [
+                {"block": mark.block_id, "original": mark.original} for mark in article.marks
+            ]
     return shown
 
 
@@ -124,6 +128,8 @@ def render_fact_check_prompt(snapshot: NewsAssistSnapshot) -> tuple[str, str, st
         text_chars=NEWS_FACT_TEXT_MAX_CHARS,
         answer_schema=schema,
     )
+    # A claim taken from a block whose figure is in doubt is judged on the publisher's words.
+    words = {mark.block_id: mark.original for mark in snapshot.evidence.documents[0].marks}
     payload = {
         "article": _article(snapshot, with_words=False),
         "claims": [
@@ -133,6 +139,7 @@ def render_fact_check_prompt(snapshot: NewsAssistSnapshot) -> tuple[str, str, st
                 "kind": claim.kind,
                 "article_words": claim.quote,
                 "domains": [domain.value for domain in claim.domains],
+                **({"publisher_words": words[claim.block]} if claim.block in words else {}),
             }
             for claim in snapshot.fact.claims
         ],

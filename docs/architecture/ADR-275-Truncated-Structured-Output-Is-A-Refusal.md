@@ -1,6 +1,7 @@
 # ADR-275 — A truncated structured output is a refusal, never a rescue
 
-**Status:** Accepted — 2026-09-08; amended 2026-09-27 (the ReAct loop)
+**Status:** Accepted — 2026-09-08; amended 2026-09-27 (the ReAct loop) and
+2026-12-22 (every provider's word for a cut answer)
 **Amends:** ADR-220 (shared JSON recovery), ADR-226 (document generation — "an
 overflow fails honestly"), ADR-258 (a permanent meeting failure is not
 requeued), ADR-272 (every spend site answers to both ceilings); the amendment
@@ -64,7 +65,8 @@ carried nothing.
    syntactically closed, so the budget stopped the stream *after* the object
    ended and nothing was lost. Refusing it would cost a valid document and a
    second bill. Both directions are pinned: a cut answer is refused, a whole
-   one carrying the same `finish_reason=length` is kept.
+   one carrying the same `finish_reason=length` is kept. *(What a library
+   parsed proves nothing of it: amendment 2026-12-22 (b).)*
 
 4. **Nothing retries it.** `get_structured_output_with_retry` re-raises it
    without a second attempt, and the two application-level replays found in the
@@ -97,10 +99,10 @@ carried nothing.
   metric, because a metric no panel reads is a metric nobody acts on
   (ADR-148), and the existing structured-failure counters already fire.
 - ADR-226's honesty sentence is true for the first time.
-- **Stated limit**: the streaming reasoning path holds no raw message, so it
-  cannot consult the verdict. It cannot silently shorten either — a cut tool
-  call fails to parse, which sends it to the buffered fallback, where the
-  verdict IS read.
+- **Stated limit, wrong** (corrected by the amendment 2026-12-22 (b)): the
+  streaming reasoning path was said to hold no raw message, and to be unable to
+  shorten silently because a cut tool call fails to parse. It holds one, and
+  the library closes the call instead of failing.
 - A meeting cut at the budget now dead-letters immediately with a message the
   person can act on, instead of retrying to the same end.
 
@@ -212,3 +214,177 @@ is never shown the cut text.
 4. **An alert**: no ReAct metric carries one; the answer now states the
    interruption to the person, the panel shows the rate, and the register
    keeps the reason.
+
+## Amendment 2026-12-22 — every provider's word for a cut answer
+
+**The defect.** The predicate read one word per provider, and three providers have more than
+one. Those answers passed for complete: the ReAct loop wrote them to the thread, the repair
+closed their open JSON, the direct calls sent them out.
+
+| Provider | Word | What it says |
+|---|---|---|
+| Anthropic | `stop_reason: model_context_window_exceeded` | The context window is full. Every model since Claude 4.5 accepts a request whose input and `max_tokens` exceed it together. « Treat the response as truncated. » |
+| Google | `finish_reason: CONTINUATION` | « The per-request token limit, but generation is not yet complete » (the installed SDK). |
+| DeepSeek | `finish_reason: insufficient_system_resource`, `aborted` | The provider interrupted the generation, with an HTTP 200. |
+
+They were found while adding the Claude 5.6 pair, whose migration guides ask for the first one.
+
+**The rule.** All of them are cuts for whoever reads the text: `is_output_truncated` is true,
+and the logic of none of its readers had to change. What differs is what the same request may
+bring the next time, and one function decides it, `raise_truncated`. A limit would be met
+again: `StructuredOutputTruncatedError`, never retried, permanent for a meeting. An
+interruption may not be: `StructuredOutputError`, which the retry wrapper asks again within
+its bound (`is_generation_interrupted`).
+
+**What is said.** The decision register no longer names a cause it cannot know: « cut before
+its end », in six languages, where it said « at its maximum length ». The provider's own word
+stays on the debug panel.
+
+**The guard.** `tests/unit/infrastructure/llm/test_output_truncation.py` sorts every stop the
+installed Anthropic (beta ones included), OpenAI and Google SDKs declare: an upgrade that
+brings a new one fails until someone says what LIA does with it. Played with the constants of
+the day before, it names the two words that were missed.
+
+The other providers publish their words outside any SDK LIA installs, so nothing watches them.
+Read on 2026-12-22: DeepSeek's are above; Qwen's API reference and Ollama's source have one
+word for a cut, `length`, which was already read; no list was found for Perplexity.
+
+**Proofs.** Read in the vendors' references and SDKs, then played through the production
+Claude and DeepSeek clients on a fake transport. Not measured on the real APIs.
+
+## Amendment 2026-12-22 (b) — « whole » is read here, never taken from a library's parser
+
+**The defect.** Decision 3 kept « a payload the provider parsed without any repair ». On the
+installed libraries (langchain-core 1.5.6) that proves nothing:
+
+- a streamed call is rebuilt by a parser made to show it while it is being written. It closes
+  what is open and drops characters from the end until something reads;
+- the library's JSON and Pydantic parsers do the same to an answer in one piece: on the door that
+  uses them (Ollama's `json_schema`), a cut answer was accepted every time;
+- Claude's API sends a call as an object, whole in shape and cut in its values. The vendor: run a
+  call only when the stop reason is `tool_use`, « even a closed block isn't safe to run ».
+
+And the verdict was read only once no answer had come. An answer its provider DECLINED after
+writing it whole was therefore used: six of six, on the six ways the door asks. One of them reads
+a confirmation, where « declined » became « confirm ».
+
+**The rule.** One order, for every door, in one piece or streamed
+(`structured_output_results.settle_answer`):
+
+| | The answer | What becomes of it |
+|---|---|---|
+| 1 | its provider says to discard it: declined (ADR-303), or out of its schema (ADR-306) | refused, however whole it looks |
+| 2 | whole: a text read strictly to its end, or a call an adapter read to its end | kept, even on the last allowed token |
+| 3 | cut | refused, before any repair |
+| 4 | complete but misspelt | repaired (ADR-100) |
+| 5 | anything else | a miss |
+
+A stream's calls are read again from the text they were written in (`streamed_calls`), so whoever
+consumes a stream meets the message an answer in one piece would have been. No call of a reply
+Claude cut is ever a whole one; its native JSON is, once read to its end.
+
+**Who may ask again.** One rule for the same request, `client_retries.may_be_asked_again`: an
+answer the model finished and nobody could use is asked again within the caller's bound; one that
+was cut, refused or declined (`StructuredOutputDeclinedError`) never is. « Sending the same
+request to the same model usually returns another refusal », says the vendor, and a declined
+answer was bought up to three times.
+
+**Nothing is bought twice in one call.** A stream that brought no answer used to be asked again in
+one piece, and the pair remembered in each worker (ADR-091). What the stream produced is now
+judged like any other answer, so the second purchase, its memory and
+`llm_reasoning_stream_double_call_total` are gone.
+
+**Proofs.** `test_structured_output_wire_verdicts.py` plays every provider, every form it is asked
+in and every ending, in one piece and streamed, through the installed clients on a fake
+transport. 246 of its cases failed on the code before. Not measured on the real APIs.
+
+## Amendment 2026-12-23 — no call that binds a tool is streamed
+
+The live reasoning display is retired
+([ADR-087](ADR-087-Native-ChatOpenAI-And-Per-Provider-Reasoning.md), amendment of the same day),
+and it was the only consumer of a stream of a tool-bound call. `streamed_calls` leaves with it:
+nothing reads a stream's calls again from their text, because no such stream is asked for.
+
+What holds the rule now:
+
+- every door of the structured output asks its provider in one piece, a client built to stream
+  included (`_in_one_piece`), and the auto-tool door is Claude's alone: a miss there is refused,
+  a failed call raised as itself, never answered by another request;
+- a JSON answer is still validated as the text it arrived as, so a client that reads every
+  answer as a stream by construction (Ollama's) changes nothing to the verdict;
+- only a slot that writes words for a person is built to stream, and none of those binds a
+  tool: the factory's list is held exhaustive over the slot registry
+  (`test_one_request_per_model_call.py`), with the guard that nothing in `src` asks a model for
+  a stream of events.
+
+The wire-verdict proofs keep two ways of asking, a client built in one piece and a client built
+to stream by itself; the third, the watched call, left with the code it covered.
+
+## Amendment 2026-12-23 (b) — a stop word nobody knows ends no answer
+
+**Found.** Every verdict above reads a word the provider gives the end of its answer, and each
+list of words was open: a word in none of them ended a FINISHED answer. Read in the installed
+adapters that day: langchain-google-genai writes `UNKNOWN_<n>` for a reason its SDK cannot
+name; langchain-openai copies the status of a Responses API answer into `finish_reason`, and
+four of its six states (`failed`, `cancelled`, `in_progress`, `queued`) were read by nobody, as
+was an `incomplete` answer whose reason was neither of the two the SDK declares; and a word a
+provider adds tomorrow needs no SDK upgrade to arrive.
+
+**Decision.** The owner asked for it on 2026-12-23. The vocabulary is closed, in one place
+(`output_truncation`):
+
+- every word LIA reads an end from is declared there, sorted: the model ended its answer or
+  handed over its calls; a cut; an interruption; a word another predicate reads (a refusal, a
+  pause, an unmatched schema, an incomplete answer through its reason); a word an SDK declares
+  and that stays read as before (below);
+- a word in none of those lists, in `stop_reason`, `finish_reason` or `done_reason`, is an
+  INTERRUPTION (`unknown_stop`, read by `is_generation_interrupted`), and so is a Responses API
+  answer that never completed. Every reader of a cut follows with no change of its own: a
+  text is withheld, a structure is kept only if it came whole and is never repaired, the loop
+  ends on `output_truncated`, and the same request may be asked again, within its caller's
+  bound. No call of a reply Claude ended on an unknown word is used (`may_close_a_cut_call`);
+- where the SDK parses the answer inside the call (OpenAI's strict schema), the same verdict is
+  read from the response object the failed parse carries (`is_failed_parse_interrupted`):
+  until then it read as the model's validation defect;
+- a stream is judged on its END: a refusal holds whatever chunk says it, and how the answer
+  ended is what the last chunk that names an end says (`names_an_end`), because a frame may
+  carry a word of its own for « not finished yet »;
+- each unknown word is logged once per worker (`model_stop_word_unknown`, with its field and
+  what names the provider), a bounded number of them, and the verdict never depends on it.
+
+**Left as they were.** Ten words an SDK or a vendor declares keep the reading they had, each
+with its reason in the module: `compaction` (no request of LIA asks for one), Gemini's
+`FINISH_REASON_UNSPECIFIED`, `OTHER`, `MALFORMED_FUNCTION_CALL`, `UNEXPECTED_TOOL_CALL`,
+`TOO_MANY_TOOL_CALLS`, `NO_IMAGE` and `IMAGE_OTHER`, Ollama's `load` and `unload`. An answer
+that holds nothing is read as empty whatever ended it. `OTHER` is the open one: Google does not
+say whether the text before it is whole, and it is still read as an answer.
+
+**What it costs.** A provider that starts ending FINISHED answers on a new word has its texts
+withheld and its unfinished structures refused until the word is sorted here: a degradation
+that is said (the log line, the existing counters of cut answers), where the opposite error was
+silent. The census test fails on any word an installed SDK declares and nobody sorted, so an
+upgrade cannot bring one in unseen; a word no SDK types (DeepSeek's, Ollama's, any compatible
+server's) is caught only when it is met.
+
+**Proofs.** `test_output_truncation.py` sorts every word the installed SDKs declare, with
+DeepSeek's and Ollama's references. `test_stop_words_on_the_wire.py` plays the client LIA builds
+for each of the seven providers on a transport with no network: a finished answer ends on a
+known word in one piece and once a stream's chunks are added up, and an unknown one withholds
+the answer through each of them, shown as it comes included. `test_structured_output_wire_verdicts.py`
+plays the same end through every door of the structured output. Nineteen mutations of the
+three modules were run in memory against those tests.
+
+**A gateway's own word is declared by its operator** (added the same day, at the owner's
+request). The cost above falls hardest on a compatible gateway that ends EVERY finished
+answer on a word of its own: no SDK declares it, so nothing warns before the first answer is
+withheld, and the remedy was a change of code. `LLM_FINISHED_STOP_WORDS` names such words
+(comma-separated, case kept, empty by default): a declared word ends a finished answer for
+every reader, through the one predicate that decides « LIA reads an end from this word »
+(`output_truncation._reads_an_end_from`). The closed vocabulary keeps its two properties. A
+word LIA sorts is read there first, so declaring `length` or `max_tokens` changes nothing: an
+operator can add a finished end, never turn a cut into an answer. And the setting holds words
+only — one token of a stop word's shape, of a log line's length, sixteen at most — or the
+application refuses to start (`core/config/llm.py`). The word applies to every provider: a
+deployment declares what its own gateway says, and a real provider's new word is still
+sorted in the code. Proofs: `test_llm_stop_words_settings.py`, and
+`TestAWordItsOperatorDeclared` in `test_output_truncation.py`.

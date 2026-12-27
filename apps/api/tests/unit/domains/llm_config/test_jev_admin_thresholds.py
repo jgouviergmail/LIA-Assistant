@@ -84,9 +84,8 @@ async def test_a_value_set_back_to_its_default_is_no_longer_stored() -> None:
         (EMAIL, {"priority": Decimal("1.01")}),
         (EMAIL, {"priority": Decimal("0.805")}),
         (JevUsage.RADIO_VERIFICATION, {"line_margin": Decimal("0.45")}),
-        (JevUsage.OBSERVE_MEMORY, {"empty": Decimal("0.90")}),
     ],
-    ids=["unknown-key", "below", "above", "past-the-hundredth", "margin-above", "no-gate"],
+    ids=["unknown-key", "below", "above", "past-the-hundredth", "margin-above"],
 )
 async def test_an_unusable_value_is_422_and_writes_nothing(
     usage: JevUsage, values: dict[str, Decimal]
@@ -108,9 +107,12 @@ def test_an_empty_or_non_numeric_body_is_refused_by_the_schema() -> None:
 
 async def test_get_reports_each_gate_and_whether_it_stays_qualified() -> None:
     routing = _routing({EMAIL.value: '{"priority":"0.5"}'})
+    statistics = AsyncMock()
+    statistics.observation_span.return_value = (None, 0)
     with (
         patch.object(module, "read_routing", AsyncMock(return_value=routing)),
         patch.object(module, "read_configuration", AsyncMock(return_value=("ready", None))),
+        patch.object(module, "JevStatisticsRepository", return_value=statistics),
     ):
         settings = await module.get_jev_settings(AsyncMock())
     by_usage = {status.usage: status for status in settings.usages}
@@ -127,7 +129,5 @@ async def test_get_reports_each_gate_and_whether_it_stays_qualified() -> None:
         1.0,
     )
     assert by_usage[JevUsage.MEETING_TEMPLATE].qualified
-    assert (
-        by_usage[JevUsage.OBSERVE_MEMORY].gates == []
-        and by_usage[JevUsage.OBSERVE_MEMORY].qualified
-    )
+    # Every usage reports the gates it decides or observes through.
+    assert all(status.gates for status in settings.usages)

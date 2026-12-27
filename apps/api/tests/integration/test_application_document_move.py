@@ -7,7 +7,11 @@ import pytest
 from sqlalchemy import select
 
 from src.core.config import settings
-from src.core.constants import RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT
+from src.core.constants import (
+    RAG_LEXICAL_FILL_BATCH_SIZE,
+    RAG_LEXICAL_FILL_BUDGET_SECONDS,
+    RAG_SPACES_EMBEDDING_DIMENSIONS_DEFAULT,
+)
 from src.core.exceptions import ResourceConflictError
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.document_move import (
@@ -15,6 +19,7 @@ from src.domains.agents.application.document_move import (
     prepare_document_move,
 )
 from src.domains.agents.application.document_move_schemas import DocumentMoveInput
+from src.domains.rag_spaces.lexical_fill import fill_pending_lexemes
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGSpace
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from tests.helpers.committed_account_session import async_session as async_session
@@ -26,6 +31,7 @@ pytestmark = pytest.mark.integration
     "obstacle",
     [
         "none",
+        "words_filled",
         "changed",
         "chunk_changed",
         "lost_ack",
@@ -78,6 +84,11 @@ async def test_native_document_move_is_exact_and_keeps_files_on_unknown_commit(
         DocumentMoveInput(space_id=source_id, document_ids=[identity], target_space_id=target_id),
     )
     assert original.read_bytes() == b"data" and not destination.exists()
+    if obstacle == "words_filled":
+        # Derived from the passage's text by the maintenance: no act of the person.
+        await fill_pending_lexemes(
+            batch_size=RAG_LEXICAL_FILL_BATCH_SIZE, budget_seconds=RAG_LEXICAL_FILL_BUDGET_SECONDS
+        )
     if obstacle == "changed":
         document.original_filename = "Changed since consent"
         await async_session.commit()
@@ -113,7 +124,7 @@ async def test_native_document_move_is_exact_and_keeps_files_on_unknown_commit(
 
         monkeypatch.setattr(async_session, "commit", lost)
     receipt = PreferenceWriteReceipt()
-    if obstacle not in {"none", "cleanup_failed"}:
+    if obstacle not in {"none", "words_filled", "cleanup_failed"}:
         with pytest.raises(
             (ResourceConflictError, CommandRejected, OSError, asyncio.CancelledError)
         ) as rejected:

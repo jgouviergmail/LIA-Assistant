@@ -1,0 +1,394 @@
+[
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    cfg->active_percent = level;",
+    "mutant": "    cfg->active_percent = DISPLAY_BRIGHTNESS_ACTIVE_PERCENT;",
+    "test": "test_brightness",
+    "proves": "the person's level is the level while the companion listens"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    cfg->rest_percent = at_level(DISPLAY_BRIGHTNESS_REST_PERCENT, level);",
+    "mutant": "    cfg->rest_percent = DISPLAY_BRIGHTNESS_REST_PERCENT;",
+    "test": "test_brightness",
+    "proves": "rest keeps its share of the person's level"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    cfg->asleep_percent = at_level(DISPLAY_BRIGHTNESS_ASLEEP_PERCENT, level);",
+    "mutant": "    cfg->asleep_percent = DISPLAY_BRIGHTNESS_ASLEEP_PERCENT;",
+    "test": "test_brightness",
+    "proves": "sleep keeps its share of the person's level"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    cfg->mood_swing_percent = at_level(DISPLAY_BRIGHTNESS_MOOD_SWING_PERCENT, level);",
+    "mutant": "    cfg->mood_swing_percent = DISPLAY_BRIGHTNESS_MOOD_SWING_PERCENT;",
+    "test": "test_brightness",
+    "proves": "what the mood moves keeps its share of the person's level"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    cfg->startled_lift_percent = at_level(DISPLAY_BRIGHTNESS_STARTLED_LIFT_PERCENT, level);",
+    "mutant": "    cfg->startled_lift_percent = DISPLAY_BRIGHTNESS_STARTLED_LIFT_PERCENT;",
+    "test": "test_brightness",
+    "proves": "what a startled face lights up by keeps its share of the person's level"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    const int level = within(level_percent, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT, 100);",
+    "mutant": "    const int level = within(level_percent, 0, 100);",
+    "test": "test_brightness",
+    "proves": "a level under the least a person may choose is read as that least"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    const int level = within(level_percent, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT, 100);",
+    "mutant": "    const int level = within(level_percent, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT, 250);",
+    "test": "test_brightness",
+    "proves": "a level beyond the brightest is the brightest, for every moment"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    return (int)lroundf((float)template_percent * (float)level /",
+    "mutant": "    return (int)((float)template_percent * (float)level /",
+    "test": "test_brightness",
+    "proves": "a share is taken to the nearest point"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "kept_percent >= DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT && kept_percent <= 100;",
+    "mutant": "kept_percent >= 0 && kept_percent <= 100;",
+    "test": "test_brightness",
+    "proves": "a kept number under the least level is no level: the template's"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "kept_percent >= DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT && kept_percent <= 100;",
+    "mutant": "kept_percent >= DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT && kept_percent <= 255;",
+    "test": "test_brightness",
+    "proves": "nothing kept reads as no level: the template's"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    return within(a_level ? kept_percent : DISPLAY_BRIGHTNESS_ACTIVE_PERCENT,",
+    "mutant": "    return within(a_level ? kept_percent : 100,",
+    "test": "test_brightness",
+    "proves": "with nothing kept the level is the template's"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "                  within(ceiling_percent, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT, 100));",
+    "mutant": "                  within(ceiling_percent, 100, 100));",
+    "test": "test_brightness",
+    "proves": "a level kept above a ceiling lowered since is the ceiling"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "                  within(ceiling_percent, DISPLAY_BRIGHTNESS_LEVEL_MIN_PERCENT, 100));",
+    "mutant": "                  within(ceiling_percent, 0, 100));",
+    "test": "test_brightness",
+    "proves": "a ceiling that is none still leaves a level the bar can show"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    moment->asleep = face->asleep && !card;",
+    "mutant": "    moment->asleep = face->asleep;",
+    "test": "test_brightness",
+    "proves": "a card is never lit as closed eyes are"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "    moment->asleep = face->asleep && !card;",
+    "mutant": "    (void)0;",
+    "test": "test_brightness",
+    "proves": "whether its eyes sleep is the face's to say"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    if (card->touch_bar >= card->bar_count) {",
+    "mutant": "    if (false) {",
+    "test": "test_layer_card",
+    "proves": "a bar that is no more is not moved, and leaves nothing to take"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->bars[card->touch_bar].moved = false;",
+    "mutant": "        (void)0;",
+    "test": "test_layer_card",
+    "proves": "a bar that comes back starts afresh"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "           card->page == LAYER_CARD_ROWS && card->bar_count > 0 && !card->closing;",
+    "mutant": "           card->page == LAYER_CARD_ROWS && !card->closing;",
+    "test": "test_layer_card",
+    "proves": "with no bar there is no page to turn to: asked on, it goes"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "           card->page == LAYER_CARD_ROWS && card->bar_count > 0 && !card->closing;",
+    "mutant": "           card->page == LAYER_CARD_ROWS && card->bar_count > 0;",
+    "test": "test_layer_card",
+    "proves": "asked away, a press more does not call its bars back"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "           card->page == LAYER_CARD_ROWS && card->bar_count > 0 && !card->closing;",
+    "mutant": "           card->bar_count > 0 && !card->closing;",
+    "test": "test_layer_card",
+    "proves": "asked on from its bars, it goes away: the round ends on the face"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    return (card->phase == LAYER_CARD_ON || card->phase == LAYER_CARD_LEAVING) &&",
+    "mutant": "    return card->phase == LAYER_CARD_ON &&",
+    "test": "test_layer_card",
+    "proves": "its time up on its rows, asked on, its bars come all the same"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    return (card->phase == LAYER_CARD_ON || card->phase == LAYER_CARD_LEAVING) &&",
+    "mutant": "    return (card->phase == LAYER_CARD_ON || card->phase == LAYER_CARD_TURNING) &&",
+    "test": "test_layer_card",
+    "proves": "asked on again while its page turns, it goes away: three quick presses are the round"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->phase = LAYER_CARD_TURNING;\n        card->phase_ms = 0.0f;\n        return;",
+    "mutant": "        card->phase = LAYER_CARD_TURNING;\n        return;",
+    "test": "test_layer_card",
+    "proves": "its page waits for the dark from the press, however long its rows were there"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    if (has_a_page_to_turn_to(card)) {",
+    "mutant": "    if (has_a_page_to_turn_to(card) && false) {",
+    "test": "test_layer_card",
+    "proves": "asked on from its rows, it turns to its bars"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    card->touch_bar = card->page == LAYER_CARD_BARS ? nearest_bar(card, y) : -1;",
+    "mutant": "    card->touch_bar = nearest_bar(card, y);",
+    "test": "test_layer_card",
+    "proves": "the finger that turned the page moves no bar"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    if (card->phase == LAYER_CARD_TURNING) {\n        /* Down while the page turns",
+    "mutant": "    if (false) {\n        /* Down while the page turns",
+    "test": "test_layer_card",
+    "proves": "a finger that lands while the page turns does not call the rows back"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->touching = true;\n        return true;\n    }\n    if (!card->touching) {",
+    "mutant": "        return true;\n    }\n    if (!card->touching) {",
+    "test": "test_layer_card",
+    "proves": "a finger down while the page turns has no bar on the page that comes"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "            card->page = LAYER_CARD_BARS;",
+    "mutant": "            (void)0;",
+    "test": "test_layer_card",
+    "proves": "in the dark, the bars replace the rows"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "            card->box = card->bars_box;",
+    "mutant": "            (void)0;",
+    "test": "test_layer_card",
+    "proves": "drawn band by band, the bars are whole: the card's box is the page's"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->page = LAYER_CARD_ROWS; /* it comes on its rows */",
+    "mutant": "        (void)0; /* it comes on its rows */",
+    "test": "test_layer_card",
+    "proves": "gone from its bars, it comes back on its rows"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->page = LAYER_CARD_ROWS;\n        card->phase = card->phase == LAYER_CARD_TURNING",
+    "mutant": "        (void)0;\n        card->phase = card->phase == LAYER_CARD_TURNING",
+    "test": "test_layer_card",
+    "proves": "shown with no bar, it is on its rows: there is no page of bars"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->phase = card->phase == LAYER_CARD_TURNING ? LAYER_CARD_ON : card->phase;",
+    "mutant": "        (void)0;",
+    "test": "test_layer_card",
+    "proves": "shown with no bar while it turns, it stays on its rows"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    return card->phase == LAYER_CARD_DARKENING || card->phase == LAYER_CARD_TURNING ||",
+    "mutant": "    return card->phase == LAYER_CARD_DARKENING ||",
+    "test": "test_layer_card",
+    "proves": "the page turns through dark"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    return card->phase == LAYER_CARD_ON || card->phase == LAYER_CARD_TURNING ||",
+    "mutant": "    return card->phase == LAYER_CARD_ON ||",
+    "test": "test_layer_card",
+    "proves": "while its page turns the card is still in place of the face"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->box = join(before, card->box);",
+    "mutant": "        (void)before;",
+    "test": "test_layer_card",
+    "proves": "shown again, what it showed is sent with what it shows"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    return abs(value - bound) < abs(value - stepped) ? bound : stepped;",
+    "mutant": "    return abs(value - bound) < abs(value - stepped) ? stepped : stepped;",
+    "test": "test_layer_card",
+    "proves": "a bound that is no step is reached"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    value = within(value, bar->lowest, bar->highest);",
+    "mutant": "    value = within(value, 0, BAR_FULL);",
+    "test": "test_layer_card",
+    "proves": "a value given outside a bar's bounds is read as the bound"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    bar->highest = given->highest > 0 && given->highest < BAR_FULL ? given->highest : BAR_FULL;",
+    "mutant": "    bar->highest = given->highest > 0 ? given->highest : BAR_FULL;",
+    "test": "test_layer_card",
+    "proves": "a highest beyond the scale is the scale's"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    bar->highest = given->highest > 0 && given->highest < BAR_FULL ? given->highest : BAR_FULL;",
+    "mutant": "    bar->highest = given->highest < BAR_FULL ? given->highest : BAR_FULL;",
+    "test": "test_layer_card",
+    "proves": "a bar left at zeroes has the whole range"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    bar->lowest = within(given->lowest, 0, bar->highest);",
+    "mutant": "    bar->lowest = given->lowest;",
+    "test": "test_layer_card",
+    "proves": "a lowest that is none is read as what it can be"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    const float range = (float)(bar->highest - bar->lowest);",
+    "mutant": "    const float range = (float)BAR_FULL;",
+    "test": "test_layer_card",
+    "proves": "a bar's length is its range"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "                                    (float)bar->lowest),",
+    "mutant": "                                    0.0f),",
+    "test": "test_layer_card",
+    "proves": "past its lowest, the way gone is not owed back"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "                              (float)bar->highest);",
+    "mutant": "                              (float)BAR_FULL);",
+    "test": "test_layer_card",
+    "proves": "past its highest, the way gone is not owed back"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    const float share = range > 0 ? (float)(bar->value - bar->lowest) / (float)range : 1.0f;",
+    "mutant": "    const float share = range > 0 ? (float)bar->value / (float)BAR_FULL : 1.0f;",
+    "test": "test_layer_card",
+    "proves": "the knob goes from one end of the track to the other over the bar's range"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    const float share = range > 0 ? (float)(bar->value - bar->lowest) / (float)range : 1.0f;",
+    "mutant": "    const float share = range > 0 ? (float)(bar->value - bar->lowest) / (float)range : 0.0f;",
+    "test": "test_layer_card",
+    "proves": "a bar of one value is full"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    const int reach = (int)ceilf(half) + 1;",
+    "mutant": "    const int reach = (int)ceilf(half) - 1;",
+    "test": "test_layer_card",
+    "proves": "a bar's track is as thick as it is said to be"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "            const float away = dx > 0.0f ? sqrtf(dx * dx + dy * dy) : fabsf(dy);",
+    "mutant": "            const float away = dx > 0.0f ? fabsf(dy) : fabsf(dy);",
+    "test": "test_layer_card",
+    "proves": "a bar's track ends in a round cap, not a square one"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "            const float light = px <= knob_x ? 255.0f : (float)card->cfg.track_light;",
+    "mutant": "            const float light = px > knob_x ? 255.0f : (float)card->cfg.track_light;",
+    "test": "test_layer_card",
+    "proves": "a bar's track is lit up to its knob and dim beyond"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        const float light = page == (int)card->page ? 255.0f : (float)card->cfg.track_light;",
+    "mutant": "        const float light = page != (int)card->page ? 255.0f : (float)card->cfg.track_light;",
+    "test": "test_layer_card",
+    "proves": "the lit dot is the page shown"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    if (card->bar_count <= 0) {\n        return;\n    }\n    for (int page = 0; page < PAGE_COUNT; page++) {",
+    "mutant": "    for (int page = 0; page < PAGE_COUNT; page++) {",
+    "test": "test_layer_card",
+    "proves": "one page: no dot to tell another"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    eyes_rect_t ink = page_dots_box(card);\n    for (int r = 0; r < count; r++) {",
+    "mutant": "    eyes_rect_t ink = {0, 0, 0, 0};\n    for (int r = 0; r < count; r++) {",
+    "test": "test_layer_card",
+    "proves": "drawn band by band, the rows have their dots: the dots are in the page's box"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    eyes_rect_t ink = page_dots_box(card);\n    for (int b = 0; b < card->bar_count; b++) {",
+    "mutant": "    eyes_rect_t ink = {0, 0, 0, 0};\n    for (int b = 0; b < card->bar_count; b++) {",
+    "test": "test_layer_card",
+    "proves": "drawn band by band, the bars have their dots"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    if (index < 0 || card->touch_bar != index || !card->bars[index].moved) {",
+    "mutant": "    if (index < 0 || card->touch_bar != index) {",
+    "test": "test_layer_card",
+    "proves": "a finger that only landed on a bar has moved nothing to follow"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    card->phase = LAYER_CARD_ON;\n    card->phase_ms = 0.0f;\n    card->slide_known = false;",
+    "mutant": "    card->phase_ms = 0.0f;\n    card->slide_known = false;",
+    "test": "test_layer_card",
+    "proves": "on its way out, a finger brings it back"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    card->slide_known = false;",
+    "mutant": "    (void)0;",
+    "test": "test_layer_card",
+    "proves": "each touch counts from where it lands"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        (card->screen_w - room_between(card, top - 2, top + block + 2)) / 2 + cfg->bar_margin_px;",
+    "mutant": "        (card->screen_w - card->screen_w) / 2 + cfg->bar_margin_px;",
+    "test": "test_round_screen",
+    "proves": "on the disc the bars keep their margin from its edge"
+  }
+]

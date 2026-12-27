@@ -187,6 +187,9 @@ class ClientRegistry:
             from src.domains.connectors.clients.google_gmail_client import (
                 GoogleGmailClient,
             )
+            from src.domains.connectors.clients.google_lia_mailbox_client import (
+                GoogleLiaMailboxClient,
+            )
             from src.domains.connectors.clients.google_people_client import (
                 GooglePeopleClient,
             )
@@ -197,6 +200,7 @@ class ClientRegistry:
             # Register Google OAuth clients
             cls.register_client(ConnectorType.GOOGLE_CONTACTS, GooglePeopleClient)
             cls.register_client(ConnectorType.GOOGLE_GMAIL, GoogleGmailClient)
+            cls.register_client(ConnectorType.GOOGLE_LIA_MAILBOX, GoogleLiaMailboxClient)
             cls.register_client(ConnectorType.GOOGLE_CALENDAR, GoogleCalendarClient)
             cls.register_client(ConnectorType.GOOGLE_DRIVE, GoogleDriveClient)
             cls.register_client(ConnectorType.GOOGLE_TASKS, GoogleTasksClient)

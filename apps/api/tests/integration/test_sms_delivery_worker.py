@@ -5,12 +5,15 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.domains.agents.effects.models import AgentEffect, EffectStatus
+from src.domains.connectors.models import Connector, ConnectorStatus, ConnectorType
 from src.domains.ingestion.delivery_types import DeliveryDisposition, DeliveryResult
 from src.domains.ingestion.models import IngestionDelivery, IngestionReceipt
+from src.domains.lia_mailbox import capability as capability_switch
 from src.domains.notifications.models import NotificationNotice, UserFCMToken
 from src.domains.notifications.preference_repository import NotificationPreferenceRepository
 from src.domains.shared.notification_events import NotificationChannel, NotificationEvent
@@ -486,3 +489,151 @@ async def test_an_ntfy_subscription_is_one_more_destination(
 
     expected = {"sse", f"device:{device}"} | ({"ntfy"} if reached else set())
     assert set(sent) == expected and len(sent) == len(expected)
+
+
+# --- the e-mail from LIA's own mailbox (spec 2026-12-23) ---------------------------------
+
+
+async def _mailbox_for_lia(engine, owner, monkeypatch, *, status=ConnectorStatus.ACTIVE) -> None:
+    """The account has a mailbox for LIA, and the capability is offered."""
+
+    async def offered(*_) -> bool:
+        return True
+
+    monkeypatch.setattr(settings, "lia_mailbox_enabled", True)
+    monkeypatch.setattr(capability_switch, "is_capability_enabled", offered)
+    async with AsyncSession(engine) as db:
+        db.add(
+            Connector(
+                user_id=owner,
+                connector_type=ConnectorType.GOOGLE_LIA_MAILBOX,
+                status=status,
+                scopes=[],
+                credentials_encrypted="sealed",
+                connector_metadata={},
+            )
+        )
+        await db.commit()
+
+
+async def _switch_email_on(engine, owner) -> None:
+    async with AsyncSession(engine) as db:
+        await NotificationPreferenceRepository(db).set_channel(
+            owner, NotificationEvent.SMS, NotificationChannel.EMAIL, True
+        )
+        await db.commit()
+
+
+def _accepted(destination: str) -> float:
+    """How many deliveries the worker counted as accepted for one kind of destination."""
+    from prometheus_client import REGISTRY
+
+    labels = {"destination": destination, "outcome": DeliveryDisposition.ACCEPTED.value}
+    return REGISTRY.get_sample_value("ingestion_delivery_outcomes_total", labels) or 0.0
+
+
+async def test_an_sms_switched_to_email_gets_one_more_destination(
+    async_engine, committed_actor, monkeypatch
+):
+    from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
+
+    await _mailbox_for_lia(async_engine, committed_actor, monkeypatch)
+    await _switch_email_on(async_engine, committed_actor)
+    device = await seed(async_engine, committed_actor)
+    transport = _Recording()
+    before = {where: _accepted(where) for where in ("email", "sse", "device")}
+
+    await IngestionDeliveryWorker(sessions(async_engine), transport).run_once(limit=10)
+
+    sent = [x.destination_key for x in transport.sent]
+    assert sorted(sent) == sorted(["sse", f"device:{device}", "email"])
+    # The notice, never the message: what an e-mail carries is what a push shows.
+    assert all("Private original body" not in repr(x) for x in transport.sent)
+    # Each outcome is counted where it went: an e-mail is neither a stream nor a device.
+    assert {where: _accepted(where) - before[where] for where in before} == {
+        "email": 1,
+        "sse": 1,
+        "device": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("mailbox", "switched_on"),
+    [("none", True), ("in_error", True), ("active", False)],
+)
+async def test_an_sms_is_not_emailed_without_an_active_mailbox_and_its_switch(
+    async_engine, committed_actor, monkeypatch, mailbox, switched_on
+):
+    from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
+
+    if mailbox != "none":
+        status = ConnectorStatus.ACTIVE if mailbox == "active" else ConnectorStatus.ERROR
+        await _mailbox_for_lia(async_engine, committed_actor, monkeypatch, status=status)
+    if switched_on:
+        # Stored on (the person switched it on while the mailbox worked): kept, not honoured.
+        await _switch_email_on(async_engine, committed_actor)
+    device = await seed(async_engine, committed_actor)
+    transport = _Recording()
+
+    await IngestionDeliveryWorker(sessions(async_engine), transport).run_once(limit=10)
+
+    assert sorted(x.destination_key for x in transport.sent) == sorted(["sse", f"device:{device}"])
+    # No destination was even written for it: nothing to claim, nothing to cancel.
+    async with AsyncSession(async_engine) as db:
+        written = await db.scalar(
+            select(func.count())
+            .select_from(IngestionDelivery)
+            .where(
+                IngestionDelivery.user_id == committed_actor,
+                IngestionDelivery.destination_key == "email",
+            )
+        )
+    assert written == 0
+
+
+async def test_an_email_switched_off_after_the_fan_out_never_leaves(
+    async_engine, committed_actor, monkeypatch
+):
+    from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
+
+    await _mailbox_for_lia(async_engine, committed_actor, monkeypatch)
+    await _switch_email_on(async_engine, committed_actor)
+    device = await seed(async_engine, committed_actor)
+    transport = _Recording()
+    worker = IngestionDeliveryWorker(sessions(async_engine), transport)
+    await worker.run_once(limit=1)  # the fan-out alone: its destinations wait
+    assert transport.sent == []
+    async with AsyncSession(async_engine) as db:
+        await NotificationPreferenceRepository(db).set_channel(
+            committed_actor, NotificationEvent.SMS, NotificationChannel.EMAIL, False
+        )
+        await db.commit()
+
+    await worker.run_once(limit=10)
+
+    # The push stayed on: its destinations left; the e-mail's was cancelled.
+    assert sorted(x.destination_key for x in transport.sent) == sorted(["sse", f"device:{device}"])
+    async with AsyncSession(async_engine) as db:
+        state = await db.scalar(
+            select(IngestionDelivery.state).where(
+                IngestionDelivery.user_id == committed_actor,
+                IngestionDelivery.destination_key == "email",
+            )
+        )
+    assert state == "cancelled"
+
+
+async def test_a_push_switched_off_leaves_the_email_its_own_switch(
+    async_engine, committed_actor, monkeypatch
+):
+    from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
+
+    await _mailbox_for_lia(async_engine, committed_actor, monkeypatch)
+    await _switch_email_on(async_engine, committed_actor)
+    await _switch_off(async_engine, committed_actor, NotificationChannel.PUSH)
+    await seed(async_engine, committed_actor)
+    transport = _Recording()
+
+    await IngestionDeliveryWorker(sessions(async_engine), transport).run_once(limit=10)
+
+    assert sorted(x.destination_key for x in transport.sent) == ["email", "sse"]

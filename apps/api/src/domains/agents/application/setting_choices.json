@@ -2501,7 +2501,7 @@
       "in_progress": "进行中",
       "waiting": "等待中",
       "confirming": "待确认",
-      "validating": "待确认",
+      "validating": "待验收",
       "done": "已完成"
     }
   },
@@ -2547,6 +2547,7 @@
     "fr": {
       "me": "Moi",
       "lia": "LIA",
+      "admin": "L'administration",
       "unknown": "Quelqu'un d'autre",
       "held_by": "Détenu par {{name}}",
       "owned_by": "De {{name}}"
@@ -2554,6 +2555,7 @@
     "en": {
       "me": "Me",
       "lia": "LIA",
+      "admin": "The administration",
       "unknown": "Someone else",
       "held_by": "Held by {{name}}",
       "owned_by": "From {{name}}"
@@ -2561,6 +2563,7 @@
     "de": {
       "me": "Ich",
       "lia": "LIA",
+      "admin": "Die Administration",
       "unknown": "Jemand anderes",
       "held_by": "Gehalten von {{name}}",
       "owned_by": "Von {{name}}"
@@ -2568,6 +2571,7 @@
     "es": {
       "me": "Yo",
       "lia": "LIA",
+      "admin": "La administración",
       "unknown": "Otra persona",
       "held_by": "En manos de {{name}}",
       "owned_by": "De {{name}}"
@@ -2575,6 +2579,7 @@
     "it": {
       "me": "Io",
       "lia": "LIA",
+      "admin": "L'amministrazione",
       "unknown": "Qualcun altro",
       "held_by": "In carico a {{name}}",
       "owned_by": "Da {{name}}"
@@ -2582,6 +2587,7 @@
     "zh-CN": {
       "me": "我",
       "lia": "LIA",
+      "admin": "管理员",
       "unknown": "其他人",
       "held_by": "由 {{name}} 负责",
       "owned_by": "来自 {{name}}"
@@ -2589,22 +2595,34 @@
   },
   "workboard.lane": {
     "fr": {
-      "unfiled": "À catégoriser"
+      "unfiled": "À catégoriser",
+      "ideas": "Idées",
+      "bugs": "Bugs"
     },
     "en": {
-      "unfiled": "To categorize"
+      "unfiled": "To categorize",
+      "ideas": "Ideas",
+      "bugs": "Bugs"
     },
     "de": {
-      "unfiled": "Zu kategorisieren"
+      "unfiled": "Zu kategorisieren",
+      "ideas": "Ideen",
+      "bugs": "Bugs"
     },
     "es": {
-      "unfiled": "Por categorizar"
+      "unfiled": "Por categorizar",
+      "ideas": "Ideas",
+      "bugs": "Errores"
     },
     "it": {
-      "unfiled": "Da categorizzare"
+      "unfiled": "Da categorizzare",
+      "ideas": "Idee",
+      "bugs": "Bug"
     },
     "zh-CN": {
-      "unfiled": "待分类"
+      "unfiled": "待分类",
+      "ideas": "想法",
+      "bugs": "缺陷"
     }
   },
   "open_loops.closure": {

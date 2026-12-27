@@ -2,15 +2,16 @@
 
 Installed into ``domains/shared/portrait_sources`` so ``journals`` reads it
 without importing this domain. Two gates read at call time: the deployment
-ceiling and the operator switch. Every ticket on the person's board (owned or
-held, the board's own predicate) is rendered whole, nearest due date first,
-with its status, priority, holder and description; a read that fails is
-``unavailable``.
+ceiling and the operator switch. Every ticket that is the person's own (owned
+or held in their own name — never what another account filed in a built-in
+lane, which an administrator reads on their board and nowhere else) is
+rendered whole, nearest due date first, with its status, priority, holder and
+description; a read that fails is ``unavailable``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 import structlog
@@ -26,7 +27,7 @@ from src.domains.shared.portrait_sources import (
     install_portrait_source,
     portrait_lines,
 )
-from src.domains.workboard.board_queries import visible_predicate
+from src.domains.workboard.board_queries import personal_predicate
 from src.domains.workboard.constants import AssigneeKind
 from src.domains.workboard.models import WorkboardTicket
 from src.infrastructure.database.session import get_db_context
@@ -43,10 +44,10 @@ async def _allowed(user_id: UUID | None = None) -> bool:
 
 
 async def _rows(db: Any, user_id: UUID) -> list[WorkboardTicket]:
-    """The person's whole board, nearest due date first (NULLs last), then creation, then id."""
+    """The person's own tickets, nearest due date first (NULLs last), then creation, then id."""
     stmt = (
         select(WorkboardTicket)
-        .where(visible_predicate(user_id))
+        .where(personal_predicate(user_id))
         .order_by(
             WorkboardTicket.due_at.asc().nulls_last(),
             WorkboardTicket.created_at.asc(),
@@ -56,13 +57,21 @@ async def _rows(db: Any, user_id: UUID) -> list[WorkboardTicket]:
     return list((await db.execute(stmt)).scalars().all())
 
 
+#: Who holds a ticket, when it is not the person: the line that says so.
+_HOLDER_LINES: Final[dict[str, str]] = {
+    AssigneeKind.LIA.value: "workboard_holder_lia",
+    AssigneeKind.ADMIN.value: "workboard_holder_admin",
+}
+
+
 def _item(row: WorkboardTicket, lines: dict[str, str]) -> str:
+    holder = _HOLDER_LINES.get(row.assignee_kind)
     return lines["workboard_item"].format(
         title=flat_item(row.title),
         status=row.status,
         priority=row.priority,
         due=lines["workboard_due"].format(date=f"{row.due_at:%Y-%m-%d}") if row.due_at else "",
-        holder=lines["workboard_holder_lia"] if row.assignee_kind == AssigneeKind.LIA.value else "",
+        holder=lines[holder] if holder else "",
         description=f": {flat_item(row.description)}" if row.description else "",
     )
 

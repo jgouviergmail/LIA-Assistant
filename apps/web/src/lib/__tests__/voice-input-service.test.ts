@@ -27,7 +27,11 @@ vi.mock('@/lib/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { VoiceInputService, type VoiceInputServiceConfig } from '../voice-input-service';
+import {
+  VoiceInputRefused,
+  VoiceInputService,
+  type VoiceInputServiceConfig,
+} from '../voice-input-service';
 import {
   VOICE_INPUT_HEARTBEAT_INTERVAL_MS,
   VOICE_INPUT_WS_RECONNECT_DELAYS,
@@ -75,9 +79,9 @@ class FakeWebSocket {
   }
 
   /** Server-side close. `wasClean` false + code ≠ 1000 is what triggers a retry. */
-  serverClose(code = 1006, wasClean = false) {
+  serverClose(code = 1006, wasClean = false, reason = '') {
     this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.({ code, reason: '', wasClean });
+    this.onclose?.({ code, reason, wasClean });
   }
 }
 
@@ -260,6 +264,52 @@ describe('VoiceInputService — heartbeat', () => {
 
     expect(socket().sent).not.toContain('PING');
   });
+});
+
+describe('VoiceInputService — a spend ceiling closes the dictation', () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it.each([
+    ['usage_limit_exceeded', 'errors.chat.usage_limit_exceeded'],
+    ['instance_budget_exhausted', 'errors.chat.instance_budget_exhausted'],
+  ])('says %s by its own sentence, before the lost connection', async (reason, key) => {
+    await connected();
+    onConnectionChange.mockClear();
+
+    // The server closes under the ceiling's code (voice/router.py, close 4029).
+    socket().serverClose(4029, true, reason);
+
+    expect(onError).toHaveBeenCalledOnce();
+    const refusal = onError.mock.calls[0][0] as VoiceInputRefused;
+    expect(refusal).toBeInstanceOf(VoiceInputRefused);
+    expect(refusal.i18nKey).toBe(key);
+    // The listener that reads « lost during transcription » must hear the refusal first.
+    expect(onError.mock.invocationCallOrder[0]).toBeLessThan(
+      onConnectionChange.mock.invocationCallOrder[0]
+    );
+    expect(onConnectionChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('does not reconnect after it', async () => {
+    await connected();
+
+    socket().serverClose(4029, true, 'usage_limit_exceeded');
+    await vi.advanceTimersByTimeAsync(VOICE_INPUT_WS_RECONNECT_DELAYS[0] * 4);
+
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it.each(['Rate limited', '', 'toString'])(
+    'reads a close under « %s » as no ceiling',
+    async reason => {
+      await connected();
+
+      socket().serverClose(4029, true, reason);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onConnectionChange).toHaveBeenLastCalledWith(false);
+    }
+  );
 });
 
 describe('VoiceInputService — reconnection', () => {

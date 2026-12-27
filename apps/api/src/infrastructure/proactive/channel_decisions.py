@@ -3,7 +3,8 @@
 The five chains (the dispatcher, the reminders, the proactive discussions, the SMS,
 the routines) ask the ONE policy door (``channels_for``) and read its answer through
 this view: whether the push may leave (the caller's own veto still wins), whether a
-notice is queued in the banner, and the toast flag every live event and push carries.
+notice is queued in the banner, the toast flag every live event and push carries, and
+whether the notification leaves as an e-mail from LIA's own mailbox too.
 
 A task type the registry does not declare is refused outside production (the guard
 reads every producer, so the refusal is a bug to fix before it ships); in production
@@ -73,6 +74,15 @@ class NotificationChannels:
         """Whether the open app shows it as a toast."""
         return self.choice.toast
 
+    @property
+    def email_allowed(self) -> bool:
+        """Whether it leaves as an e-mail from LIA's own mailbox, too.
+
+        Only an event of the grid the person switched to e-mail, while their mailbox for
+        LIA is active (the policy door already read both).
+        """
+        return self.event is not None and self.choice.email
+
 
 def event_of_task_type(task_type: str) -> NotificationEvent | None:
     """The event a dispatcher task type speaks for, never losing a notification.
@@ -99,11 +109,14 @@ def _count_withheld(event: NotificationEvent | None, choice: ChannelChoice) -> N
     """Count each channel the person's grid withheld from one notification.
 
     Only the person's own choices: the banner an instance does not offer is withheld from
-    everyone, and counting it would drown what people switched off.
+    everyone, and counting it would drown what people switched off. The e-mail is off
+    until someone switches it ON: its absence is no choice, and is never counted.
     """
     if event is None:
         return
     for channel in NotificationChannel:
+        if channel is NotificationChannel.EMAIL:
+            continue
         if channel is NotificationChannel.BANNER and not settings.notification_banner_enabled:
             continue
         if not choice.allows(channel):

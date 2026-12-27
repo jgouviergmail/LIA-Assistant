@@ -150,8 +150,8 @@ async def _calendar_draft(arguments: dict[str, object]) -> dict[str, object]:
     with (
         _runtime(tool),
         patch(
-            "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
-            AsyncMock(return_value="primary"),
+            "src.domains.agents.calendar.draft_target.configured_owner_container",
+            AsyncMock(return_value=None),
         ),
     ):
         result = await tool.execute_api_call(client, _USER, **arguments)

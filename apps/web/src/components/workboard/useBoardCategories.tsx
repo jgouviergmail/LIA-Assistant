@@ -24,14 +24,16 @@ import { useWorkboardCategories } from '@/hooks/useWorkboardCategories';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { partyLabel, type PeerName } from '@/lib/workboard/display';
-import { categoryNamer, laneOptions, ownCategories } from '@/lib/workboard/lanes';
-import type { CategoryOption } from '@/types/workboard';
+import { categoryNamer, feedbackLanesOf, laneOptions, ownCategories } from '@/lib/workboard/lanes';
+import type { CategoryOption, FeedbackLane } from '@/types/workboard';
 
 export interface BoardCategories {
   /** The reader's own categories, in order — the lanes their tickets may be filed under. */
   own: CategoryOption[];
   /** Every category the board can be narrowed to; somebody else's says whose it is. */
   lanes: CategoryOption[];
+  /** The built-in lanes the board carries — on every board, and nobody's to manage. */
+  feedbackLanes: FeedbackLane[];
   /** The name of a category of the board, theirs or not. */
   nameOf: (categoryId: string) => string | undefined;
   /** Open the dialog that administers the reader's categories. */
@@ -58,6 +60,7 @@ export function useBoardCategories({
 
   const own = useMemo(() => ownCategories(boardLanes, meId), [boardLanes, meId]);
   const nameOf = useMemo(() => categoryNamer(boardLanes), [boardLanes]);
+  const feedbackLanes = useMemo(() => feedbackLanesOf(boardLanes), [boardLanes]);
   const lanes = useMemo(
     () =>
       laneOptions(boardLanes, meId, ownerId => {
@@ -73,12 +76,14 @@ export function useBoardCategories({
   return {
     own,
     lanes,
+    feedbackLanes,
     nameOf,
     manage: () => setManaging(true),
     dialog: managing && (
       <CategoryManager
         open
         source={source}
+        feedbackLanes={feedbackLanes}
         onClose={() => setManaging(false)}
         // Creating, renaming, moving or deleting a category changes the lanes
         // themselves: the board is re-read, never patched by guess.

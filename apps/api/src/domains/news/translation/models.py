@@ -3,7 +3,16 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.domains.news.models import _enum
@@ -36,8 +45,14 @@ class NewsTranslation(BaseModel):
         default=TranslationState.WAITING,
         server_default="waiting",
     )
+    # What the lists show and search (`evidence.listed_words`). A title or a lead left in
+    # another language is absent from the first two; one whose figure is in doubt is there,
+    # named in `figures_to_check`, and every list that shows it says so.
     title_text: Mapped[str | None] = mapped_column(Text)
     preview_text: Mapped[str | None] = mapped_column(Text)
+    figures_to_check: Mapped[list[str]] = mapped_column(
+        ARRAY(String(7)), default=list, server_default="{}"
+    )
     search_text: Mapped[str | None] = mapped_column(Text)
     view_encrypted: Mapped[str | None] = mapped_column(Text)
     # A refusal's verdict (`translation/retry_policy.py`): paid answers spent under
@@ -51,6 +66,10 @@ class NewsTranslation(BaseModel):
             "(revision_id IS NULL) <> (saved_id IS NULL)", name="ck_news_translation_ref"
         ),
         CheckConstraint("attempts >= 0", name="ck_news_translation_attempts"),
+        CheckConstraint(
+            "figures_to_check <@ ARRAY['title', 'preview']::varchar[]",
+            name="ck_news_translation_figures_to_check",
+        ),
         Index(
             "uq_news_translation_revision",
             "user_id",

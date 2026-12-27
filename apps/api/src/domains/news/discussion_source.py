@@ -32,7 +32,12 @@ from src.domains.news.library import NewsSavedRepository
 from src.domains.news.queries import read_news_page
 from src.domains.news.read_schemas import NewsPage, NewsQuery
 from src.domains.news.snapshot import news_snapshot
-from src.domains.news.translation.schemas import NewsContentRef, NewsReadContext
+from src.domains.news.translation.evidence import listed_words
+from src.domains.news.translation.schemas import (
+    NewsContentRef,
+    NewsListedPart,
+    NewsReadContext,
+)
 from src.domains.shared.discussion_lines import evidence_lines
 from src.domains.shared.discussion_sources import (
     DiscussionEvidence,
@@ -59,12 +64,16 @@ class _SavedArticle:
     source: str
     published_at: datetime | None
     saved_at: datetime
+    figures_to_check: tuple[NewsListedPart, ...]
 
 
 def saved_article_evidence(
     article: _SavedArticle, request: SourceReadRequest
 ) -> DiscussionEvidence:
     """Project a saved article into reported evidence: the publisher's words, kept by the person.
+
+    A figure in doubt is said before the words holding it, never after: an excerpt cut
+    between the two would give the figure alone.
 
     Args:
         article: The saved article.
@@ -82,6 +91,9 @@ def saved_article_evidence(
     )
     if article.preview:
         frame += "\n" + lines["saved_article_preview"].format(preview=article.preview)
+    if article.figures_to_check:
+        parts = " and ".join(article.figures_to_check)
+        frame = lines["saved_article_to_check"].format(parts=parts) + "\n" + frame
     return DiscussionEvidence(
         reference=f"{SourceKey.NEWS.value}:{article.id}",
         source=SourceKey.NEWS,
@@ -117,15 +129,18 @@ async def _one(db: AsyncSession, owner: UUID, language: str, identity: UUID) -> 
     view = await read_news_article(
         db, NewsReadContext(owner, language), NewsContentRef(saved_id=identity)
     )
-    if view.metadata is None or not view.metadata.title:
+    # What the saved page would show of it, by the same rule: one article, one version.
+    listed = listed_words(view.metadata) if view.metadata else None
+    if listed is None or not listed.title:
         raise ResourceNotFoundError("news", f"{SourceKey.NEWS.value}:{identity}")
     return _SavedArticle(
         id=identity,
-        title=view.metadata.title,
-        preview=view.metadata.preview or None,
+        title=listed.title,
+        preview=listed.preview or None,
         source=view.source_label,
         published_at=view.published_at,
         saved_at=saved.created_at,
+        figures_to_check=listed.figures_to_check,
     )
 
 
@@ -209,6 +224,7 @@ def _page_snapshot(page: NewsPage, request: SourceReadRequest) -> SourceSnapshot
                 source=item.source_label,
                 published_at=item.published_at,
                 saved_at=item.first_seen_at,
+                figures_to_check=item.figures_to_check,
             ),
             request,
         )

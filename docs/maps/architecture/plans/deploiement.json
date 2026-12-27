@@ -1,0 +1,101 @@
+{
+  "id": "deploiement",
+  "nav": "Déploiement",
+  "icon": "rocket",
+  "title": "Déploiement et livraison",
+  "lede": "En production, tout tourne dans des conteneurs sur un seul hôte, derrière l'exposition que tu choisis. Le socle tient en une poignée de services ; le reste s'active par profil ou par surcouche. Le code y arrive par une release qualifiée.",
+  "facts": [
+    ["services", "services Compose"],
+    ["core_services", "services du socle"],
+    ["optional_services", "services en option"],
+    ["workflows", "workflows"],
+    ["tasks", "commandes Task"],
+    ["api_tests", "fichiers de tests du serveur"],
+    ["web_tests", "fichiers de tests unitaires du web"],
+    ["web_journeys", "fichiers de parcours Playwright du web"]
+  ],
+  "bricks": ["t.docker", "t.cicd", "t.release", "t.demo", "f.product"],
+  "tables": [
+    {"key": "services", "title": "Services Compose de production", "note": "Lus dans docker-compose.prod.yml."},
+    {"key": "workflows", "title": "Workflows d'intégration continue", "note": "Fichiers de .github/workflows. Chaque étape y appelle une commande Task."},
+    {"key": "scripts_dirs", "title": "Dossiers de scripts", "note": "Dossiers de scripts/ : audits, release, déploiement, installation, mesures."}
+  ],
+  "diagrams": [
+    {
+      "title": "La topologie de production",
+      "caption": "Les ports ne sont publiés que sur l'adresse locale de l'hôte. Le navigateur piloté et le bac à sable vivent sur des réseaux à part, chacun derrière son proxy.",
+      "nw": 166,
+      "gx": 70,
+      "top": 78,
+      "nodes": [
+        {"id": "edge", "c": 0, "r": 0.5, "t": "Exposition", "s": "Tunnel, Caddy ou proxy existant", "icon": "shield", "kind": "ext", "brick": "t.edge"},
+        {"id": "web", "c": 1, "r": 0.5, "t": "web", "s": "Next.js, port local 3000", "icon": "monitor", "brick": "t.web", "path": ["apps/web/Dockerfile.prod"]},
+        {"id": "api", "c": 2, "r": 0.5, "t": "api", "s": "uvicorn à plusieurs workers, port 8000", "icon": "server", "brick": "t.fastapi", "path": ["apps/api/Dockerfile.prod", "apps/api/src/serve.py"]},
+        {"id": "postgres", "c": 3, "r": 0, "t": "postgres", "s": "PostgreSQL 16 et pgvector", "icon": "database", "kind": "store", "brick": "t.postgres"},
+        {"id": "redis", "c": 3, "r": 1, "t": "redis", "s": "Redis 7", "icon": "layers", "kind": "store", "brick": "t.redis"},
+        {"id": "backup", "c": 4, "r": 0, "t": "postgres-backup", "s": "Sauvegardes planifiées", "icon": "hard-drive"},
+        {"id": "profiles", "c": 4, "r": 1, "t": "Profils optionnels", "s": "observability, searxng, ntfy", "icon": "gauge", "brick": "t.metrics"},
+        {"id": "egress", "c": 0, "r": 2.4, "t": "egress", "s": "Proxy de sortie du bac à sable", "icon": "shield", "brick": "t.sandbox", "path": ["infrastructure/sandbox-egress", "docker-compose.skill-sandbox.yml"]},
+        {"id": "run", "c": 1, "r": 2.4, "t": "Conteneur d'exécution", "s": "Jetable, lancé à la demande", "icon": "container", "brick": "t.sandbox"},
+        {"id": "browser", "c": 3, "r": 2.4, "t": "browser", "s": "Chromium piloté", "icon": "globe", "brick": "t.browser"},
+        {"id": "begress", "c": 4, "r": 2.4, "t": "browser-egress", "s": "Seule sortie du navigateur", "icon": "shield", "brick": "t.browser", "path": ["infrastructure/browser-egress"]}
+      ],
+      "zones": [
+        {"t": "Réseau lia-network", "nodes": ["web", "api", "postgres", "redis", "backup", "profiles"]},
+        {"t": "Surcouche bac à sable", "nodes": ["egress", "run"]},
+        {"t": "Réseaux lia-browser", "nodes": ["browser", "begress"]}
+      ],
+      "edges": [
+        {"a": "edge", "b": "web", "l": "pages"},
+        {"a": "edge", "b": "api", "l": "/api/v1, SSE", "frm": "t", "to": "t", "fx": 0.8, "tx": 0.3, "arc": 40},
+        {"a": "web", "b": "api", "l": "rendu"},
+        {"a": "api", "b": "postgres", "l": "SQL"},
+        {"a": "api", "b": "redis", "l": "cache"},
+        {"a": "backup", "b": "postgres", "l": "copie"},
+        {"a": "api", "b": "run", "l": "lance", "lt": 0.62},
+        {"a": "run", "b": "egress", "l": "sortie"},
+        {"a": "api", "b": "browser", "l": "pilote", "lt": 0.62},
+        {"a": "browser", "b": "begress", "l": "sortie"}
+      ],
+      "scenarios": []
+    },
+    {
+      "title": "Du commit à la production",
+      "caption": "Chaque garde tourne avant le push, et rien n'est publié sans qualification.",
+      "nw": 182,
+      "gx": 44,
+      "gy": 104,
+      "nodes": [
+        {"id": "commit", "c": 0, "r": 0, "t": "Commit", "s": "Hooks : format, lint, tests rapides", "icon": "git-branch", "path": [".github/hooks"]},
+        {"id": "push", "c": 1, "r": 0, "t": "Push", "s": "Recherche de secrets avant l'envoi", "icon": "shield-check"},
+        {"id": "ci", "c": 2, "r": 0, "t": "Intégration continue", "s": "Chaque étape est une commande Task", "icon": "list-checks", "brick": "t.cicd", "path": [".github/workflows/ci.yml", "Taskfile.yml"]},
+        {"id": "tag", "c": 3, "r": 0, "t": "Tag", "s": "Images candidates, par empreinte", "icon": "package", "brick": "t.docker"},
+        {"id": "qualif", "c": 3, "r": 1, "t": "Qualification", "s": "Une installation jetable", "icon": "flask-conical", "brick": "t.release"},
+        {"id": "release", "c": 2, "r": 1, "t": "Release", "s": "Preuves vérifiées, étiquettes publiées", "icon": "rocket", "brick": "t.release", "path": [".github/workflows/release.yml", "scripts/release"]},
+        {"id": "deploy", "c": 1, "r": 1, "t": "Déploiement", "s": "Détaché, verdict dans un fichier", "icon": "server", "brick": "t.release", "path": ["scripts/deploy"]},
+        {"id": "demo", "c": 0, "r": 1, "t": "Démonstrateur", "s": "Redéployé et vérifié", "icon": "flask-conical", "brick": "t.demo", "bricks": ["f.product"], "path": ["infrastructure/demo-instance"]}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "commit", "b": "push"},
+        {"a": "push", "b": "ci"},
+        {"a": "ci", "b": "tag"},
+        {"a": "tag", "b": "qualif"},
+        {"a": "qualif", "b": "release"},
+        {"a": "release", "b": "deploy"},
+        {"a": "deploy", "b": "demo"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "La CI orchestre, Taskfile implémente", "d": "Chaque étape de CI est un appel de tâche : une garde ajoutée en ligne serait une garde que personne ne peut lancer avant de pousser.", "door": "task lint:ci-parity", "file": "scripts/audit/check_ci_parity.py", "adr": [151]},
+    {"t": "Les seuils ne font que monter", "d": "Couverture, complexité, dette de types, accessibilité, taille des fichiers : une ligne de base ne se relève jamais pour absorber une régression.", "door": "task lint", "file": "Taskfile.yml"},
+    {"t": "Les entrées de build sont explicites et immuables", "d": "Images de base épinglées par version et empreinte, outils globaux épinglés, installation figée propre.", "door": "docker-compose.prod.yml", "file": "docker-compose.prod.yml"},
+    {"t": "Manifestes d'intention, verrous compilés", "d": "Ce que chaque environnement installe vient des fichiers de verrou. Manifeste et verrous se commitent ensemble.", "door": "task deps:lock", "file": "apps/api/requirements.lock.txt", "adr": [112]},
+    {"t": "Une release se qualifie avant de se publier", "d": "Un tag construit un candidat, une installation jetable le qualifie, puis la release publie. Un installateur guidé accompagne l'auto-hébergement.", "door": "install.sh", "file": "install.sh", "adr": [215]},
+    {"t": "La version se lit à un seul endroit", "d": "Une déclaration unique, partagée par le script de montée de version et la garde de CI : ce qu'une release écrit est exactement ce que la CI vérifie.", "door": "scripts/release/version_surfaces.py", "file": "scripts/release/version_surfaces.py"},
+    {"t": "Plusieurs workers, donc rien de partagé en mémoire", "d": "Ce qui doit être unique entre workers passe par Redis ou par la base.", "door": "shared_flight.py", "file": "apps/api/src/infrastructure/utils/shared_flight.py", "adr": [271]},
+    {"t": "La documentation est tenue à ce qu'elle énonce", "d": "Sept instruments vérifient les liens, les chemins, les valeurs citées et les cartes vivantes.", "door": "task lint:docs", "file": "scripts/audit/doc_audit.py"}
+  ]
+}

@@ -33,9 +33,8 @@ from src.domains.world.messages import (
     literal_text,
 )
 from src.domains.world.translation_register import file_translation
+from src.infrastructure.llm.answer_text import NoFinishedAnswer, required_answer
 from src.infrastructure.llm.factory import LLMType, get_llm
-from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.single_attempt import single_async_attempt
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.observability.callbacks import TokenTrackingCallback
@@ -62,8 +61,12 @@ class AnswerRefused(ValueError):
         self.code = code
 
 
-def _failure_reason(error: Exception) -> str:
-    """What a failed call is logged as: the refusal's code, ``schema``, or the error's type.
+def failure_reason(error: Exception) -> str:
+    """What a failed call is named: its own code or reason, ``schema``, or its type.
+
+    ONE naming for a world call's failure: its log line here, and the answer a route
+    gives when the call stopped it (``remarks_router``), which used to call every
+    failure, a model's unusable answer included, a « connection » error.
 
     Args:
         error: What ended the call.
@@ -73,6 +76,8 @@ def _failure_reason(error: Exception) -> str:
     """
     if isinstance(error, AnswerRefused):
         return error.code
+    if isinstance(error, NoFinishedAnswer):
+        return str(error)
     if isinstance(error, ValidationError):
         return "schema"
     return type(error).__name__
@@ -174,7 +179,7 @@ async def accounted_translation[T](
         Validated result and the native actual-token/cost receipt.
 
     Raises:
-        ValueError: Context bounds, truncated output, tool calls or strict parsing
+        ValueError: Context bounds, an unfinished answer, tool calls or strict parsing
             prevent a usable translation.
         TimeoutError: The bounded provider attempt expires; accounting still closes.
     """
@@ -210,15 +215,15 @@ async def accounted_translation[T](
                         },
                     )
             usage = tracker.get_summary_dto()
-            if is_output_truncated(response) or response.tool_calls:
+            if response.tool_calls:
                 raise AnswerRefused("world_translation_incomplete")
-            parsed = parse(coerce_content_to_text(response.content))
+            parsed = parse(required_answer(response))
         outcome = DecisionOutcome.ANSWERED
         return parsed, usage
     except Exception as error:
         outcome = DecisionOutcome.FAILED
         # The callers log the error's type alone: which check refused is said here, once.
-        logger.warning("world_call_failed", call=call.route, reason=_failure_reason(error))
+        logger.warning("world_call_failed", call=call.route, reason=failure_reason(error))
         raise
     finally:
         # __aexit__ already closes the native accounting books, including errors.

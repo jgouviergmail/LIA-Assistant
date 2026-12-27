@@ -515,7 +515,7 @@ synthesis threshold either.
 ## An unread mail already answered (2026-11-11)
 
 The mails card lists UNREAD mail, and unread is not unanswered: a message answered from a phone's notification stays unread. Each listed mail carries its
-[reply state](./MAIL_REPLY_STATE.md) (`MailItem.reply_state`), read through the one door while the mailbox is open, for the listed mails alone. The card marks « answered » and withdraws « reply expected »; the greeting and the synthesis read the state beside the qualification (`prompt_cards._project_mails`), a reading of a moment lapsing by itself on a cached card; the radio's journal leaves an answered mail out. A routine's mail condition lists through the same read and opts out (`situate_items=False`): a watch waits for an arrival.
+[reply state](./MAIL_REPLY_STATE.md) (`MailItem.reply_state`), read through the one door while the mailbox is open, for the listed mails alone. The card marks « answered » and withdraws « reply expected »; the greeting and the synthesis read the state beside the qualification (`prompt_cards._project_mails`), a reading of a moment lapsing by itself on a cached card; the radio's journal leaves an answered mail out. A routine's mail condition has a reader of its own (`awaited_mail.py`: the same page of the inbox, then the last days of every folder, [ADR-322](../architecture/ADR-322-One-Clock-Per-Routine.md)) and tells no state: a watch waits for an arrival.
 
 ## The unread figure is the mailbox's (2026-11-15)
 
@@ -725,6 +725,10 @@ Both prompts receive the same template variables: `{user_name}`, `{time_of_day}`
 |                                           | (origin=`hidden` since v1.25.16)      | User-hidden placeholders (zero IO) |
 | `briefing_refresh_requests_total`         | `scope` (single/all)                  | User-initiated refresh activity    |
 | `briefing_llm_invocations_total`          | `kind` (greeting/synthesis), `outcome`| LLM reliability                    |
+
+`outcome="error"` counts a call that failed and an answer its provider declined, cut or left empty
+(ADR-285): the greeting is then the written one, the synthesis is absent, and the payload keeps what
+the call cost.
 
 LLM tokens are tracked via `track_proactive_tokens(task_type="briefing")` and surface in the existing `message_token_summary` table.
 

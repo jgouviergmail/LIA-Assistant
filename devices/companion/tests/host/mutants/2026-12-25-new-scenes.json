@@ -1,0 +1,261 @@
+[
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "    if (since < EYES_SCENE_HELD_BACK) {",
+    "mutant": "    if (since < 1) {",
+    "test": "test_react",
+    "proves": "one of the last three scenes never comes back"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "    return back * back;",
+    "mutant": "    return back > 0.0f ? 1.0f : 0.0f;",
+    "test": "test_react",
+    "proves": "a visit seldom shows the same scene twice"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "    e->since_played[scene] = 0;",
+    "mutant": "    e->since_played[scene] = EYES_SCENE_MEMORY;",
+    "test": "test_react",
+    "proves": "the draw remembers what was played"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "        if (e->since_played[other] < EYES_SCENE_MEMORY) {\n            e->since_played[other]++;\n        }",
+    "mutant": "        (void)other;",
+    "test": "test_react",
+    "proves": "a scene comes back once others have played"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "    [EYES_SCENE_MELT] = {80, {-30, -140, 0, -60, -60}},",
+    "mutant": "    [EYES_SCENE_MELT] = {10, {-30, -140, 0, -60, -60}},",
+    "test": "test_react",
+    "proves": "every scene of rest is met every three visits"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "    [EYES_SCENE_GHOST] = {25, {0, 0, 0, 0, 0}},",
+    "mutant": "    [EYES_SCENE_GHOST] = {100, {0, 0, 0, 0, 0}},",
+    "test": "test_react",
+    "proves": "a ghost stays rare"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "    eyes_cast_played(e, scene);",
+    "mutant": "    (void)scene;",
+    "test": "test_react",
+    "proves": "what the face plays is what the draw remembers"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "                         GAG(EYES_SCENE_BIG_TAKE, FROM_FIRST), END}},",
+    "mutant": "                         END}},",
+    "test": "test_gags",
+    "proves": "taken in hand, it may jump out of its skin"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "                          GAG(EYES_SCENE_GHOST, 2), END}},",
+    "mutant": "                          GAG(EYES_SCENE_GHOST, 1), END}},",
+    "test": "test_react",
+    "proves": "one shake only dizzies"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "                          GLAD_GAG(EYES_SCENE_STARS, 2, -25),",
+    "mutant": "",
+    "test": "test_gags",
+    "proves": "flicked twice, a glad face sees stars"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "                           GAG(EYES_SCENE_STARS, FROM_FIRST),\n",
+    "mutant": "",
+    "test": "test_gags",
+    "proves": "after a fall, stars"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "                            GLAD(EYES_SCENE_WOLF, FROM_FIRST, -5),\n",
+    "mutant": "",
+    "test": "test_gags",
+    "proves": "back after days away, the wolf"
+  },
+  {
+    "file": "components/eyes_core/src/react.c",
+    "original": "                             GLAD(EYES_SCENE_WOLF, FROM_FIRST, 15),\n",
+    "mutant": "",
+    "test": "test_gags",
+    "proves": "the day's surprise, the wolf"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "           : kind == EYES_EV_BATTERY_LOW ? EYES_STIM_RUNNING_LOW\n",
+    "mutant": "",
+    "test": "test_gags",
+    "proves": "a battery running low is played"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "        } else if (own_act == EYES_STIM_RUNNING_LOW) {\n            e->owed = (uint8_t)(1 + (int)own_act);\n        }",
+    "mutant": "        }",
+    "test": "test_gags",
+    "proves": "asleep, the agony is kept for whoever wakes the eyes"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "        if (!e->asleep) {\n            reaction_start(e, eyes_react(e, own_act, EYES_ZONE_ELSEWHERE));\n        } else if",
+    "mutant": "        if (true) {\n            reaction_start(e, eyes_react(e, own_act, EYES_ZONE_ELSEWHERE));\n        } else if",
+    "test": "test_gags",
+    "proves": "an act of its own wakes nobody"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "    if ((comes || acts) && e->state != EYES_IDLE) {",
+    "mutant": "    if (comes && e->state != EYES_IDLE) {",
+    "test": "test_gags",
+    "proves": "no act of its own over a conversation"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "    out->snap = (step->flags & EYES_STEP_SNAP) != 0;",
+    "mutant": "    out->snap = false;",
+    "test": "test_gags",
+    "proves": "a burst rings"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "    out->ooze = (step->flags & EYES_STEP_OOZE) != 0;",
+    "mutant": "    out->ooze = false;",
+    "test": "test_gags",
+    "proves": "melting takes seconds"
+  },
+  {
+    "file": "components/eyes_core/src/director.c",
+    "original": "    out->hold = (step->flags & EYES_STEP_HOLD) != 0;",
+    "mutant": "    out->hold = false;",
+    "test": "test_gags",
+    "proves": "a held pose does not breathe"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "    const eyes_spring_gain_t *pace = d->snap ? &gains->snap : d->ooze ? &gains->ooze : NULL;",
+    "mutant": "    const eyes_spring_gain_t *pace = d->ooze ? &gains->ooze : NULL;",
+    "test": "test_gags",
+    "proves": "a burst has a spring of its own"
+  },
+  {
+    "file": "components/eyes_core/src/eyes.c",
+    "original": "centre_y - (1.72f - 0.22f * sinf(turn)) * cfg->half_height_px,",
+    "mutant": "centre_y - (2.12f - 0.22f * sinf(turn)) * cfg->half_height_px,",
+    "test": "test_gags",
+    "proves": "the stars pass under the light and the hour"
+  },
+  {
+    "file": "components/eyes_core/src/scenes.c",
+    "original": "    STEP(230, ATTENTIVE, -74, 0, NONE, NONE, STILL),",
+    "mutant": "    STEP(700, ATTENTIVE, -74, 0, NONE, NONE, STILL),",
+    "test": "test_gags",
+    "proves": "the rally goes faster and faster"
+  },
+  {
+    "file": "components/eyes_core/src/scenes.c",
+    "original": "    STEP(2000, WAITING, 0, 32, NONE, STAR, STILL | MIRROR | HOLD),",
+    "mutant": "    STEP(2000, WAITING, 0, 32, WOBBLE, STAR, STILL | MIRROR),",
+    "test": "test_budget",
+    "proves": "no gag asks more of the display than a face that speaks"
+  },
+  {
+    "file": "components/display_out/src/brightness.c",
+    "original": "                                 face->reaction_scene == EYES_SCENE_STARTLED ||\n                                 face->reaction_scene == EYES_SCENE_BIG_TAKE);",
+    "mutant": "                                 face->reaction_scene == EYES_SCENE_STARTLED);",
+    "test": "test_brightness",
+    "proves": "the great take lifts the light"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "        if (fits(&before) != fits(&here)) {",
+    "mutant": "        if (false) {",
+    "test": "test_outline",
+    "proves": "a corner a lid moves slowly follows it"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    const float part = room / (room + (out->top - out->bottom));",
+    "mutant": "    const float part = 0.0f * room;",
+    "test": "test_outline",
+    "proves": "the disc stops between two points"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    if (fits(&before)) {\n        stops[count++] = before;\n    }\n    for",
+    "mutant": "    for",
+    "test": "test_outline",
+    "proves": "the eye's left side comes back where it was"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    if (fits(&before) && count < MAX_STOPS) {",
+    "mutant": "    if (false) {",
+    "test": "test_outline",
+    "proves": "the eye's right side comes back where it was"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    if (*bottom < *top && past != NULL && held(outline, point)) {",
+    "mutant": "    if (false) {",
+    "test": "test_budget",
+    "proves": "the light is drawn to where the outline comes to nothing"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    outline->x_from = outline->x_first + (stops[0].place - disc.reach) * outline->step;",
+    "mutant": "    outline->x_from = outline->x_first;",
+    "test": "test_raster",
+    "proves": "a tip on the left is drawn by the part of a pixel it covers"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    outline->x_to = outline->x_first + (stops[stop_count - 1].place + disc.reach) * outline->step;",
+    "mutant": "    outline->x_to = outline->x_first + (float)last * outline->step;",
+    "test": "test_raster",
+    "proves": "a tip on the right is drawn by the part of a pixel it covers"
+  },
+  {
+    "file": "components/eyes_core/src/outline.c",
+    "original": "    const float radius = lower_of(lower_of(shape->fillet, FILLET_MAX_SHARE * thickest),",
+    "mutant": "    const float radius = floorf(lower_of(shape->fillet, FILLET_MAX_SHARE * thickest)) + lower_of(0.0f,",
+    "test": "test_raster",
+    "proves": "the disc's radius goes evenly, not by whole steps"
+  },
+  {
+    "file": "components/eyes_core/src/shape.c",
+    "original": "    *top = lit_top;\n    *bottom = lit_bottom;\n    return lit_bottom > lit_top;",
+    "mutant": "    if (!(lit_bottom > lit_top)) {\n        return false;\n    }\n    *top = lit_top;\n    *bottom = lit_bottom;\n    return true;",
+    "test": "test_raster",
+    "proves": "the disc is held by the edges where they have crossed"
+  },
+  {
+    "file": "components/eyes_core/src/raster.c",
+    "original": "    if (value > *pixel) {\n        *pixel = (uint8_t)value;\n    }",
+    "mutant": "    const int sum = *pixel + value;\n    *pixel = (uint8_t)(sum > 255 ? 255 : sum);",
+    "test": "test_raster",
+    "proves": "two eyes at the same place are one eye"
+  },
+  {
+    "file": "components/eyes_core/src/shape.c",
+    "original": "#define SIDE_SLACK_PX 0.001f",
+    "mutant": "#define SIDE_SLACK_PX 0.0f",
+    "test": "test_shape",
+    "proves": "a side worked out as a sum is the eye's"
+  },
+  {
+    "file": "components/eyes_core/src/shape.c",
+    "original": "#define SIDE_SLACK_PX 0.001f",
+    "mutant": "#define SIDE_SLACK_PX 0.02f",
+    "test": "test_shape",
+    "proves": "nothing is lit a hundredth of a pixel past a side"
+  }
+]

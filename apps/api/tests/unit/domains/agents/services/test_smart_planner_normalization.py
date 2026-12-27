@@ -11,7 +11,9 @@ from unittest.mock import patch
 
 import pytest
 
+from src.core.constants import FOR_EACH_DELAY_MAX_MS
 from src.domains.agents.services.smart_planner_service import SmartPlannerService
+from src.infrastructure.observability.metrics_agents import planner_parameter_repairs
 
 
 class TestToolNameNormalization:
@@ -378,6 +380,225 @@ class TestForEachMisplacementCorrection:
         # Step-level value should win
         assert step.for_each == "$steps.get_contacts.contacts"
         assert "for_each" not in step.parameters
+
+    @pytest.mark.parametrize(
+        ("written", "misplaced", "over", "at_most"),
+        [
+            pytest.param({"for_each": None, "for_each_max": None}, {}, None, 10, id="null"),
+            pytest.param({"for_each": "", "for_each_max": 0}, {}, None, 10, id="blank"),
+            pytest.param(
+                {"for_each": "$steps.a.events", "for_each_max": None},
+                {},
+                "$steps.a.events",
+                10,
+                id="a loop with no cap of its own",
+            ),
+            pytest.param(
+                {"for_each": "", "for_each_max": None},
+                {"for_each": "$steps.a.events", "for_each_max": 4},
+                "$steps.a.events",
+                4,
+                id="empty where it belongs, said among the parameters",
+            ),
+            pytest.param(
+                {"for_each": "$steps.a.events", "for_each_max": "5"},
+                {},
+                "$steps.a.events",
+                5,
+                id="a number written as a text",
+            ),
+            pytest.param(
+                {"for_each": "$steps.a.events"},
+                {"for_each_max": 999},
+                "$steps.a.events",
+                100,
+                id="over the limit, among the parameters",
+            ),
+        ],
+    )
+    @patch("src.core.config.get_settings")
+    def test_a_loop_field_left_empty_says_nothing(
+        self,
+        mock_get_settings,
+        planner,
+        mock_intelligence,
+        mock_config,
+        mock_settings,
+        written,
+        misplaced,
+        over,
+        at_most,
+    ):
+        """A null, a blank or a zero is the planner leaving the field out, never a refused plan."""
+        mock_get_settings.return_value = mock_settings
+        step_data = {
+            "id": "step_1",
+            "tool_name": "get_current_weather_tool",
+            "parameters": {"location": "$item.location", **misplaced},
+            "on_item_error": None,
+            "delay_between_items_ms": None,
+            **written,
+        }
+
+        plan = planner._build_plan({"steps": [step_data]}, mock_intelligence, mock_config)
+
+        step = plan.steps[0]
+        assert (step.for_each, step.for_each_max) == (over, at_most)
+        assert (step.on_item_error, step.delay_between_items_ms) == ("continue", 0)
+        assert step.parameters == {"location": "$item.location"}
+
+    @pytest.mark.parametrize(
+        ("written", "held"),
+        [
+            pytest.param({"for_each_max": "500"}, {"for_each_max": 100}, id="over, as a text"),
+            pytest.param({"for_each_max": 500.0}, {"for_each_max": 100}, id="over, as a float"),
+            pytest.param({"for_each_max": 7.0}, {"for_each_max": 7}, id="a whole float"),
+            pytest.param({"for_each_max": -1}, {"for_each_max": 10}, id="below one"),
+            pytest.param({"for_each_max": "-1"}, {"for_each_max": 10}, id="below, a text"),
+            pytest.param({"for_each_max": "all"}, {"for_each_max": 10}, id="a word"),
+            pytest.param({"for_each_max": 2.5}, {"for_each_max": 10}, id="no whole number"),
+            pytest.param({"for_each_max": True}, {"for_each_max": 10}, id="a yes"),
+            pytest.param({"for_each_max": [5]}, {"for_each_max": 10}, id="a list"),
+            pytest.param({"for_each_max": "nan"}, {"for_each_max": 10}, id="not a number"),
+            pytest.param({"for_each_max": "1e999"}, {"for_each_max": 10}, id="infinite"),
+            pytest.param(
+                {"delay_between_items_ms": "500"}, {"delay_between_items_ms": 500}, id="a delay"
+            ),
+            pytest.param(
+                {"delay_between_items_ms": 60_000},
+                {"delay_between_items_ms": FOR_EACH_DELAY_MAX_MS},
+                id="too long a delay",
+            ),
+            pytest.param(
+                {"delay_between_items_ms": -5}, {"delay_between_items_ms": 0}, id="a delay below"
+            ),
+            pytest.param(
+                {"delay_between_items_ms": "slow"}, {"delay_between_items_ms": 0}, id="no delay"
+            ),
+            pytest.param({"timeout_seconds": "60"}, {"timeout_seconds": 60}, id="a text"),
+            pytest.param({"timeout_seconds": 30.0}, {"timeout_seconds": 30}, id="a float"),
+            pytest.param({"timeout_seconds": 30.5}, {"timeout_seconds": None}, id="a part"),
+            pytest.param({"timeout_seconds": "none"}, {"timeout_seconds": None}, id="none"),
+            pytest.param({"timeout_seconds": -1}, {"timeout_seconds": None}, id="no time"),
+            pytest.param({"timeout_seconds": 0}, {"timeout_seconds": None}, id="zero time"),
+            pytest.param({"timeout_seconds": 10**400}, {"timeout_seconds": 10**400}, id="no float"),
+            pytest.param({"depends_on": None}, {"depends_on": []}, id="waits for null"),
+            pytest.param({"depends_on": ""}, {"depends_on": []}, id="waits for a blank"),
+            pytest.param({"depends_on": "step_0"}, {"depends_on": ["step_0"]}, id="for one"),
+            pytest.param(
+                {"depends_on": ["step_0", None, ""]}, {"depends_on": ["step_0"]}, id="and null"
+            ),
+            pytest.param(
+                {"depends_on": "step_0, step_9"},
+                {"depends_on": ["step_0", "step_9"]},
+                id="for two, in one text",
+            ),
+            pytest.param(
+                {"parameters": {"location": "Paris", "for_each_max": "7"}},
+                {"for_each_max": 7, "parameters": {"location": "Paris"}},
+                id="among the parameters",
+            ),
+            pytest.param({"depends_on": [" step_0 "]}, {"depends_on": ["step_0"]}, id="spaced"),
+            pytest.param({"depends_on": [0]}, {"depends_on": ["0"]}, id="for a number"),
+            pytest.param({"depends_on": 0}, {"depends_on": ["0"]}, id="for one number"),
+            pytest.param({"parameters": None}, {"parameters": {}}, id="parameters null"),
+            pytest.param({"parameters": []}, {"parameters": {}}, id="parameters as a list"),
+            pytest.param({"id": 7}, {"step_id": "7"}, id="a number for a name"),
+            pytest.param({"id": None}, {"step_id": "step_1"}, id="no name"),
+            pytest.param({"id": ""}, {"step_id": "step_1"}, id="a blank for a name"),
+        ],
+    )
+    @patch("src.core.config.get_settings")
+    def test_a_field_in_another_form_does_not_cost_the_plan(
+        self,
+        mock_get_settings,
+        planner,
+        mock_intelligence,
+        mock_config,
+        mock_settings,
+        written,
+        held,
+    ):
+        """One step refused is the whole plan lost, and with it the request: what says a
+        number, a name or an order in another form is read; an optional count that says
+        none is left to its default."""
+        mock_get_settings.return_value = mock_settings
+        step_data = {
+            "id": "step_1",
+            "tool_name": "get_current_weather_tool",
+            "parameters": {"location": "$item.location"},
+            "for_each": "$steps.step_0.events",
+            **written,
+        }
+
+        plan = planner._build_plan({"steps": [step_data]}, mock_intelligence, mock_config)
+
+        assert {name: getattr(plan.steps[0], name) for name in held} == held
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            pytest.param({"id": "my step"}, id="a name no reference can read"),
+            pytest.param({"depends_on": [["step_0"]]}, id="an order inside an order"),
+            pytest.param({"depends_on": {"step": "step_0"}}, id="an order as an object"),
+            pytest.param({"depends_on": True}, id="an order that names nothing"),
+            pytest.param({"parameters": ["Paris"]}, id="values with no name"),
+        ],
+    )
+    @patch("src.core.config.get_settings")
+    def test_what_would_have_to_be_guessed_is_refused(
+        self, mock_get_settings, planner, mock_intelligence, mock_config, mock_settings, written
+    ):
+        """An order lost in silence would run an act before what it waits for."""
+        mock_get_settings.return_value = mock_settings
+        step_data = {
+            "id": "step_1",
+            "tool_name": "get_current_weather_tool",
+            "parameters": {"location": "Paris"},
+            **written,
+        }
+
+        with pytest.raises((ValueError, TypeError)):
+            planner._build_plan({"steps": [step_data]}, mock_intelligence, mock_config)
+
+    @patch("src.core.config.get_settings")
+    def test_steps_with_no_name_are_called_by_their_place(
+        self, mock_get_settings, planner, mock_intelligence, mock_config, mock_settings
+    ):
+        """Two of them were both « step_1 »: one plan, two steps of one name."""
+        mock_get_settings.return_value = mock_settings
+        step_data = {"tool_name": "get_current_weather_tool", "parameters": {}}
+
+        plan = planner._build_plan(
+            {"steps": [dict(step_data), dict(step_data)]}, mock_intelligence, mock_config
+        )
+
+        assert [step.step_id for step in plan.steps] == ["step_1", "step_2"]
+
+    @patch("src.core.config.get_settings")
+    def test_a_field_read_in_another_form_is_said_and_counted(
+        self, mock_get_settings, planner, mock_intelligence, mock_config, mock_settings
+    ):
+        """A repair is never silent (ADR-184); a field in its own form is no repair."""
+        mock_get_settings.return_value = mock_settings
+        repaired = planner_parameter_repairs.labels(repair="step_field")
+        before = repaired._value.get()
+        step_data = {
+            "id": "step_1",
+            "tool_name": "get_current_weather_tool",
+            "parameters": {},
+            "depends_on": ["step_0"],
+            "for_each_max": 5,
+            "delay_between_items_ms": 100,
+            "timeout_seconds": 60,
+        }
+
+        planner._build_plan({"steps": [step_data]}, mock_intelligence, mock_config)
+        assert repaired._value.get() == before
+
+        askew = {"depends_on": "step_0", "for_each_max": "all", "timeout_seconds": "60"}
+        planner._build_plan({"steps": [step_data | askew]}, mock_intelligence, mock_config)
+        assert repaired._value.get() == before + 3
 
     @patch("src.core.config.get_settings")
     def test_for_each_always_extracted_from_parameters(

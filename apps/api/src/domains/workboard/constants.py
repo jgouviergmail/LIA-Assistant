@@ -17,7 +17,7 @@ Two rules this module exists to enforce:
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Final
 
 
@@ -72,8 +72,15 @@ RUN_ORIGIN_KIND: Final[str] = "workboard"
 #: sweep and the service that hands a ticket over — so it is spelled once.
 NOTIFICATION_TASK_TYPE: Final[str] = "workboard"
 #: The run a notification names when NO run caused it: the ticket EVENT that
-#: did (a handover). A row the registers can join, never a placeholder.
+#: did (a handover, a column change). A row the registers can join, never a
+#: placeholder.
 RUN_ID_TICKET_EVENT_PREFIX = "ticket-event:"
+#: The same for a COMMENT, which is a row of its own and no ticket event.
+RUN_ID_TICKET_COMMENT_PREFIX = "ticket-comment:"
+#: How long a run id a ticket's rows keep may be: the width of the registers'
+#: own join key (``effects/models.py``), so a reference kept here is one they
+#: can hold. Whoever hands a ticket a run reads this bound, never the number.
+RUN_ID_MAX_CHARS: Final[int] = 100
 
 #: Statuses that end a ticket's life — ONE, since 2026-09-09. « Annulé » was
 #: dropped on the owner's arbitration: a board is read across, and a column
@@ -101,16 +108,36 @@ class TicketPriority(str, Enum):
     URGENT = "urgent"
 
 
+class FeedbackLane(StrEnum):
+    """The two built-in lanes of every board, in the order the board draws them.
+
+    A lane is a MARK on the ticket, never a category of each account (owner,
+    2026-12-22): an administrator reads one « Bugs » lane for the whole
+    instance, and nothing is created account by account. A lane has no stored
+    name — the six locales name it.
+    """
+
+    IDEAS = "ideas"
+    BUGS = "bugs"
+
+
 class AssigneeKind(str, Enum):
-    """Who holds the ticket: a person's own hands, or that person's LIA (D7).
+    """Who holds the ticket: a person's own hands, that person's LIA (D7), or the administration.
 
     The pair ``(kind, assignee_user_id)`` covers every case with no branch on
     « whose LIA »: a run always executes on ``assignee_user_id``'s account,
     quota, language and conversation.
+
+    ``admin`` is a ROLE, never an account (2026-12-23): a ticket filed in a
+    built-in lane is held by whoever administers the instance when it is read,
+    so ``assignee_user_id`` stays NULL and nothing dangles when one of them
+    leaves. Every reader of « NULL means the owner holds it » reads the kind
+    first.
     """
 
     HUMAN = "human"
     LIA = "lia"
+    ADMIN = "admin"
 
 
 class ActorKind(str, Enum):
@@ -119,6 +146,9 @@ class ActorKind(str, Enum):
     USER = "user"
     LIA = "lia"
     PEER = "peer"
+    #: An administrator acting on a ticket the administration holds — never on
+    #: their own ticket, where they are ``user`` like any owner.
+    ADMIN = "admin"
 
 
 class TicketEventKind(str, Enum):
@@ -230,3 +260,7 @@ class WorkboardError(str, Enum):
     # The contract « Terminé quand… » (lot 29b): its two published bounds.
     DONE_WHEN_TOO_LONG = "workboard_done_when_too_long"
     TOO_MANY_CRITERIA = "workboard_too_many_criteria"
+    # A ticket of a built-in lane is held by the administration (2026-12-23):
+    # handing it to LIA or to a person while it stays there is refused — its
+    # owner takes it out of the lane first.
+    LANE_HOLDER_FIXED = "workboard_lane_holder_fixed"

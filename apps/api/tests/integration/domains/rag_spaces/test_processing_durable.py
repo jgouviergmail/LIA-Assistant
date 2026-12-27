@@ -126,6 +126,22 @@ async def test_pending_document_processed_to_ready(
     assert len(await _chunk_rows(async_session, doc.id)) == chunk_count
 
 
+async def test_a_character_postgresql_refuses_costs_no_document(
+    _patched: Path, async_session: AsyncSession
+) -> None:
+    """U+0000 in a reader's text made the database refuse the whole document (2026-12-26)."""
+    doc = await _make_pending_doc_with_file(
+        async_session, _patched, "The boiler\x00 is checked each spring."
+    )
+
+    assert await _process_saved_document(doc) is True
+
+    stored = await async_session.scalars(
+        text("SELECT content FROM rag_chunks WHERE document_id = :id"), {"id": str(doc.id)}
+    )
+    assert stored.all() == ["The boiler is checked each spring."]
+
+
 async def test_reprocess_replaces_chunks_without_duplicates(
     _patched: Path, async_session: AsyncSession
 ) -> None:

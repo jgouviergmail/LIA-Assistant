@@ -1988,8 +1988,8 @@ from src.core.config import settings
 
 @tool
 @rate_limit(
-    max_calls=lambda: settings.rate_limit_contacts_search_calls,  # 20 calls
-    window_seconds=lambda: settings.rate_limit_contacts_search_window,  # 60 seconds
+    max_calls=lambda: settings.rate_limit_default_read_calls,
+    window_seconds=lambda: settings.rate_limit_default_read_window,
     scope="user",  # ✅ Per-user isolation (prevents one user from blocking others)
 )
 async def search_contacts_tool(
@@ -1998,7 +1998,7 @@ async def search_contacts_tool(
     runtime: ToolRuntime = None,
 ) -> str:
     """
-    Search contacts by query (rate limited: 20 calls/min per user).
+    Search contacts by query (rate limited per user, by the read window of the settings).
 
     Security:
     - Per-user rate limiting (isolation)
@@ -2151,9 +2151,9 @@ def test_password_constant_time_comparison():
 - [ ] Session TTL configuré (7 jours default, 30 jours remember_me)
 
 ## Rate Limiting
-- [ ] HTTP rate limiting: 60 req/min par IP
-- [ ] Tool rate limiting: 20 calls/min per user (read operations)
-- [ ] Tool rate limiting: 5 calls/min per user (write operations)
+- [ ] HTTP rate limiting: `RATE_LIMIT_GLOBAL_PER_MINUTE` par IP
+- [ ] Tool rate limiting: `RATE_LIMIT_DEFAULT_READ_CALLS` par compte et par outil (lectures)
+- [ ] Tool rate limiting: `RATE_LIMIT_DEFAULT_WRITE_CALLS` par compte et par outil (écritures)
 
 ## Encryption
 - [ ] TLS 1.3 activé (Nginx)
@@ -2318,6 +2318,7 @@ bypass would deny. Marking is honest about what it is — a label, not a filter.
 |---------|-------------|
 | **Bounded scan** | First 20 000 characters only — an injection has to appear early enough to be read — and linear in them: the HTML comment family is one pass (its regex took 3 s on 20 000 characters of `<!--`, measured 2026-10-13) |
 | **Read as a model reads** | Scanned on an NFKC + case-folded shadow (fullwidth `ＳＹＳＴＥＭ` is `SYSTEM` to a tokenizer); chat-template control tokens (ChatML, Llama 3, Gemma) count as role markers; Tag-block characters outside a subdivision flag count as invisible text and keep the warning level |
+| **Naming is not instructing** | In content that parses whole as JSON, a string value that is exactly a tool identifier is left out of what the `tool_coercion` family reads: LIA's own records name its capabilities (the activity register's `capability`). A key, a substring and a name inside running text still count, and every other family reads the content whole; content larger than `_JSON_READ_MAX_CHARS` is read as text, never parsed on the event loop (ADR-167 amendment 2026-12-26) |
 | **No content in logs** | The text is attacker-controlled *and* routinely holds the user's own data; only the family, the item type and the surface are recorded |
 | **Metric** | `prompt_injection_patterns_total{family, item_type, surface}` |
 | **Tag escaping** | Every bracket in content that would read as the wrapper's tag — whatever the case, blanks, fullwidth or small-form brackets, fullwidth letters or invisible characters — is written `&lt;` (the characters after each bracket are compared with the tag name one by one, NFKC-normalised, and the comparison stops at the first difference — linear in the content) |

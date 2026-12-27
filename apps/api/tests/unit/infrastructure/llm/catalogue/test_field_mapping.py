@@ -5,11 +5,16 @@ from __future__ import annotations
 import dataclasses
 from datetime import date
 
+import pytest
+
 from src.infrastructure.llm.catalogue.field_mapping import (
     RegistryFacts,
     is_retiring,
     registry_facts,
 )
+
+# The models named below are real registry entries, read as they were measured (conftest.py).
+pytestmark = pytest.mark.usefixtures("measured_snapshot")
 
 
 def test_context_window_prefers_the_explicit_input_budget() -> None:

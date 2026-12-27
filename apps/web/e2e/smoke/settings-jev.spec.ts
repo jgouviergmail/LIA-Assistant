@@ -12,7 +12,7 @@ import { scanPage } from '../a11y/scan';
 
 interface Gate {
   key: string;
-  kind: 'choice_confidence' | 'choice_concentration' | 'margin';
+  kind: 'choice_confidence' | 'choice_concentration' | 'margin' | 'probability';
   scope: 'each' | 'all';
   default: number;
   minimum: number;
@@ -26,6 +26,24 @@ const confidence = (key: string, value: number, scope: Gate['scope'] = 'each'): 
   scope,
   default: value,
   minimum: 0.5,
+  maximum: 1,
+});
+/** A passage serves the answer from a Noul probability (the reranking's floor). */
+const useful = (): Gate => ({
+  key: 'useful',
+  kind: 'probability',
+  scope: 'each',
+  default: 0.3,
+  minimum: 0,
+  maximum: 1,
+});
+/** A memory is one to have in mind from a Noul probability; 0.30 is its lowest level. */
+const inMind = (): Gate => ({
+  key: 'in_mind',
+  kind: 'probability',
+  scope: 'each',
+  default: 0.6,
+  minimum: 0.3,
   maximum: 1,
 });
 /** A fixed listing is served through two keys: the path's confidence and a Noul's margin. */
@@ -52,16 +70,12 @@ const GATES: Record<string, Gate[]> = {
     { key: 'repeat', kind: 'margin', scope: 'each', default: 0.3, minimum: 0.02, maximum: 0.5 },
   ],
   psyche_appraisal: ['valence', 'energy', 'initiative', 'quality'].map(key => confidence(key, 0.8)),
+  passage_rerank_observation: [useful()],
+  passage_rerank: [useful()],
+  memory_selection: [inMind()],
 };
 /** The usages the backend declares observing (`JevUsageSpec.observes`). */
-const OBSERVING = new Set([
-  'observe_memory',
-  'observe_interests',
-  'observe_journal',
-  'observe_open_loops',
-  'story_repeat',
-  'psyche_appraisal',
-]);
+const OBSERVING = new Set(['story_repeat', 'psyche_appraisal', 'passage_rerank_observation']);
 /**
  * The gates whose unapplied answers an existing processing decides (`JevGate.compared`):
  * the server sends their agreement, and `null` for every other gate.
@@ -75,6 +89,7 @@ const COMPARED = new Set([
   'psyche_appraisal.energy',
   'psyche_appraisal.initiative',
   'psyche_appraisal.quality',
+  'passage_rerank_observation.useful',
 ]);
 /** What the window counted, per usage: how each operation ended, and how many concluded. */
 const WINDOW: Record<
@@ -82,8 +97,17 @@ const WINDOW: Record<
   { calls: number; outcomes: Record<string, number>; concluded: number }
 > = {
   meeting_template: { calls: 4, outcomes: { success: 3, low_confidence: 1 }, concluded: 3 },
-  observe_memory: { calls: 3, outcomes: { observed: 3 }, concluded: 3 },
   psyche_appraisal: { calls: 2, outcomes: { observed: 2 }, concluded: 2 },
+  memory_selection: { calls: 9, outcomes: { judged: 9 }, concluded: 9 },
+};
+/**
+ * What a usage counted of its own work over the window (`JevUsageSpec.tallies`): over
+ * its nine judged turns the memory selection added twelve memories, three of them
+ * passing facts, and its additions alone reached the sensitive zone once. Every other
+ * usage declares none.
+ */
+const TALLIES: Record<string, Record<string, number>> = {
+  memory_selection: { added_facts: 12, passing_facts_recalled: 3, safety_alerts: 1 },
 };
 /**
  * The judgements and comparisons a gate counted, beyond the meeting template's: the
@@ -129,13 +153,12 @@ for (const width of [1280, 320]) {
         'radio_verification',
         'consultation_path',
         'consultation_bounded',
-        'observe_memory',
-        'observe_interests',
-        'observe_journal',
-        'observe_open_loops',
         'hitl_exclusion',
         'story_repeat',
         'psyche_appraisal',
+        'passage_rerank_observation',
+        'passage_rerank',
+        'memory_selection',
       ].map(usage => [usage, usage === 'meeting_template'])
     );
     const thresholds: Record<string, Record<string, number>> = {};
@@ -149,27 +172,46 @@ for (const width of [1280, 320]) {
         return {
           usage,
           label_key: `settings.admin.jev.usages.${usage}`,
-          llm_type: usage === 'meeting_template' ? 'meeting_template_selection' : `jev_${usage}`,
+          llm_type:
+            usage === 'meeting_template'
+              ? 'meeting_template_selection'
+              : usage.startsWith('passage_rerank')
+                ? 'jev_passage_rerank'
+                : usage.startsWith('memory_selection')
+                  ? 'jev_memory_selection'
+                  : `jev_${usage}`,
           enabled: local,
           effective: enabled && local,
           readiness: 'ready',
           observes: OBSERVING.has(usage),
           gates,
           qualified: gates.every(gate => gate.value === gate.default),
+          // The provisional observation's counter: three days and 54 searches so far.
+          observation_window:
+            usage === 'passage_rerank_observation'
+              ? {
+                  first_day: '2026-12-19',
+                  days: 3,
+                  required_days: 7,
+                  operations: 54,
+                  required_operations: 120,
+                  ready: false,
+                }
+              : null,
         };
       }),
     });
     // The window the screen reads: the meeting template judged four times — the one
     // candidate its gate refused, at 0.84, is the template the existing selector then
-    // chose — an observer filed its verdicts beside the extractor; every other usage
-    // counted nothing. The totals are stated as the server states them, never added up
-    // by the page.
+    // chose —, the appraisal of the exchange observed twice, the memory selection judged
+    // nine turns; every other usage counted nothing. The totals are stated as the server
+    // states them, never added up by the page.
     const statisticsBody = {
       days: 30,
       since: '2026-10-10',
-      calls: 7,
+      calls: 15,
       cost_eur: 0.0004,
-      operations: 7,
+      operations: 15,
       usages: Object.keys(locals).map(usage => {
         const counted = WINDOW[usage];
         const outcomes = counted?.outcomes ?? {};
@@ -181,6 +223,7 @@ for (const width of [1280, 320]) {
           outcomes,
           operations: Object.values(outcomes).reduce((sum, count) => sum + count, 0),
           concluded: counted?.concluded ?? 0,
+          tallies: TALLIES[usage] ?? {},
           gates: (GATES[usage] ?? []).map(gate => ({
             key: gate.key,
             kind: gate.kind,
@@ -199,14 +242,6 @@ for (const width of [1280, 320]) {
                 }
               : null,
           })),
-          agreement: usage.startsWith('observe_')
-            ? usage === 'observe_memory'
-              ? [
-                  { verdict: 'empty', bucket: 90, proposed: false, count: 2 },
-                  { verdict: 'useful', bucket: 95, proposed: true, count: 1 },
-                ]
-              : []
-            : null,
         };
       }),
     };
@@ -270,8 +305,8 @@ for (const width of [1280, 320]) {
     });
     await expect(global).not.toBeChecked();
     await expect(usage).toBeChecked();
-    // The global switch and the eleven usages this fixture declares.
-    await expect(section.getByRole('switch')).toHaveCount(12);
+    // The global switch and the ten usages this fixture declares.
+    await expect(section.getByRole('switch')).toHaveCount(11);
 
     // The usages stand under their families, in the screen's order; a family this
     // instance holds no usage of is not drawn.
@@ -283,7 +318,7 @@ for (const width of [1280, 320]) {
       /^Observation seule/,
     ]);
     await expect(family(/^Contenus produits/).getByRole('switch')).toHaveCount(2);
-    await expect(family(/^Observation seule/).getByRole('switch')).toHaveCount(6);
+    await expect(family(/^Observation seule/).getByRole('switch')).toHaveCount(3);
     // A family says how many of its usages run: none while the main switch is off.
     await expect(family(/^Contenus produits/).getByRole('heading', { level: 3 })).toContainText(
       '0 sur 2'
@@ -298,11 +333,24 @@ for (const width of [1280, 320]) {
     await expect(
       row('Vérification factuelle radio').getByText('Aucune opération sur la période.')
     ).toBeVisible();
-    await expect(row('Observation de la mémoire').getByText(/^100\s%\sobservées$/)).toBeVisible();
     // The window's totals are the server's.
     const overview = section.locator('dl').first();
-    await expect(overview.getByText('0 sur 11')).toBeVisible();
-    await expect(overview.locator('dd').nth(1)).toHaveText('7');
+    await expect(overview.getByText('0 sur 10')).toBeVisible();
+    // The provisional observation says where it stands, in words.
+    const observed = row('Passages des espaces, observés');
+    await expect(
+      observed.getByText('Observation : jour 3 sur 7 · 54 observations sur 120')
+    ).toBeVisible();
+    // The memory selection has no observing twin: one usage, with the turn's, switched
+    // off like every new one.
+    await expect(section.getByText(/^Souvenirs à avoir en tête/)).toHaveCount(1);
+    await expect(
+      family(/^Pendant un tour de conversation/).getByRole('switch', {
+        name: 'Souvenirs à avoir en tête, ajoutés',
+      })
+    ).not.toBeChecked();
+    await keepShot(observed, `settings-jev-observation-${width}.png`);
+    await expect(overview.locator('dd').nth(1)).toHaveText('15');
     await expect(overview.locator('dd').nth(2)).toHaveText(/^0,0004\s€$/);
     await expect(section.getByText('Opérations et coût sur les 30 derniers jours.')).toBeVisible();
 
@@ -316,7 +364,7 @@ for (const width of [1280, 320]) {
     await expect(global).toBeFocused();
     // The main switch on: the two switched-on usages run, and the screen counts them.
     await expect(meeting.getByText('Actif', { exact: true })).toBeVisible();
-    await expect(overview.getByText('2 sur 11')).toBeVisible();
+    await expect(overview.getByText('2 sur 10')).toBeVisible();
     await expect(family(/^Contenus produits/).getByRole('heading', { level: 3 })).toContainText(
       '2 sur 2'
     );
@@ -330,7 +378,7 @@ for (const width of [1280, 320]) {
     ]);
 
     // One fold per usage holds what it does, its thresholds and its statistics.
-    await expect(section.getByText('Réglages et statistiques', { exact: true })).toHaveCount(11);
+    await expect(section.getByText('Réglages et statistiques', { exact: true })).toHaveCount(10);
     await meeting.getByText('Réglages et statistiques', { exact: true }).click();
     await expect(meeting.getByRole('heading', { name: 'Seuils de décision' })).toBeVisible();
     await expect(meeting.getByRole('heading', { name: 'Statistiques sur 30 jours' })).toBeVisible();
@@ -442,15 +490,7 @@ for (const width of [1280, 320]) {
     expect(grounds[0]).not.toBe(grounds[1]);
     expect(grounds[1]).not.toBe(grounds[2]);
 
-    // An observer decides nothing: its fold holds no threshold, and its verdicts stand
-    // beside what its extractor proposed.
-    const observer = row('Observation de la mémoire');
-    await observer.getByText('Réglages et statistiques', { exact: true }).click();
-    await expect(observer.getByRole('heading', { name: 'Seuils de décision' })).toHaveCount(0);
-    const agreement = observer.getByRole('table', { name: /Accord avec l’extracteur/ });
-    await expect(agreement.getByRole('row', { name: /^Vide/ })).toContainText('2');
-
-    // An observer with gates of its own: its thresholds only move what the statistics read,
+    // A usage that only observes: its thresholds only move what the statistics read,
     // and each gate says what the existing processing confirmed — here, the self-report the
     // answering model declared. At 0.80 the valence read at 0.97 is applied and agreed; the
     // one read at 0.62 is not, so it is not counted.
@@ -469,6 +509,22 @@ for (const width of [1280, 320]) {
       /a confirmé 100\s% de celles .* \(1 sur 1\)\. Ici, le traitement existant est l’auto-évaluation déclarée par le modèle qui a répondu/
     );
     await expect(appraisal.getByRole('slider')).toHaveCount(4);
+
+    // A usage that counts its own work says it in its fold: each sum under its name,
+    // the server's figures, nothing added up by the page.
+    const selection = row('Souvenirs à avoir en tête, ajoutés');
+    await selection.getByText('Réglages et statistiques', { exact: true }).click();
+    await expect(selection.getByText(/^Conclues : 9 opérations sur 9 \(100\s%\)\.$/)).toBeVisible();
+    const sums = selection.getByRole('group', { name: 'Ce que l’usage a fait', exact: true });
+    await expect(sums.getByRole('term')).toHaveText([
+      'Souvenirs ajoutés',
+      'Faits ponctuels rappelés',
+      'Zone sensible atteinte par un ajout',
+    ]);
+    await expect(sums.getByRole('definition')).toHaveText(['12', '3', '1']);
+    await keepShot(sums, `settings-jev-sums-${width}.png`);
+    // A usage that declares none draws no such block.
+    await expect(meeting.getByText('Ce que l’usage a fait')).toHaveCount(0);
 
     await expectNoOverflow(page, 'jev');
     await section.screenshot({ path: testInfo.outputPath(`jev-${width}.png`) });

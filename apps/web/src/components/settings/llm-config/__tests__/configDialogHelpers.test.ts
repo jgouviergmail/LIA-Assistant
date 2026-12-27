@@ -17,6 +17,7 @@ import {
   findModelCapabilities,
   formAfterModelChange,
   formAfterProviderChange,
+  formAsShown,
   formForSave,
   formFromConfig,
   isAnthropicThinkingActive,
@@ -25,6 +26,7 @@ import {
   modelMatchesRequirements,
   offeredProviders,
   parseProviderConfig,
+  reasoningThatRuns,
   resolveTtsProvider,
   samplingVisibility,
   stableStringify,
@@ -81,6 +83,38 @@ const LADDER_CAPS = caps({
   is_reasoning_model: true,
   reasoning_family: 'openai',
   reasoning_levels: ['none', 'low', 'medium', 'high'],
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'none',
+    minimal: 'low',
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'high',
+    max: 'high',
+  },
+});
+
+const NONE: ReasoningIntentValue = { ...HIGH, level: 'none' };
+
+/** What the server publishes for `claude-sonnet-5-6`: thinking cannot be switched off. */
+const ALWAYS_ON_CAPS = caps({
+  model_id: 'always-on',
+  is_reasoning_model: true,
+  reasoning_family: 'anthropic_adaptive_display',
+  reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  reasoning_can_disable: false,
+  reasoning_supports_exclude: true,
+  reasoning_applied_levels: {
+    provider_default: 'provider_default',
+    none: 'low',
+    minimal: 'low',
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'xhigh',
+    max: 'max',
+  },
 });
 
 function agentCfg(overrides: Partial<LLMAgentConfig> = {}): LLMAgentConfig {
@@ -285,32 +319,84 @@ describe('form lifecycle', () => {
     });
   });
 
-  it('model switch keeps a level the new model also offers', () => {
+  it('model switch keeps what the slot asks, whatever the new model offers', () => {
+    // It used to empty a level the new model lacks, which the server reads as
+    // the slot's default level: one the model may lack just as much.
+    const asked = { ...HIGH, level: 'xhigh' } as const;
     const next = formAfterModelChange(
-      { provider: 'openai', model: 'm1', reasoning_effort: HIGH },
-      'm2',
-      LADDER_CAPS
+      { provider: 'openai', model: 'm1', reasoning_effort: asked, temperature: 1.2 },
+      'm2'
     );
-    expect(next.model).toBe('m2');
-    expect(next.reasoning_effort).toEqual(HIGH);
+    expect(next).toEqual({
+      provider: 'openai',
+      model: 'm2',
+      reasoning_effort: asked,
+      temperature: 1.2,
+    });
+  });
+});
+
+describe('formAsShown (a model shows only the levels it runs)', () => {
+  it('shows a level the selected model offers as it is', () => {
+    const form = { model: 'm2', reasoning_effort: HIGH };
+    expect(formAsShown(form, LADDER_CAPS, NONE).reasoning_effort).toEqual(HIGH);
   });
 
-  it('model switch drops a level the new model does not offer', () => {
-    const next = formAfterModelChange(
-      { provider: 'openai', model: 'm1', reasoning_effort: { ...HIGH, level: 'xhigh' } },
-      'm2',
-      LADDER_CAPS
-    );
-    expect(next.reasoning_effort).toBeNull();
+  it('shows a level the selected model lacks at the one it runs', () => {
+    const form = { model: 'm2', reasoning_effort: { ...HIGH, level: 'xhigh' } as const };
+    expect(formAsShown(form, LADDER_CAPS, NONE).reasoning_effort).toEqual(HIGH);
   });
 
-  it('model switch drops reasoning_effort when the new model does not reason', () => {
-    const next = formAfterModelChange(
-      { provider: 'openai', model: 'm1', reasoning_effort: HIGH },
-      'm2',
-      caps({ model_id: 'm2' })
-    );
-    expect(next.reasoning_effort).toBeNull();
+  it('shows a slot asking for no thinking at the cheapest depth of a model that cannot stop', () => {
+    // The admin screen, 2026-12-22: the model changed, nothing else touched.
+    const form = { model: 'always-on', reasoning_effort: NONE };
+    expect(formAsShown(form, ALWAYS_ON_CAPS, NONE).reasoning_effort).toEqual({
+      ...NONE,
+      level: 'low',
+    });
+  });
+
+  it('shows what a save would inherit when the form holds no level', () => {
+    // After a provider switch, or a name typed: the slot default is what runs.
+    const form = { model: 'always-on', reasoning_effort: null };
+    expect(formAsShown(form, ALWAYS_ON_CAPS, NONE).reasoning_effort).toEqual({
+      ...NONE,
+      level: 'low',
+    });
+    expect(formAsShown(form, LADDER_CAPS, HIGH).reasoning_effort).toEqual(HIGH);
+  });
+
+  it('never loses the ask: a model that can stop shows « none » again', () => {
+    const form = { model: 'always-on', reasoning_effort: NONE };
+    const elsewhere = formAfterModelChange(form, 'm2');
+    expect(formAsShown(elsewhere, LADDER_CAPS, NONE).reasoning_effort).toEqual(NONE);
+  });
+
+  it('leaves the form alone where the model does not reason, or is unknown', () => {
+    const form = { model: 'm1', reasoning_effort: HIGH };
+    expect(formAsShown(form, caps(), NONE)).toBe(form);
+    expect(formAsShown(form, undefined, NONE)).toBe(form);
+  });
+
+  it('changes nothing else in the form', () => {
+    const form = { model: 'always-on', reasoning_effort: NONE, temperature: 0.2, max_tokens: 9 };
+    expect(formAsShown(form, ALWAYS_ON_CAPS, NONE)).toEqual({
+      ...form,
+      reasoning_effort: { ...NONE, level: 'low' },
+    });
+  });
+});
+
+describe('reasoningThatRuns (the card)', () => {
+  it('reads a level the slot inherited as its model serves it', () => {
+    const cfg = typeConfig({ model: 'always-on', reasoning_effort: NONE });
+    expect(reasoningThatRuns(cfg, ALWAYS_ON_CAPS)).toEqual({ ...NONE, level: 'low' });
+  });
+
+  it('reads the stored level where nothing is known of the model', () => {
+    const cfg = typeConfig({ reasoning_effort: HIGH });
+    expect(reasoningThatRuns(cfg, undefined)).toEqual(HIGH);
+    expect(reasoningThatRuns(cfg, caps())).toEqual(HIGH);
   });
 });
 
@@ -401,17 +487,27 @@ describe('formForSave', () => {
     reasoning_levels: ['none', 'minimal', 'low', 'medium', 'high'],
     reasoning_supports_budget: true,
     reasoning_budget_range: { min: 0, max: 32768 },
+    reasoning_applied_levels: {
+      provider_default: 'provider_default',
+      none: 'none',
+      minimal: 'minimal',
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      xhigh: 'high',
+      max: 'high',
+    },
   });
 
-  it("nulls a reasoning_effort the SELECTED model refuses (the prod 422's exact path)", () => {
-    // Prod 2026-08-14: the dialog's metadata lacked the freshly created model,
-    // so ReasoningSection rendered nothing and the form silently carried the
-    // previous model's enum shape into the PUT → 422 wrong_reasoning_effort_shape
-    // on every save attempt. Save-time coercion is the chokepoint that survives
-    // stale metadata, free-text models and any future form drift.
+  it('sends a level the SELECTED model lacks as that model serves it', () => {
+    // Prod 2026-08-14: the form carried the previous model's value into the
+    // PUT, 422 on every save attempt. Save-time coherence is the chokepoint
+    // that survives stale metadata, free-text models and any form drift; since
+    // 2026-12-22 it sends what the model will run rather than nothing, because
+    // « nothing » is the slot's default level, which may be just as foreign.
     const stale: ReasoningIntentValue = { ...HIGH, level: 'xhigh' };
     const form = { model: 'qwen3.8-max', reasoning_effort: stale };
-    expect(formForSave(form, toggleCaps, true).reasoning_effort).toBeNull();
+    expect(formForSave(form, toggleCaps, true).reasoning_effort).toEqual(HIGH);
   });
 
   it('keeps a reasoning_effort the selected model accepts', () => {
@@ -434,10 +530,12 @@ describe('formForSave', () => {
     expect(formForSave(form, toggleCaps, true).reasoning_effort).toEqual(typed);
   });
 
-  it('still wipes a level the widget cannot even display', () => {
+  it('still wipes a level the widget cannot display when nothing says what it becomes', () => {
+    // An answer older than this page carries no map: only the ladder is proven.
     const unreachable: ReasoningIntentValue = { ...HIGH, level: 'xhigh' };
     const form = { model: 'qwen3.8-max', reasoning_effort: unreachable };
-    expect(formForSave(form, toggleCaps, true).reasoning_effort).toBeNull();
+    const withoutMap = { ...toggleCaps, reasoning_applied_levels: undefined };
+    expect(formForSave(form, withoutMap, true).reasoning_effort).toBeNull();
   });
 
   it('nulls the effort for a model absent from the loaded catalogue', () => {

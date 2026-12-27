@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import get_settings
 from src.core.time_utils import resolve_user_timezone
+from src.domains.conversations.message_reads import without_administration_notices
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.domains.heartbeat.other_surfaces import window_kinds
 from src.domains.heartbeat.schemas import WeatherChange
@@ -127,7 +128,7 @@ def detect_weather_changes(
     for entry in hourly:
         try:
             entry_time = datetime.fromtimestamp(entry["dt"], tz=user_tz)
-        except KeyError, ValueError, OSError:
+        except KeyError, ValueError, OSError, OverflowError:
             continue
         entry_temp = entry.get("main", {}).get("temp")
         if entry_temp is None:
@@ -163,7 +164,7 @@ def detect_weather_changes(
         entry_pop = entry.get("pop", 0)
         try:
             entry_time = datetime.fromtimestamp(entry["dt"], tz=user_tz)
-        except KeyError, ValueError, OSError:
+        except KeyError, ValueError, OSError, OverflowError:
             continue
 
         time_str = entry_time.strftime("%H:%M")
@@ -568,7 +569,7 @@ async def fetch_recent_other_notifications(
     - The archived messages the window's declaration reads
       (``other_surfaces.window_kinds``: a fired reminder, a call report, an
       alert, a discussion LIA opened…), each by the stamp its writer puts in
-      ``message_metadata.type``.
+      ``message_metadata.type``; a notice of the instance's administration, never.
     - Scheduled-action executions (their results are archived as regular
       chat messages by ``stream_chat_response``, so the reliable signal
       is ``ScheduledAction.last_executed_at`` + title).
@@ -592,16 +593,18 @@ async def fetch_recent_other_notifications(
 
     # 1. Archived messages of the other surfaces the window reads
     result = await db.execute(
-        select(
-            ConversationMessage.created_at,
-            ConversationMessage.content,
-            ConversationMessage.message_metadata,
-        )
-        .join(Conversation, ConversationMessage.conversation_id == Conversation.id)
-        .where(
-            Conversation.user_id == user_id,
-            ConversationMessage.created_at >= cutoff,
-            ConversationMessage.message_metadata["type"].astext.in_(list(kinds)),
+        without_administration_notices(
+            select(
+                ConversationMessage.created_at,
+                ConversationMessage.content,
+                ConversationMessage.message_metadata,
+            )
+            .join(Conversation, ConversationMessage.conversation_id == Conversation.id)
+            .where(
+                Conversation.user_id == user_id,
+                ConversationMessage.created_at >= cutoff,
+                ConversationMessage.message_metadata["type"].astext.in_(list(kinds)),
+            )
         )
         .order_by(ConversationMessage.created_at.desc())
         .limit(_OTHER_NOTIFICATIONS_LIMIT_PER_SOURCE * 2)

@@ -18,11 +18,16 @@ What it reads is everything the account said and was told, each message ONCE
   where the rows are read: a history switched off is read by no search.
 
 One statement over both, so a message that leaves its discussion between two
-reads is never served twice nor lost. The matching is the history search's own
-(``containing``: case- and accent-insensitive, wildcards literal), so the field
-and the tool can never disagree on what « contains » means. Newest first, the
-ordering ending on the message's identifier, resumed by a keyset (ADR-185): a
-page and whether more follow — never a count it did not take.
+reads is never served twice nor lost. The matching is the one every search over
+what was said or remembered uses (``containing_every_word``: every word of the
+search, in any order, case- and accent-insensitive, wildcards literal — ADR-417
+amendment 2026-12-24), so the field and the tool can never disagree on what
+« contains » means. Newest first, the ordering ending on the message's
+identifier, resumed by a keyset (ADR-185): a page and whether more follow —
+never a count it did not take.
+
+A search that finds nothing can be told why (``words_never_said``): which of its
+words no message holds.
 
 The assistant's lookup names the run it belongs to: its question is archived
 before the run (ADR-117) and would otherwise be its first match.
@@ -37,6 +42,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     Row,
+    Select,
     String,
     Subquery,
     and_,
@@ -54,7 +60,7 @@ from sqlalchemy.orm import aliased
 
 from src.core.conversation_target import ConversationKind
 from src.core.field_names import FIELD_IS_AUTOMATED_SOURCE, FIELD_RUN_ID
-from src.core.sql_search import containing
+from src.core.sql_search import containing_every_word, folded, holds, search_words
 from src.domains.conversations.exchange_history_models import (
     AUTHOR_BY_ROLE,
     ExchangeAuthor,
@@ -240,6 +246,31 @@ def _hit(row: Row[Any]) -> DiscussionHit:
     )
 
 
+def _narrowed[S: Select[Any]](
+    stmt: S,
+    said: Subquery,
+    *,
+    excluding_run: str | None,
+    said_by: ExchangeAuthor | None,
+    since: datetime | None,
+    until: datetime | None,
+) -> S:
+    """A read of what was said, kept to one author, a period, and outside one run.
+
+    The narrowing a search and the account of its emptiness share
+    (:func:`search_discussions`, :func:`words_never_said`): the words apart.
+    """
+    if said_by is not None:
+        stmt = stmt.where(said.c.role == _ROLE_BY_AUTHOR[said_by])
+    if since is not None:
+        stmt = stmt.where(said.c.said_at >= since)
+    if until is not None:
+        stmt = stmt.where(said.c.said_at < until)
+    if excluding_run:
+        stmt = stmt.where(said.c.run_id.is_distinct_from(excluding_run))
+    return stmt
+
+
 async def search_discussions(
     db: AsyncSession,
     user_id: UUID,
@@ -257,8 +288,10 @@ async def search_discussions(
     Args:
         db: A session; the read is one statement, no transaction is kept.
         user_id: The account whose discussions are searched — and no other's.
-        search: The words to find, or None for no word filter (a period, an
-            author); a blank term is refused, since it would match everything.
+        search: The words to find, every one of them, in any order
+            (``core.sql_search.containing_every_word``), or None for no word filter
+            (a period, an author); a blank term is refused, since it would match
+            everything.
         limit: The page size.
         before: Where the page resumes (the last hit served), or None.
         excluding_run: A run whose own rows are left out — the lookup's
@@ -276,24 +309,82 @@ async def search_discussions(
     if search is not None and not search.strip():
         raise ValueError("a blank search would match every message")
     said = _everything_said(user_id)
-    stmt = select(said)
+    stmt = _narrowed(
+        select(said),
+        said,
+        excluding_run=excluding_run,
+        said_by=said_by,
+        since=since,
+        until=until,
+    )
     if search is not None:
-        stmt = stmt.where(containing(said.c.content, search))
-    if said_by is not None:
-        stmt = stmt.where(said.c.role == _ROLE_BY_AUTHOR[said_by])
-    if since is not None:
-        stmt = stmt.where(said.c.said_at >= since)
-    if until is not None:
-        stmt = stmt.where(said.c.said_at < until)
+        stmt = stmt.where(containing_every_word(search, said.c.content))
     if before is not None:
         stmt = stmt.where(older_than(said.c.said_at, said.c.message_id, before))
-    if excluding_run:
-        stmt = stmt.where(said.c.run_id.is_distinct_from(excluding_run))
     stmt = stmt.order_by(said.c.said_at.desc(), said.c.message_id.desc())
     rows = (await db.execute(stmt.limit(limit + 1))).all()
     return DiscussionSearchPage(
         hits=[_hit(row) for row in rows[:limit]], has_more=len(rows) > limit
     )
+
+
+async def words_never_said(
+    db: AsyncSession,
+    user_id: UUID,
+    search: str,
+    *,
+    excluding_run: str | None = None,
+    said_by: ExchangeAuthor | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> tuple[str, ...]:
+    """The words of a search that nothing it could have found holds.
+
+    Why an empty search is empty (a source says why it has nothing, ADR-292): a search
+    finds a message holding EVERY one of its words, so a single word no message holds
+    empties it. Read over what :func:`search_discussions` reads, narrowed as that
+    search was — its page apart: a word said anywhere in what it read is said.
+
+    Args:
+        db: A session; one aggregate statement, no transaction is kept.
+        user_id: The account whose discussions were searched — and no other's.
+        search: The words that found nothing.
+        excluding_run: The run left out of the search — whose own question, archived
+            before it, holds every word it asks about.
+        said_by: The author the search kept; None for both.
+        since: The search's lower bound; None for none.
+        until: The search's upper bound; None for none.
+
+    Returns:
+        The words no message holds, in the order typed. Empty when each is held by one:
+        they are then never said together.
+
+    Raises:
+        ValueError: ``search`` is blank.
+    """
+    words = search_words(search)
+    if not words:
+        raise ValueError("a blank search names no word")
+    said = _everything_said(user_id)
+    # Each message is folded ONCE whatever the number of words: the fence (``OFFSET 0``)
+    # keeps the planner from copying the fold into every aggregate below — measured on
+    # the development database, half the time at thirteen words.
+    read = (
+        _narrowed(
+            select(folded(said.c.content).label("words")),
+            said,
+            excluding_run=excluding_run,
+            said_by=said_by,
+            since=since,
+            until=until,
+        )
+        .offset(0)
+        .subquery()
+    )
+    # One pass over what was said; nothing said at all leaves every aggregate NULL.
+    held = [func.coalesce(func.bool_or(holds(read.c.words, word)), false()) for word in words]
+    found = (await db.execute(select(*held))).one()
+    return tuple(word for word, is_held in zip(words, found, strict=True) if not is_held)
 
 
 async def position_of(db: AsyncSession, user_id: UUID, message_id: UUID) -> Keyset | None:

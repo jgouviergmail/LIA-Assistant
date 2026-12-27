@@ -85,7 +85,15 @@ if [ "$DETAIL" -ge 5 ]; then
     done
 fi
 
-# Recent errors from container logs (last 24h)
+# Recent errors from container logs (last 24h). The LEVEL decides, never a word
+# found anywhere in the line: a case-blind « critical » matched the
+# `critical_path_length` of an info line, and the filter meant to remove such
+# noise (`errors.*0`) dropped every real error holding « errors » and, later, a
+# zero — its own timestamp was enough. Measured on production, 2026-12-26: 18 of
+# the 24 lines found were false, and 44 of the 50 real errors were hidden. What
+# carries no level (a traceback, a V8 crash) is read by its exact word.
+ERROR_PATTERN='"level":[[:space:]]*"(error|critical|fatal)"|Traceback|\b(CRITICAL|FATAL)\b'
+ERRORS_SHOWN=15
 if [ "$DETAIL" -ge 5 ]; then
     echo ""
     echo "  === ERREURS APPLICATIVES (dernieres 24h) ==="
@@ -93,18 +101,21 @@ if [ "$DETAIL" -ge 5 ]; then
 
     ERRORS_FOUND=0
     for CONTAINER in lia-api-prod lia-web-prod; do
-        ERROR_LINES=$(docker logs --since 24h "$CONTAINER" 2>&1 | grep -i -E '"level":\s*"error"|"level":\s*"critical"|"level":\s*"fatal"|Traceback|CRITICAL|FATAL' | grep -v -i -E 'no.error|error_count.*0|errors.*0' | tail -15)
+        ERROR_LINES=$(docker logs --since 24h "$CONTAINER" 2>&1 | grep -E "$ERROR_PATTERN")
         if [ -n "$ERROR_LINES" ]; then
             ERROR_COUNT=$(echo "$ERROR_LINES" | wc -l)
-            echo "  --- $CONTAINER ($ERROR_COUNT erreur(s)) ---"
+            SHOWN=""
+            [ "$ERROR_COUNT" -gt "$ERRORS_SHOWN" ] && SHOWN=", les $ERRORS_SHOWN dernieres"
+            echo "  --- $CONTAINER ($ERROR_COUNT erreur(s)$SHOWN) ---"
             echo ""
-            echo "$ERROR_LINES" | while read -r LINE; do
+            echo "$ERROR_LINES" | tail -n "$ERRORS_SHOWN" | while read -r LINE; do
                 # Extract key fields from JSON logs for readability
                 EVENT=$(echo "$LINE" | python3 -c "
 import sys, json
 try:
     d = json.loads(sys.stdin.read())
-    print(f\"  [{d.get('level','?')}] {d.get('event','?')} | {d.get('path', d.get('error', ''))}\")
+    text = f\"{d.get('event','?')} | {d.get('path', d.get('error', ''))}\"
+    print(f\"  [{d.get('level','?')}] {' '.join(text.split())[:200]}\")
 except:
     pass
 " 2>/dev/null)

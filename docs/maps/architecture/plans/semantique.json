@@ -1,0 +1,82 @@
+{
+  "id": "semantique",
+  "nav": "Sémantique et ontologie",
+  "icon": "brain",
+  "title": "Sémantique et ontologie",
+  "lede": "Relier la sortie d'un outil à l'entrée d'un autre ne se devine pas. Une ontologie dit ce qu'est chaque carte et quelles valeurs elle tient ; les manifestes disent ce que chaque paramètre accepte ; une seule règle décide si un lien a un sens. Le planificateur, le contrôle avant exécution et la garde lisent tous cette règle.",
+  "facts": [
+    ["semantic_types", "déclarations de types sémantiques"],
+    ["registry_types", "types de cartes"],
+    ["taxonomy", "domaines déclarés"]
+  ],
+  "bricks": ["t.toolsys", "t.dataregistry", "t.planner", "t.router"],
+  "tables": [
+    {"key": "registry_types", "title": "Types de cartes du registre de données", "note": "Membres de RegistryItemType : chacun a son entité, ou est déclaré sans."}
+  ],
+  "diagrams": [
+    {
+      "caption": "La règle d'ancrage est au centre : ce qui est proposé au planificateur, ce qui est contrôlé avant l'exécution et ce qui est admis à l'exécution ne peuvent pas diverger.",
+      "nw": 168,
+      "gx": 62,
+      "gy": 86,
+      "nodes": [
+        {"id": "types", "c": 0, "r": 0, "t": "Catalogue de types", "s": "Hiérarchie inspirée de schema.org", "icon": "list-tree", "path": ["apps/api/src/domains/agents/semantic/semantic_type.py", "apps/api/src/domains/agents/semantic/core_types.py", "apps/api/src/domains/agents/semantic/native_types.py"]},
+        {"id": "treg", "c": 0, "r": 1, "t": "Registre de types", "s": "Par nom et par domaine source", "icon": "database", "kind": "store", "path": ["apps/api/src/domains/agents/semantic/type_registry.py"]},
+        {"id": "ents", "c": 0, "r": 2, "t": "Entités des cartes", "s": "Chaque carte, son entité", "icon": "boxes", "brick": "t.dataregistry", "path": ["apps/api/src/domains/agents/semantic/card_entities.py", "apps/api/src/domains/agents/semantic/card_entity_types.py", "apps/api/src/domains/agents/semantic/entity_types.py"]},
+        {"id": "links", "c": 0, "r": 3, "t": "Relations de l'ontologie", "s": "De l'entité à la valeur qu'elle tient", "icon": "link", "path": ["apps/api/src/domains/agents/semantic/ontology_links.py"]},
+        {"id": "handles", "c": 0, "r": 4, "t": "Poignées de ressource", "s": "Valeurs que nul ne peut prononcer", "icon": "key-round", "path": ["apps/api/src/domains/agents/semantic/resource_handle_types.py"]},
+        {"id": "semtype", "c": 1, "r": 0.5, "t": "Types sur les manifestes", "s": "Chaque paramètre, chaque sortie", "icon": "scroll-text", "brick": "t.toolsys", "path": ["apps/api/src/domains/agents/semantic/manifest_semantics.py", "apps/api/src/domains/agents/registry/catalogue.py"]},
+        {"id": "roles", "c": 1, "r": 1.5, "t": "Rôles des consommateurs", "s": "Ce qu'un paramètre prend", "icon": "user-check", "path": ["apps/api/src/domains/agents/registry/consumer_roles.py"]},
+        {"id": "contracts", "c": 1, "r": 2.5, "t": "Contrats de valeur", "s": "Ni entité, ni relation : dit pourquoi", "icon": "braces", "path": ["apps/api/src/domains/agents/registry/value_contracts.py", "apps/api/src/domains/agents/registry/value_dispositions.py"]},
+        {"id": "sites", "c": 2, "r": 0.5, "t": "Sites de référence", "s": "D'où la valeur est lue", "icon": "map-pin", "path": ["apps/api/src/domains/agents/semantic/reference_sites.py", "apps/api/src/domains/agents/orchestration/step_references.py"]},
+        {"id": "meaning", "c": 2, "r": 1.5, "t": "Sens d'un site", "s": "Quel que soit le chemin pris", "icon": "compass", "path": ["apps/api/src/domains/agents/semantic/site_meaning.py"]},
+        {"id": "ground", "c": 2, "r": 2.5, "t": "Ancrage de la source", "s": "La seule règle", "icon": "badge-check", "kind": "accent", "path": ["apps/api/src/domains/agents/semantic/source_grounding.py"]},
+        {"id": "hints", "c": 3, "r": 0, "t": "Indices du planificateur", "s": "Les liens que le menu permet", "icon": "list-checks", "brick": "t.planner", "path": ["apps/api/src/domains/agents/semantic/planner_links.py"]},
+        {"id": "pre", "c": 3, "r": 1, "t": "Contrôle avant exécution", "s": "Refuse avec les champs qui passent", "icon": "shield-check", "path": ["apps/api/src/domains/agents/orchestration/plan_link_check.py"]},
+        {"id": "guard", "c": 3, "r": 2, "t": "Garde à l'exécution", "s": "Une porte, les deux moteurs", "icon": "lock", "path": ["apps/api/src/domains/agents/semantic/argument_guard.py", "apps/api/src/domains/agents/semantic/param_guard.py"]},
+        {"id": "expand", "c": 3, "r": 3, "t": "Expansion sémantique", "s": "Du domaine nommé aux domaines utiles", "icon": "sparkles", "brick": "t.router", "path": ["apps/api/src/domains/agents/semantic/expansion_service.py"]},
+        {"id": "bind", "c": 4, "r": 0, "t": "Valeurs observées", "s": "La preuve reste à côté de la valeur", "icon": "scan-search", "path": ["apps/api/src/domains/agents/semantic/value_bindings.py", "apps/api/src/domains/agents/semantic/registry_value_bindings.py", "apps/api/src/domains/agents/semantic/reference_bindings.py"]},
+        {"id": "proof", "c": 4, "r": 1, "t": "État de preuve", "s": "Sérialisable, lu partout pareil", "icon": "scroll", "path": ["apps/api/src/domains/agents/semantic/proof_state.py", "apps/api/src/domains/agents/semantic/plan_proof_scope.py"]},
+        {"id": "fresh", "c": 4, "r": 2, "t": "Sources situées", "s": "Bon compte, encore fraîches", "icon": "clock", "path": ["apps/api/src/domains/agents/semantic/source_freshness.py", "apps/api/src/domains/agents/semantic/source_accounts.py", "apps/api/src/domains/agents/semantic/observation_clock.py"]},
+        {"id": "jev", "c": 4, "r": 3, "t": "Nature d'une valeur", "s": "Un jugement qui peut refuser", "icon": "cpu", "path": ["apps/api/src/domains/agents/semantic/jev_value_kind.py"]},
+        {"id": "integrity", "c": 1, "r": 4, "t": "Intégrité du registre", "s": "Au démarrage et en intégration continue", "icon": "badge-check", "path": ["apps/api/src/domains/agents/semantic/registry_integrity.py"]},
+        {"id": "census", "c": 2, "r": 4, "t": "Recensement hors ligne", "s": "Chaque contrat natif, inventorié", "icon": "list-tree", "path": ["apps/api/src/domains/agents/registry/semantic_inventory.py", "apps/api/src/domains/agents/registry/semantic_schema_inventory.py", "apps/api/src/domains/agents/registry/semantic_field_inventory.py"]}
+      ],
+      "zones": [
+        {"id": "onto", "t": "Ontologie", "nodes": ["types", "treg", "ents", "links", "handles"]},
+        {"id": "decl", "t": "Déclarations", "nodes": ["semtype", "roles", "contracts"]},
+        {"id": "rule", "t": "Une seule règle", "nodes": ["sites", "meaning", "ground"]},
+        {"id": "readers", "t": "Lecteurs de la règle", "nodes": ["hints", "pre", "guard", "expand"]},
+        {"id": "proofs", "t": "Preuves", "nodes": ["bind", "proof", "fresh", "jev"]}
+      ],
+      "edges": [
+        {"a": "types", "b": "treg"},
+        {"a": "ents", "b": "links"},
+        {"a": "z:onto", "b": "z:decl", "frm": "r", "to": "l", "fx": 0.3, "tx": 0.5},
+        {"a": "z:decl", "b": "z:rule", "frm": "r", "to": "l", "fx": 0.5, "tx": 0.5},
+        {"a": "sites", "b": "meaning"},
+        {"a": "meaning", "b": "ground"},
+        {"a": "z:rule", "b": "z:readers", "frm": "r", "to": "l", "fx": 0.5, "tx": 0.38},
+        {"a": "z:proofs", "b": "guard", "frm": "l", "to": "r", "fx": 0.62, "tx": 0.5},
+        {"a": "census", "b": "integrity"},
+        {"a": "integrity", "b": "z:onto", "frm": "l", "to": "r", "tx": 0.9}
+      ],
+      "scenarios": [
+        {"id": "lien", "t": "Un lien proposé, puis jugé", "nodes": ["ents", "links", "roles", "sites", "meaning", "ground", "hints", "pre", "guard"], "note": "« Envoie le trajet à Marie » : le champ lu sur la carte du contact n'entre dans le destinataire que si l'ontologie relie l'entité à ce type et que le rôle l'accepte."},
+        {"id": "garde", "t": "La garde à l'exécution", "nodes": ["semtype", "guard", "bind", "proof", "fresh", "jev"], "note": "Dernier filet : les sources situées d'abord, puis la règle déterministe sur les noms de personnes, enfin un jugement facultatif qui peut ajouter un refus et n'en lève jamais."},
+        {"id": "tenue", "t": "Ce qui tient l'ensemble", "nodes": ["types", "treg", "ents", "integrity", "census"], "note": "Les références de l'ontologie sont fermées et les relations de rôle exactes : la même vérification tourne au démarrage et en intégration continue."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "Une ontologie sans machinerie inutile", "d": "Le registre garde la hiérarchie comme une donnée. Subsomption, distance et graphe de relations n'avaient aucun lecteur : ils ont été supprimés, pas gardés pour plus tard.", "door": "semantic/type_registry.py", "file": "apps/api/src/domains/agents/semantic/type_registry.py", "adr": [233, 90]},
+    {"t": "Un champ chaîné signifie ce que l'ontologie relie", "d": "L'entité de la carte, composée par les relations déclarées jusqu'au type du champ. Une seule règle pour les indices, les exemples, le contrôle avant exécution et la garde.", "door": "source_grounding.chained_output_admitted", "file": "apps/api/src/domains/agents/semantic/source_grounding.py", "adr": [335], "sym": ["chained_output_admitted"]},
+    {"t": "Rien n'est déduit du nom d'un champ", "d": "Un contact n'a pas de propriété « ville » : il a une adresse postale, qui tient une localité. Aucun type ne tient lieu d'un autre.", "door": "semantic/ontology_links.py", "file": "apps/api/src/domains/agents/semantic/ontology_links.py", "adr": [335]},
+    {"t": "Une carte sans entité est déclarée telle", "d": "Une table unique dit ce qu'est chaque type de carte. Une carte que l'ontologie ne décrit pas ne tient aucune valeur dont elle puisse établir le sens.", "door": "semantic/card_entities.py", "file": "apps/api/src/domains/agents/semantic/card_entities.py", "adr": [335, 85]},
+    {"t": "Un rôle se pose là où une valeur situe l'acte", "d": "Un lieu, l'adresse d'un destinataire. Un identifiant, un instant ou un nom garde son admission structurelle : son type exact nomme déjà ce qu'il désigne.", "door": "registry/consumer_roles.py", "file": "apps/api/src/domains/agents/registry/consumer_roles.py", "adr": [335]},
+    {"t": "Une seule porte entre un appel d'outil et ses arguments", "d": "Pipeline et ReAct appellent la même fonction : un refus est compté et journalisé de la même façon dans les deux moteurs.", "door": "semantic/argument_guard.py", "file": "apps/api/src/domains/agents/semantic/argument_guard.py"},
+    {"t": "La garde de dernier recours échoue ouverte", "d": "Sans manifeste, sans type ou sans nom résolu, elle laisse passer. Elle refuse avant l'appel payé un nom de personne là où une adresse est attendue.", "door": "check_semantic_params", "file": "apps/api/src/domains/agents/semantic/param_guard.py", "sym": ["check_semantic_params"]},
+    {"t": "Un outil ne remplace jamais une valeur qu'il ne sait pas lire", "d": "Il la refuse, en donnant le format attendu et la date du jour, sous une constante que lisent le manifeste et le schéma.", "door": "ToolErrorCode.INVALID_INPUT", "file": "apps/api/src/domains/agents/tools/common.py", "adr": [310], "sym": ["INVALID_INPUT"]},
+    {"t": "Un jugement nomme ce qu'est une valeur, le code décide", "d": "Le jugement facultatif s'ajoute après les deux contrôles déterministes. Incertain, il se replie.", "door": "semantic/jev_value_kind.py", "file": "apps/api/src/domains/agents/semantic/jev_value_kind.py", "adr": [325]}
+  ]
+}

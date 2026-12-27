@@ -4,6 +4,7 @@
  * resumption handle goes on over a new connection after any close but a normal one, a few times
  * in a row at most; the end the provider announced waits for the credential already asked. */
 #include <stdbool.h>
+#include <string.h>
 
 #include "constants.h"
 #include "test.h"
@@ -87,6 +88,53 @@ static void a_session_never_ready_was_refused_or_lost(void)
     CHECK(!ws_may_reconnect(&facts));
 }
 
+/* --- How it ended, in words --------------------------------------------------------------------- */
+
+static bool says(const ws_end_t *end, const char *wanted)
+{
+    char words[LIA_END_DETAIL_MAX + 1];
+    ws_end_write(end, words, sizeof(words));
+    if (strcmp(words, wanted) != 0) {
+        printf("  it says: %s\n", words);
+        return false;
+    }
+    return true;
+}
+
+static void the_providers_close_is_told_as_the_page_tells_it(void)
+{
+    ws_end_t end = {.stage = WS_STAGE_OPEN, .close_code = 1008, .reason = "quota exceeded"};
+    CHECK(says(&end, "close 1008: quota exceeded"));
+    end.reason[0] = '\0';
+    CHECK(says(&end, "close 1008"));
+}
+
+static void a_connection_never_open_tells_where_it_stopped(void)
+{
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_NAME, .error = 202}, "no connection: name, error 202"));
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_TCP, .timed_out = true}, "no connection: tcp, no answer"));
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_TLS, .error = -0x2700},
+               "no connection: tls, error -0x2700"));
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_UPGRADE, .http_status = 401}, "upgrade refused: 401"));
+}
+
+static void a_connection_lost_tells_how(void)
+{
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_OPEN, .timed_out = true}, "network stalled"));
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_OPEN, .error = 104}, "connection lost: error 104"));
+    CHECK(says(&(ws_end_t){.stage = WS_STAGE_OPEN}, "connection closed without a word"));
+}
+
+static void an_end_told_keeps_to_its_room(void)
+{
+    ws_end_t end = {.stage = WS_STAGE_OPEN, .close_code = 1011};
+    memset(end.reason, 'r', sizeof(end.reason) - 1);
+    char words[12];
+    memset(words, '?', sizeof(words));
+    ws_end_write(&end, words, sizeof(words) - 1);
+    CHECK(strcmp(words, "close 1011") == 0 && words[11] == '?');
+}
+
 int main(void)
 {
     RUN(a_connection_lost_under_a_resumable_session_is_resumed);
@@ -96,5 +144,9 @@ int main(void)
     RUN(the_bound_counts_again_from_a_ready_connection);
     RUN(the_announced_end_waits_for_its_credential);
     RUN(a_session_never_ready_was_refused_or_lost);
+    RUN(the_providers_close_is_told_as_the_page_tells_it);
+    RUN(a_connection_never_open_tells_where_it_stopped);
+    RUN(a_connection_lost_tells_how);
+    RUN(an_end_told_keeps_to_its_room);
     return test_summary("ws_close");
 }

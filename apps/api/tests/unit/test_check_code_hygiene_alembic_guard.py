@@ -49,6 +49,16 @@ def test_a_linear_chain_has_one_head(tmp_path: Path) -> None:
     assert result.details == ["single head: bbb (0002_b.py)"]
 
 
+def test_whoever_writes_a_revision_reads_the_same_chain(tmp_path: Path) -> None:
+    """``task llm:catalogue:correct`` follows the head this check judges."""
+    _write(tmp_path, "0001_a", "aaa", None)
+    _write(tmp_path, "0002_b", "bbb", "aaa")
+
+    chain = _load_tool().migration_chain(tmp_path)
+
+    assert (chain.heads, chain.faults) == ({"bbb": "0002_b.py"}, [])
+
+
 def test_two_heads_fail(tmp_path: Path) -> None:
     _write(tmp_path, "0001_a", "aaa", None)
     _write(tmp_path, "0002_b", "bbb", "aaa")

@@ -39,3 +39,19 @@ def text_tokens(text: str) -> Iterator[str]:
             if word:
                 yield word + " "
         yield "\n"
+
+
+def fallback_tokens(question: str, *, after_words: bool) -> Iterator[str]:
+    """The question written in code, for when the model's own did not come whole.
+
+    What the model had asked of it stays on the screen: the written question then starts
+    a paragraph of its own.
+
+    Args:
+        question: The question written in code.
+        after_words: Whether words of the model's question were already shown.
+
+    Returns:
+        The tokens, in order.
+    """
+    return text_tokens(f"\n\n{question}" if after_words else question)

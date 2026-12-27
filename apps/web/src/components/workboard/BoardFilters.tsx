@@ -20,9 +20,9 @@
  * lives in the PAGE, so folding costs nothing and loses nothing. Above `lg`
  * the block is unchanged: a full-width row of four fields, always visible.
  *
- * **The lane filter exists only on a board that has lanes.** A reader with no
- * category in sight has nothing to narrow to, and a list offering « all » and
- * « to categorize » alone would describe a board they do not have.
+ * **The lane filter names what the board has.** Every board carries its two
+ * built-in lanes, so there is always a lane to narrow to; the lane of what is
+ * filed nowhere reads as the board names it (`unfiledLabel`).
  */
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -39,13 +39,18 @@ import { cn } from '@/lib/utils';
 import { activeFilterCount, describeFilters } from '@/lib/workboard/active-filters';
 import { SEARCH_MAX_CHARS } from '@/lib/workboard/filters-url';
 import { anyIcon, filterIcon, laneIcon, partyIcon, sortIcon } from '@/lib/workboard/icons';
-import { UNFILED_LANE } from '@/lib/workboard/lanes';
-import type { BoardFilters as Filters, BoardSide, BoardSort } from '@/types/workboard';
+import { UNFILED_LANE, isFeedbackLane, unfiledLabel } from '@/lib/workboard/lanes';
+import type {
+  BoardFilters as Filters,
+  BoardSide,
+  BoardSort,
+  FeedbackLane,
+} from '@/types/workboard';
 
 const SIDES: readonly BoardSide[] = ['all', 'me', 'lia', 'peer'];
 const SORTS: readonly BoardSort[] = ['position', 'priority', 'due', 'updated', 'created'];
 
-/** The list's value for « every lane » — never a category id, which is a UUID. */
+/** The list's value for « every lane » — never a lane's own key. */
 const LANE_ANY = 'any';
 
 /** One lane the board can be narrowed to. */
@@ -62,9 +67,20 @@ export interface BoardFiltersProps {
   onChange: (filters: Filters) => void;
   /**
    * The categories on the reader's board, theirs and those of the tickets
-   * they hold. Empty or absent, the lane filter is not drawn.
+   * they hold.
    */
   lanes?: readonly LaneOption[];
+  /**
+   * The built-in lanes the board carries. With no category and none of
+   * these — a board from an API that predates the lanes — the lane filter is
+   * not drawn.
+   */
+  feedbackLanes?: readonly FeedbackLane[];
+  /**
+   * Whether the reader has a category of their own: the lane of what is filed
+   * nowhere is then called « to categorize », as on the board.
+   */
+  categorized?: boolean;
   /**
    * Fold the block behind a summary. The page passes `true` below `lg`, where
    * one column of cards shows at a time and the controls would otherwise take
@@ -86,9 +102,17 @@ const FIELD = 'h-10 px-3 text-sm';
  * it can name — and « all » for a lane the board no longer carries, rather
  * than a list with no selected value.
  */
-function laneValue(filters: Filters, lanes: readonly LaneOption[]): string {
+function laneValue(
+  filters: Filters,
+  lanes: readonly LaneOption[],
+  feedbackLanes: readonly FeedbackLane[]
+): string {
   const chosen = filters.category?.find(id => lanes.some(lane => lane.id === id));
   if (chosen !== undefined) return chosen;
+  const builtIn = filters.feedback_lane?.find(lane =>
+    (feedbackLanes as readonly string[]).includes(lane)
+  );
+  if (builtIn !== undefined) return builtIn;
   return filters.uncategorized ? UNFILED_LANE : LANE_ANY;
 }
 
@@ -96,9 +120,12 @@ export function BoardFilters({
   filters,
   onChange,
   lanes = [],
+  feedbackLanes = [],
+  categorized = false,
   collapsible = false,
 }: BoardFiltersProps) {
   const { t } = useTranslation();
+  const hasLanes = lanes.length > 0 || feedbackLanes.length > 0;
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
   const reset = () => onChange({ assignee: 'all', sort: 'position' });
 
@@ -117,10 +144,7 @@ export function BoardFilters({
           from `xl` — the fields share the width and their labels sit on the
           same baselines. */}
       <div
-        className={cn(
-          'grid gap-3 sm:grid-cols-2',
-          lanes.length > 0 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'
-        )}
+        className={cn('grid gap-3 sm:grid-cols-2', hasLanes ? 'xl:grid-cols-5' : 'xl:grid-cols-4')}
       >
         <div className="space-y-2">
           <GlyphLabel htmlFor="wb-q" glyph={filterIcon('search', LABEL_GLYPH)}>
@@ -160,38 +184,45 @@ export function BoardFilters({
           />
         </div>
 
-        {lanes.length > 0 && (
+        {hasLanes && (
           <div className="space-y-2">
-            {/* Which lane: « all », what is not filed yet, or one category.
-                `undefined` for an unset half, never `[]` or `false`. */}
+            {/* Which lane: « all », what is filed nowhere, one category, or a
+                built-in lane. `undefined` for an unset part, never `[]` or
+                `false`. */}
             <GlyphSelect
               id="wb-lane"
               hideLabel={false}
-              label={t('workboard.filters.category')}
+              label={t('workboard.filters.lane')}
               labelGlyph={filterIcon('category', LABEL_GLYPH)}
-              value={laneValue(filters, lanes)}
+              value={laneValue(filters, lanes, feedbackLanes)}
               className={FIELD}
               items={[
                 {
                   value: LANE_ANY,
                   glyph: anyIcon(ANY_GLYPH),
-                  text: t('workboard.filters.category_any'),
+                  text: t('workboard.filters.lane_any'),
                 },
                 {
                   value: UNFILED_LANE,
-                  glyph: laneIcon(false, ANY_GLYPH),
-                  text: t('workboard.lanes.unfiled'),
+                  glyph: laneIcon('unfiled', ANY_GLYPH),
+                  text: unfiledLabel(t, categorized),
                 },
                 ...lanes.map(lane => ({
                   value: lane.id,
-                  glyph: laneIcon(true, ANY_GLYPH),
+                  glyph: laneIcon('category', ANY_GLYPH),
                   text: lane.name,
+                })),
+                ...feedbackLanes.map(lane => ({
+                  value: lane,
+                  glyph: laneIcon(lane, ANY_GLYPH),
+                  text: t(`workboard.lanes.${lane}`),
                 })),
               ]}
               onChange={chosen =>
                 set({
                   category: lanes.some(lane => lane.id === chosen) ? [chosen] : undefined,
                   uncategorized: chosen === UNFILED_LANE ? true : undefined,
+                  feedback_lane: isFeedbackLane(chosen) ? [chosen] : undefined,
                 })
               }
             />
@@ -258,7 +289,7 @@ export function BoardFilters({
 
   if (collapsible)
     return (
-      <FoldedFilters filters={filters} lanes={lanes}>
+      <FoldedFilters filters={filters} lanes={lanes} categorized={categorized}>
         {controls}
         {clearButton}
       </FoldedFilters>
@@ -296,10 +327,12 @@ export function BoardFilters({
 function FoldedFilters({
   filters,
   lanes,
+  categorized,
   children,
 }: {
   filters: Filters;
   lanes: readonly LaneOption[];
+  categorized: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -307,7 +340,8 @@ function FoldedFilters({
   const described = describeFilters(
     filters,
     t,
-    categoryId => lanes.find(lane => lane.id === categoryId)?.name
+    categoryId => lanes.find(lane => lane.id === categoryId)?.name,
+    categorized
   );
   return (
     <Disclosure

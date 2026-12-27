@@ -24,7 +24,8 @@ Usage:
 """
 
 import re
-from datetime import datetime, timedelta
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -36,13 +37,22 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, RECURRENCE_REMINDER_LIMITS
-from src.core.date_contract import UnreadableDateError, local_day_bounds, unreadable_date_message
+from src.core.date_contract import (
+    UnreadableDateError,
+    local_day_bounds,
+    read_moment,
+    unreadable_date_message,
+)
 from src.core.exceptions import AuthorizationError
 from src.core.i18n import resolve_language
 from src.core.i18n_api_messages import APIMessages
 from src.core.i18n_cards import card_label
 from src.core.recurrence import RecurrenceError, describe, recurrence_from_parameters
-from src.core.time_utils import format_datetime_for_display, now_utc
+from src.core.time_utils import (
+    format_datetime_for_display,
+    normalize_user_datetime,
+    now_utc,
+)
 from src.domains.agents.constants import (
     AGENT_REMINDER,
     CONTEXT_DOMAIN_REMINDERS,
@@ -54,7 +64,10 @@ from src.domains.agents.data_registry.models import (
     RegistryItemType,
 )
 from src.domains.agents.registry.recurrence_parameters import RECURRENCE_DOCS
-from src.domains.agents.reminders.catalogue_manifests import ON_DAY_DESCRIPTION
+from src.domains.agents.reminders.catalogue_manifests import (
+    ON_DAY_DESCRIPTION,
+    TRIGGER_DATETIME_DESCRIPTION,
+)
 from src.domains.agents.tools.decorators import read_tool, with_user_preferences, write_tool
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -86,6 +99,8 @@ def _reminder_schedule(reminder: Reminder, language: str) -> dict[str, str]:
 # Regex pattern for relative_trigger offset parsing
 # Matches: -1d, +2h, -30m, +1d, etc.
 OFFSET_PATTERN = re.compile(r"^([+-])?(\d+)([dhm])$")
+#: What each unit of the offset counts.
+_OFFSET_UNITS = {"d": "days", "h": "hours", "m": "minutes"}
 
 
 # =============================================================================
@@ -121,7 +136,7 @@ def _parse_relative_trigger(relative_trigger: str, user_timezone: str) -> str:
         user_timezone: User's timezone for local time interpretation
 
     Returns:
-        ISO datetime string for the calculated trigger time
+        The calculated trigger time, as an ISO datetime carrying its offset
 
     Raises:
         RelativeTriggerError: If format is invalid or parsing fails
@@ -155,7 +170,7 @@ def _parse_relative_trigger(relative_trigger: str, user_timezone: str) -> str:
                 base_dt = base_dt.replace(tzinfo=tz)
             else:
                 base_dt = base_dt.astimezone(tz)
-    except (ValueError, TypeError) as e:
+    except (ValueError, OverflowError, TypeError) as e:
         raise RelativeTriggerError("invalid_datetime", base_datetime_str) from e
 
     # Parse and apply offset
@@ -164,19 +179,18 @@ def _parse_relative_trigger(relative_trigger: str, user_timezone: str) -> str:
         raise RelativeTriggerError("invalid_offset", offset_str)
 
     sign = -1 if offset_match.group(1) == "-" else 1
-    amount = int(offset_match.group(2))
-    unit = offset_match.group(3)
-
-    if unit == "d":
-        delta = timedelta(days=sign * amount)
-    elif unit == "h":
-        delta = timedelta(hours=sign * amount)
-    elif unit == "m":
-        delta = timedelta(minutes=sign * amount)
-    else:
-        raise RelativeTriggerError("invalid_offset", offset_str)
-
-    result_dt = base_dt + delta
+    unit = _OFFSET_UNITS[offset_match.group(3)]
+    try:
+        offset = timedelta(**{unit: sign * int(offset_match.group(2))})
+        # « One day before » is the same time on the wall; « one hour before », an hour that
+        # passes, whatever the clocks do in between (ADR-318).
+        result_dt = (
+            base_dt + offset
+            if unit == "days"
+            else (base_dt.astimezone(UTC) + offset).astimezone(tz)
+        )
+    except (ValueError, OverflowError) as e:
+        raise RelativeTriggerError("invalid_offset", offset_str) from e
 
     # Apply time override if specified
     if time_override:
@@ -189,12 +203,13 @@ def _parse_relative_trigger(relative_trigger: str, user_timezone: str) -> str:
             if not (0 <= hour <= 23 and 0 <= minute <= 59):
                 raise RelativeTriggerError("invalid_time", time_override)
 
-            result_dt = result_dt.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            # A time on the wall is its first passage where the clocks show it twice (ADR-380).
+            result_dt = result_dt.replace(hour=hour, minute=minute, second=0, microsecond=0, fold=0)
         except (ValueError, IndexError) as e:
             raise RelativeTriggerError("invalid_time", time_override) from e
 
-    # Return as ISO string (local time, no timezone suffix for consistency)
-    return result_dt.strftime("%Y-%m-%dT%H:%M:%S")
+    # With its offset: where the clocks show an hour twice, it says which one.
+    return result_dt.isoformat(timespec="seconds")
 
 
 # =============================================================================
@@ -208,11 +223,7 @@ async def create_reminder_tool(
     content: Annotated[str, "What the user wants to be reminded of, summarised."],
     original_message: Annotated[str, "The user's own request, in full."],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    trigger_datetime: Annotated[
-        str | None,
-        "A SINGLE firing, as a local ISO date-time (e.g. 2026-12-29T10:00:00). "
-        "Use this for a one-off reminder. Never together with `repeat`.",
-    ] = None,
+    trigger_datetime: Annotated[str | None, TRIGGER_DATETIME_DESCRIPTION] = None,
     relative_trigger: Annotated[
         str | None,
         "FOR_EACH only: a firing relative to an event, 'ISO_DATETIME|OFFSET|@TIME'. "
@@ -240,7 +251,7 @@ async def create_reminder_tool(
     Three ways to say WHEN, and exactly one may be used:
 
     1. `trigger_datetime` — a single firing at a fixed local date-time.
-       "remind me tomorrow at 9" -> trigger_datetime="2026-01-27T09:00:00"
+       "remind me tomorrow at 9" -> trigger_datetime: tomorrow's date, T09:00:00
     2. `repeat` and its companions — a schedule.
        "every morning at 8" -> repeat="daily", times=["08:00"]
     3. `relative_trigger` — FOR_EACH only, a firing relative to an event.
@@ -289,6 +300,9 @@ async def create_reminder_tool(
         # Exactly ONE way to say when. Two of them can disagree, and the
         # reminder would then announce one time and arrive at another — the
         # defect the API layer refuses for the same reason (ADR-268).
+        repeat = _schedule_of_its_own(
+            repeat, instants=(trigger_datetime, relative_trigger), clocks=(times, every_minutes)
+        )
         ways = [bool(trigger_datetime), bool(relative_trigger), bool(repeat)]
         if sum(ways) > 1:
             return UnifiedToolOutput.failure(
@@ -339,31 +353,9 @@ async def create_reminder_tool(
                     user_timezone=user_timezone,
                 )
             except RelativeTriggerError as e:
-                logger.warning(
-                    "relative_trigger_parse_error",
-                    relative_trigger=relative_trigger,
-                    error_type=e.error_type,
-                    error_value=e.value,
-                )
-                error_messages = {
-                    "invalid_format": APIMessages.relative_trigger_invalid_format,
-                    "invalid_datetime": APIMessages.relative_trigger_invalid_datetime,
-                    "invalid_offset": APIMessages.relative_trigger_invalid_offset,
-                    "invalid_time": APIMessages.relative_trigger_invalid_time,
-                }
-                msg_fn = error_messages.get(e.error_type)
-                message = msg_fn(e.value, locale) if msg_fn else str(e)
-
-                return UnifiedToolOutput.failure(
-                    message=message,
-                    error_code="invalid_relative_trigger",
-                )
+                return _relative_trigger_refusal(e, relative_trigger, locale)
         elif trigger_datetime:
-            from src.core.time_utils import normalize_user_datetime
-
-            final_trigger_datetime = (
-                normalize_user_datetime(trigger_datetime, user_timezone) or trigger_datetime
-            )
+            final_trigger_datetime = _local_instant(trigger_datetime, user_timezone)
         else:
             # A schedule was given; the service derives the armed instant from
             # it. Nothing here computes a second one.
@@ -378,6 +370,11 @@ async def create_reminder_tool(
             }
         )
         return await reminder_creation_proposal(user_id, request, locale)
+    except UnreadableDateError as unreadable:
+        return UnifiedToolOutput.failure(
+            message=unreadable_date_message(unreadable.reference, user_timezone),
+            error_code="INVALID_INPUT",
+        )
     except ValidationError, ValueError:
         return UnifiedToolOutput.failure(
             message="Invalid reminder configuration.", error_code="INVALID_INPUT"
@@ -387,6 +384,59 @@ async def create_reminder_tool(
         return UnifiedToolOutput.failure(
             message="Reminder proposal unavailable.", error_code="DEPENDENCY_ERROR"
         )
+
+
+def _relative_trigger_refusal(
+    error: RelativeTriggerError, relative_trigger: str, locale: str
+) -> UnifiedToolOutput:
+    """What is wrong with a relative trigger, said in the person's language."""
+    logger.warning(
+        "relative_trigger_parse_error",
+        relative_trigger=relative_trigger,
+        error_type=error.error_type,
+        error_value=error.value,
+    )
+    said = {
+        "invalid_format": APIMessages.relative_trigger_invalid_format,
+        "invalid_datetime": APIMessages.relative_trigger_invalid_datetime,
+        "invalid_offset": APIMessages.relative_trigger_invalid_offset,
+        "invalid_time": APIMessages.relative_trigger_invalid_time,
+    }
+    return UnifiedToolOutput.failure(
+        message=said[error.error_type](error.value, locale),
+        error_code="invalid_relative_trigger",
+    )
+
+
+def _schedule_of_its_own(
+    repeat: str | None, *, instants: Iterable[object], clocks: Iterable[object]
+) -> str | None:
+    """The frequency that says WHEN, or None where « once » only repeats the instant.
+
+    A planner writes « a single firing » in both fields about one time in three (measured
+    2026-12-25): one statement, never two that can disagree. With hours of its own,
+    « once » is a schedule and stays one.
+    """
+    if repeat == "once" and any(instants) and not any(clocks):
+        return None
+    return repeat
+
+
+def _local_instant(trigger_datetime: str, user_timezone: str) -> str | None:
+    """The instant a one-off reminder names, its hour the person's own.
+
+    Args:
+        trigger_datetime: What the model passed.
+        user_timezone: The person's timezone.
+
+    Returns:
+        The ISO instant with their offset at that date.
+
+    Raises:
+        UnreadableDateError: A value that is not ISO 8601 (ADR-310).
+    """
+    read_moment(trigger_datetime, ZoneInfo(user_timezone))
+    return normalize_user_datetime(trigger_datetime.strip(), user_timezone)
 
 
 def _requested_day(

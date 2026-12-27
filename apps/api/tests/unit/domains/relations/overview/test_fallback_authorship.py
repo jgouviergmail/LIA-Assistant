@@ -24,7 +24,7 @@ pytestmark = pytest.mark.unit
 async def test_the_owners_own_mail_says_so_and_theirs_does_not(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = AsyncMock()
+    client = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
     client.search_emails = AsyncMock(
         return_value={
             "messages": [

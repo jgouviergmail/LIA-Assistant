@@ -28,6 +28,7 @@
 #include "freertos/ringbuf.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "voice_link/read_ahead.h"
 
 static const char *TAG = "voice_player";
 
@@ -74,11 +75,19 @@ static struct {
     uint32_t tails;               /* and part blocks completed with silence */
     uint32_t pts_ms;
     bool made;
+    /* The task's that asks for room. */
+    read_ahead_t ahead;
+    configRUN_TIME_COUNTER_TYPE idle_seen; /* how long its core had been idle, last asked */
 } s_player;
 
 static int64_t now_us(void)
 {
     return esp_timer_get_time();
+}
+
+static size_t in_queue(void)
+{
+    return VOICE_PLAY_RING_BYTES - xRingbufferGetCurFreeSize(s_player.queue);
 }
 
 /* Everything queued goes, with the part block and the frame not handed over: what plays next
@@ -191,6 +200,17 @@ static void start_stream(uint32_t rate)
              (unsigned)SPEAKER_RATE, VOICE_PLAY_BLOCK_MS);
 }
 
+/* What the renderer still holds of the voice goes. Until a session's first frame it holds nothing
+ * and has no task yet: its own flush would then wait for nobody, which ESP-IDF answers by
+ * restarting the device (2026-12-26: the person heard before the first answer was). */
+static void flush_renderer(void)
+{
+    av_render_fifo_stat_t held = {0};
+    if (av_render_get_audio_fifo_level(s_player.render, &held) == 0 && held.render_q_num > 0) {
+        av_render_flush(s_player.render);
+    }
+}
+
 /* What the task was asked, done; the asker answered. */
 static void serve_ask(void)
 {
@@ -203,7 +223,7 @@ static void serve_ask(void)
     } else if (ask == ASK_FLUSH) {
         drain();
         if (atomic_load(&s_player.playing)) {
-            av_render_flush(s_player.render);
+            flush_renderer();
         }
     } else {
         end_stream();
@@ -249,8 +269,8 @@ static void convert_block(void)
  * to grow, the voice came. */
 static size_t queued_ahead(void)
 {
-    const size_t queued = VOICE_PLAY_RING_BYTES - xRingbufferGetCurFreeSize(s_player.queue) +
-                          s_player.block_fill + (s_player.frame_bytes > 0 ? s_player.block_bytes : 0);
+    const size_t queued = in_queue() + s_player.block_fill +
+                          (s_player.frame_bytes > 0 ? s_player.block_bytes : 0);
     if (queued > s_player.queued_seen) {
         s_player.last_piece_us = now_us();
     }
@@ -393,6 +413,27 @@ bool voice_player_start(uint32_t rate)
     }
     atomic_store(&s_player.ask_rate, rate);
     return ask(ASK_START) && atomic_load(&s_player.playing);
+}
+
+/* Whether the core that takes the voice in ran out of work since this was last asked: every other
+ * task of it had its turn. */
+static bool core_rested(void)
+{
+    const configRUN_TIME_COUNTER_TYPE idle = ulTaskGetIdleRunTimeCounterForCore(VOICE_WS_TASK_CORE);
+    const bool rested = idle != s_player.idle_seen;
+    s_player.idle_seen = idle;
+    return rested;
+}
+
+bool voice_player_has_room(size_t bytes)
+{
+    if (!atomic_load(&s_player.playing)) {
+        s_player.ahead = READ_AHEAD_START;
+        return true;
+    }
+    const size_t step = atomic_load(&s_player.ask_rate) / 1000 * sizeof(int16_t) * VOICE_AHEAD_MS;
+    return xRingbufferGetCurFreeSize(s_player.queue) >= bytes &&
+           read_ahead_takes(&s_player.ahead, in_queue() + bytes, step, core_rested());
 }
 
 void voice_player_push(const uint8_t *pcm, size_t bytes)

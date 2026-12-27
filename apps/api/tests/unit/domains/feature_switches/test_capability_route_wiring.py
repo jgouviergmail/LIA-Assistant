@@ -88,6 +88,12 @@ _ROUTER_MODULES: dict[PlatformCapability, str] = {
     # ADR-321 — sending by e-mail: the router IS the ability, and it keeps no
     # record (the file stays in the gallery, the answer in the chat).
     PlatformCapability.EMAIL_SHARE: "src.domains.email_share.router",
+    # Spec 2026-12-23 — LIA's own mailbox: CONNECTING it is the ability; the connector,
+    # once stored, stays listed and removable like any other.
+    PlatformCapability.LIA_MAILBOX: "src.domains.connectors.lia_mailbox_router",
+    # Spec 2026-12-22 — the one act that starts a session (« wake now »); the list, the
+    # journal, the administrator's switch and the pause stay open.
+    PlatformCapability.RESIDENT: "src.domains.resident.admin_router",
     PlatformCapability.SKILL_LIBRARY: "src.domains.skill_library.router",
     # ADR-324 — the radio's routes ARE the listening and its settings.
     PlatformCapability.RADIO: "src.domains.radio.router",

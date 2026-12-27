@@ -30,7 +30,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
-from src.core.i18n import normalize_language
 from src.core.prompt_store import read_prompt_file
 from src.domains.psyche.constants import (
     MOOD_BEHAVIORAL_DIRECTIVES,
@@ -53,6 +52,7 @@ from src.domains.psyche.engine import (
 from src.domains.psyche.models import PsycheHistory, PsycheState
 from src.domains.psyche.repository import PsycheStateRepository
 from src.domains.psyche.schemas import PsycheStateSummary
+from src.infrastructure.llm.answer_text import required_answer
 from src.infrastructure.llm.usage_metadata import model_name_of
 from src.infrastructure.observability.logging import get_logger
 
@@ -837,11 +837,12 @@ class PsycheService:
                     started_at=started_at,
                     snapshot=pricing_snapshot,
                 )
-                summary = str(result.text)
                 from src.domains.psyche.billing import settle_summary_capture
 
                 await settle_summary_capture(capture, user_id, requested_model, self.db)
 
+            # Settled first: an answer nobody can show was paid for all the same.
+            summary = required_answer(result)
             logger.info(
                 "psyche_summary_generated",
                 user_id=str(user_id),
@@ -877,105 +878,6 @@ class PsycheService:
         )
         code = result.scalar_one_or_none()
         return code or "Default"
-
-    # =========================================================================
-    # Narrative Identity (weekly self-reflection)
-    # =========================================================================
-
-    async def generate_and_save_narrative(self, user_id: UUID) -> str | None:
-        """Generate and persist a self-narrative via LLM.
-
-        Called weekly by the psyche scheduler. The narrative is a brief
-        first-person introspection reflecting on the relationship and
-        emotional tendencies.
-
-        Args:
-            user_id: User UUID.
-
-        Returns:
-            Generated narrative text, or None on failure.
-        """
-        from uuid import uuid4
-
-        from langchain_core.messages import HumanMessage, SystemMessage
-
-        from src.core.i18n import get_language_name
-        from src.domains.agents.prompts.prompt_loader import load_prompt
-        from src.infrastructure.llm import get_llm
-        from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
-
-        state = await self.get_or_create_state(user_id)
-        personality_name = await self._load_personality_name(user_id)
-
-        # Load user language
-        from src.domains.users.models import User as UserModel
-
-        user_result = await self.db.execute(
-            select(UserModel.language).where(UserModel.id == user_id)
-        )
-        user_language = normalize_language(user_result.scalar_one_or_none())
-
-        # Compile profile for mood label
-        profile = PsycheEngine.compile_expression_profile(
-            mood_p=state.mood_pleasure,
-            mood_a=state.mood_arousal,
-            mood_d=state.mood_dominance,
-            emotions=state.active_emotions or [],
-            stage=state.relationship_stage,
-            warmth=state.relationship_warmth_active,
-            drive_curiosity=state.drive_curiosity,
-            drive_engagement=state.drive_engagement,
-        )
-
-        strengths = ", ".join(profile.confidence_strengths) or "none yet"
-        weaknesses = ", ".join(profile.confidence_weaknesses) or "none"
-
-        prompt_template = load_prompt("psyche_narrative_prompt")
-        prompt = prompt_template.format(
-            user_language=get_language_name(user_language),
-            personality_name=personality_name,
-            mood_label=profile.mood_label,
-            stage=state.relationship_stage,
-            depth=f"{state.relationship_depth * 100:.0f}",
-            warmth=f"{state.relationship_warmth_active * 100:.0f}",
-            trust=f"{state.relationship_trust * 100:.0f}",
-            interaction_count=state.relationship_interaction_count,
-            strengths=strengths,
-            weaknesses=weaknesses,
-        )
-
-        llm = get_llm("psyche_summary")  # Reuse same LLM config
-        try:
-            result = await invoke_with_instrumentation(
-                llm=llm,
-                llm_type="psyche_summary",
-                messages=[
-                    SystemMessage(content=prompt),
-                    HumanMessage(content="Write the self-narrative."),
-                ],
-                session_id=f"psyche_narrative_{uuid4().hex[:8]}",
-                user_id=str(user_id),
-            )
-            narrative = str(result.text)
-
-            state.narrative_identity = narrative
-            await self.repo.update(state)
-
-            logger.info(
-                "psyche_narrative_generated",
-                user_id=str(user_id),
-                narrative_length=len(narrative),
-            )
-            return narrative
-
-        except Exception as e:
-            logger.warning(
-                "psyche_narrative_generation_failed",
-                user_id=str(user_id),
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return None
 
     # =========================================================================
     # Reset

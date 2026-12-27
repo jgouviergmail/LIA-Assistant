@@ -24,7 +24,7 @@
 #define H 448
 #define FRAME_US 16667u
 #define FRAME_MS ((float)FRAME_US / 1000.0f)
-#define BAND_PIXELS (W * DISPLAY_BAND_LINES)
+#define BAND_PIXELS DISPLAY_BAND_PIXELS
 /** The eyes open, the session's clock fades in: counted from then on. */
 #define WARM_UP_MS 3000.0f
 #define SEED 20261218u
@@ -246,23 +246,35 @@ typedef struct {
  * computing 76.0, any other 94.3) and the three new ones (putting in order 85.9, writing to
  * someone 84.1, making 76.5). The new ones were drawn to cost no more than reading does, in
  * eyes worked out, in bytes and in bands: their first drafts, with bigger eyes that never
- * rested, sent up to 2.9 MB a second; these send 2.1 to 2.3. */
+ * rested, sent up to 2.9 MB a second; these send 2.1 to 2.3.
+ *
+ * A conversation holds its breath (the owner's decision, 2026-12-22): its films cost less, and
+ * their ceilings come down to a tenth above the new costs (the eyes worked out a second:
+ * attentive 21.7 where it was 51.1, hearing 49.0 for 61.9, thinking 22.0 for 47.4, speaking
+ * 92.7 for 96.0, where the voice moves the face, the whole conversation 66.0 for 75.2). The
+ * wait has less slow motion left to hold back there: the least it must save is set anew, a
+ * tenth under what it saves (attentive 18 %, thinking 3 %, the lookups 6 to 11 %, the whole
+ * conversation 17 %).
+ *
+ * Ten gags more, and a draw that remembers what it showed (2026-12-25): rest measures 55.2 and
+ * its liveliest mood 63.1, under the same ceilings; every film of a conversation costs what it
+ * did. A gag has its own ceiling, below. */
 static const budget_t k_budgets[FILM_COUNT] = {
     [FILM_REST] = {60.0f, 60.0f, 1445.0f, 186.0f, 0.26f},
     [FILM_LIVELY] = {60.0f, 72.0f, 1660.0f, 210.0f, 0.21f},
     [FILM_ASLEEP] = {30.0f, 16.0f, 60.0f, 47.0f, 0.45f},
-    [FILM_ATTENTIVE] = {30.0f, 56.0f, 1865.0f, 217.0f, 0.34f},
-    [FILM_HEARING] = {30.0f, 68.0f, 2410.0f, 275.0f, 0.31f},
-    [FILM_SPEAKING] = {30.0f, 105.0f, 2980.0f, 351.0f, 0.10f},
-    [FILM_THINKING] = {30.0f, 52.0f, 1412.0f, 187.0f, 0.33f},
-    [FILM_READING] = {30.0f, 124.0f, 2640.0f, 304.0f, 0.00f},
-    [FILM_EXPLORING] = {30.0f, 81.0f, 2170.0f, 256.0f, 0.20f},
-    [FILM_CALCULATING] = {30.0f, 84.0f, 1980.0f, 235.0f, 0.19f},
-    [FILM_ORGANIZING] = {30.0f, 95.0f, 2290.0f, 270.0f, 0.12f},
-    [FILM_COMMUNICATING] = {30.0f, 93.0f, 2295.0f, 258.0f, 0.12f},
-    [FILM_CREATING] = {30.0f, 85.0f, 2565.0f, 285.0f, 0.19f},
-    [FILM_WORKING] = {30.0f, 104.0f, 2215.0f, 255.0f, 0.16f},
-    [FILM_CONVERSATION] = {44.0f, 83.0f, 2516.0f, 295.0f, 0.20f},
+    [FILM_ATTENTIVE] = {30.0f, 24.0f, 812.0f, 104.0f, 0.16f},
+    [FILM_HEARING] = {30.0f, 54.0f, 1890.0f, 232.0f, 0.29f},
+    [FILM_SPEAKING] = {30.0f, 102.0f, 2903.0f, 339.0f, 0.10f},
+    [FILM_THINKING] = {30.0f, 25.0f, 665.0f, 105.0f, 0.02f},
+    [FILM_READING] = {30.0f, 124.0f, 2634.0f, 293.0f, 0.00f},
+    [FILM_EXPLORING] = {30.0f, 67.0f, 1737.0f, 207.0f, 0.08f},
+    [FILM_CALCULATING] = {30.0f, 77.0f, 1805.0f, 212.0f, 0.08f},
+    [FILM_ORGANIZING] = {30.0f, 86.0f, 2080.0f, 254.0f, 0.05f},
+    [FILM_COMMUNICATING] = {30.0f, 79.0f, 1953.0f, 224.0f, 0.05f},
+    [FILM_CREATING] = {30.0f, 69.0f, 2034.0f, 240.0f, 0.10f},
+    [FILM_WORKING] = {30.0f, 101.0f, 2161.0f, 234.0f, 0.16f},
+    [FILM_CONVERSATION] = {44.0f, 73.0f, 2190.0f, 263.0f, 0.15f},
 };
 
 static void play_every_film(void)
@@ -326,6 +338,54 @@ static void no_film_costs_more_than_its_budget(void)
         CHECK(a_second(film->outlines, film) <= budget->outlines_max);
         CHECK(a_second(film->bytes, film) / 1000.0f <= budget->kilobytes_max);
         CHECK(a_second(film->transfers, film) <= budget->transfers_max);
+    }
+}
+
+/* One scene played from its first frame to its last over a face at rest. */
+static tally_t play_scene(eyes_scene_id_t scene)
+{
+    present_config_t waiting;
+    present_config_default(&waiting);
+    start(&s_display, FILM_REST, &waiting);
+    start_witness(FILM_REST);
+    float t_ms = 0.0f;
+    for (; t_ms < WARM_UP_MS; t_ms += FRAME_MS) {
+        check_frame(&s_display, t_ms, play_frame(&s_display, t_ms, false, NULL));
+    }
+    eyes_play_scene(&s_display.eyes, scene);
+    eyes_play_scene(&s_witness.eyes, scene);
+    eyes_status_t status;
+    do {
+        check_frame(&s_display, t_ms, play_frame(&s_display, t_ms, false, NULL));
+        t_ms += FRAME_MS;
+        eyes_get_status(&s_display.eyes, &status);
+    } while (status.reaction_scene == scene && t_ms < WARM_UP_MS + 15000.0f);
+    s_display.tally.seconds = 0.001f * (t_ms - WARM_UP_MS);
+    return s_display.tally;
+}
+
+static void no_gag_costs_more_than_a_voice_that_speaks(void)
+{
+    /* A gag lasts a few seconds and comes once in a while: what it asks of the display is not
+     * battery, it is time. The dearest film of a conversation, the face that speaks, is played
+     * on the two boards without a late frame: no gag asks more. */
+    static const eyes_scene_id_t k_gags[] = {
+        EYES_SCENE_TENNIS, EYES_SCENE_PERISCOPE, EYES_SCENE_INNOCENT, EYES_SCENE_COUNT_SHEEP,
+        EYES_SCENE_MELT, EYES_SCENE_GHOST, EYES_SCENE_BIG_TAKE, EYES_SCENE_WOLF,
+        EYES_SCENE_STARS, EYES_SCENE_AGONY};
+    const budget_t *speaking = &k_budgets[FILM_SPEAKING];
+    for (unsigned i = 0; i < sizeof(k_gags) / sizeof(k_gags[0]); i++) {
+        const tally_t gag = play_scene(k_gags[i]);
+        printf("     %-12s %4.1f s, %5.1f outlines/s, %6.0f kB/s, %5.1f bands/s, "
+               "%d levels off at most\n",
+               eyes_scene_name(k_gags[i]), (double)gag.seconds, (double)a_second(gag.outlines, &gag),
+               (double)(a_second(gag.bytes, &gag) / 1000.0f), (double)a_second(gag.transfers, &gag),
+               gag.worst_levels);
+        CHECK(gag.wrong == 0 && gag.diverged == 0);
+        CHECK(gag.worst_levels <= 64);
+        CHECK(a_second(gag.outlines, &gag) <= speaking->outlines_max);
+        CHECK(a_second(gag.bytes, &gag) / 1000.0f <= speaking->kilobytes_max);
+        CHECK(a_second(gag.transfers, &gag) <= speaking->transfers_max);
     }
 }
 
@@ -394,6 +454,7 @@ int main(void)
     RUN(the_panel_always_shows_a_frame_the_engine_drew);
     RUN(a_change_that_waits_is_small_and_soon_sent);
     RUN(no_film_costs_more_than_its_budget);
+    RUN(no_gag_costs_more_than_a_voice_that_speaks);
     RUN(waiting_saves_what_it_promised);
     RUN(short_of_time_larger_changes_wait_within_their_bound);
     RUN(a_layer_redrawn_over_the_eyes_never_tears_them);

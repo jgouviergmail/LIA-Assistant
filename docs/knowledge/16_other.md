@@ -62,27 +62,14 @@ Some technical limits exist to ensure performance:
 For broad searches, refine your criteria rather than asking for "all my emails".
 
 ## How do I report a problem or make a suggestion?
-Several ways to contact us:
+From your **Workboard**: every board has two lanes made for it, **Bugs** for what does not work and **Ideas** for what you would like to see.
 
-**🐛 Report a bug:**
-• Describe the problem encountered
-• Specify the steps to reproduce it
-• Indicate any error message
-• Contact your administrator
+• **On the board**: use the “+” of the lane, or **New ticket** and choose the lane. Give a title and describe what happens: what you were doing, what you expected, the error message if there is one.
+• **By asking LIA**: “report this problem to the administrators”, “suggest this idea”… LIA prepares the ticket and you confirm it. The ticket keeps the reference of the exchange, so whoever reads it can find what happened.
 
-**💡 Make a suggestion:**
-• Improvement ideas are welcome
-• Describe the need or desired feature
-• Submit via your administrator
+A ticket in these two lanes is **held by the administration**: the administrators of your instance read it, change its column and answer you in a comment. You get a notification when its column changes or a comment arrives, and you can take it out of the lane whenever you like: the administrators no longer see it then.
 
-**📧 Administrator support:**
-Your administrator can:
-• Manage your account
-• Resolve connector issues
-• Forward requests to the technical team
-
-**💡 Before reporting:**
-Check this FAQ - your question may already have an answer!
+Before reporting, look through this FAQ: the answer may already be there.
 
 ## What does the presentation film show?
 

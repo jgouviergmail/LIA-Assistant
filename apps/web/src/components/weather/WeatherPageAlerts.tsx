@@ -129,7 +129,7 @@ export function WeatherPageAlerts({
     <section
       id={WEATHER_ALERTS_ANCHOR}
       aria-labelledby="weather-alerts-title"
-      className="min-w-0 scroll-mt-24 rounded-surface border border-border bg-card p-4 sm:p-5"
+      className="min-w-0 scroll-mt-[calc(6rem+var(--dashboard-bars-h,0px))] rounded-surface border border-border bg-card p-4 sm:p-5"
     >
       <h2
         id="weather-alerts-title"

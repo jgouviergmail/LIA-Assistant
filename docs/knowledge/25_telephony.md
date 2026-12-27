@@ -176,7 +176,7 @@ LIA adds **no charge of its own** — costs go to your two external accounts:
 ## Can I see a call while it is happening?
 
 Yes. From the moment LIA starts dialling, a banner appears above the conversation
-saying who she is calling and where the call stands, and it disappears the moment
+saying who is being called and where the call stands, and it disappears the moment
 the call ends. Before this, the product went completely silent between your
 confirmation and the written recap.
 

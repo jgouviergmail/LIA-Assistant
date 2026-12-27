@@ -11,8 +11,8 @@ Detection Criteria:
     - Time range deletions ("all emails from last week")
 
 Integration (ADR-323):
-    - ``detect_for_each_scope`` is live: the FOR_EACH preparation, the task
-      orchestrator and the parallel executor read it.
+    - ``detect_for_each_scope`` is live: the task orchestrator reads it on a
+      loop's cap, the FOR_EACH preparation on what the loop will really handle.
     - In ``src/``, ``detect_dangerous_scope`` is reached only through
       ``should_escalate_to_destructive_confirm``, which no production code
       calls (tests call both): the
@@ -341,7 +341,6 @@ def detect_for_each_scope(
     iteration_count: int,
     tool_name: str,
     is_mutation: bool = False,
-    for_each_max: int = 10,
 ) -> ForEachScope:
     """
     Detect if a for_each operation requires HITL approval.
@@ -355,14 +354,12 @@ def detect_for_each_scope(
         - A read-only operation, ``for_each_approval_threshold`` iterations or
           more → advisory only (LOW risk): despite its name, that threshold
           asks for no approval.
-        - More iterations than ``for_each_max`` → requires approval.
         - Otherwise → no approval needed.
 
     Args:
         iteration_count: Number of items to iterate over
         tool_name: Name of the tool being called for each item
         is_mutation: True if tool is a mutation (send, create, update, delete)
-        for_each_max: Current for_each_max limit from step config
 
     Returns:
         ForEachScope with classification and approval requirement
@@ -376,11 +373,10 @@ def detect_for_each_scope(
         >>> scope.requires_approval  # True
         >>> scope.risk_level  # ScopeRisk.HIGH
     """
-    # Determine if this is a mutation tool. All three production call sites
-    # (the FOR_EACH preparation, the task orchestrator, the parallel
-    # executor) pass is_mutation=False and leave the tool's name to decide, so
-    # this IS the deciding oracle — delegate to the canonical one rather than a
-    # local copy.
+    # Determine if this is a mutation tool. Both production call sites (the
+    # task orchestrator, the FOR_EACH preparation) pass is_mutation=False and
+    # leave the tool's name to decide, so this IS the deciding oracle —
+    # delegate to the canonical one rather than a local copy.
     if not is_mutation:
         from src.domains.agents.orchestration.plan_predicates import tool_is_mutation
 
@@ -412,13 +408,6 @@ def detect_for_each_scope(
         elif iteration_count >= settings.for_each_approval_threshold:
             risk_level = ScopeRisk.LOW
             reason = f"Moderate iteration count ({iteration_count} items)"
-
-    # Check if iteration_count exceeds for_each_max (always flag this)
-    if iteration_count > for_each_max:
-        requires_approval = True
-        if risk_level == ScopeRisk.LOW:
-            risk_level = ScopeRisk.MEDIUM
-        reason = f"Iteration count ({iteration_count}) exceeds limit ({for_each_max})"
 
     return ForEachScope(
         requires_approval=requires_approval,

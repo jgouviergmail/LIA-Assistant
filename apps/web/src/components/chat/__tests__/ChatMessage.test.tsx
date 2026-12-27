@@ -878,7 +878,6 @@ describe('Reply under every archived answer (ADR-381 amendment 2026-12-11)', () 
         metadata: { message_db_id: ARCHIVED },
         executionTrace: {
           steps: [{ emoji: '🧭', label: 'Analyse', category: 'system' }],
-          reasoning: '',
           durationMs: 1200,
         },
       })

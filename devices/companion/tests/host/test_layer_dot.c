@@ -258,6 +258,28 @@ static void it_moves_every_minute_to_another_of_a_few_places(void)
     CHECK(most - fewest <= 1); /* the wear is shared out evenly */
 }
 
+/* Its look says how far across it stands from the middle of its walk: what stands elsewhere on
+ * its line (the hour, the date) moves as much, and marks the panel no more than it does. */
+static void its_look_says_how_far_across_it_has_moved(void)
+{
+    start(true, false);
+    const int home = look()->cx - look()->dx;
+    CHECK(home == W - DISPLAY_DOT_MARGIN_PX);
+    int wrong = 0;
+    int left = 0;
+    int right = 0;
+    int still = 0;
+    for (int minute = 0; minute < 18; minute++) {
+        layer_dot_update(&s_dot, MINUTE_MS);
+        wrong += look()->cx - look()->dx != home ? 1 : 0;
+        left += look()->dx == -DISPLAY_DOT_WANDER_PX ? 1 : 0;
+        right += look()->dx == DISPLAY_DOT_WANDER_PX ? 1 : 0;
+        still += look()->dx == 0 ? 1 : 0;
+    }
+    CHECK(wrong == 0);
+    CHECK(left == 6 && right == 6 && still == 6); /* nine places, a third on each side */
+}
+
 static void a_long_wait_moves_it_once(void)
 {
     start(true, false);
@@ -294,6 +316,103 @@ static void it_breathes_slowly_between_two_dim_levels(void)
     const int level = look()->level;
     layer_dot_update(&s_dot, DISPLAY_DOT_BREATH_MS);
     CHECK(abs(look()->level - level) <= 1);
+}
+
+/* Ten seconds of the dot as the screen shows it: how often it went from lit to dark or back, how
+ * many frames it was dark, and whether it was ever lit at another light than `level`. */
+typedef struct {
+    int changes;
+    int dark;
+    int other;
+} blinks_t;
+
+static blinks_t ten_seconds(int level)
+{
+    blinks_t seen = {0};
+    bool was_dark = look()->level == 0;
+    const int frames = (int)(10000.0f / FRAME_MS);
+    for (int i = 0; i < frames; i++) {
+        layer_dot_update(&s_dot, FRAME_MS);
+        const bool dark = look()->level == 0;
+        seen.changes += dark != was_dark ? 1 : 0;
+        seen.dark += dark ? 1 : 0;
+        seen.other += !dark && abs(look()->level - level) > 1 ? 1 : 0;
+        was_dark = dark;
+    }
+    return seen;
+}
+
+static void it_blinks_red_while_the_network_is_too_weak(void)
+{
+    const int lit = (int)(DISPLAY_DOT_LEVEL_HIGH * 255.0f);
+    start(true, false);
+    layer_dot_update(&s_dot, 1000.0f);
+    layer_dot_blink(&s_dot, true);
+    layer_dot_update(&s_dot, FRAME_MS);
+    CHECK(abs(look()->level - lit) <= 1); /* lit first: seen at once */
+    const blinks_t seen = ten_seconds(lit);
+    const int frames = (int)(10000.0f / FRAME_MS);
+    printf("     %d changes in ten seconds, dark %d frames of %d\n", seen.changes, seen.dark,
+           frames);
+    CHECK(abs(seen.changes - (int)(2.0f * 10000.0f / DISPLAY_DOT_BLINK_MS)) <= 1);
+    CHECK(abs(seen.dark - frames / 2) <= frames / 20);
+    CHECK(seen.other == 0);
+    CHECK(!look()->listening);
+    /* Told again and again, as every reading of the network does, it keeps its beat. */
+    int changes = 0;
+    bool was_dark = look()->level == 0;
+    for (int i = 0; i < frames; i++) {
+        layer_dot_blink(&s_dot, true);
+        layer_dot_update(&s_dot, FRAME_MS);
+        changes += (look()->level == 0) != was_dark ? 1 : 0;
+        was_dark = look()->level == 0;
+    }
+    CHECK(abs(changes - seen.changes) <= 1);
+}
+
+static void dark_it_leaves_nothing_on_the_screen(void)
+{
+    eyes_rect_t rects[2];
+    start(true, false);
+    layer_dot_blink(&s_dot, true);
+    layer_dot_update(&s_dot, FRAME_MS);
+    layer_dot_presented(&s_dot);
+    fill(0);
+    draw_all();
+    CHECK(lit_pixels() > 0);
+    memcpy(s_reference, s_screen, sizeof(s_screen));
+    int quiet = 0;
+    while (look()->level != 0 && quiet < 600) {
+        CHECK(layer_dot_dirty(&s_dot, rects) == 0); /* lit, it asks for nothing more */
+        layer_dot_update(&s_dot, FRAME_MS);
+        quiet++;
+    }
+    CHECK(quiet > 1 && quiet < 600);
+    CHECK(layer_dot_dirty(&s_dot, rects) == 1); /* where it was, to be cleared */
+    memcpy(s_screen, s_reference, sizeof(s_screen));
+    CHECK(lit_inside(&rects[0]));
+    fill(0);
+    draw_all();
+    CHECK(lit_pixels() == 0);
+}
+
+static void it_breathes_again_once_the_network_is_back(void)
+{
+    start(true, false);
+    layer_dot_blink(&s_dot, true);
+    ten_seconds(0);
+    layer_dot_blink(&s_dot, false);
+    const blinks_t seen = ten_seconds(0);
+    CHECK(seen.dark == 0 && seen.changes <= 1);
+}
+
+static void a_green_dot_never_blinks(void)
+{
+    start(true, true);
+    layer_dot_blink(&s_dot, true);
+    layer_dot_update(&s_dot, FRAME_MS);
+    const blinks_t seen = ten_seconds(0);
+    CHECK(seen.dark == 0 && seen.changes == 0);
 }
 
 static void it_is_drawn_over_the_face_never_darker(void)
@@ -448,8 +567,13 @@ int main(void)
     RUN(it_is_a_soft_disc_ten_pixels_across);
     RUN(wherever_it_wanders_it_stays_whole_in_the_corner);
     RUN(it_moves_every_minute_to_another_of_a_few_places);
+    RUN(its_look_says_how_far_across_it_has_moved);
     RUN(a_long_wait_moves_it_once);
     RUN(it_breathes_slowly_between_two_dim_levels);
+    RUN(it_blinks_red_while_the_network_is_too_weak);
+    RUN(dark_it_leaves_nothing_on_the_screen);
+    RUN(it_breathes_again_once_the_network_is_back);
+    RUN(a_green_dot_never_blinks);
     RUN(it_is_drawn_over_the_face_never_darker);
     RUN(a_band_draws_its_own_part_only);
     RUN(it_asks_for_a_redraw_only_when_it_changed);

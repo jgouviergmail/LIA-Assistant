@@ -14,7 +14,8 @@ Extensible via optional hooks:
 A loop's budget end is a closing pass, never an answer of LangGraph's
 (ADR-083 amendment 2026-10-13): the last call it can make gets no tool and
 writes from what the loop gathered (``react_runner_closing``), and the result
-says how the run ended (``outcome``, ``closed_on_budget``, ``truncated``).
+says how the run ended (``outcome``, ``closed_on_budget``, ``truncated``,
+``refusal``).
 
 Phase: ADR-062 — Agent Initiative Phase + MCP Iterative Support
 Created: 2026-03-24
@@ -23,27 +24,31 @@ Created: 2026-03-24
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
 import structlog
 from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
 from langchain.tools import ToolRuntime
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from src.core.llm_config_helper import get_effective_context_window_for_slot
-from src.core.time_utils import get_prompt_datetime_formatted
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
     derive_sub_agent_context,
     runtime_context_if_running,
+    runtime_language,
+    runtime_timezone,
     runtime_user_id_str,
 )
 from src.domains.agents.data_registry.merge import merge_registry_items_into
+from src.domains.agents.prompts import get_current_datetime_context
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.python_sandbox.egress.settlement import outside_settlement
 from src.domains.agents.tools.common import ToolErrorCode
@@ -53,8 +58,10 @@ from src.domains.agents.tools.react_runner_closing import (
     ClosingState,
     ClosingTrace,
 )
+from src.domains.agents.tools.react_runner_order import InOrderMiddleware
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.message_text import coerce_content_to_text
+from src.infrastructure.llm.output_refusal import provider_refusal
 from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.observability.error_taxonomy import LLM_FAILURE_KINDS, classify_llm_error
 from src.infrastructure.observability.metrics_subagent import (
@@ -99,9 +106,11 @@ class ReactSubAgentResult:
         outcome: How the loop ended (an answer, nothing, or an error).
         closed_on_budget: The answer was written by the closing pass: the budget
             ended the research, not the model.
-        truncated: The provider cut the answer at its output budget — kept on an
+        truncated: The provider cut the answer (``is_output_truncated``) — kept on an
             EMPTY run too, where a thinking model spent the cap before writing.
         failure_kind: On an error, its class in ``LLM_FAILURE_KINDS``.
+        refusal: Why the provider declined the last call (``REFUSAL_REASONS``): the
+            run is EMPTY, whatever the reply had begun to say.
     """
 
     final_message: str
@@ -113,6 +122,7 @@ class ReactSubAgentResult:
     closed_on_budget: bool = False
     truncated: bool = False
     failure_kind: str | None = None
+    refusal: str | None = None
 
 
 #: The structured-data keys a reader adds when an answer is partial — present,
@@ -131,7 +141,11 @@ _FAILURE_KIND_CODES: dict[str, ToolErrorCode] = {
     "content_filter": ToolErrorCode.CONSTRAINT_VIOLATION,
     "authentication": ToolErrorCode.CONFIGURATION_ERROR,
     "model_not_found": ToolErrorCode.CONFIGURATION_ERROR,
+    # A spent credit is the operator's to refill: waiting heals nothing.
+    "quota": ToolErrorCode.CONFIGURATION_ERROR,
     "invalid_request": ToolErrorCode.INTERNAL_ERROR,
+    # A cancelled loop raises through its caller and leaves no result to read.
+    "cancelled": ToolErrorCode.INTERNAL_ERROR,
     "unknown": ToolErrorCode.INTERNAL_ERROR,
 }
 
@@ -182,8 +196,16 @@ def failure_sentence(result: ReactSubAgentResult) -> str:
     """
     if result.outcome is SubAgentOutcome.ERROR:
         return f"failed: its model call ended in error ({result.failure_kind or 'unknown'})"
+    if result.refusal is not None:
+        return (
+            "ended without an answer: the provider of its model declined to write it "
+            f"({result.refusal})"
+        )
     if result.truncated:
-        return "ended without an answer: its output budget was spent before it wrote one"
+        return (
+            "ended without an answer: the provider cut it before the first word "
+            "(output budget spent, context window full, or generation interrupted)"
+        )
     return "ended without an answer"
 
 
@@ -212,8 +234,11 @@ def outcome_label(result: ReactSubAgentResult) -> str:
         result: A finished run.
 
     Returns:
-        ``error``, ``empty``, ``truncated``, ``closed_on_budget`` or ``answered``.
+        ``error``, ``refused``, ``empty``, ``truncated``, ``closed_on_budget`` or
+        ``answered``.
     """
+    if result.refusal is not None:
+        return "refused"
     if result.outcome is not SubAgentOutcome.ANSWERED:
         return result.outcome.value
     if result.truncated:
@@ -275,10 +300,12 @@ def _finished_result(
     Returns:
         ANSWERED when the last message says something, EMPTY otherwise, with the
         provider's own verdict on a cut answer — an empty one included: a thinking
-        model bills its reasoning inside the output budget (ADR-285).
+        model bills its reasoning inside the output budget (ADR-285) — or on one it
+        declined, whose words are never the answer.
     """
     last_msg = messages[-1] if messages else None
-    final_message = _message_text(last_msg)
+    refusal = provider_refusal(last_msg)
+    final_message = "" if refusal is not None else _message_text(last_msg)
     answered = bool(final_message.strip())
     return ReactSubAgentResult(
         final_message=final_message,
@@ -289,6 +316,7 @@ def _finished_result(
         outcome=SubAgentOutcome.ANSWERED if answered else SubAgentOutcome.EMPTY,
         closed_on_budget=closed,
         truncated=last_msg is not None and is_output_truncated(last_msg),
+        refusal=refusal,
     )
 
 
@@ -438,6 +466,11 @@ class ReactSubAgentRunner:
         thread_prefix: str = "react",
         recursion_limit: int = 15,
         display_name: str | None = None,
+        *,
+        callbacks: Sequence[BaseCallbackHandler] | None = None,
+        middleware: Sequence[AgentMiddleware[ClosingState, LiaRuntimeContext]] = (),
+        in_order: bool = False,
+        context: LiaRuntimeContext | None = None,
     ) -> ReactSubAgentResult:
         """Execute a task using a ReAct agent loop.
 
@@ -445,7 +478,8 @@ class ReactSubAgentRunner:
             task: Natural language task for the agent.
             tools: BaseTool instances available to the agent.
             prompt_vars: Variables to format the prompt template.
-                ``current_datetime`` is injected automatically.
+                ``current_datetime`` is injected automatically, on the clock of
+                the person whose run this is.
             parent_runtime: ToolRuntime from parent graph (store/config propagation).
             thread_prefix: Prefix for the nested thread_id (isolation).
             recursion_limit: LangGraph recursion limit, in graph STEPS: the loop
@@ -453,6 +487,17 @@ class ReactSubAgentRunner:
                 without tools (``react_runner_budget``).
             display_name: User-friendly name for the debug panel (e.g.,
                 "MCP Iterative: excalidraw"). If None, defaults to llm_type.
+            callbacks: The accounting of a loop NO parent turn carries (a lived-in
+                account's session): without a parent config to inherit them from, its
+                model calls would be billed to nobody. None inherits the parent's.
+            middleware: What the caller puts between the loop and its model, inside
+                the runner's own: it wraps the provider's call itself. A middleware
+                that adds a graph step would move the published arithmetic.
+            in_order: Make the calls of one reply one after the other, in the order the
+                reply made them: for a loop whose calls are acts, not reads.
+            context: The person this run is for, when no parent turn carries it (a
+                proactive work): its tools, its clock and its language read it. None
+                derives the running turn's context, as every loop in a turn does.
 
         Returns:
             ReactSubAgentResult with final message, messages, accumulated
@@ -467,14 +512,28 @@ class ReactSubAgentRunner:
         # exception propagates to the caller.
         try:
             llm = get_llm(self.llm_type)
+            # The person this run is for: the one the caller names, else the running
+            # turn's. Its tools, its clock and its language all read that one.
+            person = context if context is not None else runtime_context_if_running()
+            zone, language = (
+                (person.timezone, person.language)
+                if person is not None
+                else (runtime_timezone(), runtime_language())
+            )
             prompt = load_prompt(self.prompt_name, version=self.prompt_version).format(
-                current_datetime=get_prompt_datetime_formatted(),
+                current_datetime=get_current_datetime_context(zone, language),
                 **prompt_vars,
             )
 
-            parent_store = parent_runtime.store if parent_runtime else None
+            # A tool reads ``runtime.store``: the parent turn's, or, with no parent turn, the
+            # store of the person the caller names (a proactive work's tools read it there).
+            parent_store = (
+                parent_runtime.store
+                if parent_runtime
+                else (context.store if context is not None else None)
+            )
             parent_config = parent_runtime.config if parent_runtime else {}
-            user_id = runtime_user_id_str("unknown")
+            user_id = str(person.user_id) if person is not None else runtime_user_id_str("unknown")
 
             # One trace per run: the selector records that the budget ended the
             # research, so the result can say it.
@@ -484,10 +543,12 @@ class ReactSubAgentRunner:
                 tools=tools,
                 system_prompt=prompt,
                 middleware=[
+                    *([InOrderMiddleware()] if in_order else []),
                     ClosingMiddleware(
                         trace, window_tokens=get_effective_context_window_for_slot(self.llm_type)
                     ),
                     NativeInputMiddleware(),
+                    *middleware,
                 ],
                 state_schema=ClosingState,
                 store=parent_store,
@@ -512,10 +573,9 @@ class ReactSubAgentRunner:
             # re-listing keys is what stops the next field added to the context
             # from being silently dropped here (ADR-231). The root runtime is
             # explicit; no child thread is parsed to guess its parent.
-            parent_context = runtime_context_if_running()
             nested_context = (
-                derive_sub_agent_context(parent_context, thread_id=nested_thread_id)
-                if parent_context is not None
+                derive_sub_agent_context(person, thread_id=nested_thread_id)
+                if person is not None
                 else None
             )
 
@@ -527,7 +587,9 @@ class ReactSubAgentRunner:
                 configurable={
                     "thread_id": nested_thread_id,
                 },
-                callbacks=parent_config.get("callbacks"),
+                callbacks=(
+                    list(callbacks) if callbacks is not None else parent_config.get("callbacks")
+                ),
                 metadata=nested_metadata,
                 recursion_limit=recursion_limit,
             )
@@ -586,6 +648,7 @@ class ReactSubAgentRunner:
                 outcome=finished.outcome.value,
                 closed_on_budget=finished.closed_on_budget,
                 truncated=finished.truncated,
+                refusal=finished.refusal,
                 duration_ms=finished.duration_ms,
             )
             self._emit_result(agent_name, finished.duration_ms / 1000.0, finished, None)

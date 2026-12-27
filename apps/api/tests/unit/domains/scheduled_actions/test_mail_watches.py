@@ -19,7 +19,7 @@ Four rules the design turns on, each pinned below:
   means the series is over (the model says so); arming it would restart
   something that ended.
 - **the arming clears the read it depends on.** The executor re-evaluates
-  through ``fetch_mails``, whose Gmail search is cached for
+  through ``briefing/awaited_mail``, whose Gmail search of the inbox is cached for
   ``emails_cache_search_ttl_seconds``; a cache filled before the mail arrived
   would answer « not met », and that verdict CONSUMES the arming — the routine
   moves to its next cron slot and the wake is lost. Arming past the published

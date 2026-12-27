@@ -1,0 +1,3 @@
+
+A check found lines of the document that your answer does not hold. They are listed after the document, each with its number.
+Answer again with the whole transcription, corrected: for every listed line, either its content is now in a record, a document field or a remark, or its number is in the furniture because the line is page furniture that carries no information of the document (a column header, an address or a phone number, a page number, a legend, a legal notice, a signature line). Decide line by line; a line that holds a figure or a remark of the document is never page furniture.

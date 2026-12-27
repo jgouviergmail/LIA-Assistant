@@ -16,6 +16,7 @@ from src.domains.agents.display.components.base import (
     wrap_with_response,
 )
 from src.domains.agents.display.components.card_content import render_folded_text
+from src.domains.agents.display.icons import Icons
 from src.domains.agents.display.values import scalar_text
 from src.domains.agents.news.references import reader_path
 
@@ -47,6 +48,10 @@ class NewsArticleCard(BaseComponent):
         )
         # A feed's excerpt carries no mark (ADR-402 amendment (i)): nearly every article is one.
         badges = render_chip(scalar_text(item.get("source_label")), "blue")
+        if ready and item.get("figures_to_check"):
+            badges += render_chip(
+                news_label("figures_to_check", ctx.language), "amber", Icons.WARNING
+            )
         date = scalar_text(item.get("published_at"))
         top = render_card_top(
             "newspaper",

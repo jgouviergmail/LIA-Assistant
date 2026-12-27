@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any, Final
+from typing import Any, Final, Literal
 from uuid import UUID
 
 import httpx
@@ -78,11 +78,16 @@ class RefreshRefused(Exception):
         self.status_code = status_code
 
 
+#: Whose endpoint it is, as a log line names it: a closed list, never an address.
+TokenProvider = Literal["google", "microsoft", "philips_hue"]
+
+
 @dataclass(frozen=True, slots=True)
 class TokenEndpoint:
     """Where and how a provider exchanges a refresh token.
 
     Attributes:
+        provider: Whose endpoint it is.
         url: The token endpoint.
         client_id: This deployment's OAuth client.
         client_secret: Its secret.
@@ -90,6 +95,7 @@ class TokenEndpoint:
         basic_auth: The client authenticates with HTTP Basic, not in the form (Hue).
     """
 
+    provider: TokenProvider
     url: str
     client_id: str
     client_secret: str
@@ -129,6 +135,7 @@ def oauth_endpoint(provider: str) -> TokenEndpoint:
     """
     if provider == "google":
         return TokenEndpoint(
+            provider="google",
             url="https://oauth2.googleapis.com/token",
             client_id=settings.google_client_id,
             client_secret=settings.google_client_secret,
@@ -137,6 +144,7 @@ def oauth_endpoint(provider: str) -> TokenEndpoint:
         )
     if provider == "microsoft":
         return TokenEndpoint(
+            provider="microsoft",
             url=MICROSOFT_OAUTH_TOKEN_ENDPOINT.format(tenant=settings.microsoft_tenant_id),
             client_id=settings.microsoft_client_id,
             client_secret=settings.microsoft_client_secret,
@@ -149,6 +157,7 @@ def oauth_endpoint(provider: str) -> TokenEndpoint:
 def hue_remote_endpoint() -> TokenEndpoint:
     """The Philips Hue remote token endpoint, authenticated with HTTP Basic."""
     return TokenEndpoint(
+        provider="philips_hue",
         url=HUE_REMOTE_TOKEN_ENDPOINT,
         client_id=settings.hue_remote_client_id,
         client_secret=settings.hue_remote_client_secret,
@@ -206,10 +215,14 @@ async def exchange_refresh_token(
         async with asyncio.timeout(worst_case_refresh_seconds()):
             response = await _post_with_retries(endpoint, form, owner_id)
     except (TimeoutError, httpx.RequestError, httpx.HTTPStatusError) as error:
-        logger.error("oauth_token_refresh_network_failure", error_type=type(error).__name__)
+        logger.error(
+            "oauth_token_refresh_network_failure",
+            provider=endpoint.provider,
+            error_type=type(error).__name__,
+        )
         raise RefreshRefused(RefreshRefusal.TRANSIENT) from None
     if response.status_code != 200:
-        raise _refusal(response)
+        raise _refusal(endpoint, response)
     return _read_success(response, refresh_token)
 
 
@@ -252,11 +265,12 @@ async def _post_once(
     return response
 
 
-def _refusal(response: httpx.Response) -> RefreshRefused:
+def _refusal(endpoint: TokenEndpoint, response: httpx.Response) -> RefreshRefused:
     """Read a non-200 answer: a revoked grant, or something worth retrying later."""
     error_code = _error_code(response)
     logger.error(
         "oauth_token_refresh_rejected",
+        provider=endpoint.provider,
         status_code=response.status_code,
         error_code=error_code if error_code in _LOGGED_ERROR_CODES else None,
     )

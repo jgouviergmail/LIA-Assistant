@@ -11,7 +11,13 @@ from src.domains.agents.news.references import NEWS_REFERENCE_PATTERN, encode_re
 from src.domains.news.categories import NewsCategory
 from src.domains.news.contracts import NewsContentKind
 from src.domains.news.read_schemas import NewsArticleView, NewsItem
-from src.domains.news.translation.schemas import NewsReadContext, TranslationPart, TranslationState
+from src.domains.news.translation.evidence import listed_doubts
+from src.domains.news.translation.schemas import (
+    NewsListedPart,
+    NewsReadContext,
+    TranslationPart,
+    TranslationState,
+)
 
 
 class NewsArticleItem(BaseModel):
@@ -33,12 +39,18 @@ class NewsArticleItem(BaseModel):
     )
     content_kind: NewsContentKind = Field(description="Available source scope")
     subscription_id: UUID | None = Field(description="Source selector from the owned selection")
-    # Both default: a reference checkpointed before the labels existed still validates.
+    # These three default: a reference checkpointed before they existed still validates.
     categories: tuple[NewsCategory, ...] = Field(
         default=(), description="What the article is filed under; empty while not judged"
     )
     commercial: bool | None = Field(
         default=None, description="Judged advertising or sponsored; null while not judged"
+    )
+    # Absent when empty: the usual article costs a discussion nothing more.
+    figures_to_check: tuple[NewsListedPart, ...] = Field(
+        default=(),
+        exclude_if=lambda parts: not parts,
+        description="The parts above holding a figure their translation could not vouch for",
     )
 
 
@@ -58,6 +70,7 @@ def page_item(item: NewsItem, context: NewsReadContext) -> NewsArticleItem:
         subscription_id=item.subscription_id,
         categories=item.categories,
         commercial=item.commercial,
+        figures_to_check=item.figures_to_check,
     )
 
 
@@ -79,6 +92,7 @@ def detail_item(view: NewsArticleView, context: NewsReadContext) -> NewsArticleI
         subscription_id=None,
         categories=view.categories,
         commercial=view.commercial,
+        figures_to_check=tuple(listed_doubts(metadata)) if metadata else (),
     )
 
 

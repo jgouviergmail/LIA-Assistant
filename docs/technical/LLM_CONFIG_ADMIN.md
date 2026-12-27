@@ -314,7 +314,7 @@ Cross-worker cache invalidation is handled via Redis Pub/Sub (ADR-063). When `in
 |-----------|-------|
 | **Pipeline** | `semantic_pivot`, `query_analyzer`, `planner`, `semantic_validator`, `compaction`, `initiative`, `react_agent` |
 | **Agents Domaine** | `emails_agent`, `browser_agent`, `subagent`, `mcp_react_agent`, `mcp_app_react_agent` |
-| **Query & Response** | `query_agent`, `response` |
+| **Query & Response** | `response` |
 | **HITL** | `hitl_classifier`, `hitl_question_generator`, `hitl_plan_approval_question_generator` |
 | **Memory** | `memory_extraction`, `memory_reference_extraction`, `memory_reference_resolution` |
 | **Background** | `interest_extraction`, `interest_content`, `heartbeat_decision`, `heartbeat_message`, `broadcast_translator`, `personality_translation` |

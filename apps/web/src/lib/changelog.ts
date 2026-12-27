@@ -16,6 +16,7 @@
 
 /** Versions rendered by any changelog surface, newest first. */
 export const CHANGELOG_VERSION_KEYS = [
+  'v7_2_0',
   'v7_1_0',
   'v7_0_0',
   'v6_2_1',

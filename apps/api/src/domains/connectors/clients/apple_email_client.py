@@ -23,7 +23,7 @@ from collections.abc import Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from email.message import Message
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 import structlog
@@ -50,12 +50,12 @@ from src.domains.connectors.clients.apple_imap import (
     marked_as_sent,
     message_cache_key,
     move_messages,
-    page_offset,
     reads_sent_folder,
     search_folder,
     select_message_folder,
     special_folder,
 )
+from src.domains.connectors.clients.apple_listing import listed_up_to, page_below, read_listed
 from src.domains.connectors.clients.apple_mail_html import AppleMailHtmlMixin
 from src.domains.connectors.clients.apple_mail_refs import AppleMailRefsMixin
 from src.domains.connectors.clients.apple_mail_state_mixin import AppleMailStateMixin
@@ -104,9 +104,11 @@ class AppleEmailClient(
     """
 
     connector_type = ConnectorType.APPLE_EMAIL
-    OUTGOING_FILE_MAX_BYTES = max_file_bytes(APPLE_MAIL_MESSAGE_MAX_BYTES)
+    OUTGOING_FILE_MAX_BYTES: ClassVar[int] = max_file_bytes(APPLE_MAIL_MESSAGE_MAX_BYTES)
     # The IMAP fetch returns whole messages unless headers_only.
-    SEARCH_HITS_ARE_WHOLE = True
+    SEARCH_HITS_ARE_WHOLE: ClassVar[bool] = True
+    # An id is a folder and a UID, which names a message within that folder.
+    MESSAGE_ID_SURVIVES_A_MOVE: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -162,6 +164,7 @@ class AppleEmailClient(
         *,
         mailbox_mark: bool = False,
         shared: bool = False,
+        may_be_gone: bool = False,
     ) -> dict[str, Any]:
         """Get a single email by its id (its UID and its folder), checking Redis cache first.
 
@@ -175,6 +178,8 @@ class AppleEmailClient(
                 asked or not — as it stood when a served copy was read.
             shared: Accepted for parity (ADR-414): a copy read earlier is already served
                 to the readers that allow one.
+            may_be_gone: Accepted for parity: a UID the folder no longer holds is
+                answered by IMAP itself, never an HTTP refusal to log.
 
         Returns:
             The message in the e-mail vocabulary.
@@ -423,7 +428,8 @@ class AppleEmailClient(
         """Search emails via IMAP and cache results in Redis.
 
         Raises:
-            ValueError: A query that excludes the folder it reads.
+            ValueError: A query that excludes the folder it reads, or a token that names
+                no page of it.
             MailFolderLookupError: A folder of the person's own the query
                 names that no folder, or several, of the server answer to.
             MailboxFolderUnavailableError: A system location the server lacks.
@@ -432,9 +438,7 @@ class AppleEmailClient(
 
         # Enforce the global per-request volumetry ceiling (centralized cap).
         max_results = apply_max_items_limit(max_results)
-        # IMAP has no cursor: the token is an offset into the newest-first
-        # listing, and a page is a slice of it.
-        offset = page_offset(page_token)
+        last = listed_up_to(page_token)
 
         _email_start = _time.perf_counter()
         _email_status = "success"
@@ -443,7 +447,7 @@ class AppleEmailClient(
             raise ValueError(EXCLUDES_ITS_FOLDER)
         criteria, requested_folder = parsed.criteria, parsed.folder
 
-        def _imap_fetch() -> list[dict[str, Any]]:
+        def _imap_fetch() -> tuple[list[dict[str, Any]], str | None]:
             try:
                 with authenticated_imap_mailbox(
                     MailBox, self.credentials.apple_id, self.credentials.app_password
@@ -457,26 +461,27 @@ class AppleEmailClient(
                     scope = mailbox_scope(mailbox, folder, self.credentials.apple_id)
                     sent = reads_sent_folder(mailbox, requested_folder, folder)
 
+                    page = page_below(
+                        mailbox, criteria, folder=folder, scope=scope, last=last, size=max_results
+                    )
                     messages = []
-                    for msg in mailbox.fetch(
-                        criteria,
-                        limit=slice(offset, offset + max_results) if offset else max_results,
-                        mark_seen=False,
-                        reverse=True,
+                    for msg in read_listed(
+                        mailbox,
+                        page.uids,
                         headers_only=headers_only,
                         # A bounded read pays for every command it sends: its page comes
                         # in ONE FETCH and is held whole meanwhile (ADR-379). Any other
                         # read may list far more: its messages come one at a time.
-                        bulk=current_read_owner() is not None,
+                        in_one_command=current_read_owner() is not None,
                     ):
                         # Extract ALL data within context manager
                         messages.append(normalize_imap_message(msg, folder, scope=scope))
-                    return marked_as_sent(messages, sent=sent)
+                    return marked_as_sent(messages, sent=sent), page.next_page_token
             except Exception as e:
                 self._check_imap_auth_error(e)
                 raise
 
-        messages = await asyncio.to_thread(_imap_fetch)
+        messages, next_page_token = await asyncio.to_thread(_imap_fetch)
 
         # Cache each message in Redis for get_message (solves N+1 IMAP).
         # The write timestamp travels WITH the payload so a later cache hit can
@@ -515,14 +520,12 @@ class AppleEmailClient(
 
         # The normalised messages themselves, like the Gmail search (which
         # fetches metadata per hit): a ``metadata`` level reads them as they are.
-        # ADR-185: IMAP gives no total for a paged fetch, and the page size is
-        # not one — nothing is stated; ``next_page_token`` says whether more exist.
+        # ADR-185: no total is stated. The folder's own count would hold what a reader
+        # sets aside; ``next_page_token`` says whether more exist.
         return {
             "messages": messages,
             "resultSizeEstimate": None,
-            "next_page_token": (
-                str(offset + len(messages)) if len(messages) >= max_results else None
-            ),
+            "next_page_token": next_page_token,
             "from_cache": False,
             FIELD_CACHED_AT: None,
         }

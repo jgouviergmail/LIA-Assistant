@@ -28,7 +28,7 @@ from datetime import datetime, tzinfo
 from typing import TYPE_CHECKING, Any, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from tenacity import (
     AsyncRetrying,
@@ -59,12 +59,12 @@ from src.domains.agents.services.token_counter_service import (
     TokenCounterService,
     get_token_counter,
 )
+from src.infrastructure.llm.answer_text import NoFinishedAnswer, required_answer
 from src.infrastructure.llm.client_retries import caller_may_relaunch
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.llm.message_view import (
     content_for_model,
-    model_view_content,
     stamped_now,
     written_at,
     written_prefix,
@@ -248,6 +248,28 @@ def _quote_line(quote: PersonWords, zone: tzinfo) -> str:
     """One quote as the model reads it: its stamp in the person's zone, the words as written."""
     stamped = stamped_now(HumanMessage(""), datetime.fromisoformat(quote["written_at"]))
     return f"- {written_prefix(stamped, zone)}{quote['text']}".replace("\n", "\n  ")
+
+
+def _called(message: BaseMessage) -> str:
+    """The calls a message makes, told one way whatever shape its provider gave them.
+
+    Some providers repeat them in the content and some do not; LangChain names them all here.
+    """
+    if not isinstance(message, AIMessage) or not message.tool_calls:
+        return ""
+    calls = [
+        {"name": call["name"], "args": call["args"], "id": call["id"]}
+        for call in message.tool_calls
+    ]
+    return _bounded(json.dumps(calls, ensure_ascii=False, default=str), "tool call")
+
+
+def _bounded(text: str, what: str) -> str:
+    """A tool's call or result within the budget of a compaction, its cut stated."""
+    if len(text) <= COMPACTION_TOOL_OUTPUT_TRUNCATE_CHARS_DEFAULT:
+        return text
+    kept = text[:COMPACTION_TOOL_OUTPUT_TRUNCATE_CHARS_DEFAULT]
+    return f"{kept}\n[... truncated {what} ...]"
 
 
 def _without_quotes(summary: str) -> str:
@@ -535,12 +557,10 @@ class CompactionService:
     def _format_messages_for_summary(self, messages: list[BaseMessage], *, zone: tzinfo) -> str:
         """Format messages as text for the compaction LLM prompt.
 
-        `msg.content` can be a plain string (the common case) or a list of
-        content blocks (`[{"type": "text", "text": "..."}, ...]` for tools and
-        multimodal AIMessages). Calling `msg.text` would stringify the block
-        list with Python's `repr`, leaking JSON-like wrappers into the prompt
-        and degrading the summary quality. We serialise non-string content via
-        `json.dumps` instead so the LLM sees structured data verbatim.
+        What a message said is read as every model reads it (`content_for_model`),
+        then what it called. The rest of a list-shaped content is no part of the
+        conversation: the signature of a reasoning, a provider's own tool traffic
+        (measured 2026-12-22: four fifths of what those messages sent here).
 
         Each message that carries the moment it was written starts with it, in the
         person's zone (lot 17): the summary replaces these messages, and its prompt
@@ -549,19 +569,10 @@ class CompactionService:
         lines: list[str] = []
         for msg in messages:
             role = msg.type  # human / ai / system / tool
-            view = model_view_content(msg)
-            if view is not None:
-                content = view
-            elif isinstance(msg.content, str):
-                content = msg.content
-            else:
-                content = json.dumps(msg.content, ensure_ascii=False)
-            # Truncate very long tool results to avoid blowing the compaction budget
-            if role == "tool" and len(content) > COMPACTION_TOOL_OUTPUT_TRUNCATE_CHARS_DEFAULT:
-                content = (
-                    content[:COMPACTION_TOOL_OUTPUT_TRUNCATE_CHARS_DEFAULT]
-                    + "\n[... truncated tool output ...]"
-                )
+            said = content_for_model(msg)
+            if role == "tool":
+                said = _bounded(said, "tool output")
+            content = "\n".join(part for part in (said, _called(msg)) if part)
             lines.append(f"[{role}] {written_prefix(msg, zone)}{content}")
         return "\n\n".join(lines)
 
@@ -588,6 +599,9 @@ class CompactionService:
 
         Raises:
             TimeoutError: if the attempt exceeds the per-chunk timeout (never sent again).
+            NoFinishedAnswer: the summary was declined, cut or empty. It replaces the
+                messages it covers, and a merge the summaries before it: what it lacks
+                would be lost for good.
             Exception: whatever the call raised once no relaunch is allowed.
         """
         system_prompt = load_prompt("compaction_prompt")
@@ -658,7 +672,8 @@ class CompactionService:
         # The ONE usage reader (CLAUDE.md): the metadata is a mapping, and an
         # attribute read on it returned 0 for every real call.
         tokens = tokens_from_response(response)
-        return response.text, tokens.prompt + tokens.cached, tokens.completion
+        summary = required_answer(response)
+        return summary, tokens.prompt + tokens.cached, tokens.completion
 
     async def compact(
         self,
@@ -704,6 +719,11 @@ class CompactionService:
             compaction_global_timeouts_total.inc()
             return self._truncation_fallback(
                 messages, preserve_recent_n, reason="global_timeout", zone=zone
+            )
+        except NoFinishedAnswer as refused:
+            # Logged and counted where the call was made: an answer, not a crash.
+            return self._truncation_fallback(
+                messages, preserve_recent_n, reason=str(refused), zone=zone
             )
         except Exception as e:
             logger.exception(

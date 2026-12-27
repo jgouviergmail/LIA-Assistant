@@ -37,8 +37,9 @@ the current body version.
 | Boulon     | `boulon`    | Rounded mechanical companion            |
 | Oscar      | `oscar`     | Miniature butler                        |
 
-**Bip 3D** (`bip3d`) is not in this table: it is a real 3D model, the same for both genders, with no
-artwork of its own to relight. It plays Bip's performances through the same rig and is described in
+**The 3D companions** (`bip3d`, `boulon3d`, `oscar3d` and the others) are not in this table: each is a
+real 3D model, in a feminine and a masculine body, with no artwork of its own to relight. Each plays the
+performances of the drawn character it is made from through the same rig, and they are described in
 [COMPANION_3D.md](COMPANION_3D.md).
 
 Each character has distinct reviewed masculine and feminine bodies; the feminine
@@ -96,9 +97,11 @@ subscription outside the viewport or hidden document. Reduced motion snaps to
 the current facial pose and retains the original limb pose. Preview cards use
 the local `motionEnabled` gate, then wake
 only on hover or keyboard focus; `life=false` alone would still permit breathing.
-New device preferences select `bip` at the largest preset; existing saved
-styles and sizes are preserved. The public landing explicitly presents Bip 3D
-at that size without changing the application's preferences.
+New device preferences select `bip3d`, the 3D companion of
+[COMPANION_3D.md](COMPANION_3D.md), at the largest preset (ADR-425 amendment of
+2026-12-19); existing saved styles and sizes are preserved. The public landing
+explicitly presents Bip 3D at that size without changing the application's
+preferences.
 The demo web service sets `lia_gender=male` on a first document visit when the
 cookie is absent (`DEMO_MODE_ENABLED=true`). A saved variant takes precedence;
 ordinary installations keep their existing default.

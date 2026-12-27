@@ -413,6 +413,21 @@ if getattr(settings, "email_share_enabled", False):
     from src.domains.email_share.router import router as email_share_router
 
     api_router.include_router(email_share_router)
+# LIA's own mailbox (spec 2026-12-23): what the settings read of it. Connecting it is a
+# route of the connectors router, closed by the operator's switch.
+if getattr(settings, "lia_mailbox_enabled", False):
+    from src.domains.lia_mailbox.router import router as lia_mailbox_router
+
+    api_router.include_router(lia_mailbox_router)
+# Accounts lived in by a model (spec 2026-12-22): the administration's routes, and what
+# such an account reads of itself. The sweep that wakes them is registered under the same
+# ceiling (startup/scheduler_resident.py).
+if getattr(settings, "resident_enabled", False):
+    from src.domains.resident.admin_router import router as resident_admin_router
+    from src.domains.resident.notebook_router import router as resident_notebook_router
+
+    api_router.include_router(resident_admin_router)
+    api_router.include_router(resident_notebook_router)
 # Another system starts a routine with a signed call (ADR-386): the public
 # address, mounted by its ceiling; the operator's switch closes it at the door.
 if getattr(settings, "routine_webhooks_enabled", False):
@@ -741,6 +756,13 @@ async def get_client_config() -> dict:
             # Sending by e-mail (ADR-321): the deployment ceiling of every
             # « Send by e-mail » action (the effective state is in `capabilities`).
             "email_share_enabled": getattr(settings, "email_share_enabled", False),
+            # LIA's own mailbox (spec 2026-12-23): the deployment ceiling of its card in
+            # the connectors (the effective state is in `capabilities`).
+            "lia_mailbox_enabled": getattr(settings, "lia_mailbox_enabled", False),
+            # Accounts lived in by a model (spec 2026-12-22): the deployment ceiling of
+            # their administration and of an account's own notebook, both records (the
+            # effective state is in `capabilities`).
+            "resident_enabled": getattr(settings, "resident_enabled", False),
             # Sandbox egress (ADR-298): gates the « Bac à sable » settings
             # section that lists what a script may reach and the grants.
             "python_sandbox_egress_enabled": getattr(

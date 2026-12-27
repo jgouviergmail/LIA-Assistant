@@ -44,7 +44,8 @@ scope: every surface at once, so the assistant tells one fact everywhere.
    marks it answered. A forward to someone else is no answer. A message addressed to nobody but
    its own sender (a note to oneself), a draft, a message with no date and a « nothing found »
    that a cut conversation cannot vouch for have NO state. Instants are stored in the account's
-   own zone, the zone of the clock a model is given.
+   own zone, the zone of the clock a model is given. What LIA itself wrote in the conversation
+   answers for nobody (amendment 2026-12-25).
 3. **One read per page on every provider** (`conversations_of`, `EmailClientProtocol`). Gmail:
    one `threads.get` per distinct thread, named headers and a partial response. Graph: one JSON
    batch, the owner's messages being those of the Sent folder (and every other copy of one),
@@ -70,7 +71,8 @@ scope: every surface at once, so the assistant tells one fact everywhere.
    no other.
 8. **The heartbeat tells unread mail only** (lot 0). One reading of the label
    (`core/mail_vocabulary.is_unread`), a fresh read on the delta and wake roads, the filter
-   applied before the cap.
+   applied before the cap. Since 2026-12-27, unread mail still in the inbox (ADR-261,
+   amendment (b)).
 9. **A model is told what the state settles.** The response prompt and the ReAct prompt carry
    ONE identical block (`<MailReplyState>`, held equal by a test): `answered` settles
    `reply_expected` and what the mail asked for — it is reported as done, never as a priority
@@ -163,8 +165,8 @@ scope: every surface at once, so the assistant tells one fact everywhere.
   the sending is the fact told.
 - **The contact-card assist**: it reads a contact's latest messages for what their signature
   says; no message is told there as mail to deal with.
-- **A routine's mail condition** lists through the briefing's read and opts out
-  (`situate_items=False`): a watch waits for an ARRIVAL, answered since or not, and its
+- **A routine's mail condition** (`briefing/awaited_mail`, a reader of its own since
+  2026-12-27, ADR-322): a watch waits for an ARRIVAL, answered since or not, and its
   executor's turn reads the state through the chat tool.
 
 ## Measurements (real mailboxes, 2026-11-11)
@@ -338,3 +340,17 @@ sends it.
   `apps/api/tests/unit/domains/connectors/clients/imap_wire.py`
 - `apps/web/src/lib/mail-reply-state.ts`, `apps/web/src/hooks/useMailReplyMarks.ts`
 - `apps/api/tests/unit/domains/connectors/test_mail_listers_guard.py`
+
+## Amendment 2026-12-25 — LIA's words answer for nobody
+
+LIA has a mailbox of its own since [ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md),
+and a person may copy it on a mail to somebody. It answers the person in that conversation, and the
+decider read « someone else wrote after it »: a reply was told of the correspondent still awaited.
+The door now leaves LIA's traffic out of what a conversation holds before it decides, by the one rule
+of `shared/lia_own_mail`; the size of the conversation does not count it either. An e-mail of LIA's
+own, which the person's own views show, is situated among them, on the conversation's copy of it: the
+mail screen asks by ids alone.
+
+`reply_states_of` and `attach_reply_states` take LIA's addresses (`lia_addresses`, required): a
+trigger reads them once, for its listing and for the states. A reader that keeps « answered » alone
+says so (`ANSWERED_ALONE`): only what the person sent to the one who wrote settles that.

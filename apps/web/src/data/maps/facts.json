@@ -1,7 +1,7 @@
 {
-  "version": "7.1.0",
-  "releaseDate": "2026-12-19",
-  "releases": 304,
+  "version": "7.2.0",
+  "releaseDate": "2026-12-27",
+  "releases": 305,
   "milestones": [
     {
       "version": "1.0.0",
@@ -310,9 +310,13 @@
     {
       "version": "7.1.0",
       "date": "2026-12-19"
+    },
+    {
+      "version": "7.2.0",
+      "date": "2026-12-27"
     }
   ],
-  "domains": 76,
+  "domains": 78,
   "infra": 63,
   "adrFiles": {
     "1": "ADR-001-LangGraph-Orchestration.md",
@@ -736,6 +740,12 @@
     "422": "ADR-422-The-Feed-An-Update-Registers-A-Display-Reads-Again.md",
     "423": "ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md",
     "424": "ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md",
-    "425": "ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md"
+    "425": "ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md",
+    "426": "ADR-426-The-3D-Companions-Play-A-Theatre-Written-Once-For-Every-Body.md",
+    "427": "ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md",
+    "428": "ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md",
+    "429": "ADR-429-The-Guided-Tour-Is-Played-Not-Told.md",
+    "430": "ADR-430-A-Model-May-Hold-An-Account-And-Never-Passes-For-A-Person.md",
+    "431": "ADR-431-The-Heartbeat-Works-A-Subject-Before-It-Is-Told.md"
   }
 }

@@ -3,9 +3,9 @@
 Four doors write here and nothing else does: ``count_jev_outcome`` (every consumer's
 outcome: the Prometheus counter AND the durable row), ``record_judgements`` (every
 answer a gate judged, by the runtime after a paid attempt),
-``record_observer_agreement`` (an observer's verdict beside what its extractor
-proposed) and ``record_fallback_agreement`` (an answer that was not applied beside what
-the existing processing then decided, through ``jev_fallback_agreement``).
+``record_fallback_agreement`` (an answer that was not applied beside what the existing
+processing then decided, through ``jev_fallback_agreement``) and ``count_jev_tally``
+(a sum a usage declares of its own work).
 A worker aggregates in memory under a lock; its own ``JevStatisticsFlusher``
 writes the batch every ``jev_statistics_flush_interval`` seconds and once more at
 shutdown, so a crash loses at most one period of counts.
@@ -28,8 +28,8 @@ from typing import Literal
 import structlog
 
 from src.core.time_utils import now_utc
-from src.domains.llm_config.jev_gates import confidence_bucket, gate, judgement_bucket
-from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_gates import gate, judgement_bucket
+from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.llm_config.jev_statistics_repository import (
     JevStatisticsBatch,
     JevStatisticsRepository,
@@ -47,7 +47,6 @@ logger = structlog.get_logger(__name__)
 DISABLED_OUTCOME = "disabled"
 #: Column widths of the tables (jev_statistics_models.py).
 _OUTCOME_MAX_LENGTH = 32
-_VERDICT_MAX_LENGTH = 16
 
 
 class JevStatisticsSink:
@@ -74,19 +73,17 @@ class JevStatisticsSink:
         with self._lock:
             self._pending.judgements[(day, usage.value, gate_key, bucket)] += 1
 
-    def add_agreement(
-        self, usage: JevUsage, verdict: str, bucket: int, proposed: bool, day: date
-    ) -> None:
-        """Count one observer verdict beside what the extractor proposed."""
-        with self._lock:
-            self._pending.agreement[(day, usage.value, verdict, bucket, proposed)] += 1
-
     def add_fallback(
         self, usage: JevUsage, gate_key: str, bucket: int, agreed: bool, day: date
     ) -> None:
         """Count one unapplied answer beside what the existing processing decided."""
         with self._lock:
             self._pending.fallback[(day, usage.value, gate_key, bucket, agreed)] += 1
+
+    def add_tally(self, usage: JevUsage, tally: str, amount: int, day: date) -> None:
+        """Add ``amount`` to what ``usage`` counted under ``tally``."""
+        with self._lock:
+            self._pending.tallies[(day, usage.value, tally)] += amount
 
     def take(self) -> JevStatisticsBatch:
         """Hand over everything pending; what is counted from now on waits for later."""
@@ -119,6 +116,26 @@ def count_jev_outcome(usage: JevUsage, outcome: str) -> None:
     _SINK.add_outcome(usage, outcome, now_utc().date())
 
 
+def count_jev_tally(usage: JevUsage, tally: str, amount: int = 1) -> None:
+    """Add to a sum a usage declares of its own work (``JevUsageSpec.tallies``).
+
+    What a usage did beyond how its operations ended — facts it added, alerts its
+    additions fired — counted a day at a time, so an analysis made long after the
+    logs are gone still reads it. Nothing is stored under a name the registry entry
+    does not declare, and a count of zero writes no row.
+
+    Args:
+        usage: The usage counting.
+        tally: The declared name counted under (never user content).
+        amount: How much to add; zero or less adds nothing.
+    """
+    if tally not in JEV_USAGES[usage].tallies:
+        logger.warning("jev_tally_undeclared", usage=usage.value, length=len(tally))
+        return
+    if amount > 0:
+        _SINK.add_tally(usage, tally, amount, now_utc().date())
+
+
 def record_judgements(usage: JevUsage, scores: Sequence[tuple[str, float]]) -> None:
     """Count each judged answer of one paid attempt in its gate's bucket.
 
@@ -132,23 +149,6 @@ def record_judgements(usage: JevUsage, scores: Sequence[tuple[str, float]]) -> N
         bucket = judgement_bucket(gate(usage, gate_key), score)
         if bucket is not None:
             _SINK.add_judgement(usage, gate_key, bucket, day)
-
-
-def record_observer_agreement(usage: JevUsage, verdict: str, score: float, proposed: bool) -> None:
-    """Count an observer's verdict beside what its extractor proposed.
-
-    Args:
-        usage: The observer usage.
-        verdict: The observer's choice (``useful``, ``empty``, ``uncertain``).
-        score: The verdict's confidence, bucketed like a confidence gate's.
-        proposed: Whether the extractor itself proposed anything.
-    """
-    if not verdict or len(verdict) > _VERDICT_MAX_LENGTH:
-        logger.warning("jev_agreement_not_stored", usage=usage.value, length=len(verdict))
-        return
-    bucket = confidence_bucket(score)
-    if bucket is not None:
-        _SINK.add_agreement(usage, verdict, bucket, proposed, now_utc().date())
 
 
 def record_fallback_agreement(usage: JevUsage, gate_key: str, score: float, agreed: bool) -> None:

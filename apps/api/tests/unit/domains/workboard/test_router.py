@@ -134,6 +134,17 @@ def _no_links() -> Iterator[None]:
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_notice_leaves() -> Iterator[AsyncMock]:
+    """The door that sends after the commit opens a session of its own: no
+    route test reaches it unless it says what it expects of it."""
+    with patch(
+        "src.domains.workboard.router.dispatch_committed_ticket_notices",
+        AsyncMock(return_value=True),
+    ) as door:
+        yield door
+
+
 @contextmanager
 def _lanes(lanes: list[LaneRow] | None = None) -> Iterator[AsyncMock]:
     """Patch the category service the board read asks for its lanes.
@@ -165,6 +176,7 @@ async def _read_board(db: Any, **overrides: Any) -> Any:
         "offset": 0,
         "category": None,
         "uncategorized": False,
+        "feedback_lane": None,
         "user": _user(),
         "db": db,
     }
@@ -233,6 +245,7 @@ class TestBoard:
                 offset=20,
                 category=[wanted],
                 uncategorized=True,
+                feedback_lane=["bugs"],
             )
             filters = service_cls.return_value.board.await_args.args[1]
             kwargs = service_cls.return_value.board.await_args.kwargs
@@ -244,6 +257,7 @@ class TestBoard:
         assert filters.sort == "due"
         assert filters.categories == (wanted,)
         assert filters.uncategorized is True
+        assert filters.feedback_lanes == ("bugs",)
         assert kwargs == {"limit": 10, "offset": 20}
 
 
@@ -259,6 +273,73 @@ class TestBoardLanes:
             page_filters = service_cls.return_value.board.await_args.args[1]
         assert page.lanes == [lane]
         assert lanes_call.await_args.args[1] is page_filters
+
+
+class TestAuthorNames:
+    """An administrator reads tickets of accounts they are not connected to: the
+    names travel with the read, for that reader alone (``lane_authors``)."""
+
+    async def test_the_page_names_the_authors_of_what_it_shows(self) -> None:
+        db = AsyncMock()
+        author, reader = uuid.uuid4(), _user()
+        rows = [_row(), _row()]
+        names = AsyncMock(return_value={author: "Ada"})
+        with (
+            _lanes(),
+            _service() as service_cls,
+            patch("src.domains.workboard.router.lane_authors", names),
+        ):
+            service_cls.return_value.board = AsyncMock(return_value=(rows, 2, {}))
+            page = await _read_board(db, user=reader)
+        assert page.authors == {author: "Ada"}
+        assert names.await_args.args == (db, reader.id, rows)
+
+    async def test_the_detail_names_its_author_and_who_acted_on_it(self) -> None:
+        db = AsyncMock()
+        reader, commenter, mover = _user(), uuid.uuid4(), uuid.uuid4()
+        ticket = _row()
+        bundle = TicketBundle(
+            ticket=ticket,
+            children=[],
+            comments=[
+                SimpleNamespace(
+                    id=uuid.uuid4(),
+                    author_kind="admin",
+                    author_user_id=commenter,
+                    body="Reproduced.",
+                    run_id=None,
+                    created_at=datetime.now(UTC),
+                )
+            ],
+            events=[
+                SimpleNamespace(
+                    id=uuid.uuid4(),
+                    actor_kind="admin",
+                    actor_user_id=mover,
+                    kind="status_changed",
+                    payload=None,
+                    created_at=datetime.now(UTC),
+                ),
+                SimpleNamespace(
+                    id=uuid.uuid4(),
+                    actor_kind="lia",
+                    actor_user_id=None,
+                    kind="run_finished",
+                    payload=None,
+                    created_at=datetime.now(UTC),
+                ),
+            ],
+        )
+        names = AsyncMock(return_value={commenter: "Bo"})
+        with (
+            _service() as service_cls,
+            patch("src.domains.workboard.router.lane_authors", names),
+        ):
+            service_cls.return_value.get = AsyncMock(return_value=bundle)
+            detail = await get_ticket(ticket_id=ticket.id, user=reader, db=db)
+        assert detail.authors == {commenter: "Bo"}
+        assert names.await_args.args == (db, reader.id, [ticket])
+        assert names.await_args.kwargs == {"acted": [commenter, mover, None]}
 
 
 class TestCategoryRoutes:
@@ -353,16 +434,20 @@ class TestWrites:
         db = AsyncMock()
         with _service() as service_cls:
             service_cls.return_value.update = AsyncMock(return_value=_row())
-            service_cls.return_value.assignment_notices = []
+            service_cls.return_value.ticket_notices = []
             await update_ticket(
                 ticket_id=uuid.uuid4(), payload=TicketUpdate(priority="high"), user=_user(), db=db
             )
         db.commit.assert_awaited_once()
 
-    @pytest.mark.parametrize("route", ["update", "comment"])
-    async def test_a_handover_notice_leaves_only_after_the_commit(self, route: str) -> None:
+    @pytest.mark.parametrize("route", ["create", "update", "move", "comment"])
+    async def test_a_notice_leaves_only_after_the_commit(self, route: str) -> None:
         """Sent under the mutation fence, a notice's own claim waited for the
-        accounts' rows the request held: production deadlock, 2026-10-21."""
+        accounts' rows the request held: production deadlock, 2026-10-21.
+
+        Every door that can owe a notice: a hand-over (update, an answering
+        comment), a ticket born or dropped in a built-in lane (create, move),
+        an act on a ticket the administration holds (update, move, comment)."""
         order: list[str] = []
         db = AsyncMock()
         db.commit.side_effect = lambda: order.append("commit")
@@ -384,17 +469,30 @@ class TestWrites:
         with (
             _service() as service_cls,
             patch(
-                "src.domains.workboard.router.dispatch_committed_assignment_notices",
+                "src.domains.workboard.router.dispatch_committed_ticket_notices",
                 side_effect=dispatched,
             ),
         ):
+            service_cls.return_value.create = AsyncMock(return_value=_row())
             service_cls.return_value.update = AsyncMock(return_value=_row())
+            service_cls.return_value.move = AsyncMock(return_value=_row())
             service_cls.return_value.comment = AsyncMock(return_value=comment)
-            service_cls.return_value.assignment_notices = notices
-            if route == "update":
+            service_cls.return_value.ticket_notices = notices
+            if route == "create":
+                await create_ticket(
+                    payload=TicketCreate(title="t", feedback_lane="bugs"), user=_user(), db=db
+                )
+            elif route == "update":
                 await update_ticket(
                     ticket_id=uuid.uuid4(),
                     payload=TicketUpdate(assignee_user_id=uuid.uuid4()),
+                    user=_user(),
+                    db=db,
+                )
+            elif route == "move":
+                await move_ticket(
+                    ticket_id=uuid.uuid4(),
+                    payload=MoveRequest(status="done", position=0, feedback_lane="ideas"),
                     user=_user(),
                     db=db,
                 )
@@ -436,7 +534,7 @@ class TestWrites:
         )
         with _service() as service_cls:
             service_cls.return_value.comment = AsyncMock(return_value=comment)
-            service_cls.return_value.assignment_notices = []
+            service_cls.return_value.ticket_notices = []
             await add_comment(
                 ticket_id=uuid.uuid4(), payload=CommentCreate(body="Noted."), user=_user(), db=db
             )

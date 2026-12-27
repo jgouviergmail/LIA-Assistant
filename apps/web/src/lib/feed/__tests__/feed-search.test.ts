@@ -63,7 +63,11 @@ const INTEREST = card('interest', 'i-1', {
   links: [{ label: 'Le Monde diplomatique', url: 'https://example.org/trains' }],
 });
 const WEATHER = card('weather', 'w-1', { title: 'Pluie forte attendue' });
-const CARDS = [MEETING, MAIL, INTEREST, WEATHER];
+const NEWS = card('news', 'n-1', {
+  title: 'Une enquête auprès de 12 000 personnes',
+  facts: [{ label_key: 'news', values: { source: 'Public Science', figures_to_check: true } }],
+});
+const CARDS = [MEETING, MAIL, INTEREST, WEATHER, NEWS];
 
 function found(query: string): string[] {
   const keys = foundKeys(searchIndex(CARDS, ctx()), query);
@@ -81,6 +85,8 @@ describe('foundKeys', () => {
     expect(found('emile zola')).toEqual(['ma:1']);
     // The « Répondu » badge of an answered mail is a word the card shows.
     expect(found('répondu')).toEqual(['ma:1']);
+    // So is the reserve under the words of a News article.
+    expect(found('chiffre à vérifier')).toEqual(['n-1']);
   });
 
   it('finds the excerpt and the names of the sources a card cites', () => {

@@ -3,6 +3,7 @@ import { initI18next } from '@/i18n';
 import Image from 'next/image';
 import { GithubIcon } from '@/components/icons/GithubIcon';
 import { MotionToggle } from '@/components/landing/cosmic/MotionToggle';
+import { LIA_MARK_SRC } from '@/lib/brand';
 import { APP_VERSION } from '@/lib/version';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import type { Language } from '@/i18n/settings';
@@ -22,8 +23,12 @@ export async function LandingFooter({ lng }: LandingFooterProps) {
     {
       title: t('landing.footer.product'),
       links: [
-        { label: t('landing.footer.features'), href: '#features' },
-        { label: t('landing.footer.how_it_works'), href: '#features' },
+        // The long home page's anchors became a page of their own (owner, 2026-12-19).
+        { label: t('landing.footer.features'), href: buildLocalizedPath('/presentation', lang) },
+        {
+          label: t('landing.footer.how_it_works'),
+          href: `${buildLocalizedPath('/presentation', lang)}#features`,
+        },
       ],
     },
     {
@@ -119,13 +124,7 @@ export async function LandingFooter({ lng }: LandingFooterProps) {
         {/* Bottom bar */}
         <div className="border-t border-border pt-6 flex flex-col mobile:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Image
-              src="/v4-lia-brain.svg"
-              alt="LIA"
-              width={24}
-              height={24}
-              className="rounded-md"
-            />
+            <Image src={LIA_MARK_SRC} alt="LIA" width={28} height={28} />
             <span className="text-sm text-muted-foreground">
               {t('landing.footer.copyright', { year })} · v{APP_VERSION}
             </span>

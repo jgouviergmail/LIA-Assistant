@@ -2,7 +2,7 @@
 Unit tests for the memory consolidation helpers and the settling of one account.
 
 Covers:
-- _pick_survivor: deterministic cascade (importance > completeness > recency)
+- _replacement: a memory replaces an older one whose every word it says
 - _should_skip: category/emotional divergence rules
 - _consolidate_account: which memories a pass stamps as compared, which it leaves
   pending, and how the pair budget is spent (ADR-405)
@@ -20,7 +20,7 @@ import pytest
 from src.infrastructure.scheduler import memory_consolidation
 from src.infrastructure.scheduler.memory_consolidation import (
     _consolidate_account,
-    _pick_survivor,
+    _replacement,
     _should_skip,
     _Thresholds,
 )
@@ -46,56 +46,44 @@ def _make_memory(
 
 
 @pytest.mark.unit
-class TestPickSurvivor:
-    """Deterministic cascade: importance > completeness > recency."""
+class TestWhatReplacesWhat:
+    """The older memory leaves only when the newer one says everything it said."""
 
-    def test_higher_importance_wins(self):
-        mem_a = _make_memory(id_="a", importance=0.9, content="short")
-        mem_b = _make_memory(id_="b", importance=0.5, content="a much longer content")
+    def test_the_newer_that_adds_to_the_older_replaces_it_whatever_their_importance(self):
+        older = _make_memory(content="I live in Lyon", importance=0.9, age_days=30)
+        newer = _make_memory(content="I live in Lyon with my sister", importance=0.5)
 
-        survivor, loser = _pick_survivor(mem_a, mem_b)
+        assert _replacement(older, newer) == (newer, older)
+        assert _replacement(newer, older) == (newer, older)
 
-        assert survivor.id == "a"
-        assert loser.id == "b"
+    def test_the_newer_of_two_that_say_the_same_replaces_the_other(self):
+        older = _make_memory(content="I live in Lyon.", age_days=30)
+        newer = _make_memory(content="I live in Lyon", age_days=5)
 
-    def test_higher_importance_wins_regardless_of_order(self):
-        """Symmetry check: reversing the argument order should flip nothing."""
-        mem_low = _make_memory(id_="low", importance=0.5)
-        mem_high = _make_memory(id_="high", importance=0.9)
+        assert _replacement(older, newer) == (newer, older)
 
-        survivor_ab, _ = _pick_survivor(mem_low, mem_high)
-        survivor_ba, _ = _pick_survivor(mem_high, mem_low)
+    def test_the_last_thing_said_is_never_replaced_by_an_older_memory(self):
+        """« I drink coffee » after « I do not drink coffee »: the older one says every word."""
+        older = _make_memory(content="I do not drink coffee", importance=0.9, age_days=30)
+        newer = _make_memory(content="I drink coffee", importance=0.5)
 
-        assert survivor_ab.id == "high"
-        assert survivor_ba.id == "high"
+        assert _replacement(older, newer) is None
+        assert _replacement(newer, older) is None
 
-    def test_longer_content_wins_when_importance_equal(self):
-        mem_short = _make_memory(id_="short", importance=0.7, content="short")
-        mem_long = _make_memory(id_="long", importance=0.7, content="a much longer content string")
+    def test_two_facts_that_read_alike_both_stay(self):
+        peanuts = _make_memory(content="I am allergic to peanuts", age_days=30)
+        pollen = _make_memory(content="I am allergic to pollen")
 
-        survivor, loser = _pick_survivor(mem_short, mem_long)
+        assert _replacement(peanuts, pollen) is None
 
-        assert survivor.id == "long"
-        assert loser.id == "short"
+    def test_of_two_memories_filed_at_the_same_instant_the_one_that_says_more_stays(self):
+        """An import files its rows together: no order says which was said last."""
+        short = _make_memory(content="I live in Lyon")
+        long = _make_memory(content="I live in Lyon with my sister")
+        long.created_at = short.created_at
 
-    def test_recency_wins_when_importance_and_length_equal(self):
-        mem_old = _make_memory(id_="old", importance=0.7, content="same", age_days=30)
-        mem_new = _make_memory(id_="new", importance=0.7, content="same", age_days=5)
-
-        survivor, loser = _pick_survivor(mem_old, mem_new)
-
-        assert survivor.id == "new"
-        assert loser.id == "old"
-
-    def test_none_created_at_loses_to_dated_memory(self):
-        """Defensive: a memory with no created_at shouldn't win the recency tiebreaker."""
-        mem_dated = _make_memory(id_="dated", importance=0.7, content="same", age_days=10)
-        mem_undated = _make_memory(id_="undated", importance=0.7, content="same")
-        mem_undated.created_at = None
-
-        survivor, _ = _pick_survivor(mem_dated, mem_undated)
-
-        assert survivor.id == "dated"
+        assert _replacement(short, long) == (long, short)
+        assert _replacement(long, short) == (long, short)
 
 
 @pytest.mark.unit
@@ -201,8 +189,17 @@ class _FakeRepo:
         return self._stamp_ok
 
 
-def _row(id_: str, *, importance: float = 0.7, category: str = "preference") -> SimpleNamespace:
-    row = _make_memory(id_=id_, importance=importance, category=category)
+def _row(
+    id_: str,
+    *,
+    importance: float = 0.7,
+    category: str = "preference",
+    content: str = "content",
+    age_days: int = 0,
+) -> SimpleNamespace:
+    row = _make_memory(
+        id_=id_, importance=importance, category=category, content=content, age_days=age_days
+    )
     row.updated_at = row.created_at
     return row
 
@@ -252,10 +249,50 @@ class TestSettlingAnAccount:
         assert outcome.pairs_found == 1
         assert repo.stamped == ["a", "b"]
 
+    async def test_facts_that_only_read_alike_are_settled_and_use_up_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """They stay for good: were each a pair of the budget, a store holding many of
+        them would keep the oldest pending and never reach the others."""
+        merge = AsyncMock(return_value=True)
+        monkeypatch.setattr(memory_consolidation, "_apply_merge", merge)
+        march = _row("march", content="A weekend in Lyon in March", age_days=9)
+        others = [
+            _row(month, content=f"A weekend in Lyon in {month}")
+            for month in ("May", "June", "July")
+        ]
+        told_twice = _row("again", content="A weekend in Lyon in March with Lea")
+        repo = _FakeRepo(
+            [march, *others],
+            {"march": [*((other, 0.96) for other in others), (told_twice, 0.95)]},
+        )
+
+        outcome = await _consolidate_account(repo, "u", _thresholds(max_pairs=4))
+
+        assert (outcome.skipped_distinct, outcome.merges_applied) == (3, 1)
+        assert outcome.pairs_found == 4
+        assert repo.stamped == ["May", "June", "July"]
+        merge.assert_awaited_once_with(repo, told_twice, march)
+
+    async def test_distinct_facts_leave_the_budget_to_the_pairs_that_need_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        merge = AsyncMock(return_value=True)
+        monkeypatch.setattr(memory_consolidation, "_apply_merge", merge)
+        peanuts = _row("peanuts", content="Allergic to peanuts", age_days=9)
+        pollen = _row("pollen", content="Allergic to pollen", age_days=8)
+        lyon, again = _row("lyon", content="In Lyon", age_days=7), _row("again", content="in Lyon")
+        repo = _FakeRepo([peanuts, lyon], {"peanuts": [(pollen, 0.95)], "lyon": [(again, 0.99)]})
+
+        outcome = await _consolidate_account(repo, "u", _thresholds(max_pairs=1))
+
+        assert (outcome.skipped_distinct, outcome.merges_applied) == (1, 1)
+        assert repo.stamped == ["peanuts"]
+
     async def test_a_consumed_row_is_never_stamped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         merge = AsyncMock(return_value=True)
         monkeypatch.setattr(memory_consolidation, "_apply_merge", merge)
-        loser, survivor = _row("a", importance=0.5), _row("b", importance=0.9)
+        loser, survivor = _row("a", age_days=9), _row("b")
         repo = _FakeRepo([loser, survivor], {"a": [(survivor, 0.97)]})
 
         outcome = await _consolidate_account(repo, "u", _thresholds())
@@ -268,7 +305,7 @@ class TestSettlingAnAccount:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(memory_consolidation, "_apply_merge", AsyncMock(return_value=False))
-        a, b = _row("a", importance=0.9), _row("b", importance=0.5)
+        a, b = _row("a", age_days=9), _row("b")
         repo = _FakeRepo([a], {"a": [(b, 0.97)]})
 
         outcome = await _consolidate_account(repo, "u", _thresholds())

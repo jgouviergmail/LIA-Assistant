@@ -4,19 +4,17 @@
  * (voice_player.h). One session at a time, whichever its protocol: the wires below differ only
  * by the protocol their join takes.
  *
- * The socket's task only gathers a frame's pieces and posts the whole frame (a copy) to the
- * link's task, which reads it there: the protocol's state is the link task's alone. Every message
- * carries the session's generation: a frame of a session before is never read by this one.
+ * The socket (voice_socket.h) tells whole messages, a copy of each posted to the link's task,
+ * which reads it there: the protocol's state is the link task's alone. Every message carries the
+ * session's generation: one of a session before is never read by this one.
  */
-#include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "constants.h"
-#include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "esp_websocket_client.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "voice_link/base64.h"
@@ -29,21 +27,22 @@
 #include "voice_link/ws_protocol.h"
 #include "voice_player.h"
 #include "voice_pump.h"
+#include "voice_socket.h"
 #include "voice_wire.h"
 
 static const char *TAG = "wire_ws";
 
-/* The socket's own messages, posted by its task; `value` is the session's generation. */
-enum {
-    MSG_WS_OPEN = VOICE_MSG_WIRE,
-    MSG_WS_FRAME,  /* text: the whole frame */
-    MSG_WS_CLOSED, /* len: the close code the provider sent (0: none, or the connection lost) */
-};
+/* What waits for the speaker is asked for any message there may be: one never fits is one never
+ * read. */
+_Static_assert(VOICE_PLAY_RING_BYTES > VOICE_WS_FRAME_MAX, "the voice's queue takes any message");
 
-/** The WebSocket opcodes a message is read from: a continuation, text, binary (Gemini's). */
-#define OP_CONTINUATION 0x0
-#define OP_TEXT 0x1
-#define OP_BINARY 0x2
+/* What the socket tells, posted by its task (voice_socket_event_t, in its order); `value` is the
+ * session's generation, `text` what came with it. */
+enum {
+    MSG_WS_OPEN = VOICE_MSG_WIRE + VOICE_SOCKET_OPEN,
+    MSG_WS_FRAME = VOICE_MSG_WIRE + VOICE_SOCKET_MESSAGE,
+    MSG_WS_CLOSED = VOICE_MSG_WIRE + VOICE_SOCKET_ENDED, /* a ws_end_t */
+};
 
 /* Where a connection is: its socket opening, open (the setup sent, not taken yet), ready, or
  * gone while the session waits for a fresh credential to resume (ws_close.h). */
@@ -53,7 +52,8 @@ static struct {
     /* The link task's. */
     const voice_wire_t *wire;       /* the session's wire */
     const ws_protocol_t *protocol;  /* and its protocol */
-    esp_websocket_client_handle_t client;
+    voice_socket_t *socket;
+    uint32_t generation;
     ws_state_t *state;
     voice_turns_t *turns;
     transcript_turn_t *turn;
@@ -71,16 +71,11 @@ static struct {
     int64_t reconnect_until_us; /* and no longer than this */
     uint32_t attempts;          /* reconnections since the last connection ready */
     char resumption[VOICE_WS_HANDLE_MAX]; /* the session's last resumable handle */
-    /* Shared with the socket's task (set before it starts). */
-    atomic_uint generation;
-    atomic_int handshake_status; /* the HTTP status of a refused upgrade, 0 otherwise */
-    /* The socket's task's: one message gathered from its frames and their pieces. */
-    char *frame;
-    size_t frame_len;
-    bool frame_too_long;
-    /* The pump's; its sending and the socket's destruction take this lock, so that a pump late to
-     * stop never sends on a client destroyed. */
+    /* The pump's; its sending and the socket's closing take this lock, so that a pump late to
+     * stop never sends on a socket let go. */
     char *mic_frame;
+    uint32_t mic_chunks; /* the session's, written for its socket */
+    uint32_t mic_lost;   /* and those that found no place to wait in */
     SemaphoreHandle_t send_lock;
     bool made;
 } s_ws;
@@ -90,96 +85,38 @@ static int64_t now_us(void)
     return esp_timer_get_time();
 }
 
-/* --- The socket's task: gather, copy, post ------------------------------------------------- */
-
-static void post(int kind, uint32_t generation, char *text, size_t len)
+/* The socket's task: what it tells becomes a message of the link's, when there is room for it. A
+ * message waits for the speaker too: a voice sent faster than it is heard stays with its provider
+ * once the queue is full, where a piece with no room was lost. */
+static bool told(uint32_t generation, voice_socket_event_t event, const char *bytes, size_t len)
 {
-    voice_msg_t msg = {.kind = kind, .value = (int)generation, .text = text, .len = len};
-    msg.wire = s_ws.wire;
-    voice_core_post(&msg);
-}
-
-static void gather(const esp_websocket_event_data_t *e, uint32_t generation)
-{
-    if (e->op_code != OP_CONTINUATION && e->op_code != OP_TEXT && e->op_code != OP_BINARY) {
-        return; /* a ping, a pong, a close: the client's own */
-    }
-    if (e->op_code != OP_CONTINUATION && e->payload_offset == 0) {
-        s_ws.frame_len = 0; /* a new message */
-        s_ws.frame_too_long = false;
-    }
-    if (e->data_len > 0 && !s_ws.frame_too_long) {
-        if (s_ws.frame_len + (size_t)e->data_len > VOICE_WS_FRAME_MAX) {
-            s_ws.frame_too_long = true;
-        } else {
-            memcpy(s_ws.frame + s_ws.frame_len, e->data_ptr, (size_t)e->data_len);
-            s_ws.frame_len += (size_t)e->data_len;
-        }
-    }
-    const bool piece_ends_frame = e->payload_offset + e->data_len >= e->payload_len;
-    if (!piece_ends_frame || !e->fin) {
-        return;
-    }
-    if (s_ws.frame_too_long) {
-        ESP_LOGW(TAG, "a message longer than %d bytes was dropped", VOICE_WS_FRAME_MAX);
-    } else if (s_ws.frame_len > 0) {
-        char *copy = voice_core_copy(s_ws.frame, s_ws.frame_len);
-        if (copy != NULL) {
-            post(MSG_WS_FRAME, generation, copy, s_ws.frame_len);
-        }
-    }
-    s_ws.frame_len = 0;
-}
-
-static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
-{
-    (void)base;
-    const uint32_t generation = (uint32_t)(uintptr_t)arg;
-    const esp_websocket_event_data_t *e = data;
-    switch (id) {
-    case WEBSOCKET_EVENT_CONNECTED:
-        post(MSG_WS_OPEN, generation, NULL, 0);
-        break;
-    case WEBSOCKET_EVENT_DATA:
-        gather(e, generation);
-        break;
-    case WEBSOCKET_EVENT_ERROR:
-        /* A refused upgrade (a spent or refused credential): its status, a fact. */
-        if (e != NULL && e->error_handle.esp_ws_handshake_status_code != 0) {
-            atomic_store(&s_ws.handshake_status, e->error_handle.esp_ws_handshake_status_code);
-        }
-        break;
-    case WEBSOCKET_EVENT_DISCONNECTED:
-        post(MSG_WS_CLOSED, generation, NULL, 0);
-        break;
-    case WEBSOCKET_EVENT_CLOSED:
-        post(MSG_WS_CLOSED, generation, NULL, e != NULL ? (size_t)e->close_status_code : 0);
-        break;
-    default:
-        break;
-    }
+    const voice_msg_t msg = {
+        .kind = VOICE_MSG_WIRE + (int)event, .value = (int)generation, .wire = s_ws.wire};
+    /* No message holds more of the voice than its own bytes. */
+    const bool fits =
+        event != VOICE_SOCKET_MESSAGE || voice_player_has_room(voice_core_unread() + len);
+    return fits && voice_core_offer(&msg, bytes, len);
 }
 
 /* --- Sending ------------------------------------------------------------------------------- */
 
 static bool send_frame(const ws_frame_t *frame)
 {
-    if (s_ws.client == NULL || !esp_websocket_client_is_connected(s_ws.client)) {
-        return false;
-    }
-    return esp_websocket_client_send_text(s_ws.client, frame->at, (int)frame->len,
-                                          pdMS_TO_TICKS(VOICE_WS_SEND_WAIT_MS)) ==
-           (int)frame->len;
+    return s_ws.socket != NULL &&
+           voice_socket_send(s_ws.socket, frame->at, frame->len, VOICE_WS_BACKLOG_BYTES);
 }
 
-/* The pump's task: a microphone chunk, written and sent. */
+/* The pump's task: a microphone chunk, written and queued. */
 static void mic_chunk(const uint8_t *pcm, size_t bytes, void *ctx)
 {
     (void)ctx;
     ws_frame_t frame = {.at = s_ws.mic_frame, .max = VOICE_WS_MIC_FRAME_MAX};
     xSemaphoreTake(s_ws.send_lock, portMAX_DELAY);
-    if (s_ws.protocol->audio(pcm, bytes, &frame) && !send_frame(&frame)) {
-        ESP_LOGD(TAG, "a microphone chunk did not leave");
+    if (s_ws.socket != NULL && s_ws.protocol->audio(pcm, bytes, &frame)) {
+        s_ws.mic_chunks++;
+        if (!voice_socket_send(s_ws.socket, frame.at, frame.len, VOICE_WS_MIC_BACKLOG_BYTES)) {
+            s_ws.mic_lost++;
+        }
     }
     xSemaphoreGive(s_ws.send_lock);
 }
@@ -191,15 +128,12 @@ static void mic_chunk(const uint8_t *pcm, size_t bytes, void *ctx)
 static void drop_socket(void)
 {
     voice_pump_stop();
-    if (s_ws.client != NULL) {
-        if (esp_websocket_client_is_connected(s_ws.client)) {
-            /* The close handshake: a vendor states its bill once it is done (ElevenLabs). */
-            esp_websocket_client_close(s_ws.client, pdMS_TO_TICKS(VOICE_WS_CLOSE_WAIT_MS));
-        }
-        xSemaphoreTake(s_ws.send_lock, portMAX_DELAY); /* no chunk leaves meanwhile */
-        esp_websocket_client_destroy(s_ws.client);
-        s_ws.client = NULL;
-        xSemaphoreGive(s_ws.send_lock);
+    xSemaphoreTake(s_ws.send_lock, portMAX_DELAY);
+    voice_socket_t *socket = s_ws.socket;
+    s_ws.socket = NULL;
+    xSemaphoreGive(s_ws.send_lock);
+    if (socket != NULL) {
+        voice_socket_close(socket);
     }
 }
 
@@ -207,27 +141,31 @@ static void drop_socket(void)
  * are not (a lookup would go to LIA for a session gone). */
 static bool open_session(void)
 {
-    return s_ws.client != NULL;
+    return s_ws.socket != NULL;
 }
 
-static void close_session(voice_link_end_t why)
+/* The session ends; `how`: in words, for the log and LIA's books ("" when `why` says it all). */
+static void close_session(voice_link_end_t why, const char *how)
 {
+    voice_player_stop(); /* first: a goodbye may take a while, and whoever pressed waits for silence */
     drop_socket();
-    voice_player_stop();
     if (voice_turns_done(s_ws.turns, s_ws.turn)) {
         voice_core_turn(s_ws.turn); /* handed over: the door keeps its own copy until sent */
     }
     /* What the session held of the person (the mandate, the words, the voices) stays in none of
-     * the buffers this wire keeps: the socket's task is gone by now, and a pump late to stop
-     * writes its frame under the send lock. */
+     * the buffers this wire keeps (the socket wipes its own); a pump late to stop writes its
+     * frame under the send lock. */
     memset(s_ws.setup, 0, VOICE_WS_SEND_MAX);
     memset(s_ws.send, 0, VOICE_WS_SEND_MAX);
     memset(s_ws.reply, 0, VOICE_WS_SEND_MAX);
     memset(s_ws.args, 0, LIA_TOOL_ARGS_MAX);
-    memset(s_ws.frame, 0, VOICE_WS_FRAME_MAX);
     memset(s_ws.pcm, 0, VOICE_WS_FRAME_MAX);
     xSemaphoreTake(s_ws.send_lock, portMAX_DELAY);
     memset(s_ws.mic_frame, 0, VOICE_WS_MIC_FRAME_MAX);
+    const unsigned chunks = s_ws.mic_chunks;
+    const unsigned lost = s_ws.mic_lost;
+    s_ws.mic_chunks = 0;
+    s_ws.mic_lost = 0;
     xSemaphoreGive(s_ws.send_lock);
     memset(s_ws.state, 0, sizeof(*s_ws.state));
     memset(s_ws.turn, 0, sizeof(*s_ws.turn));
@@ -236,7 +174,15 @@ static void close_session(voice_link_end_t why)
     s_ws.ready = false;
     s_ws.playing = false;
     s_ws.reconnecting = false;
-    voice_core_ended(why);
+    if (lost == 0) {
+        voice_core_ended(why, how);
+        return;
+    }
+    /* A network slower than the voice: the person was heard in pieces, or not at all. */
+    char detail[LIA_END_DETAIL_MAX + 1];
+    snprintf(detail, sizeof(detail), "%u of %u microphone chunks lost%s%s", lost, chunks,
+             how[0] != '\0' ? ", " : "", how);
+    voice_core_ended(why, detail);
 }
 
 /* --- What a frame says ----------------------------------------------------------------------- */
@@ -255,7 +201,7 @@ static void on_ready(void *ctx)
     if (!s_ws.playing || !listening) {
         ESP_LOGW(TAG, "the media did not start (voice %d, microphone %d)", s_ws.playing,
                  listening);
-        close_session(VOICE_LINK_END_CONNECTION_LOST);
+        close_session(VOICE_LINK_END_CONNECTION_LOST, "the media did not start");
         return;
     }
     if (s_ws.reconnecting) {
@@ -363,7 +309,7 @@ static void on_output_rate(void *ctx, uint32_t rate)
 }
 
 /* What the session is when a connection closes, or a new one is asked (ws_close.h). */
-static ws_close_facts_t close_facts(void)
+static ws_close_facts_t close_facts(bool upgrade_refused)
 {
     return (ws_close_facts_t){
         .ready = s_ws.ready,
@@ -371,7 +317,7 @@ static ws_close_facts_t close_facts(void)
         .reconnecting = s_ws.reconnecting,
         .resumable = s_ws.resumption[0] != '\0',
         .attempts = s_ws.attempts,
-        .upgrade_refused = atomic_load(&s_ws.handshake_status) != 0,
+        .upgrade_refused = upgrade_refused,
     };
 }
 
@@ -400,7 +346,7 @@ static void on_go_away(void *ctx, uint32_t time_left_ms)
     if (!open_session()) {
         return;
     }
-    const ws_close_facts_t facts = close_facts();
+    const ws_close_facts_t facts = close_facts(false);
     const bool resumes = !s_ws.reconnecting && ws_may_reconnect(&facts);
     ESP_LOGW(TAG, "the provider closes the connection in %u ms (%s)", (unsigned)time_left_ms,
              resumes ? "a fresh credential is asked" : "not resumed");
@@ -434,8 +380,8 @@ static void on_error(void *ctx, const char *code)
         return;
     }
     ESP_LOGW(TAG, "the provider's error: %s", code);
-    if (!s_ws.ready) {
-        close_session(VOICE_LINK_END_REFUSED); /* the setup was refused: it never opened */
+    if (!s_ws.ready) { /* the setup was refused: it never opened */
+        close_session(VOICE_LINK_END_REFUSED, code);
     }
 }
 
@@ -466,39 +412,14 @@ static bool open_socket(const char *credential, const voice_wire_t *wire,
         ESP_LOGW(TAG, "the %s credential or setup is not one this device can open", wire->name);
         return false;
     }
-    const uint32_t generation = atomic_fetch_add(&s_ws.generation, 1) + 1;
-    atomic_store(&s_ws.handshake_status, 0);
     s_ws.wire = wire;
     s_ws.protocol = protocol;
-    s_ws.frame_len = 0;
-    const esp_websocket_client_config_t config = {
-        .uri = target->url,
-        .subprotocol = target->subprotocol[0] != '\0' ? target->subprotocol : NULL,
-        .crt_bundle_attach = esp_crt_bundle_attach,
-        .disable_auto_reconnect = true,
-        .buffer_size = VOICE_WS_BUFFER_BYTES,
-        .task_name = "voice_ws",
-        .task_stack = VOICE_WS_TASK_STACK_BYTES,
-        .task_prio = VOICE_WS_TASK_PRIORITY,
-        .task_core_id_set = true,
-        .task_core_id = VOICE_WS_TASK_CORE,
-        .network_timeout_ms = VOICE_WS_NETWORK_TIMEOUT_MS,
-    };
-    s_ws.client = esp_websocket_client_init(&config);
-    /* The client keeps its own copies: the URL and subprotocol (a token in them) leave none. */
+    s_ws.generation++;
+    s_ws.socket = voice_socket_open(target, s_ws.generation, told);
+    /* The socket keeps its own copy: the URL and subprotocol (a token in them) leave none. */
     memset(target, 0, sizeof(*target));
     heap_caps_free(target);
-    if (s_ws.client == NULL) {
-        return false;
-    }
-    if (esp_websocket_register_events(s_ws.client, WEBSOCKET_EVENT_ANY, on_ws_event,
-                                      (void *)(uintptr_t)generation) != ESP_OK ||
-        esp_websocket_client_start(s_ws.client) != ESP_OK) {
-        esp_websocket_client_destroy(s_ws.client);
-        s_ws.client = NULL;
-        return false;
-    }
-    return true;
+    return s_ws.socket != NULL;
 }
 
 static bool join(const voice_wire_t *wire, const ws_protocol_t *protocol, const char *credential,
@@ -554,7 +475,7 @@ static void rejoin(const char *credential, size_t credential_len)
     s_ws.state->responding = false;
     memset(s_ws.state->calls, 0, sizeof(s_ws.state->calls));
     if (!open_socket(credential, s_ws.wire, s_ws.protocol)) {
-        close_session(VOICE_LINK_END_RESUMPTION_FAILED);
+        close_session(VOICE_LINK_END_RESUMPTION_FAILED, "no new connection");
         return;
     }
     s_ws.phase = PHASE_OPENING;
@@ -564,17 +485,51 @@ static void rejoin(const char *credential, size_t credential_len)
 /* A session under way: its socket, or the fresh credential it waits for. */
 static bool connected(void)
 {
-    return s_ws.client != NULL || s_ws.reconnecting;
+    return s_ws.socket != NULL || s_ws.reconnecting;
 }
 
 static void leave(voice_link_end_t why)
 {
-    close_session(why);
+    close_session(why, "");
+}
+
+/* The connection is gone: what the session does then is ws_close.h's to say. */
+static void on_closed(const ws_end_t *end)
+{
+    char how[LIA_END_DETAIL_MAX + 1];
+    ws_end_write(end, how, sizeof(how));
+    const ws_close_facts_t facts = close_facts(end->http_status != 0);
+    switch (ws_close_decide(end->close_code, &facts)) {
+    case WS_CLOSE_WAIT:
+        /* The end the provider announced: the session waits for its fresh credential, its voice
+         * still playing. */
+        drop_socket();
+        s_ws.phase = PHASE_WAITING;
+        break;
+    case WS_CLOSE_RECONNECT:
+        ESP_LOGW(TAG, "%s: the session resumes (attempt %u)", how, (unsigned)(s_ws.attempts + 1));
+        drop_socket();
+        s_ws.phase = PHASE_WAITING;
+        ask_reconnection(0);
+        break;
+    case WS_CLOSE_END_AGENT:
+        close_session(VOICE_LINK_END_AGENT, how);
+        break;
+    case WS_CLOSE_END_REFUSED:
+        close_session(VOICE_LINK_END_REFUSED, how);
+        break;
+    case WS_CLOSE_END_RESUMPTION_FAILED:
+        close_session(VOICE_LINK_END_RESUMPTION_FAILED, how);
+        break;
+    default:
+        close_session(VOICE_LINK_END_CONNECTION_LOST, how);
+        break;
+    }
 }
 
 static void handle(voice_msg_t *msg)
 {
-    if (s_ws.client == NULL || (uint32_t)msg->value != atomic_load(&s_ws.generation)) {
+    if (s_ws.socket == NULL || (uint32_t)msg->value != s_ws.generation) {
         return; /* a frame of a session before, or after its end */
     }
     switch (msg->kind) {
@@ -588,48 +543,17 @@ static void handle(voice_msg_t *msg)
         ws_frame_t opening = {.at = s_ws.send, .max = VOICE_WS_SEND_MAX};
         if (s_ws.protocol->opening(s_ws.state, s_ws.resumption, &opening) &&
             !send_frame(&opening)) {
-            ESP_LOGW(TAG, "the opening frame did not leave");
-            close_session(VOICE_LINK_END_CONNECTION_LOST);
+            close_session(VOICE_LINK_END_CONNECTION_LOST, "the setup found no memory");
         }
         break;
     }
     case MSG_WS_FRAME:
-        if (msg->text != NULL) {
-            s_ws.protocol->read(s_ws.state, msg->text, msg->len, &SINK);
-        }
+        s_ws.protocol->read(s_ws.state, msg->text, msg->len, &SINK);
         break;
     case MSG_WS_CLOSED: {
-        const int status = atomic_load(&s_ws.handshake_status);
-        ESP_LOGI(TAG, "the socket closed (code %u%s%d)", (unsigned)msg->len,
-                 status != 0 ? ", upgrade refused " : "", status);
-        const ws_close_facts_t facts = close_facts();
-        switch (ws_close_decide((uint32_t)msg->len, &facts)) {
-        case WS_CLOSE_WAIT:
-            /* The end the provider announced: the session waits for its fresh credential, its
-             * voice still playing. */
-            drop_socket();
-            s_ws.phase = PHASE_WAITING;
-            break;
-        case WS_CLOSE_RECONNECT:
-            ESP_LOGW(TAG, "the connection was lost: the session resumes (attempt %u)",
-                     (unsigned)(s_ws.attempts + 1));
-            drop_socket();
-            s_ws.phase = PHASE_WAITING;
-            ask_reconnection(0);
-            break;
-        case WS_CLOSE_END_AGENT:
-            close_session(VOICE_LINK_END_AGENT);
-            break;
-        case WS_CLOSE_END_REFUSED:
-            close_session(VOICE_LINK_END_REFUSED);
-            break;
-        case WS_CLOSE_END_RESUMPTION_FAILED:
-            close_session(VOICE_LINK_END_RESUMPTION_FAILED);
-            break;
-        default:
-            close_session(VOICE_LINK_END_CONNECTION_LOST);
-            break;
-        }
+        ws_end_t end;
+        memcpy(&end, msg->text, sizeof(end));
+        on_closed(&end);
         break;
     }
     default:
@@ -663,17 +587,13 @@ static void tick(void)
     const voice_link_end_t lost =
         s_ws.reconnecting ? VOICE_LINK_END_RESUMPTION_FAILED : VOICE_LINK_END_CONNECTION_LOST;
     if (s_ws.reconnecting && now > s_ws.reconnect_until_us) {
-        ESP_LOGW(TAG, "no fresh connection in time: the session ends");
-        close_session(VOICE_LINK_END_RESUMPTION_FAILED);
-    } else if (s_ws.phase == PHASE_OPENING && waited_ms > VOICE_CONNECT_WAIT_MS) {
-        ESP_LOGW(TAG, "the socket did not open after %d ms", (int)waited_ms);
-        close_session(lost);
+        close_session(VOICE_LINK_END_RESUMPTION_FAILED, "no fresh connection in time");
+    } else if (s_ws.phase == PHASE_OPENING && waited_ms > VOICE_WS_OPEN_GIVE_UP_MS) {
+        close_session(lost, "no connection in time");
     } else if (s_ws.phase == PHASE_OPEN && waited_ms > VOICE_AGENT_WAIT_MS) {
-        ESP_LOGW(TAG, "the provider did not take the setup after %d ms", (int)waited_ms);
-        close_session(lost);
+        close_session(lost, "the setup was not taken in time");
     } else if (s_ws.phase == PHASE_READY && !s_ws.reconnecting && !voice_pump_running()) {
-        ESP_LOGW(TAG, "the microphone stopped: the session cannot go on");
-        close_session(VOICE_LINK_END_CONNECTION_LOST);
+        close_session(VOICE_LINK_END_CONNECTION_LOST, "the microphone stopped");
     }
 }
 
@@ -684,8 +604,9 @@ static esp_err_t init(const voice_media_t *media)
     }
     const esp_err_t player = voice_player_init(media->render);
     const esp_err_t pump = player == ESP_OK ? voice_pump_init(media->source) : player;
-    if (pump != ESP_OK) {
-        return pump;
+    const esp_err_t socket = pump == ESP_OK ? voice_socket_init() : pump;
+    if (socket != ESP_OK) {
+        return socket;
     }
     s_ws.state = heap_caps_calloc(1, sizeof(*s_ws.state), MALLOC_CAP_SPIRAM);
     s_ws.turns = heap_caps_calloc(1, sizeof(*s_ws.turns), MALLOC_CAP_SPIRAM);
@@ -695,12 +616,11 @@ static esp_err_t init(const voice_media_t *media)
     s_ws.reply = heap_caps_calloc(1, VOICE_WS_SEND_MAX, MALLOC_CAP_SPIRAM);
     s_ws.args = heap_caps_calloc(1, LIA_TOOL_ARGS_MAX, MALLOC_CAP_SPIRAM);
     s_ws.pcm = heap_caps_calloc(1, VOICE_WS_FRAME_MAX, MALLOC_CAP_SPIRAM);
-    s_ws.frame = heap_caps_calloc(1, VOICE_WS_FRAME_MAX, MALLOC_CAP_SPIRAM);
     s_ws.mic_frame = heap_caps_calloc(1, VOICE_WS_MIC_FRAME_MAX, MALLOC_CAP_SPIRAM);
     s_ws.send_lock = xSemaphoreCreateMutex();
     if (s_ws.state == NULL || s_ws.turns == NULL || s_ws.turn == NULL || s_ws.setup == NULL ||
         s_ws.send == NULL || s_ws.reply == NULL || s_ws.args == NULL || s_ws.pcm == NULL ||
-        s_ws.frame == NULL || s_ws.mic_frame == NULL || s_ws.send_lock == NULL) {
+        s_ws.mic_frame == NULL || s_ws.send_lock == NULL) {
         return ESP_ERR_NO_MEM;
     }
     s_ws.made = true;

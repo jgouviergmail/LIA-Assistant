@@ -1,0 +1,6 @@
+<thought>
+GOAL: Verify feasibility of lunch with Thomas tomorrow at 12:30 at Bistro de Paris.
+EVIDENCE: Previous meeting ends at 12:00 at Office. Route Office -> Bistro takes 38 min via transit. Contact Thomas has phone +33601020304.
+GAPS: Transit duration (38 min) creates an 8-minute delay for a 12:30 arrival.
+NEXT_OP: Converge and stage findings.
+</thought>

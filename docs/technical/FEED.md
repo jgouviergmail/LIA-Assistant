@@ -90,7 +90,9 @@ yet. The response carries at most `FEED_RESPONSE_CARDS_MAX` cards (`cut`).
   kind's ground (`FeedResponse.grounds`), so a change applies to the cards already shown.
 - A mail's facts: sender, when it arrived, priority, deadline, a reply expected unless answered;
   `answered_at` (the analysis's durable fact) draws the « Replied » badge. A film's facts: release,
-  rating, votes, genres (TMDB's names, Media's cached reference), original title.
+  rating, votes, genres (TMDB's names, Media's cached reference), original title. An article's
+  `figures_to_check` (sent only when true) draws « Figure to check »: a figure of the title or the
+  excerpt shown is in doubt (ADR-402 (t)).
 - A card fed by a billed read shows what it cost (`FeedCard.cost`, `RunCost`: the chat meter's
   line, 🟠 IN · 🟢 OUT · 🔵 CACHE · 🟣 GOOGLE · €): the weather's day and warning cards, the bill
   of the update's reading, zero when the shared cache answered.

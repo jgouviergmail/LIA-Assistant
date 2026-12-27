@@ -118,7 +118,7 @@ def parse_datetime(dt_input: str | int | datetime | None) -> datetime | None:
 
             # Try RFC 2822 format (Gmail date header): "Sat, 03 Jan 2026 10:45:00 +0100"
             # Also handles: "03 Jan 2026 10:45:00 +0100" (without day name)
-            with suppress(TypeError, ValueError, OverflowError):
+            with suppress(TypeError, ValueError, OverflowError, OSError):
                 parsed_tuple = email.utils.parsedate_tz(dt_input)
                 if parsed_tuple:
                     # parsedate_tz returns (y, m, d, H, M, S, weekday, yearday, dst, tz_offset_seconds)

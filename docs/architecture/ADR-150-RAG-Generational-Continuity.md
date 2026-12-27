@@ -223,6 +223,13 @@ see [PostgreSQL's index-only scan limitations](https://www.postgresql.org/docs/1
 
 ### Owner decision 2026-11-21 — cache lexical indices by SQL corpus revision
 
+> **Superseded 2026-12-21** (ADR-242 amendment 2026-12-21): the lexical road reads the
+> passages' words in the database, so no in-memory index remains to keep fresh. Migration
+> `22910f87dbba` drops `rag_corpus_revisions`, its two functions and five triggers (its
+> downgrade restores them as `b25e4f6a0d93` created them); the proofs named below were
+> retired with the code they covered, `test_corpus_revision_retirement.py` proves the drop
+> and the way back. The text below records the decision as it stood.
+
 The load qualification showed that a warm BM25 index still reloaded every passage text on
 every query. The owner approved a SQL revision per space, advanced in the same transaction
 as passage changes, to remove that work while retaining coexistence and access controls.

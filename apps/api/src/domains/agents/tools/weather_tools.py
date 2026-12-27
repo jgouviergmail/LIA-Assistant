@@ -676,7 +676,7 @@ async def get_hourly_forecast_tool(
 
     Examples:
         - get_hourly_forecast("Paris", hours=12)
-        - get_hourly_forecast("Paris", date="2026-07-25")  # that day's 3-hour blocks
+        - get_hourly_forecast("Paris", date="YYYY-MM-DD")  # that day's 3-hour blocks
         - get_hourly_forecast(location="", user_message="hourly weather at home")
     """
     return await _get_hourly_forecast_tool_impl.execute(

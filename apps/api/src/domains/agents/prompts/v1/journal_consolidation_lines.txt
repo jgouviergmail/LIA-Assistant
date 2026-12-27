@@ -1,10 +1,15 @@
-# Size-management lines of the journal consolidation prompt, `key|template` per
-# line; blank lines and #-comments are ignored (prompt audit 2026-09-12, lot B).
-# The service picks the line by the measured usage; every word is here. The
-# per-turn extraction (journals/extraction_service.py) reads `size_exceeded` and
-# `size_approaching` too: one wording for one limit.
+# One-line scaffolds of the journal consolidation prompt, `key|template` per line;
+# blank lines and #-comments are ignored (prompt audit 2026-09-12, lot B).
+# Size management first: the service picks the line by the measured usage; every
+# word is here. The per-turn extraction (journals/extraction_service.py) reads
+# `size_exceeded` and `size_approaching` too: one wording for one limit.
 
 size_exceeded|CRITICAL: You have EXCEEDED the size limit. You MUST summarize or delete entries to get back within the limit.
 size_approaching|WARNING: You are approaching the size limit. Consider summarizing or deleting older entries to make room.
 size_within|You are within the size limit. Only act if genuinely useful.
 size_reduce|You need to reduce total size. Summarize verbose entries or delete obsolete ones.
+
+# The second ground of a creation, stated in the output rules only when the pass may
+# note what was said (the cold review's step is then in the prompt). It follows a
+# closing parenthesis, which is why it opens on a comma.
+creation_grounds_observed|, or the lines of the PERSON it was observed in, in `observed_in` (STEP 4b)

@@ -15,7 +15,13 @@ import json
 
 import pytest
 
-from src.infrastructure.llm.json_recovery import extract_json_payload
+from src.infrastructure.llm.json_recovery import (
+    _DEEPEST_NESTING,
+    close_cut_structure,
+    drop_trailing_closers,
+    extract_json_payload,
+)
+from tests.support.cpu_growth import CEILING_SECONDS, measure_growth
 
 
 def _loads(text: str) -> object:
@@ -87,6 +93,15 @@ class TestBeyondTheCorpus:
         """Truncation mid-string closes the string, then the structure."""
         assert _loads('{"a": "hell') == {"a": "hell"}
 
+    @pytest.mark.parametrize(
+        "text",
+        ['Here: {"a": "one\ntwo"}', '```json\n{"a": "one\ntwo"}\n```'],
+        ids=["in_prose", "fenced"],
+    )
+    def test_a_line_break_written_as_it_is_inside_a_string(self, text: str) -> None:
+        """Every adapter reads one in the arguments of a call: a text answer is read alike."""
+        assert _loads(text) == {"a": "one\ntwo"}
+
     def test_unicode_survives(self) -> None:
         assert _loads('{"ville": "Besançon", "emoji": "📞"}') == {
             "ville": "Besançon",
@@ -106,3 +121,29 @@ class TestBeyondTheCorpus:
         payload = extract_json_payload('x {"a": [1, 2,], } y')
         assert payload is not None
         assert json.loads(payload) == {"a": [1, 2]}
+
+
+class TestAModelThatLoops:
+    """It opens structures until it stops: they are read on the event loop, in linear time."""
+
+    @pytest.mark.parametrize("unit", ["{", "[x ", '{"a": [b, ', '{"a": "b" '])
+    def test_a_text_full_of_openers_is_read_in_linear_time(self, unit: str) -> None:
+        """Every opener is a candidate start, and each used to read the rest of the text."""
+        small, large = (unit * (chars // len(unit)) for chars in (2_000, 8_000))
+
+        growth = measure_growth(extract_json_payload, small, large)
+
+        assert growth.elapsed < CEILING_SECONDS, f"{growth.elapsed:.2f}s"
+        assert growth.linear, f"{growth.describe()}: super-linear"
+
+    def test_a_nest_is_read_down_to_a_depth_no_schema_comes_near(self) -> None:
+        nest = "[" * _DEEPEST_NESTING + "1" + "]" * _DEEPEST_NESTING
+
+        assert extract_json_payload(nest) == nest
+        assert close_cut_structure("[" * _DEEPEST_NESTING) is not None
+        assert close_cut_structure("[" * (_DEEPEST_NESTING + 1)) is None
+
+    def test_a_nest_the_parser_cannot_follow_is_left_alone(self) -> None:
+        endless = "[" * 100_000
+
+        assert drop_trailing_closers(endless) == (endless, 0)

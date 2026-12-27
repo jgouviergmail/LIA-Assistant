@@ -575,7 +575,10 @@ Decision: a refusal is logged and counted ONCE, by the door that answers it.
   FastAPI's own `http_exception_handler`: status, detail and headers unchanged),
   and the World socket closing on a refusal. The chat stream, the scheduler and
   the channel gateway already log what they catch or let escape; a provider
-  failure keeps its client's line (`api_client_error`), logged before the raise.
+  failure keeps its client's line (`api_client_error`), logged before the raise,
+  unless its caller declared that refusal an answer (`expected_refusals`,
+  [ADR-261](ADR-261-Push-Driven-Heartbeat-Wake-And-Incremental-Drive-Sync.md)
+  amendment 2026-12-27).
 - News' local switch (`refusals_answer`) is retired: a refusal its check catches
   is never answered.
 

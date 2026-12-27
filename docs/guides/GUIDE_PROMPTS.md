@@ -48,8 +48,7 @@ apps/api/src/domains/agents/prompts/
     ├── response_system_prompt_base.txt         # Response node
     ├── semantic_validator_prompt.txt           # Semantic validator
     │
-    ├── browser_agent_prompt.txt                # Compiled agents
-    ├── query_agent_prompt.txt
+    ├── browser_agent_prompt.txt                # The browser's sub-loop
     │
     ├── hitl_classifier_prompt.txt              # HITL prompts
     ├── hitl_question_generator_prompt.txt

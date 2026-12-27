@@ -118,8 +118,9 @@ class TestFetchNewMessageIds:
         assert result == ["m1"]
         assert redis.set.await_args.args[1] == "4100"
 
-    async def test_the_cap_keeps_the_latest_arrivals(self, monkeypatch) -> None:
-        """A history reads oldest first: the first N were the oldest mail, not the news."""
+    async def test_every_arrival_is_named_the_latest_first(self, monkeypatch) -> None:
+        """A history reads oldest first: whoever reads the first N of it reads the oldest
+        mail, not the news. None is cut here: which are LIA's own is not known yet."""
         monkeypatch.setattr(
             gmail_delta_module,
             "fetch_new_message_ids",
@@ -128,8 +129,8 @@ class TestFetchNewMessageIds:
         monkeypatch.setattr(
             "src.infrastructure.cache.redis.get_redis_cache", AsyncMock(return_value=MagicMock())
         )
-        latest = await gmail_delta_module.delta_messages_or_none(MagicMock(), uuid4(), 2)
-        assert latest == [{"id": "m3"}, {"id": "m4"}]
+        latest = await gmail_delta_module.delta_messages_or_none(MagicMock(), uuid4())
+        assert latest == [{"id": "m4"}, {"id": "m3"}, {"id": "m2"}, {"id": "m1"}]
 
     async def test_empty_delta_is_an_exact_empty_list_not_none(self) -> None:
         """No new mail is a real answer — the caller must NOT re-query."""

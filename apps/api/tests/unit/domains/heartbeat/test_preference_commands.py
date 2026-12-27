@@ -28,6 +28,32 @@ def actor() -> User:
     )
 
 
+def test_the_kinds_resting_on_a_switched_off_source_are_published() -> None:
+    """The sweep serves no kind whose source is off: the panel must be able to say so."""
+    commands = import_module("src.domains.heartbeat.preference_commands")
+    owner = actor()
+    owner.heartbeat_disabled_sources = ["calendar"]
+    owner.moment_kinds_disabled = ["absence_return"]
+
+    response = commands.heartbeat_settings_response(owner, ["calendar"])
+
+    # A kind the person refused already says nothing: no note is owed for it.
+    assert response.moment_kind_switched_off == {
+        "event_followup": ["calendar"],
+        "invitation_pending": ["calendar"],
+    }
+
+
+def test_no_kind_waits_on_a_switch_while_its_source_is_on() -> None:
+    commands = import_module("src.domains.heartbeat.preference_commands")
+    owner = actor()
+    owner.heartbeat_disabled_sources = ["weather"]
+
+    response = commands.heartbeat_settings_response(owner, ["calendar"])
+
+    assert response.moment_kind_switched_off == {}
+
+
 async def test_explicit_null_is_an_omission_and_empty_lists_clear_refusals() -> None:
     owner = actor()
     owner.heartbeat_disabled_sources = ["calendar"]

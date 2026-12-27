@@ -159,7 +159,13 @@ class FakeGraph:
                 key=lambda m: m["lastModifiedDateTime"],
                 reverse=True,
             )
-            return {"value": listed, "@odata.nextLink": "https://graph.microsoft.com/v1.0/next"}
+            asked = params or {}
+            if before := re.match(r"lastModifiedDateTime lt (\S+)", asked.get("$filter", "")):
+                listed = [m for m in listed if m["lastModifiedDateTime"] < before[1]]
+            page: dict[str, Any] = {"value": listed[: asked["$top"]]}
+            if len(listed) > asked["$top"]:
+                page["@odata.nextLink"] = "https://graph.microsoft.com/v1.0/next"
+            return page
         if method == "GET" and endpoint.startswith("/me/messages/"):
             return self._get(endpoint.rsplit("/", 1)[1])
         if method == "POST" and endpoint == "/me/messages":
@@ -600,10 +606,23 @@ class TestRead:
 
         (call,) = _calls(graph, "GET", "/me/mailFolders/drafts/messages")
         assert call["params"]["$orderby"] == "lastModifiedDateTime desc"
-        assert call["params"]["$top"] == 5
         assert [d[FIELD_MAILBOX_DRAFT_ID] for d in listing["messages"]] == [second, first]
         assert listing["messages"][0]["date"] == graph.messages[second]["lastModifiedDateTime"]
-        assert listing["next_page_token"] == "https://graph.microsoft.com/v1.0/next"
+        assert listing["next_page_token"] is None
+
+    async def test_a_page_goes_on_with_the_drafts_saved_before_it(
+        self, client: MicrosoftOutlookClient, graph: FakeGraph
+    ) -> None:
+        first = graph.add(folder=DRAFTS, is_draft=True, subject="1")
+        second = graph.add(folder=DRAFTS, is_draft=True, subject="2")
+
+        listing = await client.list_drafts(max_results=1)
+        del graph.messages[second]
+        rest = await client.list_drafts(max_results=1, page_token=listing["next_page_token"])
+
+        assert [d[FIELD_MAILBOX_DRAFT_ID] for d in listing["messages"]] == [second]
+        assert [d[FIELD_MAILBOX_DRAFT_ID] for d in rest["messages"]] == [first]
+        assert rest["next_page_token"] is None
 
     async def test_a_recipient_query_searches_without_ordering(
         self, client: MicrosoftOutlookClient, graph: FakeGraph

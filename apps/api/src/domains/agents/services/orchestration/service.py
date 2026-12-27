@@ -152,6 +152,8 @@ class OrchestrationService:
         runtime_id: uuid.UUID,
         run_id: str,
         user_language: str | None = None,
+        *,
+        user_timezone: str,
     ) -> dict[str, Any]:
         """
         Parse user's natural language message to extract approval decision.
@@ -172,6 +174,7 @@ class OrchestrationService:
             user_language: Language of the static notices the parser may emit
                 (ambiguity, clarification) — taken from the checkpointed state
                 by the caller, since some are streamed verbatim to the user
+            user_timezone: The person's zone, on whose clock their answer is read
 
         Returns:
             dict with "decision" key (APPROVE/REJECT/EDIT/REPLAN/AMBIGUOUS)
@@ -179,16 +182,20 @@ class OrchestrationService:
             For REPLAN: includes "replan_instructions" string
 
         Example:
-            >>> decision = await service._parse_approval_decision("ok", conv_id, run_id)
+            >>> decision = await service._parse_approval_decision(
+            ...     "ok", conv_id, run_id, user_timezone=zone
+            ... )
             {"decision": "APPROVE"}
-            >>> decision = await service._parse_approval_decision("no", conv_id, run_id)
+            >>> decision = await service._parse_approval_decision(
+            ...     "no", conv_id, run_id, user_timezone=zone
+            ... )
             {"decision": "REJECT", "rejection_reason": "User declined"}
             >>> decision = await service._parse_approval_decision(
-            ...     "I want you to search for jean", conv_id, run_id
+            ...     "I want you to search for jean", conv_id, run_id, user_timezone=zone
             ... )
             {"decision": "EDIT", "modifications": [...]}
             >>> decision = await service._parse_approval_decision(
-            ...     "show me jean dupond's details", conv_id, run_id
+            ...     "show me jean dupond's details", conv_id, run_id, user_timezone=zone
             ... )
             {"decision": "REPLAN", "replan_instructions": "show me jean dupond's details"}
         """
@@ -197,7 +204,7 @@ class OrchestrationService:
         )
 
         return await parse_approval_decision(
-            user_message, runtime_id, run_id, resolve_language(user_language)
+            user_message, runtime_id, run_id, user_language, user_timezone=user_timezone
         )
 
     async def _inject_proactive_messages(
@@ -548,9 +555,10 @@ class OrchestrationService:
                     user_message=user_message,
                     runtime_id=target.runtime_id,
                     run_id=run_id,
-                    # From the checkpoint: the language the previous turn ran in.
-                    # Some resume notices are streamed verbatim to the user.
+                    # The account's, refreshed above: some resume notices are
+                    # streamed verbatim to the user.
                     user_language=resolve_language(state.get("user_language")),
+                    user_timezone=user_timezone,
                 )
 
             # === FIX 2026-01-11: Handle NEW_REQUEST (stale HITL state) ===

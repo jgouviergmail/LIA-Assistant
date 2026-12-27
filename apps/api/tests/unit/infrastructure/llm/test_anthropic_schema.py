@@ -108,7 +108,14 @@ def test_incompatible_schemas_keep_the_tool_path(schema: type[BaseModel]) -> Non
 
 @pytest.mark.parametrize(
     "model",
-    ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-4-5"],
+    [
+        "claude-haiku-5-5",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-sonnet-4-5",
+    ],
 )
 def test_fixed_extraction_schema_is_eligible_without_changing_defaults(model: str) -> None:
     before = OpenLoopExtraction.model_json_schema()

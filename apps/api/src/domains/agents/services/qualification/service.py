@@ -242,7 +242,10 @@ async def _build(
     config = operation.snapshot.configuration
     if config is None:
         return {}
-    batches = build_batches(
+    # Off the loop: each observation added to a batch encodes and counts it again,
+    # hundreds of milliseconds for a full page.
+    batches = await asyncio.to_thread(
+        build_batches,
         [value for value in values if value.identity not in cached],
         model=config.model,
         now=operation.now,

@@ -411,6 +411,43 @@ describe('useVoiceInput — results and failures', () => {
     await waitFor(() => expect(result.current.state).toBe('idle'));
     expect(onError).toHaveBeenCalled();
   });
+
+  it('says a connection lost while it transcribes, and returns to idle', async () => {
+    const onError = vi.fn();
+    const { result } = await setup({ onError });
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    const active = service();
+    act(() => result.current.stopRecording());
+
+    act(() => active.config.onConnectionChange?.(false));
+
+    expect(result.current.state).toBe('idle');
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ message: 'Connection lost during transcription' })
+    );
+  });
+
+  it('says a refusal once: the close that follows it is no second error', async () => {
+    // The service tells a refusal (a spend ceiling), then the connection it closed.
+    const onError = vi.fn();
+    const { result } = await setup({ onError });
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    const active = service();
+    act(() => result.current.stopRecording());
+    const refusal = new Error('voice_input_refused');
+
+    act(() => {
+      active.config.onError?.(refusal);
+      active.config.onConnectionChange?.(false);
+    });
+
+    expect(result.current.state).toBe('idle');
+    expect(onError).toHaveBeenCalledExactlyOnceWith(refusal);
+  });
 });
 
 describe('useVoiceInput — teardown', () => {

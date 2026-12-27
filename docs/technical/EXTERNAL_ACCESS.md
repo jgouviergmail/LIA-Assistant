@@ -210,8 +210,15 @@ section says that whoever speaks to the device while it listens speaks as the pe
   (`LiveSessionRecord.external_grant_id`), and `LiveService.require_key_session` refuses another
   key, a browser's session or another session as `session_not_found`. One voice session at a time
   (ADR-301 amendment 2026-12-16): a browser opening is refused (`session_in_progress`) while the
-  device's session is awake, and the reverse; the person ends the other one on their word
-  (`POST /live/sessions/current/end`). A revoked key is refused at its next request; the session
+  device's session is awake, and the person ends it on their word
+  (`POST /live/sessions/current/end`). The device's own start takes the slot (ADR-424 amendment
+  2026-12-22): it closes the session the account holds, awake or asleep, wherever it runs, then
+  opens its own (`live/session_start._retire_and_open`); a device has no page to offer « end this
+  session » on, and one it had lost track of would keep it out. A phone call in flight still
+  refuses it (`phone_call_in_progress`). A session that is closing its books keeps the slot
+  until its words have left as a turn of the chat (17 to 28 s measured): a start is then refused
+  `session_closing` (amendment 2026-12-22 (b); the session the device's own start has just
+  closed included), and the device asks again by itself, within its key's window. A revoked key is refused at its next request; the session
   then expires at its cap, as a tab closed without ending.
 - **Admission**: the key's rate windows (the account's window shared with the API keys) and the
   ceilings at the opening only; the lookups, turns, extension and end are bounded by the session's

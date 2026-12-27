@@ -328,10 +328,13 @@ class TestRead:
 
         assert [_uid(d[FIELD_MAILBOX_DRAFT_ID]) for d in listing["messages"]] == [second]
         assert listing["resultSizeEstimate"] == 2
-        assert listing["next_page_token"] == "1"
-        rest = await client.list_drafts(max_results=1, page_token="1")
+        # The last draft listed, never how many: what leaves the folder moves no place.
+        assert listing["next_page_token"] == _handle(client, second).removeprefix("d.")
+        rest = await client.list_drafts(max_results=1, page_token=listing["next_page_token"])
         assert [_uid(d[FIELD_MAILBOX_DRAFT_ID]) for d in rest["messages"]] == [first]
         assert rest["next_page_token"] is None
+        # Every page together, never what is left to list.
+        assert rest["resultSizeEstimate"] == 2
 
     async def test_a_recipient_query_reads_the_drafts_only(
         self, client: AppleEmailClient, imap: FakeImap

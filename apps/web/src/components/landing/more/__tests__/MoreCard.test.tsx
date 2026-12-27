@@ -31,9 +31,9 @@ class ObserverDouble {
   takeRecords(): IntersectionObserverEntry[] {
     return [];
   }
-  fire(isIntersecting: boolean): void {
+  fire(...crossings: boolean[]): void {
     this.callback(
-      [{ isIntersecting } as IntersectionObserverEntry],
+      crossings.map(isIntersecting => ({ isIntersecting }) as IntersectionObserverEntry),
       this as unknown as IntersectionObserver
     );
   }

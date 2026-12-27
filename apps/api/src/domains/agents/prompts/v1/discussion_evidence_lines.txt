@@ -39,4 +39,5 @@ kept_title_nuance|A title the person chose to keep to watch later: an intention,
 
 saved_article_frame|Saved article: "{title}"; source: {source}; published: {published}; saved on {saved_on}
 saved_article_preview|Preview: {preview}
+saved_article_to_check|Figure to check in the {parts} below: the translation could not vouch for it, so never state that figure.
 saved_article_nuance|An article the person chose to keep: not proof they read it or agree with it. Its title and preview are the publisher's words, translated.

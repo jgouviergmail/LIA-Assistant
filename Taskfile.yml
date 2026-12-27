@@ -189,7 +189,8 @@ tasks:
   # ---------------------------------------------------------------------------
   # The snapshot is vendored in the source tree and is the only registry source
   # at runtime. Refreshing it is a manual, reviewed operation: `fetch` reaches
-  # the network and rewrites the file, `sync` only reports what would change.
+  # the network and rewrites the file, `sync` only reports what would change,
+  # `correct` writes the migration that applies it on every instance.
 
   llm:catalogue:fetch:
     desc: Refresh the vendored public model-capability snapshot (network; review the diff)
@@ -205,6 +206,12 @@ tasks:
         platforms: [windows]
       - cmd: .venv/bin/python scripts/llm_catalogue/sync.py
         platforms: [linux, darwin]
+
+  llm:catalogue:correct:
+    desc: Write the migration that applies the refreshed snapshot (one file, no database; review it)
+    dir: "{{.API_DIR}}"
+    cmds:
+      - "{{.PYTHON}} scripts/llm_catalogue/write_correction.py"
 
   llm:catalogue:preflight:
     desc: "Read-only instance check before deploying catalogue/reasoning changes (per-DB: dev != prod; set DATABASE_URL to aim it, it must resolve from here)"
@@ -817,15 +824,47 @@ tasks:
     cmds:
       - cmd: docker exec -w /app lia-api-dev python -m scripts.heartbeat.measure_decisions {{.CLI_ARGS}}
 
+  missions:spotting:measure:
+    desc: Measure what the spotting decision of prepared initiatives does with a fictional corpus on real models (dev API; PAID, on demand)
+    # A MEASUREMENT, never a gate. Two corpora of invented facts in six languages
+    # (scripts/missions/spotting_corpus.py, the one the rules were tuned on, and
+    # spotting_corpus_fresh.py, the impartial one: `--corpus first,fresh`), each
+    # pass asked TWICE through the structured door; a mission is what both answers
+    # keep. Three floors are written in the bench: no « never » fact kept, enough
+    # « must » facts kept, enough agreement between the two draws. `--models`
+    # names the families, `--baseline-prompt FILE` asks another draft of the rules
+    # in alternation, `--judge FILE` judges a recorded run again and `--dry-run`
+    # sizes one, both without a model call; a run stops past `--budget-eur`. Its
+    # spend shows in none of LIA's registers.
+    cmds:
+      - cmd: docker exec -w /app lia-api-dev python -m scripts.missions.measure_spotting {{.CLI_ARGS}}
+
+  missions:work:measure:
+    desc: Measure whether an unattended read-only run does a prepared initiative's work (dev API, PROOF account's graph slot; PAID, on demand)
+    # A MEASUREMENT, never a gate. Invented missions resting on public pages
+    # (scripts/missions/work_corpus.py), each played as a hidden ReAct run of
+    # the out-of-turn engine, in a discussion of its own on the proof account
+    # (`--chained`: those of one language in one discussion). It counts what
+    # ended as expected (an answer, or a declared silence), the notification
+    # sentence, the acts attempted, the work offered instead of done and the
+    # addresses a run composed; `--bound` refuses an address the run never
+    # read. It plays the retained texts (the `*.draft.txt` beside it); `--arm`,
+    # repeated, compares other wordings turn about (`--help` says its form).
+    # Announce the window first: the proof account has ONE graph slot.
+    # `--dry-run` asks nothing.
+    cmds:
+      - cmd: docker exec -w /app lia-api-dev python -m scripts.missions.measure_work {{.CLI_ARGS}}
+
   skills:detection:measure:
     desc: Measure which skill the query analyzer detects for stated requests (dev API; PAID, on demand — ADR-160)
-    # A MEASUREMENT, never a gate. English pivots — triggers of the skills under
-    # test and neighbours one domain away — go through the production
+    # A MEASUREMENT, never a gate. A person's own words — triggers of the skills
+    # under test and neighbours one domain away — go through the production
     # `analyze_query` with the checkout's system skills in its list; a hijack (a
     # neighbour taken by a skill under test) is read first, then a miss. It runs
     # inside the API container: the analyzer slot and the tariffs are the
     # database's. `--dry-run` asks no model; `--models provider:model@level,...`
-    # asks other families with the slot's own settings; it stops past `--budget-eur`.
+    # asks other families with the slot's own settings; `--only setting` asks the
+    # requests judged on the settings domain; it stops past `--budget-eur`.
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.skills.measure_skill_detection {{.CLI_ARGS}}
 
@@ -907,13 +946,6 @@ tasks:
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.agents.measure_model_call_tail {{.CLI_ARGS}}
 
-  agents:history-tokens:measure:
-    desc: Time the token counting of a compiled agent's history before each model call (free — lot 26)
-    # A MEASUREMENT, never a gate: the real middleware on browser-shaped histories, and
-    # what a per-message memo would encode instead (docs/technical/MODEL_OUTPUT_HEALTH.md).
-    cmds:
-      - cmd: docker exec lia-api-dev python -m scripts.agents.measure_history_token_counting {{.CLI_ARGS}}
-
   agents:timestamps:measure:
     desc: Measure whether stamping each earlier message with when it was written helps time-bound answers (dev API; PAID, on demand — lot 17)
     # A MEASUREMENT, never a gate. Two arms per question — the history as
@@ -964,6 +996,22 @@ tasks:
     # moving the threshold's default.
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.memories.measure_pin_judge {{.CLI_ARGS}}
+
+  memories:selection:measure:
+    desc: Ask the memory-selection experiment on its fictional corpus (dev API image; PAID once --dry-run is dropped — plan 2026-12-22)
+    # A MEASUREMENT, never a gate: the facts of six invented people
+    # (scripts/memories/selection_corpus.py), one request a message and one Noul a fact,
+    # under each wording of scripts/jev_practices/experiments/memory_selection.py. Without
+    # arguments it only COUNTS (`--dry-run`); pass your own after `--` to pay, e.g.
+    # `task memories:selection:measure -- --draws 3 --variants in_mind --ceiling-eur 4`.
+    # The ceiling is the campaign's cumulative spend, read first in
+    # apps/api/.tmp/jev-practices/spend.json. Read the rows on the host with
+    # `python -m scripts.jev_practices.report_memory_selection`. A one-off container,
+    # never the long-lived API service.
+    env:
+      MSYS_NO_PATHCONV: "1"
+    cmds:
+      - cmd: docker compose -f docker-compose.dev.yml run --rm --no-deps -T --entrypoint python api -m scripts.jev_practices.run --exp memory_selection {{.CLI_ARGS | default "--dry-run"}}
 
   psyche:appraisal:measure:
     desc: Check the psyche-appraisal observation on its held-out exchanges (dev API; PAID, on demand — ADR-325)
@@ -1039,6 +1087,22 @@ tasks:
       - cmd: .venv/bin/python scripts/workboard/measure_routing.py {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
+  workboard:feedback:pull:
+    desc: Write the open tickets of the « Idées » and « Bugs » lanes to a JSON file outside the repository (dev API; read-only)
+    dir: "{{.API_DIR}}"
+    # What the accounts of the instance filed for its administration (ADR-276 amendment
+    # 2026-12-24): `task workboard:feedback:pull -- --out <file>`. The reading runs in the
+    # API's container, in ONE transaction the server refuses to write in (`--container`
+    # names another one; `--stdin` takes a reading made on another host and piped here);
+    # the file is written on this machine. It holds what people WROTE (titles,
+    # descriptions, comments) under account ids, never a name or an address, so the
+    # script refuses a target inside the repository — before reading anything.
+    cmds:
+      - cmd: .venv/Scripts/python scripts/workboard/pull_feedback.py {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: .venv/bin/python scripts/workboard/pull_feedback.py {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+
   emails:corpus:measure:
     desc: Score the reply trimmer (and a third-party candidate when installed) on the 48-body corpus
     dir: "{{.API_DIR}}"
@@ -1085,6 +1149,34 @@ tasks:
     # within budget); it prints counts and flags, never a document.
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.document_generation.measure_writer {{.CLI_ARGS}}
+
+  rag:bench:corpus:
+    desc: "Retrieval bench: rebuild its corpora from the public documentation at the pinned commit (free, host)"
+    # A MEASUREMENT, never a gate (apps/api/scripts/rag_bench/README.md). git
+    # archive reads the commit the frozen questions were written from; the spaces'
+    # own splitter cuts it. Writes under apps/api/.tmp/rag-bench/data/.
+    dir: "{{.API_DIR}}"
+    cmds:
+      - cmd: .venv/Scripts/python -m scripts.rag_bench.corpus {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: .venv/bin/python -m scripts.rag_bench.corpus {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+
+  rag:bench:embed:
+    desc: "Retrieval bench: embed a corpus and its questions (PAID: `-- main --ceiling-usd 1.5`; dev API image)"
+    # The spaces' own embedding client, in a one-off container of the dev API image
+    # (never the running service); every call priced first, refused past the ceiling.
+    cmds:
+      - docker compose -f docker-compose.dev.yml run --rm --no-deps -T --entrypoint python api -m scripts.rag_bench.embed {{.CLI_ARGS}}
+
+  rag:bench:pairs:
+    desc: "Retrieval bench: the question-passage couples a reranker judges (free, host: `-- main`)"
+    dir: "{{.API_DIR}}"
+    cmds:
+      - cmd: .venv/Scripts/python -m scripts.rag_bench.pairs {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: .venv/bin/python -m scripts.rag_bench.pairs {{.CLI_ARGS}}
+        platforms: [linux, darwin]
 
   mobile:probe:android:
     desc: Measure LIA's production headers inside a real Android WebView (needs a booted emulator/device)
@@ -1573,12 +1665,43 @@ tasks:
       # map and language); facts.json and the French documents of docs/maps are
       # rendered from it, the counts read from the tree. A unit translated for
       # the first time is stamped here; a STALE one needs `--restamp`.
-      # --refresh-icons vendors an icon the data names for the first time (it
-      # reads apps/web/node_modules then) and drops the ones nothing draws.
+      # --refresh-icons vendors an icon the data names for the first time, or one
+      # held without a shape (it reads apps/web/node_modules then), and drops the
+      # ones nothing draws.
       - cmd: apps/api/.venv/Scripts/python scripts/audit/doc_maps.py --write --refresh-icons
         platforms: [windows]
       - cmd: apps/api/.venv/bin/python scripts/audit/doc_maps.py --write --refresh-icons
         platforms: [linux, darwin]
+
+  docs:architecture:
+    desc: Architecture plan — check it against the repository, regenerate the page the site serves, prove it renders
+    env:
+      PYTHONUTF8: "1"
+    cmds:
+      # What is drawn by hand lives in docs/maps/architecture (plan.json and one
+      # file per sub-architecture); everything else is measured in the repository
+      # (the files git holds, Python read by its syntax), and the bricks come from
+      # the living maps, so run `task docs:maps` first. A box naming a path that
+      # is gone, a brick, a domain or a zone nobody draws, a source that could not
+      # be read exactly: each stops the run by name and writes nothing, and the
+      # finding says what to edit. The page is ONE file, served by the site at
+      # /architecture-plan.html; the last command opens it under jsdom (every
+      # view, every control). Run it at a release: it is no commit gate.
+      # `-- --check` checks and writes nothing.
+      - cmd: apps/api/.venv/Scripts/python scripts/audit/architecture_plan.py {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/audit/architecture_plan.py {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+      - node scripts/audit/architecture_plan_smoke.mjs
+
+  docs:architecture:layout:
+    desc: Architecture plan — measure every diagram of the page in a real browser (after editing a diagram)
+    cmds:
+      # Boxes that touch, an arrow through a box, a label on a zone title: only a
+      # browser lays the page out. Uses the Chromium the hermetic e2e package
+      # installs, measures with and without the page's web fonts, and takes an
+      # address to audit the page as a site serves it (`-- https://…`).
+      - node scripts/audit/architecture_plan_layout.mjs {{.CLI_ARGS}}
 
   lint:mypy-debt:
     desc: Ratchet the MyPy exemption surface (shrink-only; fails on new exemptions — F020)
@@ -1681,11 +1804,28 @@ tasks:
         tests/unit/infrastructure/mcp/test_oauth_flow_scopes.py
         tests/unit/infrastructure/mcp/test_oauth_vendor_parameters.py
         tests/unit/infrastructure/utils/test_pinned_transport.py
-        tests/unit/infrastructure/store/test_bm25_index_manager.py
-        tests/helpers/database_contracts.py
-        tests/integration/domains/rag_spaces/test_bm25_revision_cache.py
-        tests/integration/domains/rag_spaces/test_bm25_revision_lifecycle.py
-        tests/integration/domains/rag_spaces/test_corpus_revision_migration.py
+        tests/unit/domains/rag_spaces/test_lexical_terms.py
+        tests/helpers/rag_passages.py
+        tests/integration/domains/rag_spaces/test_lexical_column.py
+        tests/integration/domains/rag_spaces/test_lexical_fill.py
+        tests/integration/domains/rag_spaces/test_lexical_search.py
+        tests/unit/domains/rag_spaces/test_mail_provenance.py
+        tests/integration/domains/rag_spaces/test_mail_provenance_retrieval.py
+        tests/integration/domains/rag_spaces/test_corpus_revision_retirement.py
+        tests/unit/scripts/test_rag_bench.py
+        tests/unit/domains/rag_spaces/test_jev_rerank.py
+        tests/unit/domains/rag_spaces/test_document_candidates.py
+        tests/integration/domains/rag_spaces/test_document_candidates_db.py
+        tests/unit/domains/llm_config/test_jev_observation_window.py
+        tests/integration/domains/llm_config/test_jev_observation_span.py
+        tests/unit/scripts/test_jev_practices_requalify.py
+        tests/unit/scripts/test_memory_selection_bench.py
+        tests/unit/scripts/test_memory_selection_answers.py
+        tests/unit/infrastructure/llm/test_jev_items.py
+        tests/unit/domains/agents/services/memory_selection_harness.py
+        tests/unit/domains/agents/services/test_memory_selection.py
+        tests/unit/domains/agents/middleware/test_memory_selection_profile.py
+        tests/unit/domains/document_ocr/test_waited_readings.py
         tests/unit/domains/training/test_live_estimates.py
         tests/integration/domains/training/test_live_usage.py
         tests/integration/domains/training/test_live_ownership.py
@@ -1719,10 +1859,19 @@ tasks:
         tests/unit/domains/news/test_feed_bodies.py
         tests/unit/domains/news/test_retry_policy.py
         tests/unit/domains/news/test_translation_rules_version.py
+        tests/unit/domains/news/test_translation_judgement.py
+        tests/unit/domains/news/test_translation_marks.py
+        tests/unit/domains/news/test_news_marks_frontend_sync.py
+        tests/unit/domains/news/test_figures_to_check.py
+        tests/unit/domains/news/test_figure_doubt_is_said_guard.py
+        tests/helpers/news_lists.py
         tests/integration/domains/news/test_feed_evidence.py
         tests/integration/domains/news/test_translation_refusals.py
+        tests/integration/domains/news/test_translation_marks_pg.py
+        tests/integration/domains/news/test_figures_to_check_pg.py
         tests/integration/test_news_feed_body_projections_migration.py
         tests/integration/test_news_translation_refusal_verdict_migration.py
+        tests/integration/test_news_figures_to_check_migration.py
         tests/integration/test_checkpointer.py
         tests/integration/test_sms_display_qualification.py
         tests/helpers/browser_harness.py tests/unit/infrastructure/browser/conftest.py
@@ -1843,6 +1992,11 @@ tasks:
         tests/integration/domains/conversations/test_record_extractor_sources.py
         tests/integration/domains/journals/test_extraction_business_source.py
         tests/integration/domains/journals/test_multi_conversation_sources.py
+        tests/unit/domains/journals/test_cold_review.py
+        tests/unit/domains/journals/test_confidence_clamp.py
+        tests/unit/domains/journals/test_promotion_bar.py
+        tests/unit/domains/journals/test_reclassification.py
+        tests/unit/domains/journals/test_recurrence_repair.py
         tests/unit/domains/agents/nodes/test_secondary_extraction_parity.py
         tests/unit/test_conversation_reader_scopes_guard.py
         tests/fixtures/live_work.py
@@ -2029,6 +2183,23 @@ tasks:
         tests/integration/domains/external_access/test_audio_keys_db.py
         tests/integration/domains/external_access/test_audio_keys_migration_pg.py
         tests/integration/domains/external_access/test_live_door_flow.py
+        tests/helpers/resident_door.py tests/helpers/resident_mind.py
+        tests/helpers/resident_turns.py
+        tests/unit/domains/resident tests/integration/domains/resident
+        tests/unit/infrastructure/resident
+        tests/integration/domains/usage_limits/test_own_model_share_pg.py
+        tests/unit/core/config/test_resident_settings.py
+        tests/unit/domains/agents/api/test_resident_gateway.py
+        tests/unit/domains/agents/api/test_resident_mind.py
+        tests/unit/domains/agents/api/test_resident_scope.py
+        tests/unit/domains/agents/api/test_resident_stamp.py
+        tests/unit/domains/agents/application/test_outward_words.py
+        tests/unit/domains/agents/drafts/test_disclosure.py
+        tests/unit/domains/agents/drafts/test_resident_disclosure.py
+        tests/unit/domains/agents/effects/test_resident_approval_kind.py
+        tests/unit/domains/agents/tools/test_react_runner_order.py
+        tests/unit/infrastructure/scheduler/test_resident_mail_wake.py
+        tests/unit/infrastructure/startup/test_scheduler_resident.py
     cmds:
       - cmd: .venv/Scripts/ruff check src tests
         platforms: [windows]
@@ -2082,6 +2253,9 @@ tasks:
       # AC-037: `as unknown as` per file may only go down (tests, e2e, production).
       - pnpm double-cast:ratchet
       - node ../../scripts/world-catalogue.cjs --check
+      # The whole tree's type check measured 4 464 MB on 2026-12-20, over Node's default
+      # ~4.2 GB heap: `type-check` declares 6 GB itself (owner's decision), for the hook,
+      # this task and the CI alike.
       - pnpm type-check
 
   format:
@@ -2633,9 +2807,9 @@ tasks:
   demo:prod:status:
     desc: "Demonstrator (PROD): containers + what the instance reports"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action status
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action status {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action status
+      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action status {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   demo:prod:push-env:
@@ -2646,58 +2820,58 @@ tasks:
     # sending it would break the verification link a visitor clicks.
     prompt: "Send .env.demo-instance.prod (provider keys, SMTP password, tunnel token) to the production host?"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action push-env
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action push-env {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action push-env
+      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action push-env {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   demo:prod:up:
     desc: "Demonstrator (PROD): START it, with the Cloudflare tunnel — it becomes PUBLIC"
     prompt: "This puts the demonstrator on the Internet at its public hostname. Continue?"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action up
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action up {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action up
+      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action up {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   demo:prod:down:
     desc: "Demonstrator (PROD): stop it (its tmpfs database dies with it, by design)"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action down
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action down {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action down
+      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action down {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   demo:prod:verify:
     desc: "Demonstrator (PROD): closed surface + spend ceiling + host isolation, measured"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action verify
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action verify {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action verify
+      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action verify {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   demo:prod:harden:
     desc: "Demonstrator (PROD): install the container->host firewall rules (idempotent)"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action harden
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/demo-prod.ps1 -Action harden {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action harden
+      - cmd: pwsh -File ./scripts/deploy/demo-prod.ps1 -Action harden {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   deploy:prod:
-    desc: Full deployment to Raspberry Pi (encrypt + prepare + scp + deploy)
+    desc: "Full deployment to the production host (another: task deploy:prod -- -SshHost <address>)"
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/deploy-prod.ps1
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/deploy-prod.ps1 {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/deploy-prod.ps1
+      - cmd: pwsh -File ./scripts/deploy/deploy-prod.ps1 {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   deploy:prod:dry-run:
     desc: Simulate deployment without executing (dry run)
     cmds:
-      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/deploy-prod.ps1 -DryRun
+      - cmd: powershell -ExecutionPolicy Bypass -File ./scripts/deploy/deploy-prod.ps1 -DryRun {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: pwsh -File ./scripts/deploy/deploy-prod.ps1 -DryRun
+      - cmd: pwsh -File ./scripts/deploy/deploy-prod.ps1 -DryRun {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   deploy:prepare:
@@ -2733,11 +2907,13 @@ tasks:
       # `task deps:watch` reads each one at OSV and asks for its removal once it
       # names no locked version (ADR-331). orjson: four advisories unpatched in
       # every release, reached by no path LIA runs (measured 2026-12-13).
+      # pillow (GHSA-rr9w-vmjp-9cg9): ImageMath alone, which LIA never calls.
       - >-
         {{.UV}} tool run --from pip-audit=={{.PIP_AUDIT_VERSION}} pip-audit --desc --disable-pip
         -r requirements.lock.txt -r requirements-dev.lock.txt -r requirements-sandbox.lock.txt
         --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
         --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+        --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   security:scan:frontend:
     desc: Audit the pnpm lockfile (a high or critical advisory fails)

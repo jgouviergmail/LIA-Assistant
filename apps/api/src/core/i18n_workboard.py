@@ -32,7 +32,7 @@ _WAITING_FOR_CAPABILITY: dict[str, str] = {
         "and nobody was there to give it. Tell me to carry on and I will finish."
     ),
     "fr": (
-        "Je me suis arrêtée ici : « {capability} » demande ton accord avant "
+        "Je m'arrête ici : « {capability} » demande ton accord avant "
         "d'agir, et personne n'était là pour le donner. Dis-moi de continuer et "
         "je termine."
     ),
@@ -46,7 +46,7 @@ _WAITING_FOR_CAPABILITY: dict[str, str] = {
         "actuar, y no había nadie para darlo. Dime que siga y lo termino."
     ),
     "it": (
-        "Mi sono fermata qui: « {capability} » ha bisogno del tuo consenso "
+        "Mi fermo qui: « {capability} » ha bisogno del tuo consenso "
         "prima di agire, e non c'era nessuno a darlo. Dimmi di continuare e lo "
         "porto a termine."
     ),
@@ -61,10 +61,10 @@ _WAITING_FOR_CAPABILITY: dict[str, str] = {
 #: arise, and a comment saying « something » is better than none.
 _WAITING_FOR_YOU: dict[str, str] = {
     "en": "I stopped here: I need something from you before I can go on.",
-    "fr": "Je me suis arrêtée ici : j'ai besoin de toi pour aller plus loin.",
+    "fr": "Je m'arrête ici : j'ai besoin de toi pour aller plus loin.",
     "de": "Ich habe hier angehalten: Ich brauche etwas von dir, um weiterzumachen.",
     "es": "Me he detenido aquí: necesito algo de tu parte para poder continuar.",
-    "it": "Mi sono fermata qui: ho bisogno di te per andare avanti.",
+    "it": "Mi fermo qui: ho bisogno di te per andare avanti.",
     "zh-CN": "我在这里停下了：需要你的确认才能继续。",
 }
 

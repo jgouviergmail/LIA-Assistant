@@ -608,6 +608,30 @@ describe('useChat — error paths', () => {
     expect(result.current.messages[1].content).toBe('errors.chat.usage_limit_exceeded');
   });
 
+  it('a ceiling met DURING the turn reads the same sentence in the thread, never its technical text', async () => {
+    // The wire's own shape (stream_gates._ceiling_chunk): the code in the metadata, the
+    // limit's name in English beside it. The refused POST above and this error event are
+    // one refusal: one sentence, after whatever the turn had already written.
+    h.streamChat.mockImplementation(async (_req: unknown, onChunk: OnChunk) => {
+      onChunk(token('réponse partielle'));
+      onChunk({
+        type: 'error',
+        content: 'Usage limit exceeded: absolute_cost',
+        metadata: { error_code: 'usage_limit_exceeded', limit: 'absolute_cost' },
+      });
+    });
+    const { result } = renderHook(() => useChat());
+
+    await act(async () => {
+      await result.current.sendMessage('test');
+    });
+
+    const thread = result.current.messages.map(message => message.content);
+    expect(thread.at(-1)).toBe('errors.chat.usage_limit_exceeded');
+    expect(thread.join('\n')).not.toContain('absolute_cost');
+    expect(toast.error).toHaveBeenCalledWith('errors.chat.usage_limit_exceeded');
+  });
+
   it('onError: a stalled stream leaves typing AND tries to reattach to the live run', async () => {
     // A frozen mobile tab kills the socket without ever delivering `done`.
     // The server-side run carries on (production 2026-07-27: four runs logged

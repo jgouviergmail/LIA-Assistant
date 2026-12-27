@@ -1,7 +1,9 @@
 /* companion_app - the listening on the device (see companion_app.h). */
 #include "companion_app/companion_app.h"
 
+#include <math.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "companion_app/eye_mapping.h"
@@ -24,12 +26,11 @@
 #include "lia_client/lia_client.h"
 #include "net/net.h"
 #include "sys/memory_census.h"
+#include "voice_link/pcm_level.h"
 #include "voice_link/voice_link.h"
+#include "voice_link/voice_need.h"
 
 static const char *TAG = "companion_app";
-
-/* Who the end at the door says ended the session. */
-#define END_DETAIL "device"
 
 /* Calls that could not be made, answered as their failure after the step that asked them (a
  * chain is three long at most: a join refused, its room lost, its end refused). */
@@ -76,12 +77,17 @@ static struct {
     texts_language_t language;
     const app_join_t *join; /* the opening being served: its message's, during its steps */
     bool linked;            /* this session's join was taken by the voice link */
+    float loudest_mic;      /* what it heard and played at the loudest, in dBFS */
+    float loudest_voice;
     char conversation[LIA_CONVERSATION_ID_MAX + 1]; /* the provider's, read at the end */
     listen_event_t follow_ups[FOLLOW_UPS_MAX];
     int follow_up_count;
     eyes_state_t shown;
     bool net_up;
     bool net_awake;
+    uint32_t need;     /* what the last voice opened asks of the network (voice_need.h) */
+    bool network_weak; /* as the red dot was last told */
+    uint32_t net_answers; /* the network's answers counted at the press: one more is a new one */
     atomic_bool active;
     atomic_uint last_session; /* last_session_pack(): how the last press that opened ended */
     bool started;
@@ -283,6 +289,8 @@ static void on_link_ended(void *ctx, voice_link_end_t why)
         ended.link = LISTEN_LINK_REFUSED;
     } else if (why == VOICE_LINK_END_RESUMPTION_FAILED) {
         ended.link = LISTEN_LINK_RESUMPTION_FAILED;
+    } else if (why == VOICE_LINK_END_NO_MICROPHONE) {
+        ended.link = LISTEN_LINK_NO_MICROPHONE;
     }
     ESP_LOGI(TAG, "voice link gone: %d", (int)why);
     tell(LISTEN_EV_LINK_ENDED, &ended);
@@ -379,6 +387,8 @@ static void join_room(void)
 {
     s_app.conversation[0] = '\0';
     s_app.linked = false;
+    s_app.loudest_mic = PCM_LEVEL_SILENCE_DBFS;
+    s_app.loudest_voice = PCM_LEVEL_SILENCE_DBFS;
     const app_join_t *served = s_app.join;
     if (served != NULL) {
         const voice_join_t join = {
@@ -393,6 +403,35 @@ static void join_room(void)
         const listen_event_t lost = {.link = LISTEN_LINK_LOST};
         follow_up(LISTEN_EV_LINK_ENDED, &lost);
     }
+}
+
+/* What LIA's books keep of the end beside its outcome, in the device's own words: the Wi-Fi it
+ * ended on and what that carried when last asked, the internal memory the session left at its
+ * lowest, the loudest its microphone and its voice were (a session without a word: deaf, mute, or
+ * nobody spoke), and how the link ended (nothing more for a person who left, on a network that
+ * kept up). A device used away from any cable leaves no other trace of what went wrong. */
+static void write_end(char *out, size_t size)
+{
+    enum { HOW_MAX = 108 }; /* the link's words, cut to what the figures before them leave */
+    net_status_t net;
+    net_get_status(&net);
+    const int rssi = net.phase == NET_CONNECTED ? net.rssi : 0;
+    char carries[24] = "";
+    if (net.carries != LINK_UNKNOWN) {
+        snprintf(carries, sizeof(carries), " (%d KB/s)", (int)(net.carries / 1000));
+    }
+    if (!s_app.linked) {
+        snprintf(out, size, "device, wifi %d dBm%s, never joined", rssi, carries);
+        return;
+    }
+    char how[HOW_MAX + 1];
+    voice_link_how_it_ended(how, sizeof(how));
+    memory_census_t memory; /* counted from the session's start: its window is still open */
+    memory_census_take(&memory);
+    snprintf(out, size,
+             "device, wifi %d dBm%s, memory %u KB, microphone %d dBFS, voice %d dBFS%s%s", rssi,
+             carries, (unsigned)(memory.internal_lowest / 1024), (int)s_app.loudest_mic,
+             (int)s_app.loudest_voice, how[0] != '\0' ? ": " : "", how);
 }
 
 /* Runs what the listening asks: what the screen says first, then the calls (a failure among
@@ -410,6 +449,9 @@ static void run(const listen_actions_t *a)
     }
     if (a->dot_changed) {
         display_out_set_listening(a->dot_green);
+    }
+    if (a->ask_network) {
+        net_ask_link();
     }
     const text_id_t text = notice_text(a->notice);
     if (text != TEXT_COUNT) {
@@ -438,7 +480,9 @@ static void run(const listen_actions_t *a)
         if (s_app.linked) {
             voice_link_conversation_id(s_app.conversation, sizeof(s_app.conversation));
         }
-        if (!lia_client_end(a->outcome, END_DETAIL, s_app.conversation)) {
+        char detail[LIA_END_DETAIL_MAX + 1];
+        write_end(detail, sizeof(detail));
+        if (!lia_client_end(a->outcome, detail, s_app.conversation)) {
             follow_up(LISTEN_EV_ENDED, NULL);
         }
     }
@@ -453,6 +497,16 @@ static void census_settled(void)
     memory_census_trace_dump();
 }
 
+/* While the echo canceller works (a microphone left open, under the agent's voice), it takes
+ * close to half of the eyes' core, and the voice redraws both eyes at every frame: the face is
+ * held at its slow rate for that while, and for no other (measured 2026-12-22,
+ * COMPANION_QUALITY.md § L). The same fact as the canceller's own, asked at every tick: the
+ * eyes' state follows the voice's level, and came a second late. */
+static void make_room_for_the_canceller(bool in_session)
+{
+    display_out_hold_slow_rate(in_session && voice_link_cancelling());
+}
+
 /* Once a session is over: the network rests, what it held is let go; the main task shows the
  * eyes of the day again. Its memory is counted before it, at its end with the lowest it took the
  * memory to, and again once its ends have settled. */
@@ -460,6 +514,7 @@ static void settle(void)
 {
     const bool active = s_app.listening.phase != LISTEN_IDLE;
     const bool was_active = atomic_exchange(&s_app.active, active);
+    make_room_for_the_canceller(active); /* at rest no tick asks any more: nothing is left held */
     if (active && !was_active) {
         if (s_app.settled_census_at_ms != 0) {
             census_settled(); /* the last one's, before this one counts */
@@ -512,14 +567,18 @@ static void dispatch_kind(listen_event_kind_t kind)
 
 static void handle(const app_msg_t *msg)
 {
-    switch (msg->event.kind) {
+    listen_event_t event = msg->event;
+    switch (event.kind) {
     case LISTEN_EV_BUTTON:
     case LISTEN_EV_KNOCK:
         if (s_app.listening.phase == LISTEN_IDLE) {
             net_status_t net;
             net_get_status(&net);
             s_app.net_up = net.phase == NET_CONNECTED;
+            s_app.net_answers = net.answers;
+            event.net_answers = net.carries != LINK_UNKNOWN;
         }
+        event.too_weak = net_too_weak(s_app.need);
         break;
     case LISTEN_EV_LOOKUP_ASKED:
         lookup_families_asked(&s_app.families, msg->call, msg->tool);
@@ -532,6 +591,11 @@ static void handle(const app_msg_t *msg)
         }
         break;
     case LISTEN_EV_OPENED:
+        /* The account's voice is known now, and what it asks of the network. */
+        if (msg->join != NULL) {
+            s_app.need = voice_need(msg->join->wire);
+        }
+        event.too_weak = net_too_weak(s_app.need);
         /* The session's tariff and the person's ceiling: the meter starts from nothing. */
         taskENTER_CRITICAL(&s_app.meter_lock);
         if (msg->join != NULL) {
@@ -546,13 +610,13 @@ static void handle(const app_msg_t *msg)
         break;
     }
     s_app.join = msg->join;
-    dispatch(&msg->event);
+    dispatch(&event);
     s_app.join = NULL;
     forget(msg->join);
     /* A lookup that came back is marked on the eyes by how it ended, once the listening has
      * counted it out: the last one back by its own mark, one that leaves others at work by a
      * blink. A lookup withdrawn ended in nothing LIA said. */
-    if (msg->event.kind == LISTEN_EV_LOOKUP_DONE && s_app.listening.phase == LISTEN_LIVE) {
+    if (event.kind == LISTEN_EV_LOOKUP_DONE && s_app.listening.phase == LISTEN_LIVE) {
         const eyes_scene_id_t mark = eye_lookup_mark(msg->outcome, s_app.listening.lookups);
         if (mark != EYES_SCENE_NONE) {
             display_out_play_scene(mark);
@@ -597,11 +661,39 @@ static void hear(float *mic, float *voice)
     *voice = active ? eye_level_of(voice_link_voice_level_dbfs()) : 0.0f;
 }
 
+/* The red dot blinks while the network is too weak for the account's voice: the last one opened. */
+static void show_network(void)
+{
+    const bool weak = net_too_weak(s_app.need);
+    if (weak != s_app.network_weak) {
+        ESP_LOGI(TAG, "the network is %s for this voice", weak ? "too weak" : "strong enough");
+        display_out_set_network_weak(weak);
+        s_app.network_weak = weak;
+    }
+}
+
+/* A press waits for the network to say again what it carries (listening.h): it just did. */
+static void hear_the_network(void)
+{
+    if (!s_app.listening.asks_network) {
+        return;
+    }
+    net_status_t net;
+    net_get_status(&net);
+    if (net.answers != s_app.net_answers) {
+        const listen_event_t told = {.kind = LISTEN_EV_NET_TOLD,
+                                     .too_weak = net_too_weak(s_app.need)};
+        dispatch(&told);
+    }
+}
+
 /* Each tick, while a session is under way: the network, the agent's voice (it speaks only to
  * say something: speech; the person's words come transcribed), the clock's deadlines, then the
  * eyes' state (their levels, the drawing task reads itself: hear()). */
 static void tick(void)
 {
+    show_network();
+    hear_the_network();
     if (s_app.listening.phase == LISTEN_IDLE) {
         if (s_app.settled_census_at_ms != 0 && now_ms() >= s_app.settled_census_at_ms) {
             census_settled();
@@ -610,6 +702,8 @@ static void tick(void)
     }
     const float mic = voice_link_mic_level_dbfs();
     const float voice = voice_link_voice_level_dbfs();
+    s_app.loudest_mic = fmaxf(s_app.loudest_mic, mic);
+    s_app.loudest_voice = fmaxf(s_app.loudest_voice, voice);
     net_status_t net;
     net_get_status(&net);
     const bool up = net.phase == NET_CONNECTED;
@@ -620,6 +714,9 @@ static void tick(void)
     }
     if (voice >= EYES_VOICE_SPEECH_DBFS) {
         dispatch_kind(LISTEN_EV_SPEECH);
+    }
+    if (voice_link_stalled()) {
+        dispatch_kind(LISTEN_EV_LINK_STALLED);
     }
     dispatch_kind(LISTEN_EV_TICK);
     meter_tick();
@@ -634,6 +731,7 @@ static void tick(void)
         display_out_set_state(state);
         s_app.shown = state;
     }
+    make_room_for_the_canceller(true);
     /* The agent has finished, and nobody took the turn: « over to you ». */
     if (eye_hand_over(&s_app.eyes, state, now)) {
         display_out_play_scene(EYES_SCENE_HAND_OVER);
@@ -645,6 +743,7 @@ static void app_task(void *arg)
     (void)arg;
     /* It only relays, never waits long: the hardware watchdog watches it. */
     esp_task_wdt_add(NULL);
+    s_app.need = voice_need(lia_client_last_wire()); /* none yet: the voice that asks the least */
     for (;;) {
         app_msg_t msg;
         if (xQueueReceive(s_app.queue, &msg, pdMS_TO_TICKS(COMPANION_APP_TICK_MS)) == pdTRUE) {

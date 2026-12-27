@@ -293,7 +293,7 @@ class TestTheDoorAcrossWorkers:
 
             def endpoint(_provider: str) -> TokenEndpoint:
                 return TokenEndpoint(
-                    server.url, settings.google_client_id, "test-secret", False, False
+                    "google", server.url, settings.google_client_id, "test-secret", False, False
                 )
 
             monkeypatch.setattr(oauth_refresh_targets, "oauth_endpoint", endpoint)

@@ -1,0 +1,94 @@
+{
+  "id": "securite",
+  "nav": "Sécurité",
+  "icon": "shield-check",
+  "title": "Sécurité et frontières de confiance",
+  "lede": "Une défense en profondeur, de l'appelant inconnu jusqu'à l'acte. Chaque étape de la ligne du haut s'appuie sur le mécanisme placé sous elle, et un acte laisse toujours une preuve.",
+  "facts": [],
+  "bricks": ["t.edge", "t.bff", "t.sandbox", "t.registers", "t.external_access", "f.security", "f.privacy", "f.costs"],
+  "tables": [],
+  "diagrams": [
+    {
+      "caption": "Une requête ne devient un acte qu'après une suite de frontières. Les traits pointillés nomment le mécanisme qui tient chacune.",
+      "nw": 152,
+      "gx": 50,
+      "nodes": [
+        {"id": "internet", "c": 0, "r": 0, "t": "Internet", "s": "Appelant inconnu", "icon": "globe", "kind": "ext"},
+        {"id": "edge", "c": 1, "r": 0, "t": "Bordure", "s": "Aucun port entrant", "icon": "shield", "brick": "t.edge", "path": ["infrastructure/caddy"]},
+        {"id": "admission", "c": 2, "r": 0, "t": "Admission", "s": "Sondes, débit, taille du corps", "icon": "filter", "path": ["apps/api/src/core/middleware.py", "apps/api/src/infrastructure/rate_limiting", "apps/api/src/core/http_scan.py"]},
+        {"id": "session", "c": 3, "r": 0, "t": "Session", "s": "Cookie validé par le serveur", "icon": "key-round", "brick": "t.bff", "path": ["apps/api/src/core/session_dependencies.py", "apps/api/src/domains/auth"]},
+        {"id": "authz", "c": 4, "r": 0, "t": "Autorisation", "s": "Propriété de chaque ressource", "icon": "user-check", "path": ["apps/api/src/core/security"]},
+        {"id": "act", "c": 5, "r": 0, "t": "Acte", "s": "Outil, effet, réponse", "icon": "zap"},
+        {"id": "csp", "c": 1, "r": 1, "t": "Politique de contenu", "s": "Par document, tenue par des tests", "icon": "shield-check", "path": ["apps/web/src/lib/csp.ts"]},
+        {"id": "ip", "c": 2, "r": 1, "t": "Adresse de l'appelant", "s": "Lue à un seul endroit", "icon": "scan-search", "path": ["apps/api/src/core/client_ip.py"]},
+        {"id": "mfa", "c": 3, "r": 1, "t": "Second facteur", "s": "TOTP, y compris par fournisseur", "icon": "lock", "path": ["apps/api/src/domains/auth"]},
+        {"id": "secrets", "c": 4, "r": 1, "t": "Secrets", "s": "Chiffrés, jamais montrés au modèle", "icon": "lock-keyhole", "bricks": ["f.privacy"], "path": ["apps/api/src/domains/vault"]},
+        {"id": "gate", "c": 5, "r": 1, "t": "Porte d'autorité", "s": "Politique de mutation, confirmation", "icon": "badge-check", "brick": "t.toolsys", "path": ["apps/api/src/domains/agents/effects/gate.py"]},
+        {"id": "isolation", "c": 4, "r": 2.1, "t": "Isolation d'exécution", "s": "Conteneur, réseau interne, proxy", "icon": "container", "brick": "t.sandbox"},
+        {"id": "ledger", "c": 5, "r": 2.1, "t": "Registres", "s": "La preuve de ce qui a été fait", "icon": "scroll", "kind": "store", "brick": "t.registers"}
+      ],
+      "zones": [],
+      "edges": [
+        {"a": "internet", "b": "edge", "l": "HTTPS"},
+        {"a": "edge", "b": "admission"},
+        {"a": "admission", "b": "session", "l": "admis"},
+        {"a": "session", "b": "authz", "l": "connu"},
+        {"a": "authz", "b": "act", "l": "permis"},
+        {"a": "edge", "b": "csp", "k": "dash"},
+        {"a": "admission", "b": "ip", "k": "dash"},
+        {"a": "session", "b": "mfa", "k": "dash"},
+        {"a": "authz", "b": "secrets", "k": "dash"},
+        {"a": "act", "b": "gate", "l": "avant d'agir"},
+        {"a": "gate", "b": "ledger", "l": "revendique"},
+        {"a": "gate", "b": "isolation", "l": "exécute"}
+      ],
+      "scenarios": [
+        {"id": "requete", "t": "Une requête authentifiée", "nodes": ["internet", "edge", "admission", "session", "authz", "act"], "note": "Le cookie de session est validé côté serveur, puis la propriété de la ressource est vérifiée."},
+        {"id": "acte", "t": "Un acte sensible", "nodes": ["act", "gate", "isolation", "ledger"], "note": "L'outil déclare ce qu'il doit à la personne. L'effet est revendiqué au registre avant d'avoir lieu."}
+      ]
+    },
+    {
+      "title": "Connexion et sessions",
+      "caption": "Quatre portes d'entrée, un second facteur, puis une session que seul le serveur connaît. La connexion par fournisseur applique aussi le second facteur.",
+      "nw": 170,
+      "gx": 70,
+      "gy": 90,
+      "nodes": [
+        {"id": "pwd", "c": 0, "r": 0, "t": "Mot de passe", "s": "Porte bornée, vérification anti-robot", "icon": "lock", "bricks": ["f.security"], "path": ["apps/api/src/domains/auth/dependencies.py", "apps/api/src/domains/auth/turnstile_gate.py"]},
+        {"id": "oauth", "c": 0, "r": 1, "t": "Connexion par fournisseur", "s": "Ce que LIA croit de la réponse", "icon": "plug", "path": ["apps/api/src/domains/auth/oauth_router.py", "apps/api/src/domains/auth/google_identity.py"]},
+        {"id": "passkey", "c": 0, "r": 2, "t": "Clé d'accès", "s": "Cérémonies WebAuthn", "icon": "key-round", "path": ["apps/api/src/domains/auth/webauthn_service.py", "apps/api/src/domains/auth/webauthn_router.py"]},
+        {"id": "native", "c": 0, "r": 3, "t": "Retour d'une coque native", "s": "Code lié à un vérificateur", "icon": "smartphone", "path": ["apps/api/src/domains/auth/native_handoff.py"]},
+        {"id": "mfa", "c": 1.2, "r": 1, "t": "Second facteur", "s": "TOTP, codes de secours", "icon": "shield-check", "brick": "t.bff", "path": ["apps/api/src/domains/auth/totp_service.py", "apps/api/src/domains/auth/totp_router.py"]},
+        {"id": "sess", "c": 2.4, "r": 1, "t": "Session", "s": "Dans Redis, révocable", "icon": "database", "kind": "store", "brick": "t.redis", "bricks": ["f.security"], "path": ["apps/api/src/infrastructure/cache/session_store.py", "apps/api/src/infrastructure/cache/session_revocation.py"]},
+        {"id": "cookie", "c": 3.6, "r": 1, "t": "Cookie de session", "s": "HTTP-only, même site", "icon": "key-round", "path": ["apps/api/src/core/session_dependencies.py", "apps/api/src/core/session_helpers.py"]},
+        {"id": "alert", "c": 3.6, "r": 0, "t": "Alerte de nouvelle connexion", "s": "Appareil attesté ou non", "icon": "bell", "path": ["apps/api/src/domains/auth/login_notification.py"]},
+        {"id": "devices", "c": 3.6, "r": 2, "t": "Mes appareils", "s": "Lister, révoquer", "icon": "smartphone", "path": ["apps/api/src/domains/auth/sessions_router.py", "apps/api/src/domains/auth/session_commands.py"]},
+        {"id": "stepup", "c": 2.4, "r": 2.2, "t": "Ré-authentification", "s": "Avant un acte sensible", "icon": "lock", "path": ["apps/api/src/domains/auth/step_up_router.py"]}
+      ],
+      "zones": [
+        {"id": "doors", "t": "Portes d'entrée", "nodes": ["pwd", "oauth", "passkey", "native"]}
+      ],
+      "edges": [
+        {"a": "z:doors", "b": "mfa", "l": "identité prouvée", "frm": "r", "to": "l", "fx": 0.4, "tx": 0.5},
+        {"a": "mfa", "b": "sess", "l": "vérifié"},
+        {"a": "sess", "b": "cookie"},
+        {"a": "sess", "b": "alert", "l": "appareil inconnu", "lt": 0.6},
+        {"a": "cookie", "b": "devices"},
+        {"a": "stepup", "b": "sess"}
+      ],
+      "scenarios": []
+    }
+  ],
+  "rules": [
+    {"t": "Le navigateur ne voit jamais un jeton", "d": "Une session par cookie, validée côté serveur. Un consentement par fournisseur, vérifié par une identité signée.", "door": "core/session_dependencies.py", "file": "apps/api/src/core/session_dependencies.py", "adr": [2]},
+    {"t": "Le débit est borné par Redis, partagé entre workers", "d": "Un compteur en mémoire donnerait un budget par worker. Le middleware est sur le chemin de la requête, et l'adresse de l'appelant est lue à un seul endroit.", "door": "RateLimitMiddleware", "file": "apps/api/src/core/middleware.py", "sym": ["RateLimitMiddleware"]},
+    {"t": "La connexion par fournisseur ne s'exécute jamais dans la WebView", "d": "Un défi natif, un retour par schéma personnalisé, un code lié à un vérificateur que la coque garde. Le nom d'une route d'authentification est une décision de sécurité.", "door": "auth/native_handoff.py", "file": "apps/api/src/domains/auth/native_handoff.py", "adr": [246]},
+    {"t": "Chaque accès vérifie la propriété de la ressource", "d": "Une ressource privée cache jusqu'à son existence.", "door": "check_resource_ownership()", "file": "apps/api/src/core", "sym": ["check_resource_ownership"]},
+    {"t": "Un outil qui agit déclare ce qu'il doit à la personne", "d": "Lecture, brouillon, confirmation, direct, réversible : la politique est sur le manifeste, vérifiée au démarrage. « Direct » exige une identité d'exécution et une revendication durable.", "door": "mutation_policy", "file": "apps/api/src/domains/agents/", "adr": [255, 263], "sym": ["mutation_policy"]},
+    {"t": "Aucune donnée personnelle au-dessus de DEBUG", "d": "Une ligne de journal porte des faits : comptes, longueurs, identifiants, codes. La garde lit la valeur, pas le nom du champ.", "door": "test_log_content_guard.py", "file": "apps/api/tests/unit/test_log_content_guard.py", "adr": [317]},
+    {"t": "Le HTML d'une application tierce reste dans son cadre", "d": "Une application MCP ou de compétence ne se rend que dans le cadre isolé, jamais par le Markdown.", "door": "public/widget-frame.html", "file": "apps/web/public/widget-frame.html", "adr": [98]},
+    {"t": "Les registres se scellent, ils ne se réparent pas", "d": "L'instance peut sceller les registres dans une chaîne de hachage par compte, de façon asynchrone. Rien ne répare une chaîne.", "door": "effects/notary.py", "file": "apps/api/src/domains/agents/effects/notary.py", "adr": [263]},
+    {"t": "Clés d'accès, TOTP et ré-authentification", "d": "Un acte sensible redemande une preuve récente. La désactivation du mot de passe est possible une fois une clé d'accès posée.", "door": "auth/step_up_router.py", "file": "apps/api/src/domains/auth/step_up_router.py", "adr": [143]},
+    {"t": "Une vérification anti-robot aux portes du mot de passe", "d": "Inscription, connexion et demande de réinitialisation passent le même contrôle. La réinitialisation est bornée par compte.", "door": "auth/turnstile_gate.py", "file": "apps/api/src/domains/auth/turnstile_gate.py", "adr": [364, 363]}
+  ]
+}

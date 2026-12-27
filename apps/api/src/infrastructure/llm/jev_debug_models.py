@@ -57,7 +57,7 @@ class ChoicePreview(BaseModel):
 JevAction = Literal[
     "pending", "selected", "preview", "observed", "fallback", "aborted", "cancelled"
 ]
-JevResultOrigin = Literal["extraction_proposal", "classification"]
+JevResultOrigin = Literal["classification"]
 
 
 class JevCallTrace(BaseModel):

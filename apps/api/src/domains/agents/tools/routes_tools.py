@@ -735,8 +735,8 @@ async def get_route_tool(
     ] = False,
     departure_time: Annotated[
         str | None,
-        "Departure time in ISO 8601 format for traffic prediction. "
-        "Example: '2025-01-15T08:00:00Z'. If not specified, uses current time. "
+        "Departure time for traffic prediction, in the user's LOCAL time "
+        "(YYYY-MM-DDTHH:MM:SS). If not specified, uses current time. "
         "Mutually exclusive with arrival_time.",
     ] = None,
     arrival_time: Annotated[
@@ -797,7 +797,7 @@ async def get_route_tool(
         - get_route(destination="Lyon") - From current location to Lyon
         - get_route(destination="Marseille", origin="Paris", travel_mode="TRANSIT")
         - get_route(destination="Nice", avoid_tolls=True, avoid_highways=True)
-        - get_route(destination="10 rue X", arrival_time="2025-01-15T14:00:00Z") - Arrive by 14:00
+        - get_route(destination="10 rue X", arrival_time=<the event's start_datetime>) - Be there on time
     """
     try:
         # Get user preferences (timezone, language)

@@ -20,11 +20,14 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import structlog
 from langchain_core.runnables import RunnableConfig
 
+from src.core.config import settings
+from src.core.constants import CARDINALITY_ALL
 from src.domains.agents.data_registry.models import RegistryItemType, generate_registry_id
 from src.domains.agents.orchestration.for_each_utils import parse_for_each_reference
 from src.domains.agents.orchestration.plan_schemas import for_each_parent_id
 from src.domains.agents.semantic.plan_proof_scope import execution_evidence
 from src.domains.agents.tools.runtime_helpers import extract_value_by_path
+from src.domains.agents.utils.shape_agnostic import read_field
 from src.infrastructure.observability.metrics_agents import (
     hitl_for_each_items_counted,
     hitl_for_each_pre_execution_duration,
@@ -33,6 +36,7 @@ from src.infrastructure.observability.metrics_agents import (
 
 if TYPE_CHECKING:
     from src.domains.agents.orchestration.plan_schemas import ExecutionPlan
+    from src.domains.agents.services.hitl.scope_detector import ForEachScope
 
 logger = structlog.get_logger(__name__)
 
@@ -140,8 +144,8 @@ async def pre_execute_for_each_providers(
         >>> # item_counts = {"$steps.get_events.events": 2}
     """
     from src.domains.agents.orchestration.for_each_utils import (
-        count_items_at_path,
         get_for_each_provider_step_id,
+        items_walked,
     )
     from src.domains.agents.orchestration.pre_execution import (
         execute_steps_first,
@@ -233,19 +237,14 @@ async def pre_execute_for_each_providers(
         )
         return ForEachPreExecution({}, {}, {})
 
-    # Count items in results using centralized utility (DRY)
+    # Count the items each loop will walk, as the executor reads them.
     item_counts: dict[str, int] = {}
 
-    for step_info in for_each_steps:
-        for_each_source = step_info.get("for_each_source", "")
-        provider_id, field_path = parse_for_each_reference(for_each_source)
-
-        if not provider_id or not field_path or provider_id not in completed_steps:
+    for for_each_source in for_each_sources.values():
+        if get_for_each_provider_step_id(for_each_source) not in completed_steps:
             continue
 
-        # Use centralized count function (DRY - from for_each_utils.py)
-        result_data = completed_steps[provider_id]
-        count = count_items_at_path(result_data, field_path)
+        count = len(items_walked(for_each_source, completed_steps) or [])
         item_counts[for_each_source] = count
 
         # Record items counted metric
@@ -269,19 +268,87 @@ async def pre_execute_for_each_providers(
     )
 
 
+def with_measured_caps(
+    plan: ExecutionPlan,
+    for_each_steps: list[dict[str, Any]],
+    item_counts: dict[str, int],
+    query_intelligence: object,
+) -> ExecutionPlan:
+    """The plan whose loops may handle every item the person is about to approve.
+
+    A loop whose request gave no number carries the default cap: a net for a list nobody
+    had counted. The question stated what the provider FOUND, the approved loop stopped at
+    the net, and nothing said so. Once the list is measured, that cap gives way to the count,
+    up to what a loop may hold. A number the request gave still bounds it, and any other cap
+    is the plan's own reading of the request: it stays.
+
+    Args:
+        plan: The plan about to be confirmed, left as it is.
+        for_each_steps: The steps to confirm; their ``for_each_max`` follows, in place.
+        item_counts: Measured items per ``for_each`` source reference.
+        query_intelligence: The turn's analysis, which knows the number the request gave.
+
+    Returns:
+        The plan, its raised caps included: the one that is confirmed, kept and run.
+    """
+    asked = read_field(query_intelligence, "cardinality_magnitude", CARDINALITY_ALL)
+    bound = min(asked, settings.for_each_max_hard_limit)
+    raised: dict[str, int] = {}
+    for step in for_each_steps:
+        found = item_counts.get(str(step.get("for_each_source")), 0)
+        if step["for_each_max"] == settings.for_each_max_default < min(found, bound):
+            step["for_each_max"] = raised[step["step_id"]] = min(found, bound)
+    if not raised:
+        return plan
+    logger.info("for_each_caps_raised_to_measured", plan_id=plan.plan_id, caps=raised)
+    steps = [
+        step.model_copy(update={"for_each_max": raised.get(step.step_id, step.for_each_max)})
+        for step in plan.steps
+    ]
+    return plan.model_copy(update={"steps": steps})
+
+
+def _handled(step: dict[str, Any], found: int) -> int:
+    """How many of the items found this step will handle: its cap bounds them."""
+    return min(found, int(step.get("for_each_max") or found))
+
+
+def _covered(for_each_steps: list[dict[str, Any]], source: str, found: int) -> int:
+    """How many items of ONE list the steps will touch between them: its longest loop."""
+    loops = [step for step in for_each_steps if str(step.get("for_each_source")) == source]
+    return max((_handled(step, found) for step in loops), default=0)
+
+
+def _measured_scope(step: dict[str, Any], item_counts: dict[str, int]) -> ForEachScope | None:
+    """The approval rule read on what the step WILL do, or None when nothing measured it.
+
+    A zero count measures nothing to approve: the orchestrator's « nothing to confirm »
+    path handles it.
+    """
+    from src.domains.agents.services.hitl.scope_detector import detect_for_each_scope
+
+    found = item_counts.get(str(step.get("for_each_source")))
+    if not isinstance(found, int) or found <= 0:
+        return None
+    return detect_for_each_scope(
+        iteration_count=_handled(step, found),
+        tool_name=str(step.get("tool_name") or ""),
+        is_mutation=False,  # Auto-detected from tool_name
+    )
+
+
 def refresh_for_each_scope_claims(
     for_each_steps: list[dict[str, Any]],
     item_counts: dict[str, int],
 ) -> None:
-    """Restate each step's scope claims with the MEASURED item count.
+    """Restate each step's scope claims with the count it will really handle.
 
     The HITL decision is made BEFORE pre-execution, when only ``for_each_max``
     is known — so the reason baked into each step dict claimed the cap
     ("will execute 10 times" for a measured count of 1, prod 2026-08-17,
-    request d4d2c6ed). Once the providers ran, the real counts exist; the
-    executor already recomputes its scope with them at execution time, and the
-    payload the user confirms must say the same thing (ADR-185: a count shown
-    is a claim — exact, or absent).
+    request d4d2c6ed). Once the providers ran, the real counts exist, and the
+    payload the user confirms says what the approved loop will do: the items
+    found, within its cap (ADR-185: a count shown is a claim — exact, or absent).
 
     Deliberately touches CLAIMS only (reason, risk_level, is_mutation,
     ``item_count`` stamp): membership of the HITL list is decided again, on the
@@ -293,21 +360,12 @@ def refresh_for_each_scope_claims(
         item_counts: Measured items per ``for_each`` source reference, from
             :func:`pre_execute_for_each_providers`.
     """
-    from src.domains.agents.services.hitl.scope_detector import detect_for_each_scope
-
     for step in for_each_steps:
-        measured = item_counts.get(str(step.get("for_each_source")))
-        if not isinstance(measured, int) or measured <= 0:
-            # No measurement (provider failed / other source) or the 0-item
-            # skip path: nothing exact to claim, leave the step untouched.
+        scope = _measured_scope(step, item_counts)
+        if scope is None:
+            # Nothing exact to claim: the step keeps what its cap said.
             continue
-        scope = detect_for_each_scope(
-            iteration_count=measured,
-            tool_name=str(step.get("tool_name") or ""),
-            is_mutation=False,  # Auto-detected from tool_name
-            for_each_max=int(step.get("for_each_max") or 0) or measured,
-        )
-        step["item_count"] = measured
+        step["item_count"] = scope.iteration_count
         step["is_mutation"] = scope.is_mutation
         step["risk_level"] = scope.risk_level.value
         step["reason"] = scope.reason
@@ -324,9 +382,9 @@ def still_requiring_approval(
     five tickets read one by one asked a « bulk operation » confirmation decided
     on a cap of ten, while the published rule asks a READ for approval only from
     ``for_each_warning_threshold`` items. Once the providers ran, the same rule
-    (``detect_for_each_scope``) decides again on the real count. A step nothing
-    measured keeps the decision its cap made, and so does a zero count, which
-    the orchestrator's « nothing to confirm » path handles.
+    (``detect_for_each_scope``) decides again on what the step will really handle. A
+    step nothing measured keeps the decision its cap made, and so does a zero count,
+    which the orchestrator's « nothing to confirm » path handles.
 
     Args:
         for_each_steps: The steps the cap put on the approval list.
@@ -335,37 +393,32 @@ def still_requiring_approval(
     Returns:
         The steps still to confirm, in their order.
     """
-    from src.domains.agents.services.hitl.scope_detector import detect_for_each_scope
-
     kept: list[dict[str, Any]] = []
     for step in for_each_steps:
-        measured = item_counts.get(str(step.get("for_each_source")))
-        if isinstance(measured, int) and measured > 0:
-            scope = detect_for_each_scope(
-                iteration_count=measured,
-                tool_name=str(step.get("tool_name") or ""),
-                is_mutation=False,  # Auto-detected from tool_name
-                for_each_max=int(step.get("for_each_max") or 0) or measured,
-            )
-            if not scope.requires_approval:
-                continue
-        kept.append(step)
+        scope = _measured_scope(step, item_counts)
+        if scope is None or scope.requires_approval:
+            kept.append(step)
     return kept
 
 
 def affected_count(for_each_steps: list[dict[str, Any]], item_counts: dict[str, int]) -> int:
-    """The items the approval question covers: its steps' measured sources, or their caps.
+    """The items the approval question covers: those its steps will handle, or their caps.
 
     Args:
         for_each_steps: The steps still to confirm.
         item_counts: Measured items per ``for_each`` source reference.
 
     Returns:
-        The measured items of those steps' sources; their caps when none was
-        measured; ``0`` when no step is left to confirm.
+        The items of each measured source that a step will handle, a list walked twice
+        counted once; the steps' caps when none was measured; ``0`` when no step is left
+        to confirm.
     """
     sources = {str(step.get("for_each_source")) for step in for_each_steps}
-    measured = [count for source, count in item_counts.items() if source in sources]
+    measured = [
+        _covered(for_each_steps, source, found)
+        for source, found in item_counts.items()
+        if source in sources
+    ]
     if measured:
         return sum(measured)
     return sum(int(step.get("for_each_max") or 0) for step in for_each_steps)
@@ -394,6 +447,57 @@ def confirmed_hitl_steps(
 def _append_preview_index(indices: list[int] | None, index: int) -> None:
     if indices is not None:
         indices.append(index)
+
+
+def _objects_that_hold(beside: dict[str, Any], reference: str) -> tuple[str, list[dict[str, Any]]]:
+    """The first list of a result whose objects carry a reference, and those objects.
+
+    Args:
+        beside: The result, or the part of it the loop's list stands in.
+        reference: The field an object holds the reference in (``document_id``).
+
+    Returns:
+        The key of that list and its objects; an empty key and no object without one.
+    """
+    for listed, rows in beside.items():
+        if not isinstance(rows, list):
+            continue
+        if objects := [row for row in rows if isinstance(row, dict) and reference in row]:
+            return listed, objects
+    return "", []
+
+
+def _as_their_result_names_them(
+    result: dict[str, Any], field_path: str, items: list[Any]
+) -> tuple[str, list[Any]]:
+    """The items of a loop, a reference replaced by the object its own step gives of it.
+
+    A listing publishes ``document_ids`` beside ``documents``: the one object whose
+    ``document_id`` is the reference says what it names. A reference no object holds,
+    or that two hold, stays itself: the question counts it and names nothing by
+    guesswork.
+
+    Args:
+        result: The step's result.
+        field_path: Where the loop's list is in it.
+        items: That list.
+
+    Returns:
+        The key of the list that names them and the items, in their order; the path
+        and the items as they are when no list beside theirs does.
+    """
+    parent_path, _, key = field_path.rpartition(".")
+    beside = extract_value_by_path(result, parent_path) if parent_path else result
+    if not isinstance(beside, dict) or any(isinstance(item, dict) for item in items):
+        return field_path, items
+    reference = key.removesuffix("s")
+    listed, objects = _objects_that_hold(beside, reference)
+    if not objects:
+        return field_path, items
+    named = [[held for held in objects if held[reference] == item] for item in items]
+    return listed, [
+        held[0] if len(held) == 1 else item for item, held in zip(items, named, strict=True)
+    ]
 
 
 def extract_item_previews_for_hitl(
@@ -445,14 +549,17 @@ def extract_item_previews_for_hitl(
     if not items or not isinstance(items, list):
         return previews
 
+    listed, items = _as_their_result_names_them(result_data, field_path, items)
+
     # Detect domain from registry items or field path
-    domain = detect_domain_from_items(pre_exec_registry, field_path)
+    domain = detect_domain_from_items(pre_exec_registry, listed)
 
     # Get preview fields for this domain
     preview_fields = FOR_EACH_PREVIEW_FIELDS.get(domain, [])
 
-    # Build previews for each item (no artificial limit - bounded by api_max_items_per_request)
-    for original_index, item in enumerate(items):
+    # Every item the loops over this list will handle, and none they will leave out.
+    shown = _covered(for_each_steps, for_each_source, len(items))
+    for original_index, item in enumerate(items[:shown]):
         if not isinstance(item, dict):
             continue
 
@@ -499,6 +606,7 @@ def detect_domain_from_items(
     Returns:
         Canonical domain string (e.g., "email", "event", "contact")
     """
+    from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
     from src.domains.agents.utils.type_domain_mapping import get_domain_from_result_key
 
     # Try to get domain from registry items (meta.domain is result_key, normalize)
@@ -512,9 +620,10 @@ def detect_domain_from_items(
             # If mapping doesn't know it, use as-is (unknown domain)
             return meta_domain
 
-    # Fallback: use centralized mapping from field path (DRY)
-    domain = get_domain_from_result_key(field_path)
-    return domain or "unknown"
+    # Fallback: use centralized mapping from field path (DRY), then the result key
+    # of a domain whose items are no registry item (the documents of a space).
+    declared = (name for name, known in DOMAIN_REGISTRY.items() if known.result_key == field_path)
+    return get_domain_from_result_key(field_path) or next(declared, "unknown")
 
 
 def filter_registry_by_items(

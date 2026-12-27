@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from src.core.config import settings
+from src.core.constants import PUSH_WAKE_MAIL_MAX_MESSAGES
 from src.domains.heartbeat import wake_context
 from src.domains.heartbeat.wake_context import (
     fetch_mail_metadata,
@@ -27,8 +28,12 @@ from src.domains.heartbeat.wake_context import (
     wake_or_delta_messages,
 )
 from src.domains.push_channels.wake import WakePayload
+from tests.helpers.lia_own_mail import LIA_MAILBOX, from_lia
 
 pytestmark = pytest.mark.unit
+
+#: An account that connected no mailbox for LIA: only its SMS command e-mails are set aside.
+_NO_MAILBOX_FOR_LIA: frozenset[str] = frozenset()
 
 
 def _wake(provider: str, **kwargs: object) -> WakePayload:
@@ -91,15 +96,30 @@ async def test_metadata_fetch_is_bounded_and_tolerant() -> None:
         calls.append(message_id)
         if message_id == "bad":
             raise RuntimeError("boom")
-        return {"id": message_id}
+        return {"id": message_id, "labelIds": ["INBOX", "UNREAD"]}
 
     client.get_message = AsyncMock(side_effect=_get)
-    # A delta lists the oldest first: the wake reads the LATEST arrivals.
+    # A delta lists the oldest first: the wake reads the LATEST arrivals, the latest first.
     ids = [f"m{i}" for i in range(20)] + ["bad"]
-    messages = await fetch_mail_metadata(client, ids)
+    messages = await fetch_mail_metadata(client, ids, _NO_MAILBOX_FOR_LIA)
     assert len(calls) == 10  # PUSH_WAKE_MAIL_MAX_MESSAGES
-    assert calls == [f"m{i}" for i in range(11, 20)] + ["bad"]
-    assert [m["id"] for m in messages] == [f"m{i}" for i in range(11, 20)]
+    assert calls == ["bad"] + [f"m{i}" for i in range(19, 10, -1)]
+    assert [m["id"] for m in messages] == [f"m{i}" for i in range(19, 10, -1)]
+
+
+async def test_a_run_of_lia_s_own_never_hides_the_mail_that_arrived_before_it() -> None:
+    """More of LIA's notifications than a wake looks at, the person's mail just before."""
+    own = from_lia({"subject": "Rappel"})
+    arrived = {
+        "m1": {"subject": "Devis", "from": "Zoé <zoe@example.net>", "to": "me@example.org"},
+        **{f"n{index}": own for index in range(PUSH_WAKE_MAIL_MAX_MESSAGES + 5)},
+    }
+
+    messages = await fetch_mail_metadata(
+        _arrivals(**arrived), list(arrived), frozenset({LIA_MAILBOX})
+    )
+
+    assert [message["id"] for message in messages] == ["m1"]
 
 
 async def test_metadata_is_read_fresh_so_an_opened_message_reads_opened() -> None:
@@ -112,7 +132,9 @@ async def test_metadata_is_read_fresh_so_an_opened_message_reads_opened() -> Non
 
     client.get_message = AsyncMock(side_effect=_get)
 
-    assert await fetch_mail_metadata(client, ["m1"]) == [{"id": "m1", "labelIds": ["INBOX"]}]
+    read = await fetch_mail_metadata(client, ["m1"], _NO_MAILBOX_FOR_LIA)
+
+    assert read == [{"id": "m1", "labelIds": ["INBOX"]}]
 
 
 async def test_wake_messages_replace_the_delta_and_advance_the_anchor() -> None:
@@ -126,8 +148,8 @@ async def test_wake_messages_replace_the_delta_and_advance_the_anchor() -> None:
         patch.object(wake_context, "advance_gmail_anchor", AsyncMock()) as advance,
         patch("src.domains.heartbeat.gmail_delta.delta_messages_or_none", AsyncMock()) as delta,
     ):
-        messages = await wake_or_delta_messages(wake, client, wake.user_id, max_emails=1)
-    assert messages == [{"id": "m1", "from": "a"}]
+        messages = await wake_or_delta_messages(wake, client, wake.user_id)
+    assert messages == [{"id": "m1", "from": "a"}, {"id": "m2", "from": "b"}]
     advance.assert_awaited_once_with(wake.user_id, "777")
     delta.assert_not_awaited()
 
@@ -141,7 +163,7 @@ async def test_without_a_wake_the_delta_fast_path_is_kept() -> None:
             AsyncMock(return_value=[{"id": "d1"}]),
         ) as delta,
     ):
-        messages = await wake_or_delta_messages(None, client, uuid.uuid4(), max_emails=5)
+        messages = await wake_or_delta_messages(None, client, uuid.uuid4())
     assert messages == [{"id": "d1"}]
     advance.assert_not_awaited()
     delta.assert_awaited_once()
@@ -152,7 +174,7 @@ async def test_a_calendar_wake_never_touches_the_mail_path() -> None:
     with patch(
         "src.domains.heartbeat.gmail_delta.delta_messages_or_none", AsyncMock(return_value=None)
     ):
-        assert await wake_or_delta_messages(wake, AsyncMock(), wake.user_id, 5) is None
+        assert await wake_or_delta_messages(wake, AsyncMock(), wake.user_id) is None
 
 
 def test_calendar_events_are_merged_and_deduplicated() -> None:
@@ -207,7 +229,51 @@ async def test_a_push_of_lia_s_own_sms_command_emails_wakes_nothing() -> None:
 
     client.get_message = AsyncMock(side_effect=_get)
 
-    messages = await fetch_mail_metadata(client, ["c1", "c2"])
+    messages = await fetch_mail_metadata(client, ["c1", "c2"], _NO_MAILBOX_FOR_LIA)
 
     assert messages == []
     assert not mail_verdict(messages, mail_rules_from_settings(settings)).passes
+
+
+def _arrivals(**by_id: dict) -> AsyncMock:
+    """A mailbox answering each id with its metadata."""
+    client = AsyncMock()
+
+    async def _get(message_id: str, **_: object) -> dict:
+        return {"id": message_id, "labelIds": ["INBOX", "UNREAD"], **by_id[message_id]}
+
+    client.get_message = AsyncMock(side_effect=_get)
+    return client
+
+
+async def test_a_push_of_lia_s_own_e_mails_wakes_nothing() -> None:
+    """Spec 2026-12-23, § 10: LIA's notification lands in the inbox its push watches; a wake
+    would be a paid decision about its own e-mail, told back by e-mail."""
+    from src.domains.push_channels.wake_filter import mail_rules_from_settings
+
+    own = from_lia({"subject": "Rappel : dentiste"})
+    client = _arrivals(n1=own, n2=own)
+
+    messages = await fetch_mail_metadata(client, ["n1", "n2"], frozenset({LIA_MAILBOX}))
+
+    assert messages == []
+    assert not mail_verdict(messages, mail_rules_from_settings(settings)).passes
+
+
+async def test_the_mail_that_arrived_beside_lia_s_own_still_wakes() -> None:
+    client = _arrivals(
+        n1=from_lia({"subject": "Rappel"}),
+        m1={"subject": "Devis", "from": "Zoé <zoe@example.net>", "to": "me@example.org"},
+    )
+
+    messages = await fetch_mail_metadata(client, ["n1", "m1"], frozenset({LIA_MAILBOX}))
+
+    assert [message["id"] for message in messages] == ["m1"]
+
+
+async def test_an_account_with_no_mailbox_for_lia_is_woken_by_any_sender() -> None:
+    client = _arrivals(n1=from_lia({"subject": "Rappel"}))
+
+    messages = await fetch_mail_metadata(client, ["n1"], _NO_MAILBOX_FOR_LIA)
+
+    assert [message["id"] for message in messages] == ["n1"]

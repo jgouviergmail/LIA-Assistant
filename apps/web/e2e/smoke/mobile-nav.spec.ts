@@ -10,7 +10,7 @@
  * What is asserted here is the exclusivity (exactly one logo affordance at any
  * width) and the journey (open the menu, land on the page).
  */
-import { test, expect, briefingCardsMock, type MockRoute } from '../fixtures';
+import { test, expect, briefingCardsMock, unfoldSettingsRail, type MockRoute } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 
 const ROUTES: MockRoute[] = [
@@ -180,6 +180,11 @@ test.describe('mobile navigation', () => {
 
     const trigger = page.getByRole('button', { name: 'Menu' });
     await expect(trigger).toBeVisible({ timeout: 30_000 });
+
+    // This journey needs a page far taller than the screen, and the settings landing is one
+    // only with its rail unfolded: its groups are folded on arrival (2026-12-23), and folded
+    // the page is about one screen tall (measured at 390 px) — nothing to scroll 400 px.
+    await unfoldSettingsRail(page.getByRole('navigation', { name: 'Sections des réglages' }));
 
     // Retry the scroll on every poll tick: on Firefox the settings page can
     // still be laying out when the one-shot scrollTo lands, so the document is

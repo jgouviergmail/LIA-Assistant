@@ -49,6 +49,10 @@ async def _preview(client: GoogleCalendarClient, kind: str) -> dict[str, object]
             "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
             AsyncMock(return_value="primary"),
         ),
+        patch(
+            "src.domains.agents.calendar.draft_target.configured_owner_container",
+            AsyncMock(return_value=None),
+        ),
         patch.object(
             client,
             "list_calendars",
@@ -96,15 +100,14 @@ async def test_preview_and_confirmation_keep_the_concrete_calendar(kind: str) ->
     assert ("item_id" in source) == (kind == "event_answer")
     operation = execute_event_draft if kind == "event" else execute_event_answer_draft
     create, answer = AsyncMock(return_value={"id": "created"}), AsyncMock()
+    reread = AsyncMock(side_effect=AssertionError("Confirmation must not reread preferences"))
     with (
         patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
             AsyncMock(return_value=(client, client.connector_type)),
         ),
-        patch(
-            "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
-            AsyncMock(side_effect=AssertionError("Confirmation must not reread preferences")),
-        ),
+        patch("src.domains.agents.calendar.draft_target.resolve_owner_calendar_id", reread),
+        patch("src.domains.agents.calendar.draft_target.configured_owner_container", reread),
         patch.object(client, "create_event", create),
         patch.object(client, "respond_to_event", answer),
     ):
@@ -115,7 +118,9 @@ async def test_preview_and_confirmation_keep_the_concrete_calendar(kind: str) ->
         assert create.await_args.kwargs["calendar_id"] == "preview@example.test"
         answer.assert_not_awaited()
     else:
-        answer.assert_awaited_once_with("invitation", "accepted", "preview@example.test")
+        answer.assert_awaited_once_with(
+            "invitation", "accepted", "preview@example.test", comment=None
+        )
         create.assert_not_awaited()
 
 

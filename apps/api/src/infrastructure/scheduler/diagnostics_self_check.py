@@ -152,7 +152,10 @@ async def run_diagnostics_self_check() -> None:
     if not getattr(settings, "diagnostics_enabled", False):
         return
 
-    from src.infrastructure.observability.metrics import background_job_errors_total
+    from src.infrastructure.observability.metrics import (
+        background_job_duration_seconds,
+        background_job_errors_total,
+    )
     from src.infrastructure.observability.metrics_diagnostics import (
         diagnostics_checks_total,
         diagnostics_self_check_duration_seconds,
@@ -240,4 +243,8 @@ async def run_diagnostics_self_check() -> None:
         background_job_errors_total.labels(job_name=SCHEDULER_JOB_ID_DIAGNOSTICS_SELF_CHECK).inc()
         logger.exception("diagnostics_self_check_failed")
     finally:
-        diagnostics_self_check_duration_seconds.observe(time.monotonic() - started)
+        elapsed = time.monotonic() - started
+        diagnostics_self_check_duration_seconds.observe(elapsed)
+        background_job_duration_seconds.labels(
+            job_name=SCHEDULER_JOB_ID_DIAGNOSTICS_SELF_CHECK
+        ).observe(elapsed)

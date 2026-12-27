@@ -9,7 +9,9 @@ matched literally (its ``_`` is a LIKE wildcard). The station may come back to
 one of them; it quotes the beginning of what was said, flattened to plain words
 (the archived text is Markdown or HTML). A message or an image a connection
 sent through LIA is theirs, not LIA's: the query leaves it out
-(``peers.RELAYED_MESSAGE_TYPES``, owner decision 2026-09-27).
+(``peers.RELAYED_MESSAGE_TYPES``, owner decision 2026-09-27). So is a report another
+account filed for the administrators of the instance, when the listener is one
+(``without_administration_notices``, owner decision 2026-12-22).
 
 A news flash reads the same rows from the other end (ADR-324 decision 32): what
 LIA wrote AFTER the station last looked, oldest first, so a flash tells them in
@@ -29,7 +31,10 @@ from uuid import UUID
 from sqlalchemy import Select, select
 
 from src.core.constants import PROACTIVE_MESSAGE_TYPE_PREFIX
-from src.domains.conversations.message_reads import visible_only
+from src.domains.conversations.message_reads import (
+    visible_only,
+    without_administration_notices,
+)
 from src.domains.conversations.models import ConversationMessage
 from src.domains.conversations.repository import ConversationRepository
 from src.domains.peers.constants import RELAYED_MESSAGE_TYPES
@@ -99,7 +104,7 @@ def notification_drafts(lines: Sequence[NotificationLine], *, tz: tzinfo) -> lis
 def _sent_after(conversation_id: UUID, after: datetime) -> Select[tuple[ConversationMessage]]:
     """The visible notifications of a conversation archived after ``after``."""
     kind = ConversationMessage.message_metadata["type"].astext
-    return visible_only(
+    said = visible_only(
         select(ConversationMessage).where(
             ConversationMessage.conversation_id == conversation_id,
             ConversationMessage.created_at > after,
@@ -110,6 +115,7 @@ def _sent_after(conversation_id: UUID, after: datetime) -> Select[tuple[Conversa
         ),
         include_hidden=False,
     )
+    return without_administration_notices(said)
 
 
 async def _lines(

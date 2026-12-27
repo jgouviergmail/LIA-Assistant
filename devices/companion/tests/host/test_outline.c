@@ -107,6 +107,30 @@ static void the_outline_ends_where_the_eye_ends_to_a_fraction_of_a_pixel(void)
     CHECK(!rounded(150.4f, &top, &bottom));
 }
 
+static void the_sides_come_back_where_they_were_whatever_the_width(void)
+{
+    /* The rounding disc is nine pixels, the points of an eye a hair less than a pixel apart: it
+     * comes against each side between two of them. The side is still the side, as tall as the
+     * shape has it less its corners, on the right as on the left. */
+    int wrong = 0;
+    for (int i = 0; i < 60; i++) {
+        eyes_shape_t eye = open_eye();
+        eye.hw = 40.0f + 0.35f * (float)i;
+        eye.lid_top = 0.2f; /* a lid: its corners are square */
+        eye.fillet = 9.0f;
+        eyes_outline_build(&eye, EYES_LEFT, &s_outline);
+        const int ends[2] = {0, s_outline.count - 1};
+        for (int e = 0; e < 2; e++) {
+            const float tall = s_outline.bottom[ends[e]] - s_outline.top[ends[e]];
+            const float flat = 2.0f * eye.hh * (1.0f - eye.lid_top) - eye.radius - eye.fillet;
+            wrong += fabsf(tall - flat) < 0.5f ? 0 : 1;
+        }
+        wrong += fabsf(s_outline.x_from - (eye.cx - eye.hw)) < 0.001f ? 0 : 1;
+        wrong += fabsf(s_outline.x_to - (eye.cx + eye.hw)) < 0.001f ? 0 : 1;
+    }
+    CHECK(wrong == 0);
+}
+
 static void a_square_corner_becomes_a_quarter_circle(void)
 {
     eyes_shape_t eye = open_eye();
@@ -208,6 +232,47 @@ static eyes_shape_t random_eye(void)
         .bend = random_between(-15.0f, 15.0f),
         .fillet = random_between(0.0f, 14.0f),
     };
+}
+
+/* Where the outline, from its left end or from its right one, is first `thick` pixels thick. */
+static float where_thick(float thick, int from_left)
+{
+    const float last = s_outline.x_first + (float)(s_outline.count - 1) * s_outline.step;
+    for (float in = 0.0f; in < last - s_outline.x_first; in += 0.05f) {
+        const float x = from_left != 0 ? s_outline.x_first + in : last - in;
+        float top;
+        float bottom;
+        if (rounded(x, &top, &bottom) && bottom - top >= thick) {
+            return x;
+        }
+    }
+    return NAN;
+}
+
+static void the_tips_follow_a_slow_lid_without_a_jump(void)
+{
+    /* A melted eye: bent, very round, a lid half way down; its tips are sharp, and the rounding
+     * takes them back. The lid comes down by less than a tenth of a pixel at a time: so do the
+     * tips, instead of waiting for a whole column to go. */
+    for (int from_left = 0; from_left < 2; from_left++) {
+        eyes_shape_t eye = {.cx = 115.0f, .cy = 274.0f, .hw = 53.75f, .hh = 37.0f,
+                            .radius = 33.0f, .bend = 13.25f, .fillet = 9.0f};
+        float before = NAN;
+        float first = NAN;
+        float biggest_jump = 0.0f;
+        for (int i = 0; i <= 200; i++) {
+            eye.lid_top = 0.40f + 0.001f * (float)i;
+            eyes_outline_build(&eye, EYES_LEFT, &s_outline);
+            const float tip = where_thick(4.0f, from_left);
+            first = i == 0 ? tip : first;
+            biggest_jump = i == 0 ? 0.0f : fmaxf(biggest_jump, fabsf(tip - before));
+            before = tip;
+        }
+        printf("     a tip comes in by %.1f px, %.2f px at once at most\n",
+               (double)fabsf(before - first), (double)biggest_jump);
+        CHECK(fabsf(before - first) > 5.0f);
+        CHECK(biggest_jump < 0.35f);
+    }
 }
 
 static void rounding_never_adds_light(void)
@@ -349,9 +414,11 @@ int main(void)
 {
     RUN(an_eye_rounder_than_the_fillet_keeps_its_outline);
     RUN(the_outline_ends_where_the_eye_ends_to_a_fraction_of_a_pixel);
+    RUN(the_sides_come_back_where_they_were_whatever_the_width);
     RUN(a_square_corner_becomes_a_quarter_circle);
     RUN(the_corners_a_lid_makes_are_rounded);
     RUN(a_smile_ends_in_round_feet);
+    RUN(the_tips_follow_a_slow_lid_without_a_jump);
     RUN(rounding_never_adds_light);
     RUN(rounding_says_what_it_took_off);
     RUN(an_outline_is_made_of_numbers_and_stays_in_its_box);

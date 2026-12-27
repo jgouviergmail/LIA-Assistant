@@ -25,9 +25,8 @@ from src.domains.focus.attempts import AttemptReservation, FocusAttempts
 from src.domains.shared.consultation_sink import consultation_collector
 from src.infrastructure.cache.pricing_cache import PricingCacheData, capture_pricing_snapshot
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.llm.answer_text import required_answer
 from src.infrastructure.llm.factory import get_llm
-from src.infrastructure.llm.message_text import coerce_content_to_text
-from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.single_attempt import single_async_attempt
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.llm.usage_metadata import model_name_of_response, tokens_from_response
@@ -125,6 +124,6 @@ def _read_answer(
     facts.usage_known = not tokens_from_response(response).is_empty and priced(
         returned_model or model, snapshot
     )
-    if is_output_truncated(response) or response.tool_calls:
+    if response.tool_calls:
         raise ValueError("focus_incomplete_answer")
-    return CoachAnswer.model_validate_json(coerce_content_to_text(response.content))
+    return CoachAnswer.model_validate_json(required_answer(response))

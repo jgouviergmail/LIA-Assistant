@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { AVATARS_FILM_PARTS } from '@/lib/landing/avatars-film';
+import type { AvatarsFilmLabels } from '../AvatarsFilm';
 import type { ChapterConfig } from '../chapters-data';
 
 vi.mock('@/i18n', () => ({
@@ -32,6 +34,15 @@ vi.mock('../CompanionFilm', () => ({
     <div data-testid="companion-film" data-lng={lng} aria-label={labels.description} />
   ),
 }));
+vi.mock('../AvatarsFilm', () => ({
+  AvatarsFilm: ({ labels }: { labels: AvatarsFilmLabels }) => (
+    <div
+      data-testid="avatars-film"
+      aria-label={labels.description}
+      data-parts={AVATARS_FILM_PARTS.map(part => labels.parts[part].title).join(' ')}
+    />
+  ),
+}));
 vi.mock('../SecurityDetail', () => ({ SecurityDetail: () => <div /> }));
 vi.mock('../WorldPlaces', () => ({ WorldPlaces: () => <div data-testid="world-places" /> }));
 
@@ -52,11 +63,14 @@ describe('EditorialChapters', () => {
     expect(CHAPTERS[1]?.id).toBe('act');
     expect(CHAPTERS.find(chapter => chapter.id === 'inform')?.num).toBe('08');
     expect(CHAPTERS.find(chapter => chapter.id === 'document')?.num).toBe('09');
-    expect(CHAPTERS.at(-3)?.id).toBe('practice');
-    // From LIA's world to the desk: the companion closes the chapters (owner, 2026-12-19).
-    expect(CHAPTERS.at(-2)?.id).toBe('world');
-    expect(CHAPTERS.at(-1)?.id).toBe('companion');
-    expect(CHAPTERS.at(-1)?.num).toBe('12');
+    expect(CHAPTERS.at(-4)?.id).toBe('practice');
+    // From LIA's world to its faces (owner, 2026-12-20), then to the desk: the companion
+    // closes the chapters (owner, 2026-12-19).
+    expect(CHAPTERS.slice(-3).map(({ id, num }) => [id, num])).toEqual([
+      ['world', '11'],
+      ['avatars', '12'],
+      ['companion', '13'],
+    ]);
   });
 
   it('shows each chapter its own infographic, in the page s language, named by its title', async () => {
@@ -81,8 +95,22 @@ describe('EditorialChapters', () => {
     expect(film).toHaveAttribute('aria-label', 'landing.chapters.c12.film_description');
     expect(within(companion).queryByTestId('illustration-companion')).toBeNull();
     expect(CHAPTERS.filter(chapter => chapter.film).map(chapter => chapter.id)).toEqual([
+      'avatars',
       'companion',
     ]);
+  });
+
+  it('shows the avatars by their film, with the words of each of its parts', async () => {
+    render(await EditorialChapters({ lng: 'it' }));
+
+    const avatars = screen.getByRole('region', { name: 'c13' });
+    expect(avatars).toHaveAttribute('id', 'chapter-avatars');
+    const film = within(avatars).getByTestId('avatars-film');
+    expect(film).toHaveAttribute('aria-label', 'landing.chapters.c13.film_description');
+    expect(film.dataset.parts).toBe(
+      AVATARS_FILM_PARTS.map(part => `landing.chapters.c13.parts.${part}.title`).join(' ')
+    );
+    expect(within(avatars).queryByTestId('companion-film')).toBeNull();
   });
 
   it('files the detailed tools under their chapter, the overview first', () => {

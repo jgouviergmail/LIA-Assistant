@@ -64,7 +64,12 @@ def _session(**overrides: Any) -> MagicMock:
 
 @contextmanager
 def _tool_runs_on(
-    session: MagicMock, *, asked: Any = ASKED, nobody: bool = False, grant: Any = None
+    session: MagicMock,
+    *,
+    asked: Any = ASKED,
+    nobody: bool = False,
+    grant: Any = None,
+    handover: bool = True,
 ) -> Iterator[AsyncMock]:
     config = SimpleNamespace(user_id=str(OWNER), session_id="thread-1")
     standing = AsyncMock(return_value=grant)
@@ -76,6 +81,10 @@ def _tool_runs_on(
         patch.object(browser_sign_in, "_asked_for", AsyncMock(return_value=asked)),
         patch.object(browser_sign_in, "turn_has_nobody_to_ask", return_value=nobody),
         patch.object(browser_sign_in, "standing_approval", standing),
+        # Whether a person can take the page in this run (``browser_handover_policy``).
+        patch.object(
+            browser_sign_in, "handover_refusal", return_value=None if handover else "nobody"
+        ),
     ):
         yield standing
 
@@ -124,6 +133,34 @@ class TestTheToolAsks:
         assert result.success is False and result.error_code == "NOT_FOUND"
         assert "browser_request_takeover_tool" in result.message
         assert session.sign_in_asked is None
+
+    @pytest.mark.parametrize(
+        "asked", [browser_sign_in._NO_LOGIN, browser_sign_in._UNREADABLE], ids=["none", "sealed"]
+    )
+    async def test_where_nobody_can_take_the_page_it_never_points_to_the_takeover(
+        self, asked: Any
+    ) -> None:
+        """Production, 2026-12-26: the takeover is not bound where no card reaches anyone, and
+        the answer naming it sent the agent to a tool its run did not have (ADR-284)."""
+        session = _session()
+        with _tool_runs_on(session, asked=asked, handover=False):
+            result = await _call()
+
+        assert result.success is False and result.error_code == "NOT_FOUND"
+        assert "browser_request_takeover_tool" not in result.message
+        assert "hand the page" not in result.message.lower()
+        assert "report that this step needs them" in result.message
+
+    @pytest.mark.parametrize("refusal", [SignInRefusal.NO_FORM, SignInRefusal.ELSEWHERE])
+    async def test_a_page_refusal_names_the_takeover_only_where_it_is_bound(
+        self, refusal: SignInRefusal
+    ) -> None:
+        for handover in (True, False):
+            session = _session(sign_in_refusal=AsyncMock(return_value=refusal))
+            with _tool_runs_on(session, handover=handover):
+                result = await _call()
+            assert ("browser_request_takeover_tool" in result.message) is handover
+            assert session.sign_in_asked is None
 
     async def test_in_the_chat_the_card_asks_and_no_grant_is_read_here(self) -> None:
         """The dispatch node reads the grants at the card's first showing (ADR-418)."""

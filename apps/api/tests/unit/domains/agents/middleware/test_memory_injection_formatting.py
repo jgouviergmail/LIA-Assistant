@@ -15,6 +15,7 @@ ignore — and nothing in the system reports it.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -22,8 +23,9 @@ import pytest
 
 from src.domains.agents.middleware.memory_injection import (
     _format_memory_item,
+    _render_profile,
 )
-from src.domains.memories.emotional_state import emotional_label
+from src.domains.memories.emotional_state import EmotionalState, emotional_label
 
 pytestmark = pytest.mark.unit
 
@@ -196,3 +198,33 @@ class TestContinuityAnchors:
         text = str(load_prompt("memory_continuity_directive"))
 
         assert "one" in text.lower() or "single" in text.lower()
+
+    def test_a_plan_that_is_over_is_asked_about_never_recited(self):
+        """A passing fact outlives its date (ADR-415): the briefing holds plans that are over.
+
+        The directive used to vouch for every fact as current, which made a finished trip
+        a trip ahead.
+        """
+        from src.domains.agents.prompts.prompt_loader import load_prompt
+
+        text = " ".join(str(load_prompt("memory_continuity_directive")).split())
+
+        assert "only contains current facts" not in text
+        assert "now over is worth one question" in text
+
+    @pytest.mark.parametrize("state", list(EmotionalState))
+    def test_how_to_read_a_memory_s_date_is_said_in_every_emotional_state(self, state):
+        """An operation ahead is a painful fact: in that state too, it may be over."""
+        memory = SimpleNamespace(
+            content="Ma mère se fait opérer le 2026-01-09",
+            emotional_weight=-6,
+            usage_nuance="",
+            category="event",
+            created_at=datetime(2025, 12, 21, tzinfo=UTC),
+        )
+
+        text, _categories = _render_profile([(memory, 0.9)], state)
+
+        assert text is not None
+        assert "peut être terminé aujourd'hui" in text
+        assert "(2025-12-21)" in text

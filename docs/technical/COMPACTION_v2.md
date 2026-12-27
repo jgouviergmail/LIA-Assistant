@@ -127,6 +127,7 @@ graph entry → compaction_node
   │     │            consolidated_previous_summaries=bool)
   │     │
   │     ├─ on TimeoutError  → _truncation_fallback(reason="global_timeout")
+  │     ├─ on NoFinishedAnswer → _truncation_fallback(reason="no finished answer: …")
   │     ├─ on Exception     → _truncation_fallback(reason=f"unexpected:{type}")
   │     │
   │     └─ _truncation_fallback: LLM-less, deterministic, produces a
@@ -148,6 +149,12 @@ The prompt's Heuristic 3 turns a relative date into an absolute one whenever the
 conversation states the reference date: the stamp is that date, so a summary keeps
 the dates of the messages it replaces. The zone is a required argument of `compact`:
 a caller cannot summarise an undated history by forgetting it.
+
+What the summarizer reads of a message is what every model reads of it
+(`message_view.content_for_model`), then the calls it made. The rest of a list-shaped
+content — the signature of a reasoning, a provider's own tool traffic — is no part of
+the conversation: measured 2026-12-22 on the dev threads, 110 913 characters instead
+of 313 004.
 
 ## 3. SSE events on the wire
 
@@ -241,7 +248,7 @@ Defined in `apps/api/src/infrastructure/observability/metrics_compaction.py`.
 | `compaction_duration_seconds` | Histogram | — | Legacy (kept for backward-compat) |
 | `compaction_tokens_saved` | Histogram | — | Per-compaction savings |
 | `compaction_cost_tokens_total` | Counter | `token_type` (prompt/completion) | LLM cost |
-| `compaction_errors_total` | Counter | `error_type` (llm_failure/unexpected) | Failures |
+| `compaction_errors_total` | Counter | `error_type` (llm_failure/unexpected) | Failures; `llm_failure` counts a summary its provider did not finish too |
 | `compaction_writer_unavailable_total` | Counter | `reason` | Start/done events dropped (no stream writer) |
 | `compaction_overflow_replays_total` | Counter | `outcome` (`replayed`/`replay_overflowed`/`refused_<reason>`) | Turns the model's window refused, and what became of their one replay |
 
@@ -256,6 +263,7 @@ per-chunk call duration and the turns the window refused, by outcome.
 |---|---|---|
 | Single LLM call past the `compaction` slot's timeout | `asyncio.wait_for(per_chunk)` | Never sent again — the summary may be running and billed (Q3 of 2026-10-28); `TimeoutError` → `_truncation_fallback` |
 | Provider down (retries exhausted) | `tenacity.reraise=True` | Re-raised inside `_compact_impl_llm` → caught by outer `compact()` → `_truncation_fallback` |
+| The summary comes back declined, cut or empty | `NoFinishedAnswer` out of `_summarize_chunk` (`llm/answer_text.required_answer`, ADR-285) | `_truncation_fallback` with the reason, never asked again: a summary replaces the messages it covers, so what it lacks would be lost for good (before 2026-12-22 an empty one did replace them) |
 | Compaction global budget exceeded (lifted to one whole `compaction` call) | `asyncio.wait_for(global)` in `compact()` | `TimeoutError` → `_truncation_fallback` with `reason="global_timeout"` |
 | Cloudflare-style idle cut | `iter_with_keepalive` pulses every 15 s | Stream stays open |
 | Unexpected non-LLM exception | `except Exception` in `compact()` | `_truncation_fallback` with `reason="unexpected:<Type>"` |

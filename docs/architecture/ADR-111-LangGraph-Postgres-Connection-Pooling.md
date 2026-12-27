@@ -169,3 +169,18 @@ per-call lock is a no-op. Full rollback = revert the release.
 - Two structured upgrade tripwires: the #7259 canary (remove the override when
   upstream ships the fix) and the store-pattern canary (re-audit the override
   if the store's `_cursor` changes shape).
+
+## Amendment 2026-12-23 — the library's own cursor is pool-aware: the override is gone
+
+The canary fired as written. langgraph-checkpoint-postgres 3.2.1, pinned on 2026-12-23,
+fixes #7259: `AsyncPostgresSaver._cursor` takes its instance lock around a single shared
+connection only, and no lock at all around a pool, which is what decision 2 copied from
+the store. The `_cursor` override of `InstrumentedAsyncPostgresSaver` is removed with the
+two canaries that ordered its removal.
+
+What LIA needs of the cursor is still held, whoever provides it: on a pool two cursors
+overlap, on one connection they stay serialized
+(`tests/unit/domains/conversations/test_checkpointer_pool.py::TestCursorConcurrency`), and
+the concurrent graph runs on real PostgreSQL still pass
+(`tests/integration/test_langgraph_pool_concurrency.py`). A bump that took the
+pool-awareness away would fail the first.

@@ -1,6 +1,7 @@
 'use client';
 /**
- * One lane of the board: a category, across the columns (ADR-276).
+ * One lane of the board — what is filed nowhere, a category, or a built-in
+ * lane — across the columns (ADR-276).
  *
  * A lane is a header and, under it, one cell per column drawn. Three things
  * here are decisions, not styling:
@@ -14,10 +15,14 @@
  * - **An empty lane is its header, and its header is a drop target.** A lane
  *   that holds nothing draws no row of empty cells; releasing a card on its
  *   header files the card there and leaves it in its column.
- * - **A lane the dragged card may not enter is closed, visibly.** The category
- *   is the OWNER's: a ticket changes lane only when the reader owns it, and
- *   only towards their own lanes. A closed lane is dimmed and none of its
- *   targets accept the drop — the board never offers what the server refuses.
+ * - **A lane the dragged card may not enter is closed, visibly.** Where a
+ *   ticket is filed is its OWNER's: it changes lane only when the reader owns
+ *   it, and only towards a lane they may file in. A closed lane is dimmed and
+ *   none of its targets accept the drop — the board never offers what the
+ *   server refuses.
+ * - **A built-in lane says who reads it.** « Ideas » and « Bugs » are on every
+ *   board and their tickets are held by the administration: the header says
+ *   so, in words, since a card filed there is read by other people.
  *
  * - **A thin rule marks each column off the one before it.** With six columns
  *   across and a ground per lane, nothing said where a column ended (owner,
@@ -34,13 +39,13 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
-import { SortableCard, type CardHandlers } from '@/components/workboard/Column';
+import { SortableCard, type CardHandlers } from '@/components/workboard/SortableCard';
 import { TicketCard } from '@/components/workboard/TicketCard';
 import { ChevronDown, ChevronRight, Plus } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { partyLabel, type PeerName } from '@/lib/workboard/display';
 import { cellDroppableId, laneDroppableId } from '@/lib/workboard/dnd';
-import { laneIcon, partyIcon } from '@/lib/workboard/icons';
+import { laneIcon, laneKindOf, partyIcon } from '@/lib/workboard/icons';
 import type { LaneView } from '@/lib/workboard/lanes';
 import type { TicketRow } from '@/types/workboard';
 
@@ -89,6 +94,30 @@ function LaneOwner({ lane, peers }: { lane: LaneView; peers: readonly PeerName[]
   );
 }
 
+/**
+ * Who holds what is filed in a built-in lane — said once, on its header.
+ *
+ * On a phone the sentence takes a line of its own under the lane's name: on
+ * the name's line it pushed the « + » alone onto a second one.
+ */
+function LaneHolder({ lane, ownLine }: { lane: LaneView; ownLine: boolean }) {
+  const { t } = useTranslation();
+  if (lane.feedbackLane === null) return null;
+  return (
+    <span
+      className={cn(
+        'inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground',
+        // Under the name, past the fold button's width and the gap after it.
+        ownLine && 'order-last basis-full pl-10'
+      )}
+      data-testid={`lane-holder-${lane.key}`}
+    >
+      {partyIcon('admin', 'h-3 w-3 shrink-0')}
+      <span className="min-w-0 break-words">{t('workboard.lanes.read_by_admins')}</span>
+    </span>
+  );
+}
+
 interface LaneHeaderProps {
   lane: LaneView;
   name: string;
@@ -103,7 +132,7 @@ interface LaneHeaderProps {
   /** Stick under the application header — the phone, where the page scrolls. */
   pinned: boolean;
   onToggle: () => void;
-  onAdd?: (categoryId: string | null) => void;
+  onAdd?: (lane: string) => void;
 }
 
 function LaneHeader({
@@ -135,7 +164,7 @@ function LaneHeader({
     >
       {/* Sticks to the left edge of the board's own scroller, so the name of a
           lane stays readable while the columns scroll under it. */}
-      <div className="sticky left-3 flex w-max max-w-full items-center gap-2">
+      <div className="sticky left-3 flex w-max max-w-full flex-wrap items-center gap-2">
         {foldable ? (
           <Button
             variant="ghost"
@@ -158,10 +187,11 @@ function LaneHeader({
           <span className="h-8 w-8 shrink-0" aria-hidden="true" />
         )}
         <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
-          {laneIcon(lane.categoryId !== null, 'h-4 w-4 shrink-0 text-primary')}
+          {laneIcon(laneKindOf(lane), 'h-4 w-4 shrink-0 text-primary')}
           <span className="min-w-0 break-words">{name}</span>
         </h3>
         <LaneOwner lane={lane} peers={peers} />
+        <LaneHolder lane={lane} ownLine={pinned} />
         <span
           className="shrink-0 text-xs text-muted-foreground"
           data-testid={`lane-count-${lane.key}`}
@@ -174,7 +204,7 @@ function LaneHeader({
             size="icon"
             className="h-8 w-8 shrink-0"
             aria-label={t('workboard.lanes.add_ticket', { name })}
-            onClick={() => onAdd(lane.categoryId)}
+            onClick={() => onAdd(lane.key)}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -267,6 +297,8 @@ function LaneCell({
 
 export interface LaneProps {
   lane: LaneView;
+  /** How the lane reads: its category's name, or the locale's name for it. */
+  name: string;
   /** The columns to draw a cell for: every column from `lg` up, one on a phone. */
   statuses: readonly string[];
   /** The cards of one cell of this lane, in the column's order. */
@@ -280,12 +312,13 @@ export interface LaneProps {
   /** Pin the header under the application header — the phone. */
   pinned?: boolean;
   onToggle: () => void;
-  onAdd?: (categoryId: string | null) => void;
+  onAdd?: (lane: string) => void;
   cards: CardHandlers;
 }
 
 export function Lane({
   lane,
+  name,
   statuses,
   cell,
   folded,
@@ -298,7 +331,6 @@ export function Lane({
   cards,
 }: LaneProps) {
   const { t } = useTranslation();
-  const name = lane.name ?? t('workboard.lanes.unfiled');
   const cells = statuses.map(status => ({ status, tickets: cell(status) }));
   // What the header counts is what is drawn under it: every column from `lg`
   // up, the ONE column a phone shows below it — a header saying twelve above

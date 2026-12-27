@@ -25,6 +25,7 @@ from src.domains.users.user_data_map_global import GLOBAL_TABLE_RULES
 from src.domains.users.user_data_map_language import LANGUAGE_TABLE_RULES
 from src.domains.users.user_data_map_news import NEWS_TABLE_RULES
 from src.domains.users.user_data_map_notifications import NOTIFICATION_TABLE_RULES
+from src.domains.users.user_data_map_resident import RESIDENT_TABLE_RULES
 from src.domains.users.user_data_map_training import TRAINING_TABLE_RULES
 from src.domains.users.user_data_map_vault import VAULT_TABLE_RULES
 from src.domains.users.user_data_map_workboard import WORKBOARD_TABLE_RULES
@@ -422,6 +423,13 @@ TABLE_RULES: dict[str, TableRule] = {
     ),
     "mail_analysis_items": _PURGED_FULL,
     "mail_analysis_sender_rules": _PURGED_FULL,
+    # LIA's own mailbox (2026-12-23): what became of each e-mail the person sent it, and
+    # each e-mail LIA sent them — identifiers, instants and outcomes, never a word of an
+    # e-mail. Their own record: exported (the claim columns are the server's fencing).
+    "lia_mailbox_messages": _PURGED_FULL,
+    "lia_mailbox_sent": _PURGED_FULL,
+    # An account lived in by a model (2026-12-22): its state, its sessions, its notebook.
+    **RESIDENT_TABLE_RULES,
     # Where a record of the Tools came from (the « Source » badge, 2026-11-25): the mail an
     # event, a task or a reminder was made or changed from — the person's own, exported.
     "record_sources": _PURGED_FULL,
@@ -496,11 +504,6 @@ TABLE_RULES: dict[str, TableRule] = {
         "packages), portable by nature.",
     ),
     "rag_spaces": _PURGED_FULL,
-    "rag_corpus_revisions": TableRule(
-        data_class=TableDataClass.USER_CASCADE,
-        export=ExportPolicy.EXCLUDED,
-        reason="Content-free lexical cache revisions cascade with their space; documents supply the portable record.",
-    ),
     "attachments": _PURGED_FULL,
     "conversation_attachment_usages": TableRule(
         data_class=TableDataClass.USER_CASCADE,

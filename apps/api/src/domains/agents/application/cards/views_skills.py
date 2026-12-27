@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final
 
+from src.domains.agents.application.cards.checks import starts_from_nothing
 from src.domains.agents.application.cards.engine import choice_words, enumerated
 from src.domains.agents.application.cards.model import (
     CardContext,
@@ -26,7 +27,7 @@ from src.domains.agents.application.cards.model import (
 from src.domains.agents.application.cards.shared import DOWNLOAD_STARTS, PERMANENT, size_words
 from src.domains.agents.display.icons import Icons
 
-__all__ = ["SKILL_VIEWS", "files_count", "servers"]
+__all__ = ["SKILL_VIEWS", "files_and_sizes", "files_count", "servers"]
 
 _FAMILY: Final = "skill"
 
@@ -35,6 +36,7 @@ _PLUGIN_FILE: Final = "plugin_file_upload"
 _PLUGIN_LINK: Final = "plugin_url_import"
 _SKILL_FILE: Final = "skill_file_upload"
 _LIBRARY: Final = "skill_library_import"
+_PROPOSAL: Final = "skill_proposal_install"
 _SKILL_REMOVED: Final = "skill_to_delete"
 _SKILL_DOWNLOAD: Final = "skill_to_download"
 _RESTORED: Final = "skill_to_restore"
@@ -79,6 +81,25 @@ def files_count(value: object, context: CardContext) -> str:
     if not isinstance(value, list):
         raise ValueError("Files that are not a list")
     return str(len(value))
+
+
+def files_and_sizes(value: object, context: CardContext) -> str:
+    """A package's files, one a line: each by its path and what it weighs.
+
+    The card of a proposed skill shows no file's text, so what it installs is
+    described by exactly this list — a single file stays on its row.
+    """
+    if not isinstance(value, list) or not all(isinstance(item, Mapping) for item in value):
+        raise ValueError("Files that are not a list of files")
+    return "\n".join(_file_words(file, context) for file in value)
+
+
+def _file_words(file: Mapping[str, object], context: CardContext) -> str:
+    """One file: « SKILL.md (1.2KB) »."""
+    path = file.get("path")
+    if not isinstance(path, str) or not path:
+        raise ValueError("A file with no path")
+    return f"{path} ({size_words(file.get('size_bytes'), context)})"
 
 
 def _file_import(root: str, quota: str, replacement: str) -> View:
@@ -228,6 +249,44 @@ SKILL_VIEWS: Final[Mapping[str, View]] = {
     "skill_file.upload": _file_import(_SKILL_FILE, "skills", "card.note.skill_replaced"),
     "skill_library.install": _library(update=False),
     "skill_library.update": _library(update=True),
+    # A skill LIA proposed in the chat, installed on a confirmation: the card
+    # states what the proposal's own card states, and where its files are read.
+    "skill_proposal.install": View(
+        nature=Nature.RUN,
+        family=_FAMILY,
+        facts=(
+            Fact(f"{_PROPOSAL}.name", "card.label.skill"),
+            Fact(f"{_PROPOSAL}.description", "card.label.description", Kind.BLOCK),
+            Fact(f"{_PROPOSAL}.replaces", "card.label.replaces"),
+            Fact(
+                f"{_PROPOSAL}.files",
+                "card.label.files",
+                Kind.OWN,
+                words=files_and_sizes,
+                icon=Icons.FILE,
+            ),
+            Fact(f"{_PROPOSAL}.changes.added", "card.label.added", icon=Icons.FILE),
+            Fact(f"{_PROPOSAL}.changes.modified", "card.label.modified", icon=Icons.FILE),
+            Fact(f"{_PROPOSAL}.changes.removed", "card.label.removed", icon=Icons.FILE),
+        ),
+        hidden={f"{_PROPOSAL}.request": _AN_IDENTIFIER},
+        consequences=(
+            Consequence("card.note.skill_replaced", f"{_PROPOSAL}.replaces", said_when_set),
+            Consequence("card.note.proposal_files_on_its_card"),
+        ),
+        consistent=starts_from_nothing(_PROPOSAL),
+        # Installed meanwhile by its own card's button: the result says so — the
+        # one thing the act returns that a person reads (a fresh install returns
+        # the skill's identifier, which names nothing to them).
+        returned=(
+            Fact(
+                f"{_PROPOSAL}.already_installed",
+                "card.label.outcome",
+                Kind.CHOICE,
+                choices="skill_proposal_already_installed",
+            ),
+        ),
+    ),
     "skill_settings.delete": View(
         nature=Nature.DELETE,
         family=_FAMILY,

@@ -108,8 +108,9 @@ silence, et servir un modèle neutre depuis un normaliseur par fournisseur.
    phrase ; `summary` sert `gist`, `key_points`, `actions`, `category`,
    `importance` à la place du corps. Un niveau inconnu est réparé en `full`
    et journalisé (le validateur sémantique n'impose pas les enums). La
-   pagination est opaque (`page_token` : `pageToken` Gmail, URL `@odata.nextLink`
-   Graph — refusée hors de `api_base_url` —, décalage décimal IMAP), et
+   pagination est opaque (`page_token` : `pageToken` Gmail, un instant ou l'URL
+   `@odata.nextLink` de Graph — refusée hors de `api_base_url` —, l'identifiant du
+   dernier message listé en IMAP ; amendement du 2026-12-25), et
    `result_size_estimate` est l'estimation du FOURNISSEUR ou rien — Gmail la
    donne, Graph seulement quand `@odata.count` est demandé, IMAP jamais ; la
    taille de la page n'est ni une estimation ni un compte et n'est plus
@@ -680,3 +681,107 @@ la recherche répondait NOT_FOUND et le transfert s'arrêtait.
 `test_mail_folders.py::TestOutlookReadsTheWholeMailbox` (faux Graph : dossier connu par son rôle,
 dossier de la personne par son nom, dossier absent, liste coupée, liste d'identifiants). Aucune
 preuve sur une vraie boîte Outlook (accord du propriétaire requis).
+
+## Amendement 2026-12-25 — le chat lit au-delà de ce qu'une page écarte
+
+L'amendement du 2026-10-13 faisait publier à `get_emails_tool` le compte que Graph écarte sur sa
+page. La réponse restait incomplète : dite partielle, mais courte. L'outil demande désormais son
+nombre à `connectors/readable_mail.search_readable_mail`
+([ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md), amendement du
+même jour), qui lit au-delà, dans des bornes. Dans cet outil, `set_aside_on_page` compte donc les
+seuls e-mails de LIA, et `search_truncated` dit une recherche arrêtée avant le nombre demandé.
+La liste et la suppression des brouillons passent par la même porte (`search_mailbox_drafts`) : « mes
+3 derniers brouillons à Paul d'avant octobre » en rendait un sur Outlook, et les supprimer en jetait
+un en disant qu'il n'en restait pas. Au bord du client, une page amincie le dit toujours.
+La liste d'Outlook porte aussi les destinataires en copie cachée, que la règle des e-mails de LIA lit.
+
+**La page suivante part du dernier message listé, jamais d'un rang.** Le jeton d'iCloud était un
+décalage et celui de Graph compte des places : ce qu'on archivait entre deux pages en cachait autant,
+sans un mot. Celui d'iCloud est l'identifiant du dernier message listé (`apple_listing.py`), celui
+d'Outlook l'instant avant lequel tout le reste est arrivé (`outlook_listing.py` : la même requête,
+bornée en tête de son `$filter`). Une recherche par mots sur Graph n'a pas d'instant : sa page le dit
+(`page_token_counts_places`), et la porte relit la fin de ce qu'elle a montré. Un jeton que ces deux
+clients n'ont pas écrit est refusé avant toute requête.
+
+**Un message envoyé le dit aussi quand tous les dossiers sont lus.** `in:anywhere` ne marquait `SENT`
+aucun message d'Outlook, quand Gmail le dit de chacun : une demande écrite à la boîte de LIA
+revenait donc parmi les e-mails trouvés, et un message envoyé depuis un alias n'était pas dit de la
+personne ([ADR-412](ADR-412-Who-The-Person-Is-And-Which-Side-They-Are-On.md)). Le client le lit
+désormais du dossier où le message se trouve (`GraphMailQuery.was_sent`), l'identifiant des Éléments
+envoyés étant demandé en même temps que celui du dossier exclu, une seule fois par client
+(`_well_known_folder_ids`) quel que soit le nombre de pages. Une liste d'identifiants
+(`list_message_refs`) ne le demande pas. iCloud ne change pas : `in:anywhere` y lit la seule boîte de
+réception.
+
+**Preuves.** `test_mail_folders.py::TestOutlookReadsTheWholeMailbox`,
+`test_readers_past_lia_mail.py::test_a_search_of_every_folder_leaves_out_what_the_person_wrote_to_lia`,
+`test_apple_listing.py`, `test_outlook_listing.py` (clients réels sur transports simulés). Aucune
+preuve sur une vraie boîte Outlook ni iCloud.
+
+## Amendement 2026-12-26 — « reçus » est le côté de la lecture, jamais `-in:sent`, et aucune fenêtre implicite
+
+« Mes 5 derniers e-mails reçus » en montrait 4 en production : le cinquième était une note que le
+propriétaire s'était envoyée, que Gmail garde UNE fois, libellée `SENT` et `INBOX`. Ses règles depuis :
+le nombre demandé est le nombre montré ; un e-mail qu'il s'envoie est important et jamais écarté ;
+seuls les échanges avec la boîte de LIA le sont
+([ADR-412](ADR-412-Who-The-Person-Is-And-Which-Side-They-Are-On.md), amendement du même jour, pour ce
+qu'en lit la réponse).
+
+1. **Une recherche sans dossier lit le côté reçu à la porte.** `normalize_gmail_query` quitte
+   `emails_tools` pour `emails/mail_query.py` et rend une `NormalizedMailQuery` (`text`,
+   `received_only`). Une recherche sans dossier (« from:john », « is:unread ») n'écrit plus `-in:sent`,
+   où Gmail perdait la note à soi-même, mais `-in:draft` et le côté reçu :
+   `search_readable_mail(received_by=…)` passe outre ce que la personne a écrit sans le recevoir (envoyé
+   aux seuls autres, brouillon), par le prédicat d'auteur unique, et lit au-delà jusqu'au nombre demandé
+   ([ADR-427](ADR-427-LIA-Has-A-Mailbox-Of-Its-Own-A-Private-Line-With-One-Person.md), amendement du
+   même jour). Un `-in:sent` écrit par un modèle sans dossier devient ce côté ; `from:me` lit les envois
+   de la personne ; un dossier nommé se lit tel qu'écrit, car Outlook et iCloud écartent un dossier nié
+   par dossier à côté d'un dossier nommé. Le listing de la boîte de réception ne change pas : il garde
+   tout ce qu'elle contient. Outlook et iCloud lisent la seule boîte de réception pour une recherche
+   sans dossier : seul y change le cas rare d'un message écrit par la personne aux seuls autres et rangé
+   dans la boîte de réception, désormais passé outre d'une recherche de reçus.
+2. **Aucune fenêtre que la personne n'a pas dite.** L'`after:` de 90 jours ajouté à toute requête sans
+   date (`gmail_default_search_days`, présent depuis la v1.0.0 « contre l'explosion de jetons ») rendait
+   moins que le nombre demandé sur une boîte calme, en le présentant comme tout, et une recherche ne
+   trouvait jamais un message plus ancien : `max_results` borne déjà la taille. Le réglage, ses
+   constantes et ses clés de gabarit sont retirés.
+3. **Une page au plafond le dit.** Un nombre demandé au-dessus du plafond publié
+   (`emails_tool_default_max_results`) arrive à l'outil ramené au plafond
+   ([ADR-184](ADR-184-Published-Bounds-And-Non-Prescriptive-Verdicts.md)) ; une page pleine qui a une suite le dit
+   désormais en mots (`page_ceiling`, `email_reading.what_the_page_leaves_out`), jamais « ce sont tous
+   tes e-mails ».
+
+**Coût fournisseur** ([ADR-414](ADR-414-A-Provider-Call-Is-Spent-On-What-Changed.md)) : inchangé tant
+qu'aucun envoi de la personne aux seuls autres ne répond à une recherche sans dossier ; sinon, sur
+Gmail, une lecture de message par envoi passé outre, bornée par `MAIL_PASSED_OVER_MAX`, et parfois une
+page de liste de plus. Outlook et iCloud : inchangés. La fenêtre retirée n'ajoute aucune requête.
+
+**Preuves.** `test_mail_query.py` ; `test_readable_mail.py::TestTheReceivedSide` (les trois clients
+réels sur transports simulés) ; `test_get_emails_received_side.py`, où un mutant en mémoire qui oublie
+le côté est attrapé sur Gmail. Aucune preuve sur une vraie boîte.
+
+## Amendement 2026-12-27 — sur iCloud, un mot accentué se cherche
+
+Sur iCloud, toute recherche dont un mot sortait de l'ASCII (« réunion », « 会议 ») échouait avant
+d'être envoyée : la bibliothèque écrit une recherche IMAP en US-ASCII. Le défaut touchait la recherche
+d'e-mails, les listes d'identifiants et les brouillons, qui lisent tous leur page par
+`apple_listing.page_below`.
+
+- **Une porte** : `clients/apple_imap.search_uids`. Une recherche en ASCII part à l'octet près comme
+  avant. Dans une autre écriture, chaque chaîne qui en a besoin part en littéral d'octets UTF-8 sous
+  `CHARSET UTF-8` ; une chaîne entre guillemets n'admet que 7 bits (RFC 3501 §4.3), ce que
+  `charset="UTF-8"` seul ne respecterait pas. `test_apple_search_characters.py` refuse un autre
+  chemin : ailleurs, les clients Apple ne cherchent que des identifiants ou un dossier entier.
+- **Un refus est dit, jamais lu comme « aucun e-mail »** : si le serveur refuse la recherche (`BAD`,
+  `NO` sans motif ou `[BADCHARSET]`), l'assistant l'apprend et peut chercher un mot sans accent
+  (`SEARCH_CHARACTERS_REFUSED`). C'est une réponse : ni redemandée, ni comptée au disjoncteur, que
+  toutes les boîtes iCloud partagent. Un `NO` qui nomme un autre motif (`[UNAVAILABLE]`) reste une
+  panne, réessayée comme avant. Le journal porte le statut et le code, jamais les mots.
+- **Coût** ([ADR-414](ADR-414-A-Provider-Call-Is-Spent-On-What-Changed.md)) : toujours une commande de
+  recherche. Dans une lecture bornée (`core/read_budget`), chaque littéral compte deux envois de plus :
+  une recherche d'un mot accentué en prend sept, sous les huit de `DISCUSSION_READ_CALL_LIMIT_DEFAULT`.
+
+**Prouvé sur un serveur simulé seulement** (`imap_wire.py`, vraie bibliothèque sur des octets IMAP). Que
+le serveur d'iCloud accepte `CHARSET UTF-8` n'est pas mesuré : le contrôle d'une routine qui attend un
+e-mail n'y envoie donc toujours que des mots sans accent
+([ADR-322](ADR-322-One-Clock-Per-Routine.md), amendement du même jour).

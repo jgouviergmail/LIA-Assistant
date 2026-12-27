@@ -312,6 +312,33 @@ class TestConversationOrchestrator:
         assert types == frozenset({"microsoft_outlook", "apple_calendar"})
 
     @pytest.mark.asyncio
+    async def test_get_user_connector_grants_leaves_out_the_assistants_own_mailbox(
+        self, orchestrator, mock_db, sample_user_id
+    ):
+        """LIA's mailbox is another Google account: its Gmail scopes are not the person's.
+
+        Counted, they would read as « the person's Gmail is granted » on an account whose
+        only mail connector is Apple's, or none at all.
+        """
+        from src.domains.connectors.models import ConnectorType
+
+        lias_mailbox = MagicMock(
+            scopes=["https://www.googleapis.com/auth/gmail.modify"],
+            connector_type=ConnectorType.GOOGLE_LIA_MAILBOX,
+        )
+        icloud = MagicMock(scopes=None, connector_type=ConnectorType.APPLE_EMAIL)
+        mock_scalars = MagicMock()
+        mock_scalars.all = MagicMock(return_value=[lias_mailbox, icloud])
+        mock_result = MagicMock()
+        mock_result.scalars = MagicMock(return_value=mock_scalars)
+        mock_db.execute = AsyncMock(return_value=mock_result)
+
+        scopes, types = await orchestrator._get_user_connector_grants(sample_user_id, mock_db)
+
+        assert scopes == []
+        assert types == frozenset({"apple_email"})
+
+    @pytest.mark.asyncio
     async def test_get_user_connector_grants_queries_active_connectors_only(
         self, orchestrator, mock_db, sample_user_id
     ):

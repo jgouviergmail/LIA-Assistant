@@ -187,7 +187,8 @@ async def get_checkpointer() -> InstrumentedAsyncPostgresSaver:
 
         try:
             # Create INSTRUMENTED checkpointer on the pool. The wrapper adds
-            # Prometheus metrics and the pool-aware _cursor override (ADR-111).
+            # Prometheus metrics; the library's own cursor is pool-aware since
+            # langgraph-checkpoint-postgres 3.2.1 (ADR-111 amendment 2026-12-23).
             serde = JsonPlusSerializer(allowed_msgpack_modules=_CHECKPOINT_ALLOWED_MODULES)
             _checkpointer = InstrumentedAsyncPostgresSaver(conn=pool, serde=serde)
 

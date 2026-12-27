@@ -2,9 +2,11 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useState, useLayoutEffect } from 'react';
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
+import { toast } from 'sonner';
 import type { UseVoiceInputOptions } from '@/hooks/useVoiceInput';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import type { Language } from '@/i18n/settings';
+import { VoiceInputRefused } from '@/lib/voice-input-service';
 import en from '../../../../locales/en/translation.json';
 import fr from '../../../../locales/fr/translation.json';
 import { SelectionAssistProvider } from '../SelectionAssistProvider';
@@ -113,6 +115,21 @@ it('offers dictation in a focused empty field even without text assists, and sta
   await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
   await user.click(screen.getByRole('button', { name: STOP }));
   expect(state.stop).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [new Error('socket died'), en.selectionAssist.voice.dictation_failed],
+  [new VoiceInputRefused('errors.chat.usage_limit_exceeded'), en.errors.chat.usage_limit_exceeded],
+])('says why a dictation failed: %s', async (failure, sentence) => {
+  const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const { user } = draw();
+  await user.click(await screen.findByRole('button', { name: DICTATE }));
+  await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+
+  act(() => state.voice?.onError?.(failure));
+
+  // A spend ceiling's refusal reads the chat's own sentence, never « dictation failed ».
+  expect(said).toHaveBeenCalledExactlyOnceWith(sentence);
 });
 
 it('keeps dictation available after ordinary typing at the focused caret', async () => {

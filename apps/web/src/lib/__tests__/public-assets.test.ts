@@ -25,7 +25,7 @@ it('reads the shapes of a 3D companion, raw bytes like any other asset', async (
     vi.fn(async () => response)
   );
   const { signal } = new AbortController();
-  expect(await readPublicAssetResponse('/avatars/bip3d/v1/model.bin', signal)).toBe(response);
+  expect(await readPublicAssetResponse('/avatars/bip3d/v2/male.bin', signal)).toBe(response);
 });
 it.each([
   'https://other.test/sound.mp3',

@@ -1,4 +1,8 @@
-"""Fence native runtime writes on the same PostgreSQL connection as their commit."""
+"""Fence native runtime writes on the same PostgreSQL connection as their commit.
+
+A maintenance act on a runtime's working state is fenced the same way: what it checks
+and what it then does share one transaction (``idle_runtime_snapshot``).
+"""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -14,6 +18,7 @@ from src.core.conversation_execution import ExecutionIdentity, ExecutionRevoked
 from src.core.run_authority import require_runtime_authority
 from src.domains.conversations.execution_authority import (
     NATIVE_CURRENT_EXECUTION,
+    NATIVE_OPEN_EXECUTION,
     authority_parameters,
 )
 from src.domains.conversations.runtime_identity import RuntimeIdentity
@@ -24,6 +29,13 @@ class RetiredConversationRuntime(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__("Conversation runtime retired or identity no longer valid")
+
+
+class RuntimeInUse(RuntimeError):
+    """An execution is open on the conversation: its working state is being read."""
+
+    def __init__(self) -> None:
+        super().__init__("Conversation runtime in use by an open execution")
 
 
 @asynccontextmanager
@@ -67,6 +79,60 @@ async def runtime_write_connection(
             if await cursor.fetchone() is None:
                 raise ExecutionRevoked()
         yield connection
+
+
+@asynccontextmanager
+async def idle_runtime_snapshot(
+    source: _ainternal.Conn, lock: asyncio.Lock, *, runtime_id: UUID
+) -> AsyncIterator[AsyncConnection[DictRow]]:
+    """Lend ONE snapshot in which the runtime is current and nothing runs on it.
+
+    The fence of a maintenance act on a runtime's working state (ADR-022 amendment
+    2026-12-23), as ``runtime_write_connection`` is the fence of a write: what is
+    checked and what is then done share one transaction on one connection. It differs
+    where a maintenance act differs from a write:
+
+    - no execution owns it, so it requires that NONE is open, read in the snapshot every
+      later statement of the transaction reads (REPEATABLE READ). An execution admitted
+      afterwards is invisible to it, and so is everything that execution saves;
+    - it holds the conversation's KEY, never its row: a retirement (reset, delete,
+      account erasure) waits for it exactly as it waits for a write, while the row's
+      ordinary columns stay free, so nothing a turn writes on its conversation waits;
+    - it never waits for a retirement in flight (``NOWAIT``): a background act yields.
+
+    Args:
+        source: The saver's pool, or its single connection.
+        lock: The saver's lock, kept only around a single shared connection.
+        runtime_id: The runtime, which names its LangGraph thread.
+
+    Yields:
+        The connection, inside the transaction that holds the snapshot.
+
+    Raises:
+        RetiredConversationRuntime: No live conversation names this runtime.
+        RuntimeInUse: An execution is open on its conversation.
+        psycopg.errors.LockNotAvailable: A retirement holds the conversation.
+        psycopg.errors.SerializationFailure: The conversation was retired meanwhile.
+    """
+    async with borrow_native_connection(source, lock) as connection:
+        async with connection.transaction():
+            async with connection.cursor(row_factory=dict_row) as cursor:
+                await cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                await cursor.execute(
+                    "SELECT id, user_id FROM conversations "
+                    "WHERE runtime_id = %s AND deleted_at IS NULL FOR KEY SHARE NOWAIT",
+                    (runtime_id,),
+                )
+                row = await cursor.fetchone()
+                if row is None:
+                    raise RetiredConversationRuntime()
+                await cursor.execute(
+                    NATIVE_OPEN_EXECUTION,
+                    {"owner_id": row["user_id"], "conversation_id": row["id"]},
+                )
+                if await cursor.fetchone() is not None:
+                    raise RuntimeInUse()
+            yield connection
 
 
 @asynccontextmanager

@@ -26,17 +26,21 @@ Created: 2026-01-30
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
 from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts import load_prompt
+from src.infrastructure.llm.answer_text import parsable_text
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.instrumentation import create_instrumented_config
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.observability.log_facts import log_unreadable_text
 from src.infrastructure.owner_identity import owner_identity_block
+
+if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
 
 logger = structlog.get_logger(__name__)
 
@@ -75,6 +79,7 @@ class ItemFilterService:
         item_previews: list[dict[str, Any]],
         exclude_criteria: str,
         run_id: str | None = None,
+        config: RunnableConfig | None = None,
     ) -> list[int]:
         """
         Filter items based on exclusion criteria.
@@ -83,6 +88,9 @@ class ItemFilterService:
             item_previews: List of item preview dicts with key fields
             exclude_criteria: User's criteria for items to EXCLUDE, in any language
             run_id: Optional run ID for logging
+            config: The turn's RunnableConfig, when the caller runs in one: it carries the
+                tracking callback, and a fresh config drops it — the spend then reaches no
+                ledger (ADR-272).
 
         Returns:
             List of indices of items to KEEP (not matching criteria)
@@ -119,22 +127,24 @@ class ItemFilterService:
             exclude_criteria=exclude_criteria,
         )
 
-        # Create instrumented config
-        config = create_instrumented_config(
-            llm_type="item_filter",
-            tags=["hitl", "item_filter", "for_each"],
-            metadata={
-                "item_count": len(item_previews),
-                "criteria_length": len(exclude_criteria),
-                "run_id": run_id,
-            },
-        )
+        # The turn's config when there is one (its tracker bills the call);
+        # otherwise an instrumented one of its own.
+        if config is None:
+            config = create_instrumented_config(
+                llm_type="item_filter",
+                tags=["hitl", "item_filter", "for_each"],
+                metadata={
+                    "item_count": len(item_previews),
+                    "criteria_length": len(exclude_criteria),
+                    "run_id": run_id,
+                },
+            )
         config = enrich_config_with_node_metadata(config, "item_filter")
 
         try:
             # Call LLM
             result = await self.llm.ainvoke(prompt, config=config)
-            content = result.text
+            content = parsable_text(result)
 
             # Parse the response. An answer naming no readable position keeps every
             # item for the next human confirmation: a safeguard, and no verdict to compare.

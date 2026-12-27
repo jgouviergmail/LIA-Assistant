@@ -1,0 +1,88 @@
+{
+  "id": "outils",
+  "nav": "Outils et autorité",
+  "icon": "wrench",
+  "title": "Outils, autorité et registres",
+  "lede": "Un outil ne décide pas seul d'agir. Une porte, posée sur lui à son enregistrement, lit ce qu'il doit à la personne, inscrit l'effet avant qu'il ait lieu, puis le solde depuis ce que l'outil a réellement retourné. Trois registres gardent ce que LIA a fait, lu et décidé.",
+  "facts": [
+    ["tool_families", "familles d'outils"],
+    ["error_codes", "codes d'erreur"],
+    ["draft_types", "types de brouillon"],
+    ["capabilities", "interrupteurs de capacité"]
+  ],
+  "bricks": ["t.toolsys", "t.application", "t.registers", "f.application", "f.activity", "f.privacy", "f.documents"],
+  "tables": [
+    {"key": "tool_families", "title": "Familles d'outils", "note": "Un module *_tools.py par famille, dans domains/agents/tools."},
+    {"key": "error_codes", "title": "Taxonomie des codes d'erreur", "note": "Membres de ToolErrorCode."},
+    {"key": "capabilities", "title": "Interrupteurs de capacité", "note": "Membres de PlatformCapability : couper retire la capacité, jamais l'enregistrement."}
+  ],
+  "diagrams": [
+    {
+      "caption": "La porte est sur l'outil, pas sur ses appelants : aucun chemin d'exécution ne peut la contourner.",
+      "nw": 168,
+      "gx": 62,
+      "gy": 86,
+      "nodes": [
+        {"id": "fam", "c": 0, "r": 0, "t": "Familles d'outils", "s": "Un module par famille", "icon": "boxes", "brick": "t.toolsys", "path": ["apps/api/src/domains/agents/tools"]},
+        {"id": "base", "c": 0, "r": 1, "t": "Socle d'un outil", "s": "Réponse typée, erreur codée", "icon": "braces", "path": ["apps/api/src/domains/agents/tools/base.py", "apps/api/src/domains/agents/tools/common.py", "apps/api/src/domains/agents/tools/output.py"]},
+        {"id": "deco", "c": 0, "r": 2, "t": "Décorateurs", "s": "Métriques et débit, sur chaque outil", "icon": "gauge", "path": ["apps/api/src/domains/agents/tools/decorators.py", "apps/api/src/domains/agents/utils/rate_limiting.py"]},
+        {"id": "app", "c": 0, "r": 3.4, "t": "Commandes applicatives", "s": "Opérations déclarées, commandes chiffrées", "icon": "sliders-horizontal", "brick": "t.application", "bricks": ["f.application"], "path": ["apps/api/src/domains/agents/application", "apps/api/src/domains/agents/tools/application_action_tools.py"]},
+        {"id": "registry", "c": 1, "r": 0.5, "t": "Registre d'outils", "s": "Chargé au démarrage", "icon": "database", "kind": "store", "path": ["apps/api/src/domains/agents/tools/tool_registry.py"]},
+        {"id": "gated", "c": 1, "r": 1.5, "t": "Porte posée à l'enregistrement", "s": "Enveloppe la coroutine brute", "icon": "lock", "path": ["apps/api/src/domains/agents/effects/runtime.py"]},
+        {"id": "invoke", "c": 1, "r": 2.5, "t": "Invocation", "s": "Autorité du graphe, puis capacité", "icon": "shield-check", "path": ["apps/api/src/domains/agents/effects/invocation.py", "apps/api/src/domains/agents/effects/capability_admission.py"]},
+        {"id": "confirm", "c": 2, "r": 0.5, "t": "Règle de confirmation", "s": "Demander plutôt qu'échouer", "icon": "user-check", "kind": "hitl", "path": ["apps/api/src/domains/agents/registry/confirmation_rule.py", "apps/api/src/domains/agents/effects/confirmation.py", "apps/api/src/domains/agents/effects/preapproval.py"]},
+        {"id": "gate", "c": 2, "r": 1.5, "t": "Porte d'effets", "s": "Le seul endroit où un effet a lieu", "icon": "lock", "kind": "accent", "brick": "t.registers", "path": ["apps/api/src/domains/agents/effects/gate.py", "apps/api/src/domains/agents/effects/scope.py"]},
+        {"id": "grants", "c": 2, "r": 2.5, "t": "Accords permanents", "s": "Acte par acte, cible par cible", "icon": "key-round", "path": ["apps/api/src/domains/agents/authority/standing.py", "apps/api/src/domains/agents/authority/acts.py"]},
+        {"id": "replay", "c": 2, "r": 3.5, "t": "Garde de rejeu", "s": "Un acte ne se joue pas deux fois", "icon": "rotate-ccw", "path": ["apps/api/src/domains/agents/effects/replay_guard.py"]},
+        {"id": "claim", "c": 3, "r": 0.5, "t": "Revendication", "s": "Avant l'effet, en un énoncé", "icon": "badge-check", "path": ["apps/api/src/domains/agents/effects/repository.py", "apps/api/src/domains/agents/effects/digest.py"]},
+        {"id": "run", "c": 3, "r": 1.5, "t": "Exécution de l'outil", "s": "Sans transaction ouverte", "icon": "zap"},
+        {"id": "outcome", "c": 3, "r": 2.5, "t": "Lecture du résultat", "s": "Un seul prédicat de succès", "icon": "scan-search", "path": ["apps/api/src/domains/agents/effects/outcome.py", "apps/api/src/core/tool_outcome.py"]},
+        {"id": "turnend", "c": 3, "r": 3.5, "t": "Fin de tour", "s": "Une ligne par tour, une seule fois", "icon": "scroll", "path": ["apps/api/src/domains/agents/effects/decision_recorder.py", "apps/api/src/domains/agents/effects/turn_summary.py"]},
+        {"id": "eff", "c": 4, "r": 0, "t": "Effets", "s": "Une action", "icon": "scroll", "kind": "store", "brick": "t.registers", "bricks": ["f.activity"], "path": ["apps/api/src/domains/agents/effects/models.py"]},
+        {"id": "trt", "c": 4, "r": 1, "t": "Consultations", "s": "Une lecture, sans la faire payer", "icon": "scroll", "kind": "store", "path": ["apps/api/src/domains/agents/effects/treatments.py", "apps/api/src/domains/agents/effects/treatment_recorder.py"]},
+        {"id": "dec", "c": 4, "r": 2, "t": "Décisions", "s": "Un tour", "icon": "scroll", "kind": "store", "bricks": ["f.activity"], "path": ["apps/api/src/domains/agents/effects/decisions.py", "apps/api/src/domains/agents/effects/decision_repository.py"]},
+        {"id": "chain", "c": 4, "r": 3, "t": "Chaîne scellée", "s": "Par compte, vérifiable", "icon": "link", "bricks": ["f.privacy"], "path": ["apps/api/src/domains/agents/effects/notary.py", "apps/api/src/domains/agents/effects/chain_digest.py", "apps/api/src/domains/agents/effects/chain_verify.py"]},
+        {"id": "integ", "c": 4, "r": 4, "t": "Intégrité et extractions", "s": "Ce qui manque est dit", "icon": "file-text", "bricks": ["f.privacy"], "path": ["apps/api/src/domains/agents/effects/integrity.py", "apps/api/src/domains/agents/effects/export_router.py", "apps/api/src/domains/agents/effects/article12_export.py"]}
+      ],
+      "zones": [
+        {"id": "regs", "t": "Registres", "nodes": ["eff", "trt", "dec", "chain", "integ"]}
+      ],
+      "edges": [
+        {"a": "fam", "b": "registry"},
+        {"a": "base", "b": "registry"},
+        {"a": "deco", "b": "gated"},
+        {"a": "registry", "b": "gated"},
+        {"a": "gated", "b": "invoke"},
+        {"a": "app", "b": "invoke", "l": "opération"},
+        {"a": "gated", "b": "gate", "l": "pose"},
+        {"a": "gate", "b": "confirm", "l": "à confirmer"},
+        {"a": "grants", "b": "gate", "l": "répondent"},
+        {"a": "gate", "b": "claim", "l": "admis"},
+        {"a": "claim", "b": "run"},
+        {"a": "run", "b": "outcome"},
+        {"a": "claim", "b": "eff", "l": "inscrit"},
+        {"a": "outcome", "b": "eff", "l": "solde", "lt": 0.7},
+        {"a": "run", "b": "trt", "l": "lecture"},
+        {"a": "turnend", "b": "dec"},
+        {"a": "dec", "b": "chain", "l": "scelle"},
+        {"a": "replay", "b": "turnend"}
+      ],
+      "scenarios": [
+        {"id": "lecture", "t": "Un outil qui lit", "nodes": ["fam", "registry", "gated", "gate", "claim", "run", "outcome", "trt"], "note": "Une lecture est une consultation : elle est collectée dans une liste que le tour publie, puis écrite en un seul lot."},
+        {"id": "acte", "t": "Un outil qui agit", "nodes": ["fam", "registry", "gated", "gate", "confirm", "grants", "claim", "run", "outcome", "eff"], "note": "L'effet est revendiqué avant d'avoir lieu. Sans confirmation ni accord permanent, la porte demande."},
+        {"id": "preuve", "t": "La preuve", "nodes": ["turnend", "dec", "eff", "trt", "chain", "integ"], "note": "Toute surface de preuve lit le registre, aucune ne l'écrit. Une chaîne se scelle de façon asynchrone et ne se répare jamais."}
+      ]
+    }
+  ],
+  "rules": [
+    {"t": "L'autorité d'exécution est sur l'outil", "d": "Une capacité déclare sa politique ; la porte est installée à l'enregistrement, et un adaptateur MCP se garde lui-même. Une confirmation manquante demande, elle n'échoue pas.", "door": "effects/gate.py", "file": "apps/api/src/domains/agents/effects/gate.py", "adr": [263]},
+    {"t": "Trois registres qui ne s'additionnent jamais", "d": "Une action, une consultation, un tour. Aucune purge n'est livrée : la croissance est mesurée.", "door": "effects/models.py", "file": "apps/api/src/domains/agents/effects/models.py", "adr": [263]},
+    {"t": "Chaque outil porte ses métriques et son débit", "d": "Surtout ceux qui touchent une API payante. C'est une politique, pas un choix par fichier.", "door": "track_tool_metrics, rate_limit", "file": "apps/api/src/domains/agents/tools/decorators.py", "sym": ["track_tool_metrics"]},
+    {"t": "Un outil échoue en retournant, pas en levant", "d": "Ce qu'il retourne est lu par un seul prédicat. Le registre, les métriques et la boucle ReAct le partagent ; un journal d'échec porte le code, jamais le message.", "door": "core/tool_outcome.explicit_success", "file": "apps/api/src/core/tool_outcome.py", "adr": [303], "sym": ["explicit_success"]},
+    {"t": "Une erreur rendue au modèle ne porte ni trace ni paramètre", "d": "Elle se classe par la taxonomie des codes, jamais en cherchant un mot dans un message d'exception.", "door": "ToolErrorCode", "file": "apps/api/src/domains/agents/tools/common.py", "sym": ["ToolErrorCode"]},
+    {"t": "Une extraction de registre est complète", "d": "Un curseur côté serveur remplace tout plafond de lignes. Le compte exact est publié d'abord.", "door": "database/export_stream.py", "file": "apps/api/src/infrastructure/database/export_stream.py", "adr": [273]},
+    {"t": "Tu dispenses LIA de demander, acte par acte et cible par cible", "d": "Un registre déclare chaque type de brouillon, dispensable ou jamais, avec sa raison. Seules la carte et les réglages accordent.", "door": "authority/acts.py", "file": "apps/api/src/domains/agents/authority/acts.py", "adr": [418]},
+    {"t": "Une opération applicative déclare sa carte", "d": "Une vue par opération, un seul moteur, les mots de l'écran. Seul un résultat explicitement validé vaut succès.", "door": "application/cards/", "file": "apps/api/src/domains/agents/application/cards", "adr": [410]},
+    {"t": "Des réponses exactes plutôt qu'estimées", "d": "Calcul, dates, devises, journal, activité, fichiers générés : des outils en lecture seule, pour les deux moteurs.", "door": "agents/calculation/", "file": "apps/api/src/domains/agents/calculation", "adr": [318]}
+  ]
+}

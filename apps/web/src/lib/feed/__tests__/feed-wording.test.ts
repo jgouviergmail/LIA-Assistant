@@ -9,7 +9,7 @@ import en from '../../../../locales/en/translation.json';
 import fr from '../../../../locales/fr/translation.json';
 import type { Language } from '@/i18n/settings';
 import { groupByAddedDay } from '@/lib/feed/days';
-import { cardFacts, cardTitle } from '@/lib/feed/facts';
+import { cardBadges, cardFacts, cardReserve, cardTitle } from '@/lib/feed/facts';
 import type { FeedCard } from '@/lib/feed/schemas';
 import { dayWord, type WhenContext } from '@/lib/feed/when';
 
@@ -104,6 +104,23 @@ describe('what a card says', () => {
       'due tomorrow',
       'Reply expected',
     ]);
+  });
+
+  it('says of a News article that its words hold a figure to check, in the News’ own words', () => {
+    const doubtful = card('news', 'news', { source: 'Public Science', figures_to_check: true });
+
+    expect(cardReserve(doubtful, ctx())).toBe('Chiffre à vérifier');
+    expect(cardReserve(doubtful, ctx('en'))).toBe('Figure to check');
+    // It speaks of the card's words: neither a fact of the article nor a state of the item.
+    expect(cardFacts(doubtful, ctx())).toEqual(['Public Science']);
+    expect(cardBadges(doubtful, ctx())).toEqual([]);
+  });
+
+  it('says nothing of an article whose figures were all found, nor of another kind', () => {
+    expect(cardReserve(card('news', 'news', { source: 'Public Science' }), ctx())).toBeNull();
+    expect(cardReserve(card('news', 'news', { figures_to_check: false }), ctx())).toBeNull();
+    // The flag is the News' own: the same key on another kind says nothing.
+    expect(cardReserve(card('email', 'mail', { figures_to_check: true }), ctx())).toBeNull();
   });
 
   it('words a ticket in the board’s own words, its column and who moved it', () => {

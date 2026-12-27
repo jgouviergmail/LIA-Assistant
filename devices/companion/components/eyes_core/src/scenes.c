@@ -28,6 +28,9 @@
 #define OVERLAY EYES_STEP_OVERLAY
 #define OFFSTAGE EYES_STEP_OFFSTAGE
 #define JUMP EYES_STEP_JUMP
+#define SNAP EYES_STEP_SNAP
+#define HOLD EYES_STEP_HOLD
+#define OOZE EYES_STEP_OOZE
 
 /* --- Scenes played at rest ------------------------------------------------------------------ */
 
@@ -96,10 +99,10 @@ static const eyes_step_t k_cyclops[] = {
 };
 
 /*
- * The two scenes that use the screen's edges. The looks of their OFFSTAGE steps are places, not
- * gazes (the lids do not follow them), several times further than a look on the screen
- * (EYES_OFFSTAGE_REACH): 85 down is under the screen and gone, 62 leaves the upper half of the
- * eyes over its lower edge; 127 across is out by a side.
+ * The scenes that use the screen's edges: these two, the periscope and the ghost, further down.
+ * The looks of their OFFSTAGE steps are places, not gazes (the lids do not follow them), several
+ * times further than a look on the screen (EYES_OFFSTAGE_REACH): 85 down is under the screen and
+ * gone, 62 leaves the upper half of the eyes over its lower edge; 127 across is out by a side.
  *
  * Hide and seek: the eyes drop out of sight, are gone a moment (« where did it go? »), come back
  * up just far enough to look over the edge, one eyebrow raised, to one side, to the other, then
@@ -142,12 +145,21 @@ static const eyes_step_t k_far_away[] = {
     STEP(350, NEUTRAL, 0, 0, NONE, NONE, BLINK),
 };
 
-/* An eye on its own light: the device's dot glows in the top right corner of the screen
+/* An eye on its own light: the device's dot glows in the top right corner of the 1.8's screen
  * (display_out/layer_dot.h), and the face looks up at it, narrows its eyes on it as one reads a
- * dial, and comes back. Played as written: the light does not change corners. */
+ * dial, and comes back. Played as written: the light does not change corners. On a round screen
+ * the dot is at the top, and so is the look (k_check_light_top). */
 static const eyes_step_t k_check_light[] = {
     STEP(550, CURIOUS, 82, -88, NONE, NONE, STILL),
     STEP(1100, SUSPICIOUS, 88, -92, NONE, NONE, STILL | SLOW),
+    STEP(350, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* The same, the light at the top of a round screen, in its middle (light_on_top): played in its
+ * place, up there, the dial read with the same small move. */
+static const eyes_step_t k_check_light_top[] = {
+    STEP(550, CURIOUS, 0, -90, NONE, NONE, STILL),
+    STEP(1100, SUSPICIOUS, 6, -94, NONE, NONE, STILL | SLOW),
     STEP(350, NEUTRAL, 0, 0, NONE, NONE, BLINK),
 };
 
@@ -159,6 +171,68 @@ static const eyes_step_t k_sneeze[] = {
     STEP(520, CLOSED, 0, 14, HOP, NONE, STILL),
     STEP(420, SURPRISED, 0, 0, NONE, NONE, STILL),
     STEP(650, NEUTRAL, 62, 6, NONE, NONE, 0),
+    STEP(350, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* A rally followed from the net: from one side to the other, faster and faster, until the eyes no
+ * longer know which way they point (one big, one small, reeling); a shake of the head. */
+static const eyes_step_t k_tennis[] = {
+    STEP(760, ATTENTIVE, -74, 0, NONE, NONE, STILL),
+    STEP(680, ATTENTIVE, 74, 0, NONE, NONE, STILL),
+    STEP(560, ATTENTIVE, -74, 0, NONE, NONE, STILL),
+    STEP(440, ATTENTIVE, 74, 0, NONE, NONE, STILL),
+    STEP(350, ATTENTIVE, -74, 0, NONE, NONE, STILL),
+    STEP(280, ATTENTIVE, 74, 0, NONE, NONE, STILL),
+    STEP(230, ATTENTIVE, -74, 0, NONE, NONE, STILL),
+    STEP(230, ATTENTIVE, 74, 0, NONE, NONE, STILL),
+    STEP(1400, WAITING, 0, 0, WOBBLE, NONE, STILL),
+    STEP(600, NEUTRAL, 0, 0, SHAKE, NONE, STILL),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* Submarine. The eyes go under; one alone comes up over the edge, slowly, tall as a tube; it turns
+ * to one side, to the other, then sees the person, and shrinks (« seen! »); down in a hurry. Then
+ * both back in their place with a hop, as if they had never left it. */
+static const eyes_step_t k_periscope[] = {
+    STEP(380, NEUTRAL, 0, 85, NONE, NONE, OFFSTAGE | STILL),
+    STEP(700, TAKE, 0, 85, NONE, NONE, OFFSTAGE | STILL | MERGE),
+    STEP(1100, TAKE, 0, 56, NONE, NONE, OFFSTAGE | STILL | MERGE | SLOW),
+    STEP(800, TAKE, -16, 56, NONE, NONE, OFFSTAGE | STILL | MERGE),
+    STEP(900, TAKE, 16, 56, NONE, NONE, OFFSTAGE | STILL | MERGE),
+    STEP(420, TINY, 0, 50, NONE, NONE, OFFSTAGE | STILL | MERGE),
+    STEP(260, NEUTRAL, 0, 85, NONE, NONE, OFFSTAGE | STILL | MERGE),
+    STEP(500, NEUTRAL, 0, 85, NONE, NONE, OFFSTAGE | STILL),
+    STEP(520, HAPPY, 0, 0, HOP, NONE, STILL),
+    STEP(350, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* A bad thought, narrow-eyed and all to itself; caught at it: two pinpoints, held; then the look
+ * goes elsewhere and the face whistles, all innocence; a glance back (still watched); away again. */
+static const eyes_step_t k_innocent[] = {
+    STEP(1500, SUSPICIOUS, 0, 0, NONE, NONE, STILL),
+    STEP(180, TINY, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(520, TINY, 0, 0, NONE, NONE, STILL | SNAP | HOLD),
+    STEP(700, UNIMPRESSED, -78, -12, NONE, NONE, STILL | SLOW),
+    STEP(1600, UNIMPRESSED, -78, -12, SWAY, NONE, STILL),
+    STEP(450, UNIMPRESSED, 45, 0, NONE, NONE, STILL),
+    STEP(800, UNIMPRESSED, -78, -12, NONE, NONE, STILL),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* Counting sheep: a look to one side for the next one, and it jumps by, the eyes hopping across
+ * with it. Two; the third is heavy; at the fourth the eyes no longer open wide, and they shut. A
+ * start: where was I? And back. */
+static const eyes_step_t k_count_sheep[] = {
+    STEP(420, NEUTRAL, -60, 4, NONE, NONE, STILL),
+    STEP(520, NEUTRAL, 60, 4, HOP, NONE, STILL),
+    STEP(460, NEUTRAL, -60, 6, NONE, NONE, STILL),
+    STEP(520, NEUTRAL, 60, 6, HOP, NONE, STILL),
+    STEP(620, WEARY, -54, 12, NONE, NONE, STILL | SLOW),
+    STEP(520, WEARY, 54, 12, HOP, NONE, STILL | SLOW),
+    STEP(820, SLEEPY, -44, 20, NONE, NONE, STILL | SLOW),
+    STEP(520, SLEEPY, 40, 22, HOP, NONE, STILL | SLOW),
+    STEP(1400, CLOSED, 0, 30, NONE, NONE, STILL | SLOW),
+    STEP(700, CURIOUS, -60, 4, NONE, NONE, STILL),
     STEP(350, NEUTRAL, 0, 0, NONE, NONE, BLINK),
 };
 
@@ -447,6 +521,113 @@ static const eyes_step_t k_good_night[] = {
     STEP(900, SLEEPY, 0, 12, NONE, NONE, STILL | SLOW),
 };
 
+/* --- The gags ------------------------------------------------------------------------------- */
+
+/*
+ * A cartoon's timing, on faces far past the sizes of the others: a beat to announce it, the burst
+ * (SNAP: past its place, and ringing), the pose held without a breath (HOLD), then what is left of
+ * it. The dark ones play dead for the gallery. None is ever played over a conversation (react.c),
+ * and none looks like a state of the device: no gag wears the face of an error.
+ */
+
+/* The big take. A wind-up (pressed flat, a beat), the burst (out of its skin, past its place and
+ * ringing), held and shivering; then it sinks in: two pinpoints, held; and back, not quite
+ * steady. */
+static const eyes_step_t k_big_take[] = {
+    STEP(150, SQUASHED, 0, 14, NONE, NONE, STILL | SNAP),
+    STEP(130, SQUASHED, 0, 14, NONE, NONE, STILL | SNAP | HOLD),
+    STEP(450, TAKE, 0, -20, NONE, NONE, STILL | SNAP),
+    STEP(750, TAKE, 0, -20, TREMBLE, NONE, STILL | SNAP | HOLD),
+    STEP(220, TINY, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(650, TINY, 0, 0, NONE, NONE, STILL | SNAP | HOLD),
+    STEP(420, SURPRISED, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* The wolf at a cabaret, for someone it is glad to see. « Oh! »; a wind-up; the eyes leap at the
+ * person; hearts, pounding. It catches itself (pinpoints, held), looks away and whistles, all
+ * innocence; a glance back to see whether it was seen; away again. */
+static const eyes_step_t k_wolf[] = {
+    STEP(300, SURPRISED, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(170, SQUASHED, 0, 10, NONE, NONE, STILL | SNAP),
+    STEP(620, BULGING, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(1900, HIDDEN, 0, 0, BOUNCE, HEART, STILL),
+    STEP(240, TINY, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(600, TINY, 0, 0, NONE, NONE, STILL | SNAP | HOLD),
+    STEP(700, UNIMPRESSED, -78, -12, NONE, NONE, STILL | SLOW),
+    STEP(1500, UNIMPRESSED, -78, -12, SWAY, NONE, STILL),
+    STEP(450, UNIMPRESSED, 45, 0, NONE, NONE, STILL),
+    STEP(600, UNIMPRESSED, -78, -12, NONE, NONE, STILL),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* Stars after a knock. Flattened by the blow, bounced back too far, then dazed: one eye big and
+ * one small, reeling, then the other way round, fixed on nothing, three stars going round over
+ * them; a heavy lid, and it shakes it off. */
+static const eyes_step_t k_stars[] = {
+    STEP(140, SQUASHED, 0, 30, NONE, NONE, STILL | SNAP),
+    STEP(260, TAKE, 0, 14, NONE, NONE, STILL | SNAP),
+    STEP(800, WAITING, 0, 32, WOBBLE, STAR, STILL),
+    STEP(2000, WAITING, 0, 32, NONE, STAR, STILL | MIRROR | HOLD),
+    STEP(700, SLEEPY, 0, 28, SWAY, NONE, STILL),
+    STEP(600, NEUTRAL, 0, 0, SHAKE, NONE, STILL),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* Dark. It dies (« urk », crosses, held); the crosses go out and the soul rises, eyes shut on a
+ * smile, swaying, at peace, and thins away to nothing (the top of the screen is the listening
+ * dot's: nothing leaves that way). Nothing, for a moment. Then a peek back over the lower edge,
+ * to see who is crying; nobody; back in its place, vexed. */
+static const eyes_step_t k_ghost[] = {
+    STEP(220, TAKE, 0, -14, NONE, NONE, STILL | SNAP),
+    STEP(1500, HIDDEN, 0, 0, NONE, CROSS, STILL | SNAP | HOLD),
+    STEP(500, JOY, 0, 0, NONE, NONE, STILL),
+    STEP(2000, JOY, 0, -85, SWAY, NONE, OFFSTAGE | STILL | SLOW),
+    STEP(1800, HIDDEN, 0, -85, SWAY, NONE, OFFSTAGE | STILL | SLOW | OOZE),
+    STEP(900, HIDDEN, 0, -85, NONE, NONE, OFFSTAGE | STILL | HOLD),
+    STEP(120, CURIOUS, 0, 85, NONE, NONE, OFFSTAGE | STILL | JUMP),
+    STEP(900, CURIOUS, 0, 56, NONE, NONE, OFFSTAGE | STILL | SLOW),
+    STEP(600, SUSPICIOUS, -12, 56, NONE, NONE, OFFSTAGE | STILL),
+    STEP(600, SUSPICIOUS, 12, 56, NONE, NONE, OFFSTAGE | STILL),
+    STEP(500, UNIMPRESSED, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(700, UNIMPRESSED, 0, 0, NONE, NONE, STILL | SNAP | HOLD),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* The battery's agony, played to the gallery. Something is wrong; the light goes like a bulb's,
+ * off, on, off, lower each time; a last look at the sky; it sinks; one last gasp; dead, held.
+ * Then one eye opens, to see whether the cable is coming. No. Dead again. */
+static const eyes_step_t k_agony[] = {
+    STEP(600, WEARY, 0, 8, NONE, NONE, STILL | SLOW),
+    STEP(90, HIDDEN, 0, 8, NONE, NONE, STILL | SNAP),
+    STEP(220, WEARY, 0, 8, NONE, NONE, STILL | SNAP),
+    STEP(70, HIDDEN, 0, 10, NONE, NONE, STILL | SNAP),
+    STEP(90, SLEEPY, 0, 12, NONE, NONE, STILL | SNAP),
+    STEP(80, HIDDEN, 0, 12, NONE, NONE, STILL | SNAP),
+    STEP(520, SLEEPY, 0, 14, NONE, NONE, STILL | SNAP),
+    STEP(900, ATTENTIVE, 0, -46, NONE, NONE, STILL | SLOW),
+    STEP(1500, MELTING, 0, 40, NONE, NONE, STILL | SLOW | OOZE),
+    STEP(240, TAKE, 0, -10, NONE, NONE, STILL | SNAP),
+    STEP(1600, HIDDEN, 0, 0, NONE, CROSS, STILL | SNAP | HOLD),
+    STEP(1100, SUSPICIOUS, 60, 0, NONE, NONE, EYES_STEP_WINK_LEFT | STILL),
+    STEP(1200, HIDDEN, 0, 0, NONE, CROSS, STILL | SNAP | HOLD),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
+/* Boredom. Not impressed; less and less; the eyes melt and run down to the lower edge (the
+ * stage holds them on it, the round one on its arc), where they end as two pools and nothing
+ * moves at all. Until something happens: back in one piece, much too fast, and all attention. */
+static const eyes_step_t k_melt[] = {
+    STEP(1300, UNIMPRESSED, 0, 8, NONE, NONE, STILL | SLOW),
+    STEP(1500, SLEEPY, 0, 24, NONE, NONE, STILL | SLOW | OOZE),
+    STEP(2600, MELTING, 0, 46, NONE, NONE, STILL | SLOW | OOZE),
+    STEP(2600, PUDDLE, 0, 60, NONE, NONE, STILL | SLOW | OOZE),
+    STEP(1500, PUDDLE, 0, 60, NONE, NONE, STILL | OOZE | HOLD),
+    STEP(260, TAKE, 0, -12, NONE, NONE, STILL | SNAP),
+    STEP(500, ATTENTIVE, 0, 0, NONE, NONE, STILL | SNAP),
+    STEP(300, NEUTRAL, 0, 0, NONE, NONE, BLINK),
+};
+
 /* --- Loops of the states -------------------------------------------------------------------- */
 
 /*
@@ -567,7 +748,11 @@ static const eyes_step_t k_loop_working[] = {
 
 /* --- Tables --------------------------------------------------------------------------------- */
 
-#define SCENE(steps, side) {(steps), (uint8_t)(sizeof(steps) / sizeof((steps)[0])), (side)}
+/* A scene's row. It is called by the name of its steps ("k_yawn" without its "k_"), or by a name
+ * of its own when another scene has the same steps. */
+#define SCENE_AS(name, steps, side)                                                       \
+    {(name), (steps), (uint8_t)(sizeof(steps) / sizeof((steps)[0])), (side)}
+#define SCENE(steps, side) SCENE_AS(&#steps[2], steps, side)
 
 static const eyes_scene_t k_scenes[] = {
     [EYES_SCENE_LOOK_AROUND] = SCENE(k_look_around, EYES_SIDE_RANDOM),
@@ -586,14 +771,20 @@ static const eyes_scene_t k_scenes[] = {
     [EYES_SCENE_FAR_AWAY] = SCENE(k_far_away, EYES_SIDE_RANDOM),
     [EYES_SCENE_CHECK_LIGHT] = SCENE(k_check_light, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_SNEEZE] = SCENE(k_sneeze, EYES_SIDE_RANDOM),
+    [EYES_SCENE_TENNIS] = SCENE(k_tennis, EYES_SIDE_RANDOM),
+    [EYES_SCENE_PERISCOPE] = SCENE(k_periscope, EYES_SIDE_RANDOM),
+    [EYES_SCENE_INNOCENT] = SCENE(k_innocent, EYES_SIDE_RANDOM),
+    [EYES_SCENE_COUNT_SHEEP] = SCENE(k_count_sheep, EYES_SIDE_RANDOM),
+    [EYES_SCENE_MELT] = SCENE(k_melt, EYES_SIDE_AS_WRITTEN),
+    [EYES_SCENE_GHOST] = SCENE(k_ghost, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_SIGH] = SCENE(k_sigh, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_NOD_OFF] = SCENE(k_nod_off, EYES_SIDE_RANDOM),
     [EYES_SCENE_HUM] = SCENE(k_hum, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_SULK] = SCENE(k_sulk, EYES_SIDE_RANDOM),
     [EYES_SCENE_SHOW_OFF] = SCENE(k_show_off, EYES_SIDE_RANDOM),
     [EYES_SCENE_FOND] = SCENE(k_fond, EYES_SIDE_AS_WRITTEN),
-    [EYES_SCENE_WINK_LEFT] = SCENE(k_wink, EYES_SIDE_AS_WRITTEN),
-    [EYES_SCENE_WINK_RIGHT] = SCENE(k_wink, EYES_SIDE_MIRRORED),
+    [EYES_SCENE_WINK_LEFT] = SCENE_AS("wink_left", k_wink, EYES_SIDE_AS_WRITTEN),
+    [EYES_SCENE_WINK_RIGHT] = SCENE_AS("wink_right", k_wink, EYES_SIDE_MIRRORED),
     [EYES_SCENE_GLANCE] = SCENE(k_glance, EYES_SIDE_RANDOM),
     [EYES_SCENE_ANNOYED] = SCENE(k_annoyed, EYES_SIDE_RANDOM),
     [EYES_SCENE_ANGRY] = SCENE(k_angry, EYES_SIDE_AS_WRITTEN),
@@ -615,7 +806,7 @@ static const eyes_scene_t k_scenes[] = {
     [EYES_SCENE_SIDE_EYE] = SCENE(k_side_eye, EYES_SIDE_RANDOM),
     [EYES_SCENE_HAND_OVER] = SCENE(k_hand_over, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LOOKUP_DONE] = SCENE(k_lookup_done, EYES_SIDE_AS_WRITTEN),
-    [EYES_SCENE_LOOKUP_READY] = SCENE(k_listen_nod, EYES_SIDE_AS_WRITTEN),
+    [EYES_SCENE_LOOKUP_READY] = SCENE_AS("lookup_ready", k_listen_nod, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LOOKUP_FAILED] = SCENE(k_lookup_failed, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_BLINK] = SCENE(k_blink, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LISTEN_TILT] = SCENE(k_listen_tilt, EYES_SIDE_AS_WRITTEN),
@@ -627,6 +818,10 @@ static const eyes_scene_t k_scenes[] = {
     [EYES_SCENE_REUNION] = SCENE(k_reunion, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_HUFF] = SCENE(k_huff, EYES_SIDE_RANDOM),
     [EYES_SCENE_GOOD_NIGHT] = SCENE(k_good_night, EYES_SIDE_AS_WRITTEN),
+    [EYES_SCENE_BIG_TAKE] = SCENE(k_big_take, EYES_SIDE_AS_WRITTEN),
+    [EYES_SCENE_WOLF] = SCENE(k_wolf, EYES_SIDE_RANDOM),
+    [EYES_SCENE_STARS] = SCENE(k_stars, EYES_SIDE_RANDOM),
+    [EYES_SCENE_AGONY] = SCENE(k_agony, EYES_SIDE_RANDOM),
     [EYES_SCENE_LOOP_CONNECTING] = SCENE(k_loop_connecting, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LOOP_THINKING] = SCENE(k_loop_thinking, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LOOP_EXPLORING] = SCENE(k_loop_exploring, EYES_SIDE_AS_WRITTEN),
@@ -636,6 +831,7 @@ static const eyes_scene_t k_scenes[] = {
     [EYES_SCENE_LOOP_CREATING] = SCENE(k_loop_creating, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LOOP_WORKING] = SCENE(k_loop_working, EYES_SIDE_AS_WRITTEN),
     [EYES_SCENE_LOOP_STARTING] = SCENE(k_loop_starting, EYES_SIDE_AS_WRITTEN),
+    [EYES_SCENE_CHECK_LIGHT_TOP] = SCENE(k_check_light_top, EYES_SIDE_AS_WRITTEN),
 };
 
 _Static_assert(sizeof(k_scenes) / sizeof(k_scenes[0]) == EYES_SCENE_TOTAL,
@@ -647,6 +843,12 @@ const eyes_scene_t *eyes_scene_get(int id)
         return NULL;
     }
     return &k_scenes[id];
+}
+
+const char *eyes_scene_name(int scene)
+{
+    const eyes_scene_t *found = eyes_scene_get(scene);
+    return found != NULL ? found->name : "none";
 }
 
 /* One cycle, and how far the motion reaches. Slow enough to be followed by the eye. */

@@ -53,3 +53,15 @@ def tool_rounds_for(recursion_limit: int) -> int:
         The tool rounds (0 when the first call is already the closing pass).
     """
     return max(recursion_limit // 2 - 1, 0)
+
+
+def recursion_limit_for_rounds(tool_rounds: int) -> int:
+    """The recursion limit that buys exactly this many rounds: ``tool_rounds_for`` inverted.
+
+    Args:
+        tool_rounds: The rounds of tool calls wanted before the closing pass.
+
+    Returns:
+        The LangGraph recursion limit, in steps.
+    """
+    return 2 * (tool_rounds + 1)

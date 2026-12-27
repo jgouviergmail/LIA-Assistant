@@ -7,7 +7,7 @@ import { type Language } from '@/i18n/settings';
 import { normalizeSearchText } from '@/lib/utils';
 import { highlightText, stripHtml } from '@/lib/faq-search';
 import { splitAnswerGroups } from '@/lib/faq-answer-groups';
-import { FAQ_SECTION_ICONS, PUBLIC_FAQ_SECTIONS } from './faq-sections';
+import { FAQ_SECTION_ICONS, faqSectionAnchor, PUBLIC_FAQ_SECTIONS } from './faq-sections';
 import { useFaqSearchDraft } from './faq-search-draft';
 
 /**
@@ -214,7 +214,7 @@ export function PublicFAQContent({ lng }: PublicFAQContentProps) {
             return (
               <a
                 key={section}
-                href={`#faq-${section}`}
+                href={`#${faqSectionAnchor(section)}`}
                 className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
@@ -244,7 +244,7 @@ export function PublicFAQContent({ lng }: PublicFAQContentProps) {
         if (isSearching && !matchingKeys) return null;
 
         return (
-          <section key={section} id={`faq-${section}`} className="scroll-mt-24">
+          <section key={section} id={faqSectionAnchor(section)} className="scroll-mt-24">
             <div className="mb-4 flex items-center gap-3">
               <div className="rounded-lg bg-primary/10 p-2">
                 <Icon aria-hidden="true" className="h-5 w-5 text-primary" />

@@ -7,7 +7,8 @@ the system message (ADR-309), billed to whoever hands it the config: the turn, o
 run (ADR-272). The recent conversation reaches the model as EXTERNAL content — data, never
 instructions — oldest first, each line saying who wrote it, the newest kept whole under the
 budget and the cut stated (ADR-185). The SMS is written in the person's voice when LIA knows how
-they write (ADR-383). The bound the prompt states is the one the sending door enforces.
+they write (ADR-383). The bound the prompt states is the one the sending door enforces, less the
+sentence a lived-in account signs with.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from src.core.external_content import wrap_external_content
 from src.core.i18n import get_language_name
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.prompt_layout import single_call_messages
+from src.domains.agents.authority.disclosure import room_for_words
 from src.domains.agents.emails import reply_drafting, writing_style
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.token_utils import count_tokens
@@ -126,7 +128,7 @@ async def draft_sms_body(
             conversation, budget_tokens=settings.sms_context_token_budget
         ),
         instruction=instruction or "",
-        max_chars=settings.sms_send_max_body_chars,
+        max_chars=room_for_words(settings.sms_send_max_body_chars, user_language),
         recipients=", ".join(recipients),
         user_language=get_language_name(user_language),
         writing_style=writing_style.sms_block(style),

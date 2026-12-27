@@ -23,11 +23,12 @@ from src.core.config import settings
 from src.core.constants import PUSH_WAKE_MAIL_MAX_MESSAGES
 from src.core.prompt_store import read_prompt_file
 from src.domains.connectors.clients.mail_conversation import Conversation
-from src.domains.heartbeat import mail_context, wake_context
+from src.domains.heartbeat import gmail_delta, mail_context, wake_context
 from src.domains.heartbeat.context_prompt import _section_unread_emails
 from src.domains.heartbeat.mail_context import format_email_date, unread_mail_summaries
 from src.domains.heartbeat.schemas import HeartbeatContext
 from src.domains.push_channels.wake import WakePayload
+from tests.helpers.lia_own_mail import LIA_MAILBOX, from_lia, install_lia_addresses
 from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
@@ -63,7 +64,7 @@ def _mailbox(
 ) -> AsyncMock:
     """A mailbox as it stands ``now``, what its cache still holds of it, and the
     conversations it can tell of (none by default: it then says nothing of replies)."""
-    mailbox = AsyncMock()
+    mailbox = AsyncMock(SEARCH_HITS_ARE_WHOLE=True)
     mailbox.conversations_of = AsyncMock(return_value=conversations or {})
 
     async def _get(message_id: str, *, use_cache: bool = True, **_: object) -> dict[str, Any]:
@@ -137,11 +138,37 @@ class TestATickDelta:
 
     async def test_opened_mail_never_takes_the_place_of_unread_mail_behind_it(self) -> None:
         now = {message["id"]: message for message in _opened_then_one_unread()}
-        ids = [{"id": message_id} for message_id in now]
-        with patch(_DELTA, AsyncMock(side_effect=lambda _c, _u, limit: ids[:limit])):
+        with patch(_DELTA, AsyncMock(return_value=[{"id": message_id} for message_id in now])):
             listed = await _summaries(_mailbox(now))
 
         assert _subjects(listed) == ["subject new"]
+
+    async def test_lia_s_own_e_mails_never_take_the_place_of_the_mail_behind_them(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Each notification LIA sends by e-mail lands in this inbox, and is news too."""
+        install_lia_addresses(monkeypatch, LIA_MAILBOX)
+        own = {
+            f"n{index}": from_lia(_message(f"n{index}", unread=True))
+            for index in range(PUSH_WAKE_MAIL_MAX_MESSAGES + 5)
+        }
+        now = {**own, "new": _message("new", unread=True)}
+        with patch(_DELTA, AsyncMock(return_value=[{"id": message_id} for message_id in now])):
+            listed = await _summaries(_mailbox(now))
+
+        assert _subjects(listed) == ["subject new"]
+
+    async def test_the_latest_mail_is_the_one_listed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The history names the oldest first: cut at its head, the list told the mail the
+        person had longest and left the news out."""
+        cap = settings.heartbeat_context_emails_max
+        arrived = [f"m{index}" for index in range(cap + 2)]  # the oldest first
+        monkeypatch.setattr(gmail_delta, "fetch_new_message_ids", AsyncMock(return_value=arrived))
+        monkeypatch.setattr("src.infrastructure.cache.redis.get_redis_cache", AsyncMock())
+
+        listed = await _summaries(_mailbox({m: _message(m, unread=True) for m in arrived}))
+
+        assert _subjects(listed) == [f"subject {m}" for m in arrived[::-1][:cap]]
 
     async def test_a_message_is_read_fresh_never_from_a_copy_cached_before_it_was_opened(
         self,
@@ -155,8 +182,7 @@ class TestATickDelta:
     async def test_at_most_the_configured_number_is_listed(self) -> None:
         cap = settings.heartbeat_context_emails_max
         now = {f"m{i}": _message(f"m{i}", unread=True) for i in range(PUSH_WAKE_MAIL_MAX_MESSAGES)}
-        ids = [{"id": message_id} for message_id in now]
-        with patch(_DELTA, AsyncMock(side_effect=lambda _c, _u, limit: ids[:limit])):
+        with patch(_DELTA, AsyncMock(return_value=[{"id": message_id} for message_id in now])):
             listed = await _summaries(_mailbox(now))
 
         assert len(listed or []) == min(cap, PUSH_WAKE_MAIL_MAX_MESSAGES)
@@ -175,15 +201,6 @@ class TestTheSearchRoad:
             listed = await _summaries(mailbox)
 
         assert _subjects(listed) == ["subject new"]
-
-    async def test_a_hit_named_by_its_id_is_read_from_what_the_search_just_cached(self) -> None:
-        """A provider listing ids caches each message as it searches: no second round trip."""
-        mailbox = _mailbox(cached={"m": _message("m", unread=True)})
-        mailbox.search_emails = AsyncMock(return_value={"messages": [{"id": "m"}]})
-        with patch(_DELTA, AsyncMock(return_value=None)):
-            listed = await _summaries(mailbox)
-
-        assert _subjects(listed) == ["subject m"]
 
 
 def _own(message_id: str, thread: str, *, labels: list[str]) -> dict[str, Any]:
@@ -239,7 +256,7 @@ class TestWhereEachUnreadMailStands:
         found, told = _answered_then_one_waiting()
         mailbox = _mailbox(conversations=told)
 
-        async def _search(*, max_results: int, **_: object) -> dict[str, Any]:
+        async def _search(_query: str, *, max_results: int, **_: object) -> dict[str, Any]:
             return {"messages": found[:max_results]}
 
         mailbox.search_emails = AsyncMock(side_effect=_search)
@@ -367,6 +384,56 @@ async def test_lia_s_own_sms_command_email_is_never_announced() -> None:
     listed = await _summaries(mailbox, wake=_wake(command, waiting))
 
     assert _subjects(listed) == ["subject waiting"]
+
+
+class TestLiasOwnMail:
+    """Spec 2026-12-23, § 10: LIA would notify the arrival of its own notification."""
+
+    async def test_an_e_mail_lia_sent_from_its_mailbox_is_never_announced(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+        own = from_lia(_message("own", unread=True))
+        waiting = _message("waiting", unread=True)
+        mailbox = _mailbox({"own": own, "waiting": waiting})
+
+        listed = await _summaries(mailbox, wake=_wake(own, waiting))
+
+        assert _subjects(listed) == ["subject waiting"]
+        # One trigger, one read of whose mailbox LIA's is.
+        assert asked == [_USER.id]
+
+    async def test_a_wake_made_only_of_lia_s_own_e_mail_announces_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        install_lia_addresses(monkeypatch, LIA_MAILBOX)
+        own = from_lia(_message("own", unread=True))
+
+        assert await _summaries(_mailbox({"own": own}), wake=_wake(own)) is None
+
+    async def test_the_search_road_leaves_it_out_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        install_lia_addresses(monkeypatch, LIA_MAILBOX)
+        own = from_lia(_message("own", unread=True))
+        waiting = _message("waiting", unread=True)
+        mailbox = _mailbox({"own": own, "waiting": waiting})
+        mailbox.search_emails = AsyncMock(return_value={"messages": [own, waiting]})
+
+        with patch(_DELTA, AsyncMock(return_value=None)):
+            listed = await _summaries(mailbox)
+
+        assert _subjects(listed) == ["subject waiting"]
+
+    async def test_an_account_with_no_mailbox_for_lia_is_told_every_unread_mail(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        install_lia_addresses(monkeypatch)
+        from_that_address = from_lia(_message("own", unread=True))
+
+        listed = await _summaries(
+            _mailbox({"own": from_that_address}), wake=_wake(from_that_address)
+        )
+
+        assert _subjects(listed) == ["subject own"]
 
 
 async def test_a_note_the_person_sent_themself_reaches_the_decision_as_theirs(

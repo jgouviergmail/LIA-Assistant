@@ -15,11 +15,13 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from src.domains.personalities.translation_service import (
     PersonalityTranslationService,
     clear_translation_cache,
 )
+from tests.helpers.model_answers import cut, declined, in_blocks, wordless
 
 
 @pytest.fixture(autouse=True)
@@ -29,11 +31,13 @@ def _clean_cache():
     clear_translation_cache()
 
 
-def _make_llm(payload: str = '{"title": "Ami", "description": "Chaleureux"}') -> MagicMock:
+_TRANSLATED = '{"title": "Ami", "description": "Chaleureux"}'
+
+
+def _make_llm(answer: str | AIMessage = _TRANSLATED) -> MagicMock:
     llm = MagicMock()
-    response = MagicMock()
-    response.content = payload
-    llm.ainvoke = AsyncMock(return_value=response)
+    reply = answer if isinstance(answer, AIMessage) else AIMessage(content=answer)
+    llm.ainvoke = AsyncMock(return_value=reply)
     return llm
 
 
@@ -108,6 +112,30 @@ class TestTranslatePersonality:
 
         mock_get_llm.assert_not_called()
         assert result == {"title": "Friend", "description": "Warm"}
+
+    @pytest.mark.parametrize(
+        "reply",
+        [declined(_TRANSLATED), cut(_TRANSLATED[:-3]), wordless()],
+        ids=["declined", "cut", "wordless"],
+    )
+    async def test_what_is_no_answer_is_never_the_translation(self, reply: AIMessage) -> None:
+        """Nor is it kept for the next reader: the one that follows is asked for (ADR-285
+        amendment 2026-12-22)."""
+        llm = _make_llm(reply)
+        words = {
+            "source_title": "Friend",
+            "source_description": "Warm",
+            "source_language": "en",
+            "target_language": "fr",
+            "personality_code": "friend",
+        }
+        with patch("src.domains.personalities.translation_service.get_llm", return_value=llm):
+            with pytest.raises(ValueError, match="Failed to parse translation response"):
+                await PersonalityTranslationService.translate_personality(**words)
+            llm.ainvoke.return_value = in_blocks(_TRANSLATED)
+            translated = await PersonalityTranslationService.translate_personality(**words)
+
+        assert translated == {"title": "Ami", "description": "Chaleureux"}
 
     async def test_markdown_fenced_json_parsed(self) -> None:
         llm = _make_llm('```json\n{"title": "Ami", "description": "Chaleureux"}\n```')

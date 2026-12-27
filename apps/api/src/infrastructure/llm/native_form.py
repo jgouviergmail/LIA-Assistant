@@ -198,10 +198,21 @@ class NativeForm:
             return {"method": "json_schema"}
         return native_structured_method(provider, self.use_strict_mode)
 
+    def compiled(self, provider: str) -> bool:
+        """Whether the provider compiles this request into a grammar."""
+        return bool(self.method_kwargs(provider)["method"] == "json_schema")
+
+    def answered_in_text(self, provider: str) -> bool:
+        """Whether the answer is JSON text the door has to read itself.
+
+        LangChain's own parser is made to show an unfinished answer: it closes what a cut one
+        left open. OpenAI's strict mode is read by the vendor's SDK, to the end.
+        """
+        return self.compiled(provider) and not self.use_strict_mode
+
     def request(self, schema: type[BaseModel], provider: str) -> type[BaseModel] | dict[str, Any]:
         """What the request carries: the class to a grammar, the published schema otherwise."""
-        compiled = self.method_kwargs(provider)["method"] == "json_schema"
-        return request_form(schema, compiled=compiled)
+        return request_form(schema, compiled=self.compiled(provider))
 
 
 def native_form(

@@ -7,7 +7,7 @@
  */
 
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 
 // `vi.mock` is hoisted above every import and constant: the factory's
 // state must be hoisted with it.
@@ -65,5 +65,50 @@ describe('LandingEyes', () => {
 
   it('loads the widget client-only — it positions itself from the viewport', () => {
     expect(hoisted.dynamicOptions).toContainEqual({ ssr: false });
+  });
+
+  it('waits until the hero has left the screen when the hero already shows BIP', () => {
+    // The short home page draws BIP large in its hero: one BIP at a time (owner's direction
+    // of 2026-12-19), the floating one takes over once the hero is passed.
+    const observers: ObserverStub[] = [];
+    class ObserverStub implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = '0px';
+      readonly scrollMargin = '0px';
+      readonly thresholds: readonly number[] = [0];
+      constructor(readonly report: IntersectionObserverCallback) {
+        observers.push(this);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+      takeRecords(): IntersectionObserverEntry[] {
+        return [];
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', ObserverStub);
+    const hero = document.createElement('section');
+    hero.id = 'home-hero';
+    document.body.appendChild(hero);
+    const leftTheScreen: IntersectionObserverEntry = {
+      boundingClientRect: hero.getBoundingClientRect(),
+      intersectionRatio: 0,
+      intersectionRect: hero.getBoundingClientRect(),
+      isIntersecting: false,
+      rootBounds: null,
+      target: hero,
+      time: 0,
+    };
+
+    render(<LandingEyes afterId="home-hero" />);
+    expect(screen.queryByTestId('eyes-widget')).not.toBeInTheDocument();
+
+    act(() => {
+      observers.forEach(observer => observer.report([leftTheScreen], observer));
+    });
+    expect(screen.getByTestId('eyes-widget')).toBeInTheDocument();
+
+    hero.remove();
+    vi.unstubAllGlobals();
   });
 });

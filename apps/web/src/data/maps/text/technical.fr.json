@@ -198,7 +198,7 @@
     "t.embeddings": {
       "name": "Embeddings et recherche",
       "role": "Vectoriser, retrouver par le sens et par les mots, fusionner sous un seuil sémantique ; toute entrée envoyée au fournisseur est une chaîne exacte.",
-      "stack": ["pgvector", "BM25", "Fusion hybride"]
+      "stack": ["pgvector", "tsvector", "Fusion hybride"]
     },
     "t.pricing": {
       "name": "Comptabilité et plafonds",
@@ -285,7 +285,7 @@
     },
     "t.proactive": {
       "name": "Moteur proactif",
-      "role": "Sélectionne, vérifie, génère et envoie ce que LIA dit d'elle-même ; chaque envoi est revendiqué avant de partir et soldé depuis son résultat.",
+      "role": "Sélectionne, vérifie, génère et envoie ce que LIA dit de sa propre initiative ; chaque envoi est revendiqué avant de partir et soldé depuis son résultat.",
       "stack": ["Éligibilité complète", "Revendication avec jeton", "Notification = action"]
     },
     "t.jobs": {
@@ -442,8 +442,13 @@
     },
     "t.companion": {
       "name": "Firmware du compagnon",
-      "role": "Le firmware C de l’ESP32-S3 (ESP-IDF 5.5) : le moteur des yeux et ses scènes, l’écran AMOLED piloté par rectangles changés, le toucher, l’accéléromètre et le gyroscope, l’audio du codec, et la session Live directe ouverte par la porte Audio Direct de LIA, le son allant de l’appareil au fournisseur sans passer par LIA. Le même moteur, compilé en WebAssembly, anime le simulateur et filme la vidéo de la page d’accueil ; des tests d’hôte le vérifient dans un conteneur.",
+      "role": "Le firmware C de l’ESP32-S3 (ESP-IDF 5.5), un seul pour les deux cartes Waveshare, la 1.8 et la 1.75C ronde, reconnues au démarrage : le moteur des yeux et ses scènes, l’écran AMOLED piloté par rectangles changés, le toucher, l’accéléromètre et le gyroscope, l’audio des codecs, le gestionnaire d’alimentation qui charge sa batterie, et la session Live directe ouverte par la porte Audio Direct de LIA, le son allant de l’appareil au fournisseur sans passer par LIA. Le même moteur, compilé en WebAssembly, anime le simulateur et filme la vidéo de la page d’accueil ; des tests d’hôte le vérifient dans un conteneur.",
       "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"]
+    },
+    "t.resident": {
+      "name": "Compte habité par un modèle",
+      "role": "Le domaine du résident : l'interrupteur de l'administrateur, les séances et leur journal, le carnet chiffré, et un balayage du planificateur qui réclame les comptes dus. La réclamation est attestée par PostgreSQL (jeton de propriétaire et boot du worker) et ne se libère jamais sur un délai. Le domaine n'importe pas les agents : il atteint le tour du chat par un port injecté au démarrage, qui joue chaque tour une seule fois, dans une tâche à part, et rend la réponse en texte brut.",
+      "stack": ["FastAPI", "PostgreSQL", "APScheduler", "LangGraph"]
     }
   },
   "flows": {

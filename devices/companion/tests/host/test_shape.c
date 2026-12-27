@@ -3,6 +3,10 @@
  * rectangle, the tilting upper lid, the lower lid and its arch, the bend. */
 #include "eyes/eyes_shape.h"
 
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
 #include "test.h"
 
 /* A 100 x 140 eye centred on (100, 200): it spans x 50..150 and y 130..270. */
@@ -80,6 +84,29 @@ static void columns_outside_the_eye_are_empty(void)
     float bottom;
     CHECK(!column(&eye, EYES_LEFT, 49.0f, &top, &bottom));
     CHECK(!column(&eye, EYES_LEFT, 151.0f, &top, &bottom));
+}
+
+static void a_side_worked_out_as_a_sum_is_the_eye_s(void)
+{
+    /* cx + hw rounds: at some widths it is a hair more than hw away from cx. The column there is
+     * the side all the same, and nothing is a hundredth of a pixel further. */
+    int beyond = 0;
+    int missing = 0;
+    int outside = 0;
+    for (int i = 0; i < 400; i++) {
+        eyes_shape_t eye = open_eye();
+        eye.hw = 20.0f + 0.35f * (float)i;
+        float top;
+        float bottom;
+        beyond += eye.cx + eye.hw - eye.cx > eye.hw || eye.cx - (eye.cx - eye.hw) > eye.hw ? 1 : 0;
+        missing += column(&eye, EYES_LEFT, eye.cx + eye.hw, &top, &bottom) ? 0 : 1;
+        missing += column(&eye, EYES_LEFT, eye.cx - eye.hw, &top, &bottom) ? 0 : 1;
+        outside += column(&eye, EYES_LEFT, eye.cx + eye.hw + 0.01f, &top, &bottom) ? 1 : 0;
+        outside += column(&eye, EYES_LEFT, eye.cx - eye.hw - 0.01f, &top, &bottom) ? 1 : 0;
+    }
+    CHECK(beyond > 0); /* or this test shows nothing */
+    CHECK(missing == 0);
+    CHECK(outside == 0);
 }
 
 static void closed_upper_lid_hides_everything(void)
@@ -335,12 +362,119 @@ static void an_eye_without_size_has_no_column(void)
     CHECK(!column(&eye, EYES_LEFT, 100.0f, &top, &bottom));
 }
 
+static float held(float value, float low, float high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
+/* A column as its definition works it out: how far across the eye it is, by a division, for
+ * every eye, whether anything is measured by it or not. */
+static bool defined_column(const eyes_shape_t *shape, eyes_side_t side, float x, float *top,
+                           float *bottom)
+{
+    const float hw = shape->hw;
+    const float hh = shape->hh;
+    const float lid_top = held(shape->lid_top, 0.0f, 1.0f);
+    if (!(hw > 0.0f) || !(hh > 0.0f) || fabsf(x - shape->cx) > hw + 0.001f || lid_top >= 1.0f) {
+        return false;
+    }
+    const float dx = held(x - shape->cx, -hw, hw);
+    const float radius = held(shape->radius, 0.0f, hw < hh ? hw : hh);
+    const float into_corner = fabsf(dx) - (hw - radius);
+    float half = hh;
+    if (into_corner > 0.0f) {
+        const float reach = radius * radius - into_corner * into_corner;
+        half = hh - radius + (reach > 0.0f ? sqrtf(reach) : 0.0f);
+    }
+    const float u = dx / hw;
+    const float shift = shape->bend * (1.0f - u * u);
+    float lit_top = shape->cy - half + shift;
+    float lit_bottom = shape->cy + half + shift;
+    const float tilt = shape->lid_top_tilt;
+    const float towards_nose = side == EYES_LEFT ? dx : -dx;
+    const float lid = shape->cy - hh + lid_top * 2.0f * hh + fabsf(tilt) * hw +
+                      tilt * towards_nose + shape->lid_top_arch * u * u + shift;
+    if (lid > lit_top) {
+        lit_top = lid;
+    }
+    const float rise = held(shape->lid_bottom, 0.0f, 1.0f) * 2.0f * hh;
+    if (rise > 0.0f) {
+        const float curve = held(shape->lid_bottom_curve, -1.0f, 2.0f);
+        const float cheek = shape->cy + hh - rise + curve * rise * u * u + shift;
+        if (cheek < lit_bottom) {
+            lit_bottom = cheek;
+        }
+    }
+    if (!(lit_bottom > lit_top)) {
+        return false;
+    }
+    *top = lit_top;
+    *bottom = lit_bottom;
+    return true;
+}
+
+/* An eye with no bend, no arched lid and no curved cheek is spared the division that says how
+ * far across it a column is: nothing is measured by it. Spared or not, every column of every eye
+ * is its definition's, bit for bit. */
+static void sparing_the_division_changes_no_column(void)
+{
+    uint32_t state = 20261222u;
+    long compared = 0;
+    long differing = 0;
+    for (int shape_number = 0; shape_number < 400; shape_number++) {
+        float draws[10];
+        for (int i = 0; i < 10; i++) {
+            state = state * 1664525u + 1013904223u;
+            draws[i] = (float)(state >> 8) / 16777216.0f;
+        }
+        eyes_shape_t shape = {
+            .cx = 100.0f + 60.0f * draws[0],
+            .cy = 150.0f + 90.0f * draws[1],
+            .hw = 4.0f + 90.0f * draws[2],
+            .hh = 2.0f + 120.0f * draws[3],
+            .radius = 60.0f * draws[4],
+        };
+        /* One eye in four is plain; the others take a lid, a tilt, an arch, a cheek, a bend, in
+         * every mix, some of them a zero written with its sign. */
+        const int mix = shape_number % 16;
+        shape.lid_top = (mix & 1) != 0 ? 0.7f * draws[5] : 0.0f;
+        shape.lid_top_tilt = (mix & 1) != 0 ? 0.8f * draws[6] - 0.4f : 0.0f;
+        shape.lid_top_arch = (mix & 2) != 0 ? 14.0f * draws[6] : (mix == 4 ? -0.0f : 0.0f);
+        shape.lid_bottom = (mix & 4) != 0 ? 0.6f * draws[7] : 0.0f;
+        shape.lid_bottom_curve =
+            (mix & 4) != 0 && shape_number % 3 != 0 ? 3.0f * draws[8] - 1.0f : 0.0f;
+        shape.bend = (mix & 8) != 0 ? 30.0f * draws[9] - 15.0f : (mix == 2 ? -0.0f : 0.0f);
+        for (int side = 0; side < EYES_COUNT; side++) {
+            const float last = shape.cx + shape.hw + 1.0f;
+            for (float x = shape.cx - shape.hw - 1.0f; x <= last; x += 0.37f) {
+                float top = 0.0f;
+                float bottom = 0.0f;
+                float defined_top = 0.0f;
+                float defined_bottom = 0.0f;
+                const bool lit = eyes_shape_column(&shape, (eyes_side_t)side, x, &top, &bottom);
+                const bool defined =
+                    defined_column(&shape, (eyes_side_t)side, x, &defined_top, &defined_bottom);
+                compared++;
+                differing += lit != defined ? 1 : 0;
+                if (lit && defined) {
+                    differing += memcmp(&top, &defined_top, sizeof(top)) != 0 ? 1 : 0;
+                    differing += memcmp(&bottom, &defined_bottom, sizeof(bottom)) != 0 ? 1 : 0;
+                }
+            }
+        }
+    }
+    CHECK(compared > 100000);
+    CHECK(differing == 0);
+}
+
 int main(void)
 {
+    RUN(sparing_the_division_changes_no_column);
     RUN(open_eye_spans_its_full_height_in_the_middle);
     RUN(open_eye_is_symmetric);
     RUN(corner_columns_follow_the_corner_radius);
     RUN(columns_outside_the_eye_are_empty);
+    RUN(a_side_worked_out_as_a_sum_is_the_eye_s);
     RUN(closed_upper_lid_hides_everything);
     RUN(half_closed_upper_lid_hides_the_top_half);
     RUN(tilted_upper_lid_is_lower_on_the_nose_side);

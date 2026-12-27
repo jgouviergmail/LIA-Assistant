@@ -20,7 +20,6 @@ from src.core.constants import STREAM_TEARDOWN_WAIT_SECONDS
 from src.core.conversation_execution import ExecutionRevoked, RunAdmission, RunEnd
 from src.core.i18n import resolve_language
 from src.core.run_authority import current_run_authority, run_authority_scope
-from src.domains.agents.api.error_messages import SSEErrorMessages
 from src.domains.agents.api.hitl_pending import forget_question_of_run
 from src.domains.agents.api.run_output import (
     InlineRunOutput,
@@ -29,6 +28,7 @@ from src.domains.agents.api.run_output import (
     RunOutput,
 )
 from src.domains.agents.api.schemas import ChatStreamChunk
+from src.domains.agents.api.stream_gates import failed_turn_chunk
 from src.domains.agents.api.stream_identity import with_invocation_identity
 from src.domains.agents.services.streaming.observation import (
     observe_invocation_end,
@@ -182,11 +182,7 @@ async def _report_startup_failure(
 ) -> None:
     """Refused authority is an explicit failed request, never an empty successful answer."""
     for chunk in (
-        ChatStreamChunk(
-            type="error",
-            content=SSEErrorMessages.stream_error(failure, language=resolve_language()),
-            metadata={"error_type": "stream_error"},
-        ),
+        failed_turn_chunk(failure, resolve_language()),
         ChatStreamChunk(type="done", content="", metadata={"error": True}),
     ):
         scoped = with_invocation_identity(chunk, admission)
@@ -377,13 +373,7 @@ def _terminal_chunks(
     """Missing terminal events are derived from acknowledged delivery, never attempted output."""
     chunks: list[ChatStreamChunk] = []
     if failure is not None and not progress.error:
-        chunks.append(
-            ChatStreamChunk(
-                type="error",
-                content=SSEErrorMessages.stream_error(failure, language=resolve_language()),
-                metadata={"error_type": "stream_error"},
-            )
-        )
+        chunks.append(failed_turn_chunk(failure, resolve_language()))
     if status in ("cancelled", "error") and not progress.done:
         chunks.append(ChatStreamChunk(type="done", content="", metadata={status: True}))
     return chunks

@@ -1,7 +1,7 @@
 {
-  "name": "LIA — Intelligente persönliche KI-Assistentin",
+  "name": "LIA — Intelligenter persönlicher KI-Assistent",
   "short_name": "LIA",
-  "description": "Ihre persönliche KI-Begleiterin: E-Mails, Kalender, Kontakte, Briefings und proaktive Hilfe.",
+  "description": "Dein persönlicher KI-Assistent: E-Mails, Kalender, Kontakte, Briefings und proaktive Hilfe.",
   "lang": "de",
   "dir": "ltr",
   "start_url": "/de/dashboard",

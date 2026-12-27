@@ -30,7 +30,7 @@ from src.infrastructure.llm.providers.anthropic_hooks import install_claude_hook
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
-    from src.domains.agents.graphs.base_agent_builder import LLMConfig
+    from src.core.llm_agent_config import LLMConfig
 
 logger = get_logger(__name__)
 
@@ -145,8 +145,7 @@ def clear_llm_instance_cache() -> None:
 
 LLMType = Literal[
     "response",
-    # Compiled agents
-    "query_agent",
+    # The browser sub-agent's loop
     "browser_agent",
     # The mail tools' writer, and the singular name they ask for it by
     "emails_agent",
@@ -177,6 +176,7 @@ LLMType = Literal[
     "interest_content",  # Interests: generate interest-based content
     "skill_description_translator",  # Skills: translate skill descriptions to all 6 languages
     "diagnostician",  # Self-diagnostics: incident diagnosis (spec 2026-08-27)
+    "resident_mind",  # A lived-in account's holder: its own loop (spec 2026-12-22)
     "compaction",  # Context compaction: summarize old conversation history
     "subagent",  # F6: Sub-agent delegated task execution
     # Personal Journals (Carnets de Bord)
@@ -222,10 +222,6 @@ LLMType = Literal[
     "jev_radio_verification",
     "jev_consultation_path",
     "jev_consultation_bounded",
-    "jev_observe_memory",
-    "jev_observe_interests",
-    "jev_observe_journal",
-    "jev_observe_open_loops",
     "jev_hitl_exclusion",
     "jev_memory_reference_presence",
     "jev_hitl_rejection",
@@ -237,11 +233,15 @@ LLMType = Literal[
     "jev_memory_pin",
     "jev_story_repeat",
     "jev_psyche_appraisal",
+    "jev_passage_rerank",
+    "jev_memory_selection",
     # Relationship debrief — daily synthesis of one contact's file (personal CRM)
     "relation_debrief",
     "vision_analysis",
     # A page of a document whose words are pictures, read by OCR (owner request 2026-11-26).
     "document_ocr",
+    # A set of documents transcribed into one record type (2026-12-24).
+    "document_extraction",
     # Personal radio (ADR-324): the writer, the analyst and the verifier each
     # answer through the structured door; the voice slot names a TTS engine.
     "radio_writer",
@@ -284,7 +284,7 @@ def get_llm(
     - None: Uses centralized settings via get_llm_config_for_agent()
 
     Args:
-        llm_type: Type of LLM ("planner", "response", "query_agent", "hitl_classifier")
+        llm_type: Type of LLM ("planner", "response", "hitl_classifier")
         config_override: Optional LLM configuration override. Accepts:
             - LLMAgentConfig (Pydantic model, recommended)
             - TypedDict (backward compatible)
@@ -308,10 +308,10 @@ def get_llm(
         ...     temperature=0.9,
         ...     max_tokens=5000,
         ... )
-        >>> custom_llm = get_llm("query_agent", config_override=custom_config)
+        >>> custom_llm = get_llm("hitl_classifier", config_override=custom_config)
 
         >>> # OLD pattern: TypedDict override (backward compatible)
-        >>> query_llm = get_llm("query_agent", config_override={"temperature": 0.8})
+        >>> classifier_llm = get_llm("hitl_classifier", config_override={"temperature": 0.8})
     """
     logger.debug(
         "llm_factory_request",

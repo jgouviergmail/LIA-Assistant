@@ -48,6 +48,7 @@ from src.domains.mail_analysis.vocabulary import MailAnalysisStatus, MailCategor
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
 from tests.helpers.committed_users import commit_owner
+from tests.helpers.lia_own_mail import LIA_MAILBOX, install_lia_addresses
 
 pytestmark = pytest.mark.integration
 
@@ -277,6 +278,26 @@ async def test_lia_s_own_command_mail_is_set_aside_wordless(
     row = (await _rows(async_engine, owner))["c1"]
     assert row.status is MailAnalysisStatus.SET_ASIDE
     assert (row.header_encrypted, row.analysis_encrypted) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_an_e_mail_lia_sent_from_its_own_mailbox_is_set_aside_wordless(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-23, § 10: LIA's answer or notification is not mail to sort; the mail
+    that arrived beside it is."""
+    owner = await _owner(async_engine, committed_user_ids)
+    asked = install_lia_addresses(monkeypatch, LIA_MAILBOX)
+    own = _raw("l1", 2, **{"from": f"LIA <{LIA_MAILBOX}>"})
+
+    await _read(owner, _Inbox([own, _raw("m1", 3)]))
+
+    rows = await _rows(async_engine, owner)
+    assert rows["l1"].status is MailAnalysisStatus.SET_ASIDE
+    assert (rows["l1"].header_encrypted, rows["l1"].analysis_encrypted) == (None, None)
+    assert rows["m1"].status is MailAnalysisStatus.PENDING
+    assert rows["m1"].header_encrypted is not None
+    assert asked == [owner]
 
 
 @pytest.mark.asyncio

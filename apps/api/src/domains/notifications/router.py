@@ -10,6 +10,7 @@ from collections.abc import AsyncGenerator
 from contextlib import aclosing, suppress
 from dataclasses import asdict
 from time import monotonic
+from typing import Any
 from uuid import uuid4
 
 import structlog
@@ -21,7 +22,11 @@ from redis.asyncio.client import PubSub
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.constants import BROADCAST_HISTORY_PAGE_SIZE_DEFAULT, BROADCAST_HISTORY_PAGE_SIZE_MAX
+from src.core.constants import (
+    BROADCAST_HISTORY_PAGE_SIZE_DEFAULT,
+    BROADCAST_HISTORY_PAGE_SIZE_MAX,
+    SSE_DRAIN_READ_CANCEL_SECONDS,
+)
 from src.core.dependencies import get_db
 from src.core.exceptions import (
     raise_invalid_input,
@@ -57,7 +62,9 @@ from src.domains.notifications.schemas import (
 from src.domains.notifications.service import FCMNotificationService
 from src.domains.users.models import User
 from src.domains.users.repository import UserRepository
+from src.infrastructure.async_utils import cancel_and_wait
 from src.infrastructure.cache.user_channel import user_notifications_channel
+from src.infrastructure.startup.draining import is_draining, wait_until_draining
 
 logger = structlog.get_logger(__name__)
 
@@ -408,7 +415,13 @@ async def _notification_events(
     sse_key: str,
     ttl_seconds: int,
 ) -> AsyncGenerator[str]:
-    """Poll notifications, checking authority on a deadline independent of traffic."""
+    """Poll notifications, checking authority on a deadline independent of traffic.
+
+    The stream never ends on its own, so it ends when its worker starts to stop: uvicorn
+    waits for open connections before the lifespan shutdown, and this one held that wait
+    for its whole bound, then was cancelled (ADR-117 amendment 2026-12-26). The page
+    reconnects by itself, to whichever worker serves next.
+    """
     from src.domains.notifications import stream_registry
 
     checked_at = monotonic()
@@ -417,10 +430,12 @@ async def _notification_events(
         try:
             # Pass the remaining timeout to Redis itself: no busy-wait and no
             # deadline reset when another notification arrives.
-            message = await pubsub.get_message(
-                ignore_subscribe_messages=True,
-                timeout=max(0.0, interval - (monotonic() - checked_at)),
+            drained, message = await _message_unless_draining(
+                pubsub, timeout=max(0.0, interval - (monotonic() - checked_at))
             )
+            if drained:
+                logger.debug("sse_stream_closed_worker_draining", user_id=user_key)
+                return
             if message is None or monotonic() - checked_at >= interval:
                 await redis.expire(sse_key, ttl_seconds)
                 await stream_registry.refresh_registry(redis, user_key, ttl_seconds=ttl_seconds)
@@ -442,6 +457,37 @@ async def _notification_events(
             )
             logger.debug("sse_get_message_error_detail", error=str(error))
             await asyncio.sleep(1.0)
+
+
+async def _message_unless_draining(
+    pubsub: PubSub, *, timeout: float
+) -> tuple[bool, dict[str, Any] | None]:
+    """The next pub/sub message, or the news that this worker starts to stop.
+
+    Args:
+        pubsub: The stream's subscription.
+        timeout: How long the read may wait for a message.
+
+    Returns:
+        ``(True, None)`` when the worker started to stop first; else ``(False, message)``,
+        the message ``None`` when the read timed out.
+    """
+    if is_draining():
+        return True, None
+    reading = asyncio.ensure_future(
+        pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout)
+    )
+    stopping = asyncio.ensure_future(wait_until_draining())
+    try:
+        await asyncio.wait({reading, stopping}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in (reading, stopping):
+            if not task.done():
+                await cancel_and_wait(task, timeout_seconds=SSE_DRAIN_READ_CANCEL_SECONDS)
+    if reading.done() and not reading.cancelled():
+        message: dict[str, Any] | None = reading.result()
+        return False, message
+    return True, None
 
 
 async def _cleanup_stream(

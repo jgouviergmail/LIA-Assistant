@@ -3,6 +3,7 @@ import { Plug, Puzzle, Smartphone, type LucideIcon } from '@/lib/icons';
 import { initI18next } from '@/i18n';
 import type { Language } from '@/i18n/settings';
 import type { TextTranslator } from '@/i18n/types';
+import { LIA_MARK_SRC } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { FadeInOnScroll } from '../FadeInOnScroll';
@@ -85,7 +86,7 @@ export async function IntegrationsSection({ lng }: { lng: string }) {
               <span className={styles.core}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- LIA's static mark of public/, no optimizer */}
                 <img
-                  src="/v4-lia-brain.svg"
+                  src={LIA_MARK_SRC}
                   alt=""
                   width={64}
                   height={64}

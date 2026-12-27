@@ -9,7 +9,9 @@ never fetched twice:
 
 - Gmail: the aggregator uses the payload's messages instead of the delta
   fast-path, then ADVANCES the anchor to the history id the sweep read — the
-  wake consumed that mail on the tick's behalf;
+  wake consumed that mail on the tick's behalf. The mail watches read the same
+  messages (ADR-281), so those put away since they arrived are among them: the
+  verdict and the announcement leave them out, never this reading;
 - Calendar: the changed events are appended to the upcoming ones and the
   context is stamped ``wake_trigger``, which the prompt renders as a FRESH
   section so the decision knows why it was woken.
@@ -20,14 +22,23 @@ Pure helpers + one Redis write; every failure path is fail-open.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from http import HTTPStatus
 from typing import Any
 from uuid import UUID
 
 import structlog
 
-from src.core.constants import GMAIL_HISTORY_PAGES_MAX, PUSH_WAKE_MAIL_MAX_MESSAGES
+from src.core.constants import (
+    GMAIL_FORMAT_METADATA,
+    GMAIL_HISTORY_PAGES_MAX,
+    PUSH_WAKE_MAIL_MAX_MESSAGES,
+)
+from src.core.exceptions import ConnectorAPIError
+from src.core.mail_vocabulary import is_in_inbox
 from src.core.prompt_store import read_prompt_file
 from src.domains.connectors.clients.gmail_history import read_history
+from src.domains.connectors.readable_mail import MessageGone, latest_readable_mail
 from src.domains.push_channels.wake import WakePayload
 from src.domains.push_channels.wake_filter import (
     CalendarWakeRules,
@@ -36,15 +47,14 @@ from src.domains.push_channels.wake_filter import (
     any_calendar_passes,
     any_mail_passes,
 )
-from src.domains.shared.sms_command_mail import without_sms_commands
 
 logger = structlog.get_logger(__name__)
 
-GMAIL_METADATA_FORMAT = "metadata"
-
 
 async def gmail_delta_preview(client: Any, anchor: str) -> tuple[list[str], str | None]:
-    """New INBOX message ids since ``anchor`` WITHOUT touching any anchor.
+    """The messages received since ``anchor``, WITHOUT touching any anchor.
+
+    Those the person or a rule put away are named too: a mail watch awaits them.
 
     Args:
         client: A Gmail client exposing ``get_history``.
@@ -61,31 +71,69 @@ async def gmail_delta_preview(client: Any, anchor: str) -> tuple[list[str], str 
     except Exception as exc:  # noqa: BLE001 — fail-open, the tick keeps its own path
         logger.debug("push_wake_gmail_preview_failed", error=str(exc))
         return [], None
-    return read.added_message_ids(), read.resume_from
+    return read.received_message_ids(), read.resume_from
 
 
-async def fetch_mail_metadata(client: Any, message_ids: list[str]) -> list[dict[str, Any]]:
-    """Metadata of at most ``PUSH_WAKE_MAIL_MAX_MESSAGES`` messages (best-effort).
+async def read_named_mail(client: Any, message_id: str) -> dict[str, Any] | None:
+    """The metadata of one message a Gmail history named, read FRESH.
 
-    Read FRESH: the pre-filter asks whether a message is still unread, and a copy
-    cached when the mail arrived would answer for a message opened since. The
-    LATEST arrivals: a delta lists the oldest first, and a wake is about the news.
-    LIA's own SMS command e-mails are left out (spec 2026-11-18): a push made only of
-    them wakes nothing, and no mail watch or decision reads their code.
+    A decision asks whether the message is still unread, and a copy cached when it
+    arrived would answer for one opened since. The history is older than this read: a
+    message deleted in between is an answer, not a failure.
+
+    Args:
+        client: The open Gmail client.
+        message_id: The id the history named.
+
+    Returns:
+        The message, or None when it could not be read (best-effort: one unreadable
+        message fails neither a wake nor a tick).
+
+    Raises:
+        MessageGone: The message was deleted for good.
     """
-    messages: list[dict[str, Any]] = []
-    for message_id in message_ids[-PUSH_WAKE_MAIL_MAX_MESSAGES:]:
-        try:
-            message = await client.get_message(
-                message_id, format=GMAIL_METADATA_FORMAT, use_cache=False
-            )
-        except Exception as exc:  # noqa: BLE001 — one unreadable message is not a wake failure
-            logger.debug("push_wake_mail_metadata_failed", error=str(exc))
-            continue
-        if message:
-            messages.append(message)
-    readable, _commands = without_sms_commands(messages)
-    return readable
+    try:
+        message: dict[str, Any] | None = await client.get_message(
+            message_id, format=GMAIL_FORMAT_METADATA, use_cache=False, may_be_gone=True
+        )
+    except Exception as exc:  # noqa: BLE001 — one unreadable message is not a failure
+        if isinstance(exc, ConnectorAPIError) and exc.status_code == HTTPStatus.NOT_FOUND:
+            raise MessageGone from exc
+        logger.debug("heartbeat_named_mail_unread", error_type=type(exc).__name__)
+        return None
+    return message
+
+
+async def fetch_mail_metadata(
+    client: Any, message_ids: list[str], lia_addresses: frozenset[str]
+) -> list[dict[str, Any]]:
+    """Metadata of the latest ``PUSH_WAKE_MAIL_MAX_MESSAGES`` of the inbox (best-effort).
+
+    The LATEST arrivals: a delta lists the oldest first, and a wake is about the news.
+    A message that left the inbox is read and handed too, for the mail watches, and takes the
+    place of none still there: one provider call each, ``MAIL_PASSED_OVER_MAX`` more at most.
+    LIA's own traffic is read past, so a push made only of it wakes nothing and takes the
+    place of nobody's mail: its SMS command e-mails (spec 2026-11-18: no mail watch or
+    decision reads their code) and what it sent from its own mailbox (spec 2026-12-23: its
+    notification arrives in the very inbox this push watches).
+
+    Args:
+        client: The open Gmail client.
+        message_ids: The delta's ids, oldest first.
+        lia_addresses: The addresses of the account's mailbox for LIA
+            (``lia_own_mail.lia_addresses_of``); empty when it has none.
+
+    Returns:
+        The metadata read, the latest first, LIA's own traffic apart.
+    """
+
+    return await latest_readable_mail(
+        message_ids[::-1],
+        partial(read_named_mail, client),
+        count=PUSH_WAKE_MAIL_MAX_MESSAGES,
+        lia_addresses=lia_addresses,
+        takes_a_place=is_in_inbox,
+    )
 
 
 def mail_verdict(messages: list[dict[str, Any]], rules: MailWakeRules) -> WakeVerdict:
@@ -190,16 +238,16 @@ def build_fresh_block(trigger: str) -> str:
 
 
 async def wake_or_delta_messages(
-    wake: WakePayload | None, client: Any, user_id: UUID, max_emails: int
+    wake: WakePayload | None, client: Any, user_id: UUID
 ) -> list[dict[str, Any]] | None:
-    """The aggregator's mail source: the wake's messages when woken by Gmail
-    (advancing the anchor on the tick's behalf), else the delta fast-path."""
+    """The aggregator's mail source, the latest first: the wake's messages when woken by
+    Gmail (advancing the anchor on the tick's behalf), else the delta fast-path."""
     if wake is not None and wake.provider == "google_gmail" and wake.messages:
         await advance_gmail_anchor(user_id, wake.new_history_id)
-        return [dict(m) for m in wake.messages[:max_emails]]
+        return [dict(m) for m in wake.messages]
     from src.domains.heartbeat.gmail_delta import delta_messages_or_none
 
-    delta = await delta_messages_or_none(client, user_id, max_emails)
+    delta = await delta_messages_or_none(client, user_id)
     return [dict(m) for m in delta] if delta is not None else None
 
 

@@ -264,7 +264,6 @@ describe('JEV debug feed independent of chat turns', () => {
 
   it.each([
     ['new_consumer', 'classification', 'classificationResult'],
-    ['new_consumer', 'extraction_proposal', 'observedResult'],
     ['event_classification', null, 'classificationResult'],
     ['email_classification', null, 'classificationResult'],
     ['new_consumer', null, 'applicationResult'],
@@ -283,79 +282,18 @@ describe('JEV debug feed independent of chat turns', () => {
       await screen.findByRole('article');
       await user.click(screen.getByText(key(label)));
       expect(screen.getByRole('region', { name: key(label) })).toBeVisible();
-      if (label !== 'observedResult')
-        expect(screen.queryByText(key('observedResultHelp'))).not.toBeInTheDocument();
     }
   );
 
-  it('keeps native Choice separate from an empty proposal for new memory writes', async () => {
+  it('distinguishes observation from action and exposes a bounded reported result safely', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       ...page,
       calls: [
         {
           ...trace,
           action: 'observed',
-          usage: 'observe_memory',
-          action_target: 'existing_extraction_unchanged',
-          observed_result: { text: ' [] ', original_characters: 4, omitted_characters: 0 },
-        },
-      ],
-    });
-    const { user } = renderWithProviders(<JevFeed lng="en" />);
-    expect(await screen.findByText(key('memoryEmptyProposal'))).toBeVisible();
-    expect(screen.getByText(key('memoryObservationHelp'))).toBeVisible();
-    expect(screen.getByText(key('observedResultHelp'))).toBeVisible();
-    expect(screen.getByText('Medical consultation')).toBeVisible();
-    const native = screen.getByRole('heading', { name: key('response') });
-    expect(native.compareDocumentPosition(screen.getByText(key('observedResult')))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-    await user.click(screen.getByText(key('observedResult')));
-    expect(screen.getByRole('region', { name: key('observedResult') })).toHaveTextContent('[]');
-    expect(screen.queryByText(key('noResponse'))).not.toBeInTheDocument();
-  });
-
-  it.each([
-    { text: '[]', omitted: 1, usage: 'observe_memory' },
-    { text: '"[]"', omitted: 0, usage: 'observe_memory' },
-    { text: '[', omitted: 0, usage: 'observe_memory' },
-    { text: '[{"fact":"Synthetic fact"}]', omitted: 0, usage: 'observe_memory' },
-    { text: '[]', omitted: 0, usage: 'observe_interests' },
-  ])('does not infer an empty memory proposal from $usage / $text / $omitted', async item => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      ...page,
-      calls: [
-        {
-          ...trace,
-          action: 'observed',
-          usage: item.usage,
-          action_target: 'existing_extraction_unchanged',
-          observed_result: {
-            text: item.text,
-            original_characters: item.text.length + item.omitted,
-            omitted_characters: item.omitted,
-          },
-        },
-      ],
-    });
-    const { user } = renderWithProviders(<JevFeed lng="en" />);
-    expect(await screen.findByText(key('observedResultHelp'))).toBeVisible();
-    expect(screen.queryByText(key('memoryEmptyProposal'))).not.toBeInTheDocument();
-    await user.click(screen.getByText(key('observedResult')));
-    expect(screen.getByRole('region', { name: key('observedResult') })).toHaveTextContent(
-      item.text
-    );
-  });
-
-  it('distinguishes observation from action and exposes the bounded baseline proposal safely', async () => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      ...page,
-      calls: [
-        {
-          ...trace,
-          action: 'observed',
-          usage: 'observe_memory',
-          action_target: 'existing_extraction_unchanged',
+          usage: 'psyche_appraisal',
+          observed_result_origin: 'classification',
           observed_result: {
             text: '<img src=x onerror=alert(1)> original proposal',
             original_characters: 10000,
@@ -368,7 +306,7 @@ describe('JEV debug feed independent of chat turns', () => {
     expect(await screen.findByText(key('actions.observed'))).toBeVisible();
     await user.click(screen.getByText(key('technical')));
     expect(screen.getByText(key('actionHelp.observed'))).toBeVisible();
-    await user.click(screen.getByText(key('observedResult')));
+    await user.click(screen.getByText(key('classificationResult')));
     expect(screen.getByText(/original proposal/)).toBeVisible();
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getAllByText(key('truncated')).length).toBeGreaterThan(0);

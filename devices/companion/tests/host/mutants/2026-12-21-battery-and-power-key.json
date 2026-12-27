@@ -1,0 +1,149 @@
+[
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "return (uint8_t)(ma / CHARGE_FINE_STEP_MA);",
+    "mutant": "return (uint8_t)((ma + CHARGE_FINE_STEP_MA - 1) / CHARGE_FINE_STEP_MA);",
+    "test": "test_axp2101",
+    "proves": "the charge step at or under, never above"
+  },
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "const int half = capacity_mah / 2;",
+    "mutant": "const int half = capacity_mah;",
+    "test": "test_axp2101",
+    "proves": "a cell charged at half its capacity"
+  },
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "return (uint16_t)(((unsigned)(high & 0x3F) << 8) | low);",
+    "mutant": "return (uint16_t)(((unsigned)high << 8) | low);",
+    "test": "test_axp2101",
+    "proves": "the ADC's six high bits only"
+  },
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "return k_ts[i - 1].celsius + share * (k_ts[i].celsius - k_ts[i - 1].celsius);",
+    "mutant": "return k_ts[i].celsius + 0.0f * share;",
+    "test": "test_axp2101",
+    "proves": "the sensor's table interpolated"
+  },
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "if (phase == STATUS2_PHASE_DONE) {",
+    "mutant": "if (phase == STATUS2_PHASE_CV) {",
+    "test": "test_axp2101",
+    "proves": "a full cell is done"
+  },
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "static const int k_on[4] = {128, 512, 1000, 2000};",
+    "mutant": "static const int k_on[4] = {128, 512, 2000, 1000};",
+    "test": "test_axp2101",
+    "proves": "the power key's turning-on time"
+  },
+  {
+    "file": "components/board/src/axp2101.c",
+    "original": "const int code = (mv - 2600) / 100;",
+    "mutant": "const int code = (mv - 2500) / 100;",
+    "test": "test_axp2101",
+    "proves": "the power-off voltage's code"
+  },
+  {
+    "file": "components/sys/src/battery_watch.c",
+    "original": "watch->low_run = reading->mv > 0 && reading->mv <= cfg->empty_mv ? watch->low_run + 1 : 0;",
+    "mutant": "watch->low_run = reading->mv <= cfg->empty_mv ? watch->low_run + 1 : 0;",
+    "test": "test_battery_watch",
+    "proves": "a voltage not read is no empty cell"
+  },
+  {
+    "file": "components/sys/src/battery_watch.c",
+    "original": "if (watch->low_run >= cfg->empty_readings) {",
+    "mutant": "if (watch->low_run >= 1) {",
+    "test": "test_battery_watch",
+    "proves": "the voltage held low, not one dip"
+  },
+  {
+    "file": "components/sys/src/battery_watch.c",
+    "original": "if (reading->percent > cfg->rearm_percent) {",
+    "mutant": "if (reading->percent > cfg->low_percent) {",
+    "test": "test_battery_watch",
+    "proves": "the warning re-armed with a margin"
+  },
+  {
+    "file": "components/sys/src/battery_watch.c",
+    "original": "if (!reading->battery || reading->external) {",
+    "mutant": "if (!reading->battery) {",
+    "test": "test_battery_watch",
+    "proves": "plugged in, nothing is asked"
+  },
+  {
+    "file": "components/board/src/mic_level.c",
+    "original": "db = roundf(db / step_db) * step_db;",
+    "mutant": "db = floorf(db / step_db) * step_db;",
+    "test": "test_mic_level",
+    "proves": "the nearest step"
+  },
+  {
+    "file": "components/board/src/mic_level.c",
+    "original": "level = level < 0 ? 0 : level > 100 ? 100 : level;",
+    "mutant": "(void)0;",
+    "test": "test_mic_level",
+    "proves": "a level off the range is its nearest end"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "            if (fabsf(y - (float)card->bars[b].track_y) <\n                fabsf(y - (float)card->bars[nearest].track_y)) {",
+    "mutant": "            if (fabsf(y - (float)card->bars[b].track_y) >\n                fabsf(y - (float)card->bars[nearest].track_y)) {",
+    "test": "test_layer_card",
+    "proves": "the bar nearest the finger"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "if (index < 0 || index >= LAYER_CARD_MAX_BARS || !card->bars[index].to_take) {",
+    "mutant": "if (index < 0 || !card->bars[index].to_take) {",
+    "test": "test_layer_card",
+    "proves": "an index that is no bar"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "card->closing = true;",
+    "mutant": "card->closing = false;",
+    "test": "test_layer_card",
+    "proves": "a finger does not hold a closed card"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        lift(card);\n        card->phase = LAYER_CARD_LEAVING;",
+    "mutant": "        card->touching = false;\n        card->touch_bar = -1;\n        card->phase = LAYER_CARD_LEAVING;",
+    "test": "test_layer_card",
+    "proves": "closed under a finger, what it set is kept"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "        card->closing = false;\n        card->changed = true;",
+    "mutant": "        (void)0;\n        card->changed = true;",
+    "test": "test_layer_card",
+    "proves": "shown again after a close, it is wanted again"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    case LAYER_CARD_DARKENING:\n        /* Not there yet: it does not come",
+    "mutant": "    case LAYER_CARD_DARKENING:\n        break;\n        /* Not there yet: it does not come",
+    "test": "test_layer_card",
+    "proves": "closed on its way, it never comes"
+  },
+  {
+    "file": "components/display_out/src/layer_card.c",
+    "original": "    const bool under_a_finger = card->touch_bar == index;",
+    "mutant": "    const bool under_a_finger = false;",
+    "test": "test_layer_card",
+    "proves": "a bar under the finger keeps the finger's value"
+  },
+  {
+    "file": "components/companion_app/src/listening.c",
+    "original": "    if (event->kind == LISTEN_EV_KNOCK) {",
+    "mutant": "    if (false) {",
+    "test": "test_listening",
+    "proves": "a knock is a press in every phase"
+  }
+]

@@ -14,11 +14,11 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from langchain_anthropic.chat_models import _format_messages
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_openai.chat_models.base import _construct_responses_api_input
 
 from src.domains.agents.nodes.react_history import window_messages_for_react
+from tests.helpers.claude_wire import claude_request
 
 pytestmark = pytest.mark.unit
 
@@ -70,7 +70,7 @@ def _block_types(formatted: list[dict[str, Any]]) -> list[str]:
 
 
 def test_a_later_claude_request_holds_no_earlier_server_block() -> None:
-    _system, formatted = _format_messages(window_messages_for_react(_anthropic_turns()))
+    _system, formatted = claude_request(window_messages_for_react(_anthropic_turns()))
 
     assert not {"server_tool_use", "tool_search_tool_result"} & set(_block_types(formatted))
     assert formatted[-1] == {"role": "user", "content": "Find an Italian restaurant halfway."}
@@ -82,7 +82,7 @@ def test_the_current_turn_replays_its_own_traffic_whole() -> None:
     turns = _anthropic_turns()
     current = [HumanMessage(content="Plan it."), *turns[1:4]]
 
-    _system, formatted = _format_messages(window_messages_for_react(current))
+    _system, formatted = claude_request(window_messages_for_react(current))
 
     kinds = _block_types(formatted)
     assert kinds.index("server_tool_use") < kinds.index("tool_search_tool_result")
