@@ -20,7 +20,7 @@ Casi todo el código lo escribió una IA. Mi trabajo consistió en dirigirla: un
 | Código escrito por una IA, dirigida, encuadrada y controlada | **≈ 100 %** |
 | Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.654.075** |
 | Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **128.942** |
-| Decisiones de arquitectura documentadas (ADR) | **428** |
+| Decisiones de arquitectura documentadas (ADR) | **429** |
 | Versiones entregadas a ritmo regular | **305** |
 | Idiomas, con una paridad verificada automáticamente | **6** |
 | Auditoría técnica sobre 24 perímetros | **7,9/10** |
@@ -64,7 +64,7 @@ El mundo compartido le da a LIA lugares: una biblioteca para el conocimiento, un
 
 También quería que un asistente dejara espacio para hacer las cosas uno mismo. Herramientas utiliza los mismos servicios conectados, pero un gesto a mano no llama a ningún modelo ni se registra como un acto de LIA; lo que un clic le pide sigue siendo una propuesta, registrada y facturada a quien la pidió. Delegar y mantener el control pueden compartir interfaz si queda claro quién decidió, quién actuó y qué se aprobó.
 
-Estas son tres decisiones estructurantes, entre las 428 documentadas.
+Estas son tres decisiones estructurantes, entre las 429 documentadas.
 
 La primera trata de la **soberanía**: no quería ninguna dependencia irreversible de un proveedor. Los modelos de IA (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity y modelos locales con Ollama) pasan todos por una misma abstracción, de modo que cada uso puede cambiar de proveedor con un simple cambio de configuración, comparando costes. En cuanto a los servicios, Google, Apple y Microsoft son intercambiables en cada categoría, ya se trate del correo, de la agenda o de los contactos. El autoalojamiento da el control del servidor: los datos de la cuenta se guardan en la instancia y las credenciales de los conectores están cifradas. Aun así, los servicios remotos que la persona elige reciben los datos útiles para su parte de la petición.
 

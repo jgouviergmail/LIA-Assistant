@@ -26,7 +26,6 @@ import { describe, expect, it } from 'vitest';
 
 import { filesMatching, readSources, SRC_ROOT } from '@/__tests__/source-scan';
 import { CARD_ACTION_ICONS } from '@/components/chat/markdown-card-actions';
-import { SHOWROOM_DECISION_ICONS } from '@/components/showroom/response-html';
 import enDict from '../../../locales/en/translation.json';
 import frDict from '../../../locales/fr/translation.json';
 import deDict from '../../../locales/de/translation.json';
@@ -61,7 +60,6 @@ const MODULES = readSources(file => /\.(tsx?|mdx?|json|html)$/.test(file.relativ
  * the icons it draws are covered. A file that starts drawing icons fails here.
  */
 const ICON_CLASS_READERS: Record<string, string> = {
-  'components/showroom/response-html.ts': 'draws SHOWROOM_DECISION_ICONS, read below',
   'components/chat/markdown-icon-span.tsx':
     'enhances known ligatures; unknown historical names retain the font',
   'lib/html-markdown.ts': 'drops the icon while converting HTML, draws none',
@@ -84,15 +82,16 @@ function localeIcons(tree: unknown, found: Set<string>): Set<string> {
 
 describe('the public icon font', () => {
   it('holds every icon a public page can draw', () => {
-    const drawn = new Set([
-      ...Object.values(SHOWROOM_DECISION_ICONS),
-      ...Object.values(CARD_ACTION_ICONS),
-    ]);
+    const drawn = new Set([...Object.values(CARD_ACTION_ICONS)]);
     for (const locale of [enDict, frDict, deDict, esDict, itDict, zhDict]) {
       localeIcons(locale, drawn);
     }
-    // The demo's call card: an empty scan would make this test pass on nothing.
-    expect(drawn).toContain('phone');
+    // A scan that reads nothing would make this test pass on nothing: the scanner is shown to
+    // read a span, whatever the locales hold today (none since the guided showroom left).
+    expect(
+      localeIcons({ sample: '<span class="material-symbols-outlined">phone</span>' }, new Set())
+    ).toContain('phone');
+    expect(drawn.size).toBeGreaterThan(0);
     const missing = [...drawn].filter(icon => !MANIFEST.icons.includes(icon)).sort();
     expect(missing, `add them to the manifest's icons, then ${REGENERATE}`).toEqual([]);
   });

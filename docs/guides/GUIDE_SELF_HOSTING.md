@@ -1182,11 +1182,9 @@ already succeeded.
 These are separate from self-hosting and listed here so you do not confuse
 them with your installation.
 
-- **The guided showroom on `/demo`.** A client-only, fully synthetic mission
-  used on the public website. It is a build-time Web setting
-  (`NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT=guided`) and contacts no account, no
-  model, and no external service. Your installation does not need it — see
-  [GUIDE_SHOWROOM.md](./GUIDE_SHOWROOM.md) if you maintain the public site.
+- **The demo page `/demo`.** A public page of the website that says what the
+  demonstrator is and opens it when an operator switched it on; it contacts no
+  account. Your installation does not need it.
 - **The public demonstrator.** A completely separate, disposable deployment
   that hands a throwaway account to anonymous visitors: its own process,
   database, networks and nightly purge, documented in

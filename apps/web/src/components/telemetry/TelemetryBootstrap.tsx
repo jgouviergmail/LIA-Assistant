@@ -93,7 +93,7 @@ export function TelemetryBootstrap(): null {
 
 /**
  * Emits one funnel event on mount — drop into any page to instrument a view
- * (landing_view, demo_started, signup_started…). Renders nothing.
+ * (landing_view, signup_started…). Renders nothing.
  */
 export function TrackView({ event }: { event: Parameters<typeof trackProductEvent>[0] }): null {
   useEffect(() => {

@@ -396,10 +396,21 @@ def _framed(page: Page) -> Frame | None:
     return frames[0] if frames else None
 
 
-async def _heard(page: Page) -> tuple[int, tuple[str, ...]]:
-    """What the host heard of the page so far: its failures, and what the policy refused."""
+async def _heard(page: Page) -> tuple[int, tuple[str, ...]] | None:
+    """What the host heard of the page so far: its failures, and what the policy refused.
+
+    None when the host does not answer within the grace a frozen page is given. A frame
+    whose handler loops can freeze its host with it: a browser that runs a sandboxed frame
+    in its host's process (Playwright's headless shell does) has one thread for both, and
+    nothing more is heard of either.
+    """
     await asyncio.sleep(_SETTLE_SECONDS)
-    heard: dict[str, Any] = await page.evaluate(_HEARD)
+    try:
+        heard: dict[str, Any] = await asyncio.wait_for(
+            page.evaluate(_HEARD), timeout=_FROZEN_GRACE_SECONDS
+        )
+    except TimeoutError:
+        return None
     blocked = tuple(dict.fromkeys(str(name) for name in heard.get("blocked", ())))
     return int(heard.get("faults", 0)), blocked
 
@@ -418,6 +429,54 @@ async def _loaded_frame(page: Page, document: str, seconds: float) -> Frame | No
     except TimeoutError:
         return None
     return _framed(page)
+
+
+async def _ready_frame(page: Page, document: str, seconds: float) -> tuple[Frame, int] | None:
+    """The loaded frame and the failures it told while loading; None for a stuck page.
+
+    None when the frame never finished loading, or when it froze its host as soon as it
+    loaded: nothing of it can be read then, and nothing more is claimed of it.
+    """
+    frame = await _loaded_frame(page, document, seconds)
+    if frame is None:
+        return None
+    heard = await _heard(page)
+    if heard is None:
+        return None
+    return frame, heard[0]
+
+
+async def _first_view(frame: Frame) -> tuple[JSHandle, dict[str, Any]]:
+    """The frame's presser and the view the page loaded with.
+
+    Raises:
+        PageStuck: The page froze before its first view could be read.
+    """
+    try:
+        presser = await asyncio.wait_for(
+            frame.evaluate_handle(_PRESSER), timeout=_FROZEN_GRACE_SECONDS
+        )
+        view: dict[str, Any] = await asyncio.wait_for(
+            presser.evaluate("(presser, a) => presser.first(a)", _limits(0)),
+            timeout=_FROZEN_GRACE_SECONDS,
+        )
+    except TimeoutError as frozen:
+        raise PageStuck from frozen
+    return presser, view
+
+
+async def _heard_after(
+    page: Page, explored: Exploration, faults_at_load: int
+) -> tuple[Exploration, int, tuple[str, ...]]:
+    """What the host heard once the presses ended: the exploration, its failures, its refusals.
+
+    A host that froze with its frame makes the page stuck, and what the page told after its
+    load was never heard: no failure of pressing is counted.
+    """
+    heard = await _heard(page)
+    if heard is None:
+        return replace(explored, settled=False, stuck=True), faults_at_load, ()
+    return explored, heard[0], heard[1]
 
 
 async def run_framed(
@@ -447,10 +506,10 @@ async def run_framed(
 
     page = await context.new_page()
     page.on("request", on_request)
-    frame = await _loaded_frame(page, document, seconds)
-    if frame is None:
+    ready = await _ready_frame(page, document, seconds)
+    if ready is None:
         return FramedRun(loaded=False)
-    faults_at_load, _ = await _heard(page)
+    frame, faults_at_load = ready
     # A page that left its frame as it loaded has no document to press: what the frame
     # shows now is the browser's own error page.
     gone = FramedRun(
@@ -463,10 +522,9 @@ async def run_framed(
     if navigations:
         return gone
     try:
-        presser = await frame.evaluate_handle(_PRESSER)
-        view: dict[str, Any] = await presser.evaluate(
-            "(presser, a) => presser.first(a)", _limits(0)
-        )
+        presser, view = await _first_view(frame)
+    except PageStuck:
+        return FramedRun(loaded=False)
     except Exception:
         if not navigations:
             raise
@@ -479,7 +537,7 @@ async def run_framed(
         deadline=deadline,
         cut=bool(view.get("cut")),
     )
-    faults, blocked = await _heard(page)
+    explored, faults, blocked = await _heard_after(page, explored, faults_at_load)
     if navigations and not explored.left:
         # It left between two presses, or once they were all made: nothing is settled.
         explored = replace(explored, settled=False, left=True)

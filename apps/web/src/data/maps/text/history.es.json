@@ -2242,6 +2242,11 @@
       "title": "Una notificación proactiva llega con el trabajo ya hecho",
       "summary": "Antes de señalar un tema, LIA puede ahora hacer primero el trabajo útil: leer, buscar, comparar, preparar una respuesta o una elección, con todas sus herramientas de lectura y sin actuar nunca en lugar de la persona. El mensaje llega con el resultado; si ese trabajo no encuentra nada útil, no se envía nada. Una fuente desactivada en los ajustes ya no desencadena ninguna notificación, incluidos los momentos anticipados.",
       "src": "cdc400b34dfb"
+    },
+    "432": {
+      "title": "La demostración guiada deja la página de la demo",
+      "summary": "La página de la demo abre ahora el demostrador, donde un visitante prueba LIA en persona. Las seis misiones simuladas que mostraba se retiran, con el ajuste que las elegía, sus pruebas y sus estadísticas; la página sigue contando sus visitas y las entradas en el demostrador, sin saber quién.",
+      "src": "eae60ea3a155"
     }
   }
 }

@@ -203,8 +203,8 @@ describe('the model-authored page — what other surfaces rely on', () => {
   });
 
   it('draws secondary text in the token the public surfaces override', () => {
-    // The landing's demonstration and the showroom set `--lia-text-secondary`
-    // to the main text colour for their own contrast: a rule that reads the
+    // The landing's demonstration sets `--lia-text-secondary`
+    // to the main text colour for its own contrast: a rule that reads the
     // muted colour by another name escapes that override.
     const escaped = responseRules.filter(({ rule }) => {
       let found = false;

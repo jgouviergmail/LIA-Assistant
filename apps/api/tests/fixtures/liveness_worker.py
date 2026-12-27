@@ -23,6 +23,7 @@ from src.domains.conversations.execution_repository import ConversationExecution
 from src.domains.conversations.models import Conversation
 from src.infrastructure.database.registry import import_all_models
 from src.infrastructure.database.worker_liveness import WorkerLiveness
+from tests.fixtures.worker_liveness import sessions_on
 
 
 async def hold_and_wait(conversation_id: UUID) -> None:
@@ -31,7 +32,11 @@ async def hold_and_wait(conversation_id: UUID) -> None:
     url = os.environ["TEST_RECOVERY_DATABASE_URL"]
     engine = create_async_engine(url, hide_parameters=True)
     boot = uuid4()
-    holder = WorkerLiveness(boot, url, check_seconds=0.2)
+    # The holder asks about its lock on the database that holds it. By default it asks
+    # the application's pool, whose settings name another database when the suite runs
+    # on Testcontainers: the lock then reads free every period, is dropped and taken
+    # again, and an admission falling between the two finds a living worker dead.
+    holder = WorkerLiveness(boot, url, check_seconds=0.2, probe_sessions=sessions_on(engine))
     holder.start()
     async with asyncio.timeout(30):
         while not holder.held:

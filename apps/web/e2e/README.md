@@ -252,7 +252,7 @@ design, copy them in):
 
 ```bash
 docker exec -u node -e NODE_ENV=production -e NEXT_DIST_DIR=.next-e2e -e NEXT_PUBLIC_API_URL= \
-  -e NEXT_PUBLIC_PRODUCT_TELEMETRY= -e NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT= \
+  -e NEXT_PUBLIC_PRODUCT_TELEMETRY= \
   -e NEXT_PUBLIC_BUILD_STAMP=e2e -e NODE_OPTIONS=--max-old-space-size=4096 \
   lia-web-dev sh -c "cd /monorepo/apps/web && pnpm build"
 docker exec -u node lia-web-dev sh -c "cd /monorepo/apps/web \
@@ -296,8 +296,7 @@ clean:local` lists what sessions left behind (`-- --apply` deletes it, links
 never followed, anything written in the last 30 minutes skipped as possibly in
 use).
 
-A subset runs by naming its files after `npx playwright test`, as the showroom
-recipe below does. To keep the host's own install (Windows `.cmd` shims and
+A subset runs by naming its files after `npx playwright test`. To keep the host's own install (Windows `.cmd` shims and
 all) out of the container's `npm ci`, mount a named volume over the package's
 `node_modules`, for example `-v lia-e2e-nm:/repo/apps/web/e2e/node_modules`.
 On a Windows host the application's packages need a Linux copy too: a spec
@@ -345,11 +344,11 @@ junctions the Linux container cannot follow — so the container reports some
 an absolute API host — measured 2026-09-20, ten chunks carried it, so browser
 traffic would leave the origin the suite intercepts on.
 
-`NEXT_PUBLIC_PRODUCT_TELEMETRY=` and `NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT=` (blank)
-at build time too, as `task test:e2e` sets them (both read blank as absent): the dev container exports the dev stack's values, and a bundle built
+`NEXT_PUBLIC_PRODUCT_TELEMETRY=` (blank) at build time too, as `task test:e2e`
+sets it (blank reads as absent): the dev container exports the dev stack's value, and a bundle built
 with telemetry on posts `/product/events` from every page — measured 2026-10-17,
 four settings journeys failed on their network guard for a reason that was not
-in the code. The guided showroom is built by its own tasks.
+in the code.
 
 `NEXT_PUBLIC_BUILD_STAMP=e2e` at build time, as `task test:e2e` sets it: a
 production build stamps itself (`Dockerfile.prod`), and `smoke/stale-page.spec.ts`
@@ -406,29 +405,6 @@ falls back to Chromium's dark-UA link color (`#9e9eff`) over the default white
 canvas, implicating the palette for a server hiccup. `a11y/scan.ts` therefore
 waits for the design-system tokens to resolve before every scan and aborts
 with an actionable error if they never do.
-
-### Showroom suites from a Windows host
-
-`task test:e2e:showroom` works in CI (Linux) but NOT from the Windows host:
-the e2e `node_modules` are typically installed from a Linux container (no
-`.cmd` shims, so `npx playwright` is "not recognized"), and the managed
-server spawns `PORT=3000 node …`, an inline env assignment cmd.exe cannot
-parse. The proven local sequence is the production-server recipe above with
-the showroom build flags, then the suite in the official image:
-
-```bash
-docker exec -u node -e NODE_ENV=production -e NEXT_DIST_DIR=.next-e2e \
-  -e NEXT_PUBLIC_API_URL= -e NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT=guided \
-  -e NEXT_PUBLIC_PRODUCT_TELEMETRY=false -e NEXT_PUBLIC_WEB_VITALS_SAMPLE_RATE=0 \
-  lia-web-dev sh -c "cd /monorepo/apps/web && pnpm build"
-# then the static/public copy + PORT=3100 server start, as above, and:
-MSYS_NO_PATHCONV=1 docker run --rm --network container:lia-web-dev \
-  -e E2E_BASE_URL=http://127.0.0.1:3100 -e E2E_SHOWROOM=1 \
-  -v "//d/Developpement/LIA:/repo" -w /repo/apps/web/e2e \
-  mcr.microsoft.com/playwright:v1.64.0-noble \
-  sh -c "npm ci --no-audit --no-fund && npx playwright test \
-    smoke/public-demo-showroom.spec.ts a11y/axe-public-demo-showroom.spec.ts --reporter=list"
-```
 
 ## Public screenshots
 

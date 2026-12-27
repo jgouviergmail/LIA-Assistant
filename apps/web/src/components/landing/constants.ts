@@ -1,6 +1,6 @@
 /**
  * Centralized landing page statistics.
- * Single source of truth consumed by CosmosHero (trust badges), ProofSection
+ * Single source of truth consumed by the landing's figures, ProofSection
  * (animated counters + engineering proof) and JsonLd (SEO feature list).
  *
  * Verified against the codebase (2026-07):
@@ -537,7 +537,7 @@ export const LANDING_STATS = {
   metrics: 730,
   uiLanguages: 6,
   tests: 128900,
-  adrs: 428,
+  adrs: 429,
   releases: 305,
   auditScore: '7.9/10',
   auditAreas: 24,

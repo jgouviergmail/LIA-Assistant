@@ -57,7 +57,7 @@ The [architecture plan](https://lia.jeyswork.com/architecture-plan.html) draws t
 
 |                                |                                          |                                         |                                                      |
 | ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| **78** backend domain packages | **1,654,075** source lines (excl. tests) | **128,942** inventoried automated tests | **428** ADRs                                         |
+| **78** backend domain packages | **1,654,075** source lines (excl. tests) | **128,942** inventoried automated tests | **429** ADRs                                         |
 | **305** versions shipped       | **6 languages**, parity enforced in CI   | **730** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
 
 Source-line figure: 1,654,075 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-27). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
@@ -1473,7 +1473,7 @@ The admin interface brings deployed capabilities, accounts, model configuration,
 | **Platform health**           | Incidents and their diagnoses, each shown with the evidence it was written from                                                                                                                                                                                                                                                                                            |
 | **Job agenda**                | Every background job with its cadence in words and its next run in the reader's timezone, soonest first, published every minute by the scheduler's leader; an agenda nobody publishes says that no job runs ([ADR-046](docs/architecture/ADR-046-Background-Job-Scheduling.md))                                                                                          |
 | **Registers**                 | Readable, technical and Article-12 extractions over one, several or all accounts — masked unless audited                                                                                                                                                                                                                                                                   |
-| **Broadcast, debug, demo**    | Announcements to everyone or to chosen accounts, each stored with its recipients and listed with its audience; per-user debug verbosity, the public showroom link, CSV consumption exports                                                                                                                                                                                 |
+| **Broadcast, debug, demo**    | Announcements to everyone or to chosen accounts, each stored with its recipients and listed with its audience; per-user debug verbosity, the public demo link, CSV consumption exports                                                                                                                                                                                     |
 
 ### Execution Diagnostics
 
@@ -1801,7 +1801,7 @@ Instrumentation and caching are in place — per-node message windowing, LLM con
 
 ### Architecture Decision Records
 
-428 ADR files (ADR-001 through ADR-431 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
+429 ADR files (ADR-001 through ADR-432 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
 
 - [ADR-070: ReAct Execution Mode](docs/architecture/ADR-070-ReAct-Execution-Mode.md) — why two execution modes rather than one
 - [ADR-263: Execution Authority Chain and Effect Register](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md) — how every act is claimed, closed and recorded

@@ -163,7 +163,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 // content. Deliberately an inert no-op and NOT a shared `vi.fn()`: a shared spy
 // accumulates calls across tests, so a suite asserting a call count would read
 // its neighbours'. Tests that need to observe it install their own spy (see
-// `SlashCommandMenu.test.tsx`, `useFollowLatest.test.tsx`).
+// `SlashCommandMenu.test.tsx`).
 if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = function scrollIntoView(): void {};
 }

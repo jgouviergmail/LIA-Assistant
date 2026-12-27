@@ -746,6 +746,7 @@
     "428": "ADR-428-What-A-Set-Of-Documents-Gives-Is-Read-From-Whole-Documents.md",
     "429": "ADR-429-The-Guided-Tour-Is-Played-Not-Told.md",
     "430": "ADR-430-A-Model-May-Hold-An-Account-And-Never-Passes-For-A-Person.md",
-    "431": "ADR-431-The-Heartbeat-Works-A-Subject-Before-It-Is-Told.md"
+    "431": "ADR-431-The-Heartbeat-Works-A-Subject-Before-It-Is-Told.md",
+    "432": "ADR-432-The-Guided-Showroom-Leaves-The-Demo-Page.md"
   }
 }

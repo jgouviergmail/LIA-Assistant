@@ -142,15 +142,8 @@ jobs:
           # Host-neutral release artifacts (B03/ADR-215): explicit empty API
           # URL = same-origin contract; no app URL is ever baked. API
           # provenance args come from the release context (B02).
-          # NEXT_PUBLIC_SHOWROOM_PROOF_SHA is github.sha on purpose: on a tag
-          # push that IS the commit the tag points at, so the proof links are
-          # automatically immutable and correct — no manual step, and no way
-          # to bake an annotated-tag object SHA by mistake. The variant stays
-          # a deliberate repository setting (default: legacy).
           build-args: |
             NEXT_PUBLIC_API_URL=
-            NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT=${{ vars.PUBLIC_SHOWROOM_VARIANT || 'legacy' }}
-            NEXT_PUBLIC_SHOWROOM_PROOF_SHA=${{ github.sha }}
             APP_VERSION=${{ github.ref_name }}
             GIT_COMMIT_SHA=${{ github.sha }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}

@@ -111,8 +111,10 @@ class ProductEvent(BaseModel):
     # counts only, no identifier of any kind stored.
     user_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)
     run_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
-    # 64 (not 32): per-mission showroom values reach 39 chars — the historical
-    # String(32) made those INSERTs fail and silently lost the funnel rows.
+    # 64 (not 32): the guided showroom's per-mission values reached 39 chars —
+    # the historical String(32) made those INSERTs fail and silently lost the
+    # funnel rows. The missions are retired (ADR-432); the column keeps its
+    # width, and the rows they wrote stay readable as they are.
     # Guarded (derived) by test_product_constants.TestVocabularyFitsPersistedColumns.
     event_type: Mapped[str] = mapped_column(String(64), index=True)
     channel: Mapped[str] = mapped_column(String(16), default="unknown")

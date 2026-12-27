@@ -685,7 +685,7 @@ Invariants, each backed by a measurement in `scripts/mobile-probe/`:
 ### Index and process
 
 - Full documentation index: `docs/INDEX.md`
-- ADR index (428 ADR files, ADR-431 latest — ADR-008 has no separate file and ADR-349 remains reserved): `docs/architecture/ADR_INDEX.md`
+- ADR index (429 ADR files, ADR-432 latest — ADR-008 has no separate file and ADR-349 remains reserved): `docs/architecture/ADR_INDEX.md`
 - Living maps (site `/maps` in six languages, French `docs/maps/`), from ONE set of data in `apps/web/src/data/maps/`: every commit keeps them true. A new ADR gets its entry and its words in the SIX languages, a new backend domain or infrastructure module is claimed by its brick, then `task docs:maps`; a changed French sentence stays STALE until translated and `--restamp`ed. `lint:docs` and `test_doc_maps_guard.py` refuse otherwise. Procedure: `docs/maps/README.md`.
 - Agent creation guide: `docs/guides/GUIDE_AGENT_CREATION.md`
 - Tool creation guide: `docs/guides/GUIDE_TOOL_CREATION.md`

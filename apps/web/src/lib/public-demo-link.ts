@@ -7,9 +7,7 @@
  * The home page's « Voir LIA en action » and the demo page both read it here.
  *
  * Read WITHOUT any cookie, on purpose: `apiClient` forces `credentials: 'include'`
- * by BFF contract, and these pages promise that no connected account is involved
- * (the showroom's zero-API oracle allows this one cookie-less public read,
- * `e2e/smoke/public-demo-showroom.spec.ts`).
+ * by BFF contract, and these pages promise that no connected account is involved.
  *
  * A demonstrator is OPEN only when it is switched on, addressed AND answering:
  * a link to an instance that does not answer would be a dead end. Everything

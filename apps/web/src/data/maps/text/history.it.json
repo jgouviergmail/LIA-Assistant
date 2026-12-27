@@ -2242,6 +2242,11 @@
       "title": "Una notifica proattiva arriva con il lavoro già fatto",
       "summary": "Prima di segnalare un argomento, LIA può ora fare prima il lavoro utile: leggere, cercare, confrontare, preparare una risposta o una scelta, con tutti i suoi strumenti di lettura e senza mai agire al posto della persona. Il messaggio arriva con il risultato; se quel lavoro non trova nulla di utile, non viene inviato nulla. Una fonte disattivata nelle impostazioni non attiva più alcuna notifica, compresi i momenti anticipati.",
       "src": "cdc400b34dfb"
+    },
+    "432": {
+      "title": "La dimostrazione guidata lascia la pagina della demo",
+      "summary": "La pagina della demo ora apre il dimostratore, dove un visitatore prova LIA in prima persona. Le sei missioni simulate che mostrava sono rimosse, con l'impostazione che le sceglieva, i loro test e le loro statistiche; la pagina conta ancora le visite e gli ingressi nel dimostratore, senza sapere chi.",
+      "src": "eae60ea3a155"
     }
   }
 }

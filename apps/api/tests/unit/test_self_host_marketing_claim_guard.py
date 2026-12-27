@@ -27,7 +27,6 @@ SURFACES = (
     "README.md",
     "docs/GETTING_STARTED.md",
     "docs/guides/GUIDE_SELF_HOSTING.md",
-    "docs/guides/GUIDE_SHOWROOM.md",
     "docs/technical/DEMO_INSTANCE.md",
     ".github/workflows/release.yml",
     "scripts/install/report.py",

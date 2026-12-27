@@ -1231,9 +1231,8 @@ tasks:
       # The build-time flags a developer `.env` sets for the dev stack, blank as in
       # CI, which has no `.env`: with telemetry baked on, every page posted
       # `/product/events` past the network guard and four settings journeys went
-      # red (measured 2026-10-17); the guided showroom variant has its own task.
+      # red (measured 2026-10-17).
       NEXT_PUBLIC_PRODUCT_TELEMETRY: ""
-      NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT: ""
       # The build under test is stamped, as `Dockerfile.prod` stamps every
       # production build: `smoke/stale-page.spec.ts` reads the stamp from the real
       # server and proves a page tells when its server serves another one.
@@ -1303,58 +1302,6 @@ tasks:
         platforms: [linux]
       - cmd: task test:e2e E2E_ALL_BROWSERS=1
         platforms: [windows, darwin]
-
-  test:e2e:showroom:
-    desc: Guided showroom P0 — CLEAN managed build, telemetry OFF (zero-API oracle + axe)
-    dir: "{{.WEB_DIR}}/e2e"
-    # E2E_FORCE_FRESH purges .next and forbids server reuse: NEXT_PUBLIC_*
-    # flags are baked at build time, so a stale build would test the wrong
-    # variant (ADR-192 evidence doctrine). Vitals sample rate is zeroed so the
-    # layout TelemetryBootstrap cannot blur the network oracle.
-    env:
-      E2E_MANAGED_SERVER: "1"
-      E2E_FORCE_FRESH: "1"
-      E2E_SHOWROOM: "1"
-      E2E_BASE_URL: http://127.0.0.1:3000
-      NEXT_PUBLIC_API_URL: ""
-      NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT: guided
-      NEXT_PUBLIC_PRODUCT_TELEMETRY: "false"
-      NEXT_PUBLIC_WEB_VITALS_SAMPLE_RATE: "0"
-      NODE_ENV: ""  # the managed build, see test:e2e
-    cmds:
-      - npx playwright test smoke/public-demo-showroom.spec.ts smoke/public-demo-showroom-invitation.spec.ts a11y/axe-public-demo-showroom.spec.ts
-
-  test:e2e:showroom:telemetry:
-    desc: Guided showroom P0 — CLEAN managed build, telemetry ON (credential-less contract)
-    dir: "{{.WEB_DIR}}/e2e"
-    env:
-      E2E_MANAGED_SERVER: "1"
-      E2E_FORCE_FRESH: "1"
-      E2E_SHOWROOM: "1"
-      E2E_BASE_URL: http://127.0.0.1:3000
-      NEXT_PUBLIC_API_URL: ""
-      NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT: guided
-      NEXT_PUBLIC_PRODUCT_TELEMETRY: "true"
-      NEXT_PUBLIC_WEB_VITALS_SAMPLE_RATE: "0"
-      NODE_ENV: ""  # the managed build, see test:e2e
-    cmds:
-      - npx playwright test smoke/public-demo-showroom-telemetry.spec.ts
-
-  test:e2e:showroom:capture:
-    desc: Guided showroom P0 — reproducible launch-asset capture (video + stills)
-    dir: "{{.WEB_DIR}}/e2e"
-    env:
-      E2E_MANAGED_SERVER: "1"
-      E2E_FORCE_FRESH: "1"
-      E2E_SHOWROOM: "1"
-      E2E_BASE_URL: http://127.0.0.1:3000
-      NEXT_PUBLIC_API_URL: ""
-      NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT: guided
-      NEXT_PUBLIC_PRODUCT_TELEMETRY: "false"
-      NEXT_PUBLIC_WEB_VITALS_SAMPLE_RATE: "0"
-      NODE_ENV: ""  # the managed build, see test:e2e
-    cmds:
-      - npx playwright test capture/public-demo-showroom.spec.ts
 
   # --- Public-demo isolated deployment (P2 live — owner protocol Étape 1/3) --
   # ---------------------------------------------------------------------

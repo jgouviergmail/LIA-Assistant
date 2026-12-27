@@ -2242,6 +2242,11 @@
       "title": "Eine proaktive Benachrichtigung kommt mit bereits erledigter Arbeit",
       "summary": "Bevor LIA ein Thema anspricht, kann LIA jetzt zuerst die nützliche Arbeit erledigen: lesen, suchen, vergleichen, eine Antwort oder eine Auswahl vorbereiten, mit allen Lesewerkzeugen und ohne je an Stelle der Person zu handeln. Die Nachricht kommt mit dem Ergebnis; findet diese Arbeit nichts Nützliches, wird nichts gesendet. Eine in den Einstellungen ausgeschaltete Quelle löst keine Benachrichtigung mehr aus, auch keine vorhergesehenen Momente.",
       "src": "cdc400b34dfb"
+    },
+    "432": {
+      "title": "Die geführte Vorführung verlässt die Demo-Seite",
+      "summary": "Die Demo-Seite öffnet jetzt den Demonstrator, in dem ein Besucher LIA selbst ausprobiert. Die sechs simulierten Missionen, die sie zeigte, sind entfernt, mit der Einstellung, die sie wählte, ihren Tests und ihren Statistiken; die Seite zählt weiterhin ihre Besuche und die Eintritte in den Demonstrator, ohne zu wissen, wer.",
+      "src": "eae60ea3a155"
     }
   }
 }

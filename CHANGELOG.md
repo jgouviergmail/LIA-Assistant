@@ -233,6 +233,10 @@ by a model that never passes for a person.
   (ADR-272 amendment 2026-12-22).
 - 🧩 The ReAct loop reads a manifest's bounds in the schema it binds, and a sub-loop runs no call of a
   reply its provider cut or declined (ADR-083, ADR-184 amendments 2026-12-22/26).
+- 🧊 A written page whose control freezes it is said « stuck » within its budget, on every browser
+  (ADR-370 amendment 2026-12-24): where the engine keeps a sandboxed frame in its host's process,
+  as Playwright's headless shell does, the frozen frame froze the host too, and an unbounded call
+  into it held the run past its wall clock to a « browser unavailable » (measured: 36 s, then 10 s).
 
 ### Removed
 
@@ -244,6 +248,11 @@ by a model that never passes for a person.
   more (ADR-043 amendment 2026-12-22).
 - 🗑️ The per-space corpus revisions and their triggers leave with the in-memory lexical index they
   kept fresh: every passage write paid a lock nothing read any more (migration `22910f87dbba`).
+- 🎭 **The guided showroom leaves the demo page** (ADR-432): its six synthetic missions, their proof
+  drawer, the build setting that chose them (`NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT`,
+  `NEXT_PUBLIC_SHOWROOM_PROOF_SHA`), their funnel events with `demo_started`, their dashboard panels,
+  their two CI passes and their guide. The demo page counts its visits and the way into the
+  demonstrator, credential-less as before.
 
 ### Security
 
@@ -257,11 +266,14 @@ by a model that never passes for a person.
   onnx 1.24.0 and starlette 1.11.2 in the wake-word toolbox; on the web i18next 27.2.17, and glob
   15.0.14, minimatch 11.0.25, tar 8.2.1, re2js 2.13.0, inline-style-parser 0.2.11 and
   nonrecursive-glob-match 1.1.13 forced — each pinned to the fixed release the advisory names rather
-  than to one published hours before.
+  than to one published hours before. The wake-word GPU toolbox floors transformers at 5.25.0
+  (GHSA-p9cj-vqc4-6qf6), with huggingface-hub 2.8.0 as it requires.
 - 🔍 Code scanning: an event of Fish Audio's Realtime socket reaches only an entry of its handler
-  table, the Android location grant implements its callback explicitly, and two benches' rule lists
-  no longer rely on implicit string concatenation; four PEP 695 aliases and one documented default
-  that CodeQL cannot read are dismissed with their reason, as before.
+  table, the Android location grant implements its callback explicitly, three benches' rule lists no
+  longer rely on implicit string concatenation, and the PDF table reader names its unused loop
+  variable; five PEP 695 aliases, two enum classes, a list a listener fills across awaits, a search
+  lexicon read as a password and one documented default, none of which CodeQL can read, are dismissed
+  with their executed evidence.
 
 ### Tests and operations
 
@@ -281,7 +293,9 @@ by a model that never passes for a person.
   Docker skipped the whole suite in green; the promise is now an explicit test input, held by a test.
   Two browser journeys follow the product (a retry sentence that now says « tu », a companion's
   entrance waited for by the rig's steps rather than by painted frames), and the deploy tests carry
-  the backup hook every bundle mounts.
+  the backup hook every bundle mounts. The killed-worker integration test asks about its child's
+  liveness lock on the database that holds it: on Testcontainers the application's pool named
+  another one, and the lock read free every 0.2 s.
 - 🧭 The guided installer offers LIA's own mailbox (`lia_mailbox` → `LIA_MAILBOX_ENABLED`), off unless
   the operator opts in; it uses the Google OAuth client configured after installation.
 - 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its

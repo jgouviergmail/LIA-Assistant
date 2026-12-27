@@ -189,11 +189,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // current route is affected — the anchor keeps the skip list a
         // deliberate choice rather than a naming accident.
         //
-        // `demo` is skipped too: the public showroom page renders no header
-        // and consumes no auth state (verified 2026-08-06 — nothing under it
-        // reads useAuth), so hydrating a session there is a pure network
-        // call on a page meant to be shared and mirrored — and it broke the
-        // showroom e2e zero-API oracle, which states the true contract.
+        // `demo` is skipped too: the public demo page consumes no auth state
+        // (nothing under it reads useAuth: verified 2026-08-06, again on
+        // 2026-12-27 for the access page and its public header), so hydrating
+        // a session there is a pure network call on a page meant to be shared
+        // and mirrored.
         const isAuthPage = pathname.match(
           /^\/([a-z]{2}\/)?(login|register|oauth-callback|demo)(\/|$)/
         );

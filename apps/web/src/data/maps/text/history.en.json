@@ -2242,6 +2242,11 @@
       "title": "A proactive notification arrives with the work already done",
       "summary": "Before raising a subject, LIA can now do the useful work first: read, search, compare, prepare a reply or a choice, with all its reading tools and never acting in the person's place. The message arrives with the result; when that work finds nothing useful, nothing is sent. A source switched off in the settings no longer triggers any notification, anticipated moments included.",
       "src": "cdc400b34dfb"
+    },
+    "432": {
+      "title": "The guided demonstration leaves the demo page",
+      "summary": "The demo page now opens the demonstrator, where a visitor tries LIA itself. The six simulated missions it used to show are removed, with the setting that chose them, their tests and their statistics; the page still counts its visits and the way into the demonstrator, without knowing who.",
+      "src": "eae60ea3a155"
     }
   }
 }

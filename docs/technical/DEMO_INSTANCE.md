@@ -33,7 +33,7 @@ why "recalculates" is the load-bearing word.
 | A stranger's real account tied to a throwaway one | Connector linking AND federated sign-in refused, at the edge and in the app | `core/demo_mode.py` |
 | A route reachable that nobody decided to expose — or hidden because nobody listed it | Edge allowlist + frozen census of the reachable routes, and every route the edge does not forward declared with its reason | `infrastructure/demo-instance/Caddyfile`, `tests/unit/test_demo_instance_exposed_routes.py` |
 | Data surviving the night | Full nightly purge, guarded by a marker **in the database** | `infrastructure/scheduler/demo_account_purge.py` |
-| A visitor not knowing any of this | Terms section 12 in all 6 languages, limits stated before the link, and the switched-on / switched-off lists relayed LIVE from this instance's own `/config` | `apps/web/src/data/guides/terms.*.md`, `LiveDemoInvitation.tsx`, `product/demo_capabilities.py` |
+| A visitor not knowing any of this | Terms section 12 in all 6 languages, limits stated before the link, and the switched-on / switched-off lists relayed LIVE from this instance's own `/config` | `apps/web/src/data/guides/terms.*.md`, `components/landing/demo-access/` (the demo page), `product/demo_capabilities.py` |
 
 ## Getting in
 

@@ -1,9 +1,10 @@
 """Every executed E2E pass must retain its report before another pass replaces it.
 
-The three tasks share Playwright's HTML output directory. A final upload alone
-retains only telemetry ON, including when the base suite passed through a retry.
-Model the report contents and runner outcomes rather than spelling a particular
-GitHub expression as a string oracle.
+The passes share Playwright's HTML output directory: an upload after the last pass
+alone would keep only that one, including when an earlier suite passed through a
+retry. One pass remains since the guided showroom left (ADR-432); a pass added to the
+job is declared here. Model the report contents and runner outcomes rather than
+spelling a particular GitHub expression as a string oracle.
 """
 
 from __future__ import annotations
@@ -21,8 +22,6 @@ pytestmark = pytest.mark.unit
 
 _PASSES = {
     "task test:e2e": "base",
-    "task test:e2e:showroom": "showroom-off",
-    "task test:e2e:showroom:telemetry": "showroom-on",
 }
 _REPORT_PATH = "apps/web/e2e/playwright-report"
 
@@ -87,11 +86,7 @@ def _runs(condition: object, outcomes: Mapping[str, str], blocked: bool, cancell
     [
         (None, "success", False),
         ("base", "failure", False),
-        ("showroom-off", "failure", False),
-        ("showroom-on", "failure", False),
         ("base", "cancelled", False),
-        ("showroom-off", "cancelled", False),
-        ("showroom-on", "cancelled", False),
         (None, "success", True),
     ],
 )

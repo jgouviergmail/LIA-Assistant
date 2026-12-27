@@ -1794,6 +1794,10 @@
     "431": {
       "title": "Une notification proactive arrive avec le travail déjà fait",
       "summary": "Avant de signaler un sujet, LIA peut désormais faire le travail utile : lire, chercher, comparer, préparer une réponse ou un choix, avec tous ses outils de lecture et sans jamais agir à la place de la personne. Le message arrive avec le résultat ; si ce travail ne trouve rien d'utile, rien n'est envoyé. Une source éteinte dans les réglages ne déclenche plus aucune notification, les moments anticipés compris."
+    },
+    "432": {
+      "title": "La démonstration guidée quitte la page de démo",
+      "summary": "La page de démo ouvre désormais le démonstrateur, où un visiteur essaie LIA lui-même. Les six missions simulées qu'elle montrait sont retirées, avec le réglage qui les choisissait, leurs tests et leurs statistiques ; la page compte toujours ses visites et les entrées dans le démonstrateur, sans savoir qui."
     }
   }
 }

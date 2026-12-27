@@ -40,35 +40,10 @@ from src.domains.product.showroom_telemetry import (
     router,
 )
 
-#: Bounded mission ids — spelled out here on purpose (the oracle must not be
-#: derived from the constant it checks).
-EXPECTED_MISSION_IDS = {
-    "overloaded_morning",
-    "proactive_alert",
-    "memory_dinner",
-    "phone_booking",
-    "daily_briefing",
-    "config_tour",
-}
-
-EXPECTED_SHOWROOM = (
-    {
-        "demo_viewed",
-        "demo_mission_started",
-        "demo_first_hitl_decided",
-        "demo_hitl_confirm",
-        "demo_hitl_edit",
-        "demo_hitl_cancel",
-        "demo_completed",
-        "demo_first_proof_opened",
-        "demo_source_clicked",
-        "demo_release_clicked",
-        "demo_install_guide_clicked",
-        "demo_live_clicked",
-    }
-    | {f"demo_mission_started_{m}" for m in EXPECTED_MISSION_IDS}
-    | {f"demo_completed_{m}" for m in EXPECTED_MISSION_IDS}
-)
+#: The demo page's funnel — spelled out here on purpose (the oracle must not be
+#: derived from the constant it checks). The guided missions' events left with
+#: the missions (ADR-432).
+EXPECTED_SHOWROOM = {"demo_viewed", "demo_live_clicked"}
 
 
 class _StubRepo:
@@ -123,19 +98,6 @@ def test_showroom_vocabulary_is_exactly_the_program_funnel() -> None:
     assert {e.value for e in SHOWROOM_EVENT_TYPES} == EXPECTED_SHOWROOM
 
 
-def test_mission_registry_matches_the_hand_spelled_oracle() -> None:
-    from src.domains.product.constants import SHOWROOM_MISSION_IDS
-
-    assert set(SHOWROOM_MISSION_IDS) == EXPECTED_MISSION_IDS
-    # Every mission id carries BOTH per-mission events (started + completed) —
-    # the frozenset derivation would raise at import otherwise; this spells
-    # the contract out so a partial removal cannot slip through a refactor.
-    values = {e.value for e in SHOWROOM_EVENT_TYPES}
-    for mission in SHOWROOM_MISSION_IDS:
-        assert f"demo_mission_started_{mission}" in values
-        assert f"demo_completed_{mission}" in values
-
-
 def test_showroom_vocabulary_never_overlaps_ordinary_registries() -> None:
     assert SHOWROOM_EVENT_TYPES & CLIENT_EVENT_TYPES == frozenset()
     assert SHOWROOM_EVENT_TYPES & ANONYMOUS_EVENT_TYPES == frozenset()
@@ -146,11 +108,12 @@ def test_every_showroom_event_is_described() -> None:
         assert event in PRODUCT_EVENT_DESCRIPTIONS
 
 
-def test_demo_started_stays_on_the_ordinary_legacy_path() -> None:
-    # The legacy /demo branch keeps TrackView(demo_started) until retired.
-    assert ProductEventType.DEMO_STARTED in CLIENT_EVENT_TYPES
-    assert ProductEventType.DEMO_STARTED in ANONYMOUS_EVENT_TYPES
-    assert ProductEventType.DEMO_STARTED not in SHOWROOM_EVENT_TYPES
+def test_the_retired_demo_events_are_no_vocabulary() -> None:
+    # The legacy /demo emitted demo_started, the guided missions their own
+    # funnel: both left the page, and an event nobody emits is no vocabulary.
+    values = {e.value for e in ProductEventType}
+    for retired in ("demo_started", "demo_completed", "demo_mission_started"):
+        assert retired not in values
 
 
 # ---------------------------------------------------------------------------
@@ -172,7 +135,7 @@ def test_accepts_bounded_events_and_writes_null_identity(
     client.cookies.set("lia_session", "should-be-ignored")
     resp = client.post(
         "/product/showroom-events",
-        json={"events": ["demo_viewed", "demo_completed"]},
+        json={"events": ["demo_viewed", "demo_live_clicked"]},
     )
     assert resp.status_code == 202
     assert resp.json() == {"accepted": 2, "dropped": 0}
@@ -184,9 +147,9 @@ def test_accepts_bounded_events_and_writes_null_identity(
 
 
 def test_accepts_live_demo_click(client: TestClient) -> None:
-    """The live-demonstrator CTA click is the funnel's missing upstream rung:
-    without it, "0 signups" on the instance cannot be told apart from "nobody
-    ever clicked the invitation" (analysis 2026-08-20)."""
+    """The way into the demonstrator is the funnel's upstream rung: without
+    it, "0 signups" on the instance cannot be told apart from "nobody ever
+    went in" (analysis 2026-08-20)."""
     resp = client.post(
         "/product/showroom-events",
         json={"events": ["demo_live_clicked"]},
@@ -199,7 +162,8 @@ def test_accepts_live_demo_click(client: TestClient) -> None:
     "payload",
     [
         {"events": ["totally_unknown"]},
-        {"events": ["demo_started"]},  # ordinary vocabulary, not showroom
+        {"events": ["signup_started"]},  # ordinary vocabulary, not showroom
+        {"events": ["demo_completed"]},  # retired with the guided missions
         {"events": ["landing_view"]},
         {"events": []},
         {"events": ["demo_viewed"] * 21},

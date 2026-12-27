@@ -46,14 +46,14 @@ describe('product-telemetry', () => {
 
   it('posts a bounded funnel event when enabled', () => {
     vi.stubEnv('NEXT_PUBLIC_PRODUCT_TELEMETRY', 'true');
-    trackProductEvent('demo_started');
+    trackProductEvent('signup_started');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/v1/product/events');
     expect(init.keepalive).toBe(true);
     expect(init.credentials).toBe('include');
     expect(JSON.parse(init.body)).toEqual({
-      events: [{ kind: 'event', event_type: 'demo_started' }],
+      events: [{ kind: 'event', event_type: 'signup_started' }],
     });
   });
 
@@ -133,14 +133,14 @@ describe('product-telemetry', () => {
 
     it('posts the bare enum WITHOUT credentials to the dedicated route', () => {
       vi.stubEnv('NEXT_PUBLIC_PRODUCT_TELEMETRY', 'true');
-      trackShowroomEvent('demo_mission_started');
+      trackShowroomEvent('demo_live_clicked');
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe('/api/v1/product/showroom-events');
       expect(init.credentials).toBe('omit');
       expect(init.keepalive).toBe(true);
       expect(JSON.parse(init.body)).toEqual({
-        events: ['demo_mission_started'],
+        events: ['demo_live_clicked'],
       });
     });
 
@@ -151,7 +151,7 @@ describe('product-telemetry', () => {
         value: beacon,
         configurable: true,
       });
-      trackShowroomEvent('demo_completed');
+      trackShowroomEvent('demo_live_clicked');
       expect(beacon).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });

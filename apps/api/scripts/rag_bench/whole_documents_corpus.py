@@ -602,8 +602,10 @@ def invoice(supplier: str, month: int) -> FictionalDocument:
         f"Total HT : {_fr(total)}",
         f"TVA 20 % : {_fr(vat)}",
         f"Total TTC : {_fr(total + vat)}",
-        "Règlement à 30 jours fin de mois. Pénalités de retard : trois fois le taux d'intérêt "
-        "légal. Indemnité forfaitaire de recouvrement : 40 euros.",
+        (
+            "Règlement à 30 jours fin de mois. Pénalités de retard : trois fois le taux d'intérêt "
+            "légal. Indemnité forfaitaire de recouvrement : 40 euros."
+        ),
     ]
     filename = f"Facture_2025-{month:02d}.txt" if supplier == "X" else f"F-2025-{113 + month}.txt"
     return FictionalDocument(
@@ -640,10 +642,14 @@ def minutes(index: int) -> FictionalDocument:
         "Association sportive des Trois Vallées",
         f"Compte rendu de la réunion du bureau du {date}",
         f"Présents : {', '.join(rng.sample(_PEOPLE, 4))}. Excusé : {rng.choice(_PEOPLE)}.",
-        "La séance est ouverte à 19 h 30 dans la salle de réunion du gymnase. Le compte rendu "
-        "de la réunion précédente est approuvé sans modification.",
-        "Le trésorier présente la situation des comptes et rappelle que les adhésions de la "
-        "saison ne sont pas encore toutes encaissées.",
+        (
+            "La séance est ouverte à 19 h 30 dans la salle de réunion du gymnase. Le compte rendu "
+            "de la réunion précédente est approuvé sans modification."
+        ),
+        (
+            "Le trésorier présente la situation des comptes et rappelle que les adhésions de la "
+            "saison ne sont pas encore toutes encaissées."
+        ),
     ]
     for decision in decisions:
         text.append(
@@ -700,8 +706,10 @@ def statement(month: int, movements: int = 90) -> FictionalDocument:
             for r in records
         ],
         f"Nouveau solde au {28 if month == 2 else 30}/{month:02d}/2025 : {_fr(balance)}",
-        "Les opérations sont portées sous réserve de bonne fin. Toute réclamation doit parvenir "
-        "à l'agence dans un délai de trente jours.",
+        (
+            "Les opérations sont portées sous réserve de bonne fin. Toute réclamation doit parvenir "
+            "à l'agence dans un délai de trente jours."
+        ),
     ]
     return FictionalDocument(
         key=f"statement-{month}",

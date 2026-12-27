@@ -161,39 +161,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      # Guided showroom P0 (public-web-showroom program): two SEQUENTIAL clean
-      # managed builds — NEXT_PUBLIC_* flags are baked at build time, so each
-      # oracle needs its own fresh artifact (E2E_FORCE_FRESH in the tasks).
-      - name: Showroom contract — telemetry OFF (zero-API + axe)
-        id: e2e_showroom_off
-        env:
-          CI: 'true'
-        run: task test:e2e:showroom
-
-      - name: Upload showroom OFF Playwright report
-        if: ${{ always() && steps.e2e_showroom_off.outcome != '' && steps.e2e_showroom_off.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report-showroom-off
-          path: apps/web/e2e/playwright-report
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Showroom contract — telemetry ON (credential-less collector)
-        id: e2e_showroom_on
-        env:
-          CI: 'true'
-        run: task test:e2e:showroom:telemetry
-
-      - name: Upload showroom ON Playwright report
-        if: ${{ always() && steps.e2e_showroom_on.outcome != '' && steps.e2e_showroom_on.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report-showroom-on
-          path: apps/web/e2e/playwright-report
-          retention-days: 7
-          if-no-files-found: error
-
   test-backend:
     name: Test Backend
     runs-on: ubuntu-24.04

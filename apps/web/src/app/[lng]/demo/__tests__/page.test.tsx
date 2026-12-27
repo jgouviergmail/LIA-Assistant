@@ -38,10 +38,6 @@ vi.mock('@/hooks/useDemoAvailability', () => ({
   ),
   useDemoAvailability: () => ({ state: 'checking', url: null, capabilities: null }),
 }));
-vi.mock('@/components/showroom/GuidedShowroom', () => ({
-  GuidedShowroom: () => <div data-testid="guided-showroom" />,
-}));
-
 import DemoPage, { generateMetadata } from '../page';
 
 const PARAMS = { params: Promise.resolve({ lng: 'fr' }) };
@@ -60,7 +56,6 @@ describe('DemoPage', () => {
     });
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(screen.getByTestId('demo-viewed')).toBeInTheDocument();
-    expect(screen.queryByTestId('guided-showroom')).toBeNull();
   });
 
   it('hands the mosaic its screens with their names in the page language', async () => {

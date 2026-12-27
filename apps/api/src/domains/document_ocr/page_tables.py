@@ -238,7 +238,7 @@ def _rows(table: Any, words: list[_Placed]) -> list[list[str]]:
     reading.
     """
     boxes: list[list[_Box | None]] = [list(row.cells) for row in table.rows]
-    cells: list[list[list[str]]] = [[[] for _box in row] for row in boxes]
+    cells: list[list[list[str]]] = [[[] for _ in row] for row in boxes]
     for x, y, word in words:
         place = next(
             (

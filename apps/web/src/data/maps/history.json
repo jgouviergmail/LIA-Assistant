@@ -3235,6 +3235,13 @@
       "theme": "proactive",
       "functional": ["f.heartbeat", "f.moments", "f.llmconfig"],
       "technical": ["t.proactive", "t.react", "t.toolsys"]
+    },
+    {
+      "adr": 432,
+      "date": "2026-12-27",
+      "theme": "experience",
+      "functional": ["f.product"],
+      "technical": ["t.web", "t.cicd", "t.dashboards"]
     }
   ]
 }

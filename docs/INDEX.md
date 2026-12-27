@@ -18,7 +18,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | Documents techniques | 142 |
 | Guides pratiques | 30 |
 | Runbooks | [index rendu depuis les règles d'alerte](./runbooks/README.md) |
-| ADRs | 428 ADR files (ADR-431 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
+| ADRs | 429 ADR files (ADR-432 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
 | Fiches knowledge (RAG système) | [Fichiers de la FAQ système](knowledge/) |
 
 ---
@@ -89,7 +89,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [USER_GUIDE.md](./technical/USER_GUIDE.md) | Le guide utilisateur dans l'application (`/dashboard/faq/guide`) : premiers pas, vue d'ensemble, un chapitre illustré par thème ; de quoi il est fait, comment le modifier dans les six langues, ce qui l'empêche de devenir faux |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
 | [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Diagnostic facultatif : visibilité, chronologie, faits enregistrés, coûts, droits et rétention (ADR-209) |
-| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (428 ADR files) |
+| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (429 ADR files) |
 
 ### Pour les Product Managers
 
@@ -132,11 +132,9 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Architecture globale, patterns, technologies | ✅ |
 | [INDEX.md](./INDEX.md) | Ce document - carte de la documentation | ✅ |
 | [Cartes vivantes](./maps/README.md) | Carte fonctionnelle, carte technique et historique illustré de toutes les décisions — pages interactives du site public (`/maps`, six langues) et documents HTML français, tirés des mêmes données et vérifiés à chaque commit | ✅ |
-| [GUIDE_SHOWROOM.md](./guides/GUIDE_SHOWROOM.md) | Showroom `/demo` : expliquer, mise en œuvre, paramétrer, déployer, exploiter | ✅ |
-| [Programme showroom public](./superpowers/specs/2026-08-05-public-web-showroom-program.md) | P0 mission guidée /demo → P1 installateur → P2 démo live isolée | ✅ |
-| [Plan P0 showroom](./superpowers/plans/2026-08-05-public-web-showroom-lot0.md) | Implémentation de la mission guidée client-only | ✅ |
-| [Brief de campagne](./superpowers/specs/2026-08-05-public-showroom-campaign-brief.md) | Ask. Approve. Verify. — canaux, mesure, gates | ✅ |
-| [Playbook de lancement](./marketing/PUBLIC_SHOWROOM_LAUNCH_PLAYBOOK.md) | Checklist opérationnelle de publication du showroom | ✅ |
+| [Programme showroom public](./superpowers/specs/2026-08-05-public-web-showroom-program.md) | P0 mission guidée /demo → P1 installateur → P2 démo live isolée | Historique : missions guidées retirées ([ADR-432](./architecture/ADR-432-The-Guided-Showroom-Leaves-The-Demo-Page.md)) |
+| [Plan P0 showroom](./superpowers/plans/2026-08-05-public-web-showroom-lot0.md) | Implémentation de la mission guidée client-only | Historique : missions guidées retirées (ADR-432) |
+| [Brief de campagne](./superpowers/specs/2026-08-05-public-showroom-campaign-brief.md) | Ask. Approve. Verify. — canaux, mesure, gates | Historique |
 | [Addendum audit installateur](./superpowers/specs/2026-08-05-self-host-installer-audit-addendum.md) | 15 bloqueurs + gates G0-G6 du self-host (ADR-215 réservé) | ✅ |
 | [Plan d'activation installateur](./superpowers/plans/2026-08-05-self-host-installer-activation.md) | Exécution TDD de l'installateur (B01-B15) | ✅ |
 | [Serveurs de modèles locaux](./superpowers/plans/2026-10-06-openai-compatible-servers.md) | Analyse et plan TDD : oMLX, llama.cpp, LM Studio et Ollama natif ; coûts locaux zéro et preuves des sondes API stables | Proposition + qualification |

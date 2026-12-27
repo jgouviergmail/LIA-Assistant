@@ -33,25 +33,13 @@ if (usePresentedWebKit && process.env.E2E_ALL_BROWSERS === '1' && !process.env.D
 
 export default defineConfig({
   testDir: '.',
-  // The showroom specs assert the GUIDED build contract and the capture spec
-  // records launch assets: both are meaningless (and red) against the default
-  // legacy build, so they only run through their dedicated Task targets
-  // (test:e2e:showroom[:telemetry|:capture]), which set E2E_SHOWROOM=1 and
-  // name their spec files explicitly.
-  // The LEADING `*` is load-bearing: without it the glob only matches a
-  // FILENAME that starts with `public-demo-showroom`, so
-  // `smoke/public-demo-showroom.spec.ts` was excluded while
-  // `a11y/axe-public-demo-showroom.spec.ts` silently ran inside the default
-  // suite — which builds the LEGACY variant. Its picker clicks then waited 90s
-  // for an element that page never renders, and its one non-clicking test
-  // ("mission picker has no blocking violation") passed VACUOUSLY by scanning
-  // whatever `/demo` happened to serve. Measured in CI on 2026-08-08: six
-  // failures whose page snapshot showed the legacy mockup, unreproducible
-  // locally because a manual run passes E2E_SHOWROOM=1 and skips the trap.
+  // The capture specs record what a reviewer looks at, they assert nothing: they
+  // run only when asked for (E2E_CAPTURE=1, their files named on the command
+  // line). The native and production suites have configurations of their own.
   testIgnore:
-    process.env.E2E_SHOWROOM === '1'
+    process.env.E2E_CAPTURE === '1'
       ? ['**/native/**', '**/production/**']
-      : ['**/*public-demo-showroom*', '**/capture/**', '**/native/**', '**/production/**'],
+      : ['**/capture/**', '**/native/**', '**/production/**'],
   // Foundation is a PR smoke: keep it fast and deterministic. Firefox/WebKit
   // and the full zoom/reflow matrix are a documented periodic extension.
   fullyParallel: true,
@@ -125,12 +113,7 @@ export default defineConfig({
         // (standalone deliberately excludes them — same layout as
         // Dockerfile.prod), then run the traced server.js. The monorepo build
         // roots the standalone tree at the repo root, hence `apps/web/` inside.
-        // E2E_FORCE_FRESH=1 (showroom contract builds) purges .next first: a
-        // NEXT_PUBLIC_* flag is baked at build time, so reusing a previous
-        // build or server would silently test the WRONG variant (the exact
-        // ADR-192 evidence trap — dev-server/stale-bundle proofs are void).
         command:
-          '([ "$E2E_FORCE_FRESH" = "1" ] && rm -rf ../.next || true) && ' +
           'pnpm --dir .. build && ' +
           'rm -rf ../.next/standalone/apps/web/.next/static ../.next/standalone/apps/web/public && ' +
           'cp -r ../.next/static ../.next/standalone/apps/web/.next/static && ' +
@@ -142,7 +125,7 @@ export default defineConfig({
         // server never started. Playwright merges this over `process.env`.
         env: { PORT: '3000', HOSTNAME: '0.0.0.0' },
         url: baseURL,
-        reuseExistingServer: !process.env.CI && process.env.E2E_FORCE_FRESH !== '1',
+        reuseExistingServer: !process.env.CI,
         timeout: 300_000,
       }
     : undefined,

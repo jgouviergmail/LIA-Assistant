@@ -4,7 +4,8 @@
  * NOT an assertion suite: `capture/**` is excluded from the default run
  * (`testIgnore` in the Playwright config), and exists so a reviewer can look
  * at what shipped instead of inferring it from the DOM. Run it explicitly
- * against a standalone build when a change is visual.
+ * (`E2E_CAPTURE=1`, the file named) against a standalone build when a change
+ * is visual.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

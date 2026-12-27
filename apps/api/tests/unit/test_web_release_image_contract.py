@@ -39,38 +39,26 @@ def test_release_workflow_builds_web_same_origin() -> None:
     ), "the release Web build must pass the explicit empty NEXT_PUBLIC_API_URL"
 
 
-def test_showroom_build_arguments_are_wired_end_to_end() -> None:
-    """The two baked showroom values must be settable through the IMAGE path.
+@pytest.mark.parametrize(
+    "path",
+    [
+        "apps/web/Dockerfile.prod",
+        "docker-compose.prod.yml",
+        ".github/workflows/release.yml",
+        ".env.example",
+        ".env.prod.example",
+    ],
+)
+def test_no_build_bakes_the_retired_showroom_values(path: str) -> None:
+    """The guided showroom is gone (ADR-432): no build path names its two values.
 
-    They are `NEXT_PUBLIC_*`, so Next inlines them at build time: without a
-    build argument in the Dockerfile AND a passthrough in Compose, the
-    documented deployment procedure cannot be executed at all.
+    Both were `NEXT_PUBLIC_*`, inlined at build time; a value still passed
+    through an image, a compose file, the release or a template would read as a
+    setting that changes something, and changes nothing.
     """
-    dockerfile = WEB_DOCKERFILE.read_text(encoding="utf-8")
-    compose = (ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
-    for variable in (
-        "NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT",
-        "NEXT_PUBLIC_SHOWROOM_PROOF_SHA",
-    ):
-        assert f"ARG {variable}" in dockerfile, f"{variable} is not a build arg"
-        assert (
-            f"ENV {variable}=${variable}" in dockerfile
-        ), f"{variable} is declared but never promoted to the build env"
-        assert (
-            f"{variable}=${{{variable}" in compose
-        ), f"{variable} is not passed through docker-compose.prod.yml"
-    # Safe defaults: the passive mockup, and links that degrade honestly.
-    assert "ARG NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT=legacy" in dockerfile
-    assert "ARG NEXT_PUBLIC_SHOWROOM_PROOF_SHA=\n" in dockerfile
-
-
-def test_release_bakes_the_commit_sha_as_the_proof_sha() -> None:
-    """A release must never need a manual (forgeable) proof SHA."""
-    body = RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    assert (
-        "NEXT_PUBLIC_SHOWROOM_PROOF_SHA=${{ github.sha }}" in body
-    ), "the release build must derive the proof SHA from the built commit"
-    assert "NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT=" in body
+    body = (ROOT / path).read_text(encoding="utf-8")
+    for variable in ("NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT", "NEXT_PUBLIC_SHOWROOM_PROOF_SHA"):
+        assert variable not in body, f"{path} still names {variable}"
 
 
 # The project's own website is an attribution mark, not this deployment's origin

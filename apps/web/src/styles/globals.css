@@ -2288,28 +2288,6 @@ html:not(.dark) .cosmos .cosmos-grain {
   background: transparent;
 }
 
-/* The hero demo's backing, drawn only with the planetarium (CosmosHero): the
-   page ground behind the mockup hides the orbits, its edges faded into the sky
-   in both themes rather than a box with hard edges (owner, 2026-10-02). On a
-   pseudo-element so the mockup itself stays sharp; the box's z-10 makes it
-   the stacking context. */
-.cosmos .cosmos-hero-demo::before {
-  --fade: 4rem;
-  --fade-ramp: transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent;
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--fade));
-  z-index: -1;
-  pointer-events: none;
-  background: var(--color-background);
-  -webkit-mask-image:
-    linear-gradient(to right, var(--fade-ramp)), linear-gradient(to bottom, var(--fade-ramp));
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, var(--fade-ramp)), linear-gradient(to bottom, var(--fade-ramp));
-  mask-composite: intersect;
-}
-
 /* --- Shared identity pieces --- */
 /* Static frame: keeps the edge fade aligned to the screen while the word
    inside drifts. Slight blur + faded edges so the word never fights the copy. */

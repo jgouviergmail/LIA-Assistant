@@ -194,7 +194,6 @@ ouverture et sa vie privée.
 
 | Composant                                                                                 | Type   | Notes                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cosmic/CosmosHero`                                                                       | Server | Promesse centrée, phrase d'accroche seule (« Ton assistant IA personnel gratuit, open source et auto-hébergeable »), les trois preuves, puis la présentation et la démonstration guidée selon le déploiement (propriétaire, 2026-12-05 : le lien « Le code et le guide d’installation » et la note d’inscription sont retirés ; le badge GitHub du haut reste, suivi depuis le 2026-12-13 du badge « Suivre LIA sur Instagram » vers le compte de LIA, `landing.hero.badge_instagram`, glyphe `icons/InstagramIcon`) ; l'indication de défilement mène à `#positioning`. La constellation des briques n'est plus sur l'accueil (décision du propriétaire, 2026-11-15) : elle vit dans la carte fonctionnelle (`/maps`). |
 | `comparison/ComparisonSection` / `ComparisonExplorer`                                     | Server / Client | Comparatif sur six critères (`#comparison`), toujours en duel : LIA face à OpenClaw (par défaut), Hermes Agent, Meta Muse, OpenAI dots ou Claude Duet (ces deux derniers depuis le 2026-12-13, chaque affirmation relue ce jour-là dans la documentation de chaque produit), un tableau à plusieurs colonnes étant illisible (décision du propriétaire, 2026-11-15). Cinq pastilles « LIA face à » (`aria-pressed`, logo et nom court, centrées ; sur téléphone, trois puis deux tuiles d'un tiers de rangée chacune, les deux dernières centrées sous les trois premières, le logo au-dessus du nom) choisissent le duel ; la scène pose les deux cartes de part et d'autre d'un médaillon « VS ». Tout est affiché : statut en toutes lettres, ligne de tête, punchline et faits, sans filtre de lecture ni repli (propriétaire, 2026-11-15) ; les pastilles sont les seuls contrôles. Allégé le 2026-12-05 (propriétaire : « moins lourd et complexe à la lecture ») : un seul cadre pour la liste des critères, séparés d'un filet, chaque concurrent marqué d'un trait à gauche (le primaire pour LIA), le statut en toutes lettres dans une pastille compacte (son icône et sa couleur) sur la ligne de tête plutôt que sur une ligne à lui, la punchline en italique discret et les faits en petit. Chaque produit porte son propre logo sur une pastille blanche (`ContenderMark`, `public/comparison-icons/`, NOTICE.md). Une seule structure à toutes les largeurs : une liste de critères titrés (h3), un groupe nommé par concurrent, mise en trois colonnes par CSS à partir de `lg` sous un en-tête décoratif (`aria-hidden`), empilée en dessous (à 768 px la colonne des critères laissait ~129 px et « Amministrazione e costi » débordait) ; aucune phrase n'est rendue deux fois. |
 | `comparison/comparison-data.ts`                                                           | data   | Concurrents (noms, noms courts, logos), critères, statuts, sources et date de lecture ; `pitchLocaleKeys()` énumère toutes les clés des trois sections. Un statut change avec ses phrases, dans les six langues, jamais seul. |
 | `integrations/IntegrationsSection`                                                        | Server | Chapitre « Elle s’interface avec les services que tu utilises déjà » (`#integrations`, propriétaire, 2026-12-13), juste après le comparatif : une constellation décorative (`figure aria-hidden`, `IntegrationsConstellation.module.css`) pose la marque de LIA au centre et trois orbites — connecteurs natifs, serveurs MCP, Composio — dont les puces blanches portent les logos des services ; chaque orbite tourne lentement (transform et opacity seuls), et le mouvement réduit comme `data-motion="paused"` la figent. Le contenu lisible est fait de trois cartes (une par famille, titre h3, texte, liste nommée des services en mots), d'une carte des appareils de la personne (accès externe), des standards ouverts et d'une note sur les marques ; la carte Composio compte son catalogue depuis `LANDING_STATS.composioApps`, un plancher sourcé, jamais un chiffre tapé. |
@@ -213,7 +212,7 @@ ouverture et sa vie privée.
 ```
 AuthRedirect | LandingHeader (fixed) | ChapterRail (fixed, xl+)
 <main>
-   1. CosmosHero             — promesse, actions et preuves
+   1. <header>               — titre et chapeau de la présentation (`landing.presentation_page`)
    2. PositioningSection     — positioning, le marché puis la thèse
    3. LandingVideoSection    — vidéo de l'opérateur, montée seulement si LANDING_MEDIA_BASE_URL répond (§10)
    4. ArgumentsSection       — arguments, cinq tuiles
@@ -444,20 +443,16 @@ pause/lecture (`AnimationPauseToggle`, `aria-pressed`) est le mecanisme WCAG 2.2
 sous `more.*` ; les chiffres de la bande « Le soin, en chiffres » proviennent exclusivement de `LANDING_STATS`
 (protocole de re-mesure par release) — la copie des cartes n'a **aucun** chiffre en dur.
 
-### `/demo` — la démonstration en URL partageable
+### `/demo` — la page d’accès au démonstrateur
 
-`app/[lng]/demo/page.tsx` conserve une URL publique sans header, footer ni redirection d’authentification.
-La variante illustrative rend `InteractiveChatMockup` avec son CTA, dans le planetarium quand le hero le dessine
-(même commutateur `LANDING_PLANETARIUM_ENABLED` : les deux surfaces ne divergent jamais). Le même lecteur que
-le hero permet de choisir une scène, de la mettre en pause et de la rejouer ; il reste sur son résultat.
-Le choix de variante dans `lib/showroom-config.ts` peut rendre à la place le parcours `GuidedShowroom` :
-ce parcours guidé est distinct des illustrations éditoriales.
+`app/[lng]/demo/page.tsx` est la page d’accès au démonstrateur, sans redirection d’authentification : ce
+qu’est la démo et ce qu’il faut savoir avant d’y entrer (`DemoAccessHero`, ses règles dans
+`demo-access/demo-limits.ts`), les écrans qu’un visiteur peut y essayer, filtrés par les capacités que le
+démonstrateur publie (`DemoCaptureMosaic`), puis le bouton d’entrée (`DemoOpenButton`), grisé quand la démo
+est en pause. La page lit le démonstrateur une seule fois pour ses quatre lecteurs (`DemoAvailabilityProvider`).
+Les missions guidées du showroom sont retirées ([ADR-432](../architecture/ADR-432-The-Guided-Showroom-Leaves-The-Demo-Page.md)).
 
-Les métadonnées localisées gardent canonical, hreflang et carte OpenGraph statique. Pour un export vidéo,
-parcourir explicitement les scènes voulues : attendre ne déclenche plus une boucle automatique. Utiliser la même
-taille pour le viewport et `recordVideo.size` afin d’éviter la déformation. Ajuster le cadrage et la durée au
-parcours enregistré, puis vérifier des images extraites du MP4 final ; les anciens paramètres d’export d’un
-cycle complet ne décrivent plus la démonstration. Les artefacts locaux restent sous `exports/`, ignoré par Git.
+Les métadonnées localisées gardent canonical, hreflang et carte OpenGraph statique.
 
 ### FAQ publique (`/faq`)
 
@@ -676,7 +671,7 @@ apps/web/src/components/landing/
     ProductScene.tsx             # Illustration et résultat du hero, animés ou complets
     useProductDemo.ts            # Phases, pause, visibilité, mouvement réduit
   cosmic/
-    CosmosHero.tsx  CosmosFinale.tsx
+    CosmosFinale.tsx
     CosmosDay.tsx  ScrollScrub.tsx  PinnedScene.tsx
     AttentionBackdrop.tsx        # Fond animé (lib/landing/attention-background.ts), landing + pages connectées
   editorial/

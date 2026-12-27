@@ -74,7 +74,7 @@ def test_anonymous_funnel_accepted_session_events_dropped(client: TestClient) ->
         json={
             "events": [
                 {"kind": "event", "event_type": "landing_view"},
-                {"kind": "event", "event_type": "demo_started"},
+                {"kind": "event", "event_type": "signup_started"},
                 {"kind": "event", "event_type": "pwa_installed"},  # session-only
             ]
         },
@@ -83,16 +83,16 @@ def test_anonymous_funnel_accepted_session_events_dropped(client: TestClient) ->
     assert resp.json() == {"accepted": 2, "dropped": 1}
     assert [e["event_type"].value for e in _StubRepo.events] == [
         "landing_view",
-        "demo_started",
+        "signup_started",
     ]
     assert all(e["user_id"] is None for e in _StubRepo.events)
 
 
 def test_showroom_vocabulary_rejected_even_authenticated(client: TestClient) -> None:
-    # demo_completed moved to the exclusive showroom vocabulary (P0 program):
-    # the ordinary route now schema-rejects it for EVERY caller, so the
-    # showroom funnel cannot be polluted through this endpoint.
-    for event_type in ("demo_completed", "demo_mission_started"):
+    # The demo page's funnel is the exclusive showroom vocabulary: the
+    # ordinary route schema-rejects it for EVERY caller, so the funnel
+    # cannot be polluted through this endpoint.
+    for event_type in ("demo_viewed", "demo_live_clicked"):
         resp = _authed(client).post(
             "/product/events",
             json={"events": [{"kind": "event", "event_type": event_type}]},
